@@ -1,0 +1,284 @@
+{
+  "manifestVersion": 2,
+  "id": "bot-world-cn",
+  "name": "Bot World 中文版",
+  "version": "1.1.0",
+  "description": "虚拟办公室、Boss Raid、Git 历史剧场与口袋宠物可视化插件，面向 Orca bots 和实时子工作者（默认只读，选择性启用快速发送）。基于 ddochi-nyang/bot-world-plugin 中文本地化。",
+  "license": "MIT",
+  "author": {
+    "name": "x7peeps",
+    "url": "https://github.com/x7peeps"
+  },
+  "repository": "https://github.com/x7peeps/bot-world-plugin-cn",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/showcase/startup-office.jpg",
+    "alt": "Bot World Wide Office Board displaying 10 Orca bots and live sub-workers in the Startup Office theme"
+  },
+  "screenshots": [
+    {
+      "path": "assets/showcase/startup-office.jpg",
+      "theme": "dark",
+      "alt": "Bot World wide .botworld office board in the Startup Office theme with 10 live bots, sub-workers, character switcher, and 24-hour event timeline",
+      "caption": "Wide .botworld office board with live bot desks, sub-worker helpers, character switcher, and 24-hour event timeline"
+    },
+    {
+      "path": "assets/showcase/corporate-office.jpg",
+      "theme": "dark",
+      "alt": "Bot World wide .botworld office board in the Corporate Office theme highlighting a Needs You approval badge, open items, and automation status",
+      "caption": "Corporate Office theme highlighting Needs You approval badges, open items, and automation status"
+    },
+    {
+      "path": "assets/showcase/redact-replay.jpg",
+      "theme": "dark",
+      "alt": "Bot World wide .botworld office board with Redact Mode enabled and 24-hour timeline replay paused at an earlier timestamp",
+      "caption": "Redact Mode privacy masking paired with 24-hour timeline scrubbing and playback"
+    },
+    {
+      "path": "assets/showcase/night-office.jpg",
+      "theme": "dark",
+      "alt": "Bot World wide .botworld office board in Night mode with warm desk lamp glows, steaming coffee, idle Zzz bubbles, and a sub-worker entering through the door",
+      "caption": "Living Office Night mode with warm desk lamp spotlights, idle Zzz bubbles, and sub-worker commute animation"
+    },
+    {
+      "path": "assets/showcase/cozy-cafe.jpg",
+      "theme": "dark",
+      "alt": "Bot World Cozy Cafe theme at sunset with 8 live bots spread across wooden desks and round cafe tables",
+      "caption": "Cozy Cafe botanical studio theme at sunset with flying handoff couriers"
+    },
+    {
+      "path": "assets/showcase/cyber-ops.jpg",
+      "theme": "dark",
+      "alt": "Bot World Cyber Ops midnight neon control room theme with live bots, glowing monitors, and sub-workers",
+      "caption": "Cyber Ops midnight neon operations center theme with live desk lamps and idle Zzz bubbles"
+    }
+  ],
+  "engines": {
+    "orca": ">=1.4.265"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "notifications:show"
+    }
+  ],
+  "contributes": {
+    "panels": [
+      {
+        "id": "bot-world",
+        "title": "Bot World 中文版",
+        "icon": "bot",
+        "entry": "panel/index.html",
+        "ui": "html"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "bot-world-stage",
+        "title": "Bot World 办公室",
+        "extensions": [
+          ".botworld"
+        ],
+        "entry": "editor/index.html",
+        "priority": "default",
+        "frame": "isolated"
+      }
+    ],
+    "newFiles": [
+      {
+        "id": "new-botworld",
+        "title": "新建 Bot World 看板",
+        "extension": ".botworld",
+        "template": "templates/default.botworld"
+      }
+    ],
+    "commands": [
+      {
+        "id": "bot-world.open",
+        "title": "打开 Bot World"
+      },
+      {
+        "id": "bot-world.refresh",
+        "title": "刷新 Bot World"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "bot-world-status",
+        "text": "Bot World",
+        "icon": "bot",
+        "command": "bot-world.open"
+      }
+    ],
+    "events": [
+      {
+        "on": "agent.status.changed"
+      }
+    ],
+    "settings": [
+      {
+        "key": "defaultTheme",
+        "title": "Default Office Theme",
+        "type": "string",
+        "enum": [
+          "startup_office",
+          "corporate_office",
+          "cozy_cafe",
+          "cyber_ops"
+        ],
+        "enumLabels": [
+          "Startup Office",
+          "Corporate Office",
+          "Cozy Cafe",
+          "Cyber Ops"
+        ],
+        "default": "startup_office",
+        "description": "Default office canvas theme (startup_office, corporate_office, cozy_cafe, or cyber_ops)"
+      },
+      {
+        "key": "redactMode",
+        "title": "Redact Mode",
+        "type": "boolean",
+        "default": false,
+        "description": "Hide sensitive task titles, tool names, message bodies, and event summaries"
+      },
+      {
+        "key": "pollIntervalSec",
+        "title": "Poll Interval (seconds)",
+        "type": "integer",
+        "minimum": 2,
+        "maximum": 60,
+        "default": 5,
+        "description": "Default status polling interval in seconds (2-60)"
+      },
+      {
+        "key": "language",
+        "title": "显示语言",
+        "type": "string",
+        "enum": [
+          "auto",
+          "en",
+          "ko",
+          "zh-CN"
+        ],
+        "enumLabels": [
+          "自动（跟随 Orca）",
+          "English",
+          "한국어",
+          "简体中文"
+        ],
+        "default": "zh-CN",
+        "description": "Bot World 的显示语言（auto 跟随 Orca UI 语言设置，zh-CN 为简体中文）"
+      },
+      {
+        "key": "atmosphereMode",
+        "title": "Office Atmosphere",
+        "type": "string",
+        "enum": [
+          "auto",
+          "day",
+          "sunset",
+          "night"
+        ],
+        "enumLabels": [
+          "Auto (Time of Day)",
+          "Day",
+          "Sunset",
+          "Night"
+        ],
+        "default": "auto",
+        "description": "Office time-of-day lighting atmosphere (auto follows live or replay timestamp; day, sunset, or night overrides lighting)"
+      },
+      {
+        "key": "weatherMode",
+        "title": "Office Weather",
+        "type": "string",
+        "enum": [
+          "auto",
+          "clear",
+          "rain",
+          "snow",
+          "starlight"
+        ],
+        "enumLabels": [
+          "Auto (Theme & Time)",
+          "Clear",
+          "Rain",
+          "Snow",
+          "Starlight"
+        ],
+        "default": "auto",
+        "description": "Ambient office weather effect (auto follows theme and time of day; clear, rain, snow, or starlight overrides weather)"
+      },
+      {
+        "key": "viewMode",
+        "title": "Default View Mode",
+        "type": "string",
+        "enum": [
+          "office",
+          "pet",
+          "broadcast"
+        ],
+        "enumLabels": [
+          "Isometric Office",
+          "Pocket Pet Terrarium",
+          "Broadcast Chroma Bar"
+        ],
+        "default": "office",
+        "description": "Default visualization mode (office canvas, compact Pocket Pet terrarium, or chroma-key Broadcast bar)"
+      },
+      {
+        "key": "allowQuickSend",
+        "title": "Allow Quick Send to Bots",
+        "type": "boolean",
+        "default": false,
+        "description": "Opt-in: allow sending messages and 1-click Needs You decision replies to Orca bots via direct agent send or chat-open + clipboard fallback (disabled by default for read-only safety)"
+      },
+      {
+        "key": "desktopNotifications",
+        "title": "OS Desktop Notifications",
+        "type": "boolean",
+        "default": false,
+        "description": "Opt-in OS alerts when a bot enters Needs You, Error, or Stuck Watchdog state (disabled by default; Redact-safe when Redact Mode is enabled)."
+      },
+      {
+        "key": "stuckThresholdMin",
+        "title": "Stuck Bot Threshold (minutes)",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 180,
+        "default": 15,
+        "description": "Minutes without status, task, or tool change before flagging a Working bot or active sub-worker as stuck (0 disables watchdog)."
+      },
+      {
+        "key": "bossRaidMode",
+        "title": "Boss Raid & Pomodoro Co-op",
+        "type": "string",
+        "enum": [
+          "auto",
+          "off"
+        ],
+        "enumLabels": [
+          "Auto (Threats & Pomodoro)",
+          "Off"
+        ],
+        "default": "auto",
+        "description": "Enable automatic office Boss Raid encounters and canvas rendering (set to off to suppress boss raid spawning and rendering)."
+      }
+    ]
+  }
+}
