@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "虚拟办公室、Boss Raid、Git 历史剧场与口袋宠物可视化插件，面向 Orca bots 和实时子工作者（默认只读，选择性启用快速发送）。基于 ddochi-nyang/bot-world-plugin 中文本地化。",
   "license": "MIT",
   "author": {
@@ -13,44 +13,44 @@
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/showcase/startup-office.jpg",
-    "alt": "Bot World Wide Office Board displaying 10 Orca bots and live sub-workers in the Startup Office theme"
+    "alt": "Bot World 宽屏办公室看板，展示初创办公室主题下的 10 个 Orca 机器人与实时子工作者"
   },
   "screenshots": [
     {
       "path": "assets/showcase/startup-office.jpg",
       "theme": "dark",
-      "alt": "Bot World wide .botworld office board in the Startup Office theme with 10 live bots, sub-workers, character switcher, and 24-hour event timeline",
-      "caption": "Wide .botworld office board with live bot desks, sub-worker helpers, character switcher, and 24-hour event timeline"
+      "alt": "初创办公室主题下的 Bot World 宽屏 .botworld 办公室看板，包含 10 个实时机器人、子工作者、角色切换器与 24 小时事件时间轴",
+      "caption": "宽屏 .botworld 办公室看板，展示实时机器人工位、子工作者、角色切换器与 24 小时事件时间轴"
     },
     {
       "path": "assets/showcase/corporate-office.jpg",
       "theme": "dark",
-      "alt": "Bot World wide .botworld office board in the Corporate Office theme highlighting a Needs You approval badge, open items, and automation status",
-      "caption": "Corporate Office theme highlighting Needs You approval badges, open items, and automation status"
+      "alt": "企业办公室主题下的 Bot World 宽屏 .botworld 办公室看板，突出显示“需要你”审批徽章、待处理事项与自动化状态",
+      "caption": "企业办公室主题，突出显示“需要你”审批徽章、待处理事项与自动化状态"
     },
     {
       "path": "assets/showcase/redact-replay.jpg",
       "theme": "dark",
-      "alt": "Bot World wide .botworld office board with Redact Mode enabled and 24-hour timeline replay paused at an earlier timestamp",
-      "caption": "Redact Mode privacy masking paired with 24-hour timeline scrubbing and playback"
+      "alt": "Bot World 宽屏 .botworld 办公室看板，开启隐藏模式，24 小时时间轴回放暂停在较早的时间点",
+      "caption": "隐藏模式的隐私保护，配合 24 小时时间轴拖动与播放"
     },
     {
       "path": "assets/showcase/night-office.jpg",
       "theme": "dark",
-      "alt": "Bot World wide .botworld office board in Night mode with warm desk lamp glows, steaming coffee, idle Zzz bubbles, and a sub-worker entering through the door",
-      "caption": "Living Office Night mode with warm desk lamp spotlights, idle Zzz bubbles, and sub-worker commute animation"
+      "alt": "夜间模式下的 Bot World 宽屏 .botworld 办公室看板，呈现温暖的台灯光晕、冒热气的咖啡、空闲的 Zzz 气泡，以及正从门口进入的子工作者",
+      "caption": "活力办公室夜间模式，呈现温暖的台灯聚光、空闲 Zzz 气泡与子工作者通勤动画"
     },
     {
       "path": "assets/showcase/cozy-cafe.jpg",
       "theme": "dark",
-      "alt": "Bot World Cozy Cafe theme at sunset with 8 live bots spread across wooden desks and round cafe tables",
-      "caption": "Cozy Cafe botanical studio theme at sunset with flying handoff couriers"
+      "alt": "Bot World 温馨咖啡馆主题，日落时分 8 个实时机器人分布在木桌与圆形咖啡桌旁",
+      "caption": "温馨咖啡馆绿植工作室主题，日落时分有飞行中的交接信使"
     },
     {
       "path": "assets/showcase/cyber-ops.jpg",
       "theme": "dark",
-      "alt": "Bot World Cyber Ops midnight neon control room theme with live bots, glowing monitors, and sub-workers",
-      "caption": "Cyber Ops midnight neon operations center theme with live desk lamps and idle Zzz bubbles"
+      "alt": "Bot World 赛博运维午夜霓虹控制室主题，包含实时机器人、发光显示器与子工作者",
+      "caption": "赛博运维午夜霓虹控制中心主题，呈现实时台灯与空闲 Zzz 气泡"
     }
   ],
   "engines": {

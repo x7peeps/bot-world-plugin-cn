@@ -83,7 +83,7 @@ import {
   renderGitTheaterModal,
   updateTheaterStageHud,
 } from '../shared/git-theater.ts';
-import { effectiveLocale, getHostLocale, resolveUiLocale, tStrings } from '../shared/i18n.ts';
+import { effectiveLocale, getHostLocale, nextLanguageSetting, resolveUiLocale, tStrings } from '../shared/i18n.ts';
 import { setButtonContent, svgIcon } from '../shared/icons.ts';
 import { MilestoneTracker, MotionDirector, ReplayController } from '../shared/motion.ts';
 import { computeOfficeBadges } from '../shared/office-badges.ts';
@@ -3254,7 +3254,7 @@ async function toggleRedact(): Promise<void> {
 }
 
 async function toggleLanguage(): Promise<void> {
-  const nextLanguage: LanguageSetting = currentLocale() === 'ko' ? 'en' : 'ko';
+  const nextLanguage: LanguageSetting = nextLanguageSetting(currentLocale());
   if (isDemoMode()) {
     demoLanguageSetting = nextLanguage;
     syncDemoTick(false);

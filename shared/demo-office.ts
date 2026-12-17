@@ -118,9 +118,69 @@ const KO_DEMO_TEXT = new Map<string, string>([
   ['Registry probe timeout', '레지스트리 상태 점검 시간 초과'],
 ]);
 
+const ZH_DEMO_TEXT = new Map<string, string>([
+  ['Team Coordination · Triage', '团队协调 · 任务分诊'],
+  ['Auth · IAM · Policy Review', '认证 · IAM · 策略审查'],
+  ['Terraform · Cluster Ops', 'Terraform · 集群运维'],
+  ['Deployments · Health Checks', '部署 · 健康检查'],
+  ['Spend Alerts · Budgets', '费用告警 · 预算'],
+  ['CI/CD · Developer CLI', 'CI/CD · 开发者 CLI'],
+  ['PR Notes · QA Guides', 'PR 记录 · QA 指南'],
+  ['Office Stage · Telemetry', '办公室舞台 · 遥测'],
+  ['Triage incoming PR reviews and delegate checks', '分诊新到的 PR 审查并委派检查'],
+  ['Approve staging IAM role policy update?', '是否批准预发布 IAM 角色策略更新？'],
+  ['Review staging IAM policy diff', '审查预发布 IAM 策略变更'],
+  ['Validate Terraform plan for staging VPC', '验证预发布 VPC 的 Terraform 计划'],
+  ['Verify rollout readiness with Security', '与安全团队确认发布准备情况'],
+  ['Daily cloud spend variance check', '每日云费用偏差检查'],
+  ['Refine plugin CLI validation rules', '完善插件 CLI 校验规则'],
+  ['Update onboarding guide for Demo Office', '更新演示办公室入门指南'],
+  ['Sync 24h office stage telemetry', '同步 24 小时办公室舞台遥测'],
+  ['Audit staging OAuth token TTL', '审计预发布 OAuth 令牌有效期'],
+  ['Check Helm chart diff for worker pool', '检查工作线程池的 Helm 图表变更'],
+  ['Summarize weekly cost anomaly report', '汇总每周费用异常报告'],
+  ['Verify canary latency SLOs', '验证灰度发布延迟 SLO'],
+  ['Release checklist ready for approval', '发布清单待审批'],
+  ['Validate Terraform plan', '验证 Terraform 计划'],
+  ['Scan dependency lockfiles', '扫描依赖锁定文件'],
+  ['Collect test coverage summary', '收集测试覆盖率摘要'],
+  ['Check cluster node utilization', '检查集群节点利用率'],
+  ['Inspect build cache hit rate', '检查构建缓存命中率'],
+  ['Staging IAM policy least-privilege check', '预发布 IAM 策略最小权限检查'],
+  ['Coordinate v0.1.3 release checklist', '协调 v0.1.3 发布清单'],
+  ['VPC peering module upgrade', 'VPC 对等互联模块升级'],
+  ['Optimize staging NAT gateway idle cost', '优化预发布 NAT 网关闲置成本'],
+  ['Add Demo Office preview mode', '添加演示办公室预览模式'],
+  ['Draft release notes summary', '起草发布说明摘要'],
+  ['Canary rollout verification', '灰度发布验证'],
+  ['Should staging role restrict S3 list scope?', '预发布角色是否应限制 S3 列举范围？'],
+  ['Restrict to staging prefix', '限制为预发布路径前缀'],
+  ['Allow s3:ListBucket only for staging/* objects', '仅对 staging/* 对象允许 s3:ListBucket'],
+  ['Keep read-only bucket scope', '保持存储桶只读范围'],
+  ['Allow full bucket listing in staging', '允许预发布存储桶完整列举'],
+  ['Hourly Dependency Advisory Check', '每小时依赖安全公告检查'],
+  ['Daily Cloud Spend Digest', '每日云费用摘要'],
+  ['Staging Cluster Health Probe', '预发布集群健康探测'],
+  ['Release Docs Sync', '发布文档同步'],
+  ['Review staging IAM role diff', '审查预发布 IAM 角色变更'],
+  ['Can you verify the least-privilege diff on the staging role?', '能否确认预发布角色的最小权限变更？'],
+  ['Re: Review staging IAM role diff', '回复：审查预发布 IAM 角色变更'],
+  ['Verified: policy scope looks clean after S3 prefix narrowing.', '已确认：S3 前缀收窄后策略范围正常。'],
+  ['Need confirmation on canary traffic weight', '需要确认灰度流量比例'],
+  ['Should canary rollout start at 10% or 25%?', '灰度发布应从 10% 还是 25% 开始？'],
+  ['Deploy preview manifest ready', '预览部署清单已就绪'],
+  ['All staging checks passed; ready for rollout.', '所有预发布检查通过，可开始发布。'],
+  ['Weekly spend down 8.4% vs baseline', '本周费用较基线下降 8.4%'],
+  ['Idle staging workers scaled down cleanly.', '闲置的预发布工作者已正常缩容。'],
+  ['Terraform plan validated (0 destructive changes)', 'Terraform 计划验证通过（0 项破坏性变更）'],
+  ['Lockfile scan clean (0 critical advisories)', '锁定文件扫描正常（0 项严重公告）'],
+  ['Registry probe timeout', '镜像仓库探测超时'],
+]);
+
 function tx(text: string, locale: UiLocale): string {
-  if (locale !== 'ko') return text;
-  return KO_DEMO_TEXT.get(text) ?? text;
+  if (locale === 'ko') return KO_DEMO_TEXT.get(text) ?? text;
+  if (locale === 'zh-CN') return ZH_DEMO_TEXT.get(text) ?? text;
+  return text;
 }
 
 function txNullable(text: string | null, locale: UiLocale): string | null {
@@ -210,7 +270,9 @@ function formatDemoSnapshot(
       title: redactMode
         ? locale === 'ko'
           ? `비공개 작업 #${it.number}`
-          : `Private Item #${it.number}`
+          : locale === 'zh-CN'
+            ? `私密事项 #${it.number}`
+            : `Private Item #${it.number}`
         : scrubAll(tx(it.title, locale)),
       questionPrompt: redactMode ? null : txNullable(it.questionPrompt, locale),
       questionOptions: redactMode

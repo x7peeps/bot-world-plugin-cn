@@ -561,215 +561,213 @@ export function formatEventSummaries(
 ): [string, string] {
   const s = tStrings(locale);
   const isKo = locale === 'ko';
+  const isZh = locale === 'zh-CN';
   if (!event || typeof event !== 'object') {
     return [s.recordedEventFallback, s.recordedEventFallback];
   }
+  const pick = (ko: [string, string], zh: [string, string], en: [string, string]): [string, string] =>
+    isKo ? ko : isZh ? zh : en;
   switch (event.kind) {
     case 'Handoff': {
       const fromName = scrubAll(actorDisplayName(event.from, locale));
       const toName = scrubAll(actorDisplayName(event.to, locale));
       const subj = truncateChars(scrubAll(safeStr(event.subject)), 28);
-      if (isKo) {
-        const normal = subj.length === 0 ? `인계: ${fromName} → ${toName}` : `인계: ${subj}`;
-        const redacted = `${fromName} → ${toName}: 업무 인계`;
-        return [normal, redacted];
-      }
-      const normal = subj.length === 0 ? `Handoff: ${fromName} → ${toName}` : `Handoff: ${subj}`;
-      const redacted = `${fromName} → ${toName}: Task handoff`;
-      return [normal, redacted];
+      return pick(
+        [subj.length === 0 ? `인계: ${fromName} → ${toName}` : `인계: ${subj}`, `${fromName} → ${toName}: 업무 인계`],
+        [subj.length === 0 ? `交接：${fromName} → ${toName}` : `交接：${subj}`, `${fromName} → ${toName}：任务交接`],
+        [subj.length === 0 ? `Handoff: ${fromName} → ${toName}` : `Handoff: ${subj}`, `${fromName} → ${toName}: Task handoff`]
+      );
     }
     case 'Question': {
       const subj = truncateChars(scrubAll(safeStr(event.subject)), 26);
-      if (isKo) {
-        return [subj.length === 0 ? '? 질문' : `? ${subj}`, '? 질문'];
-      }
-      return [subj.length === 0 ? '? Question' : `? ${subj}`, '? Question'];
+      return pick(
+        [subj.length === 0 ? '? 질문' : `? ${subj}`, '? 질문'],
+        [subj.length === 0 ? '? 提问' : `? ${subj}`, '? 提问'],
+        [subj.length === 0 ? '? Question' : `? ${subj}`, '? Question']
+      );
     }
     case 'StatusReport': {
       const subj = truncateChars(scrubAll(safeStr(event.subject)), 26);
-      if (isKo) {
-        return [subj.length === 0 ? '상태 보고' : `보고: ${subj}`, '상태 보고'];
-      }
-      return [subj.length === 0 ? 'Status report' : `Report: ${subj}`, 'Status report'];
+      return pick(
+        [subj.length === 0 ? '상태 보고' : `보고: ${subj}`, '상태 보고'],
+        [subj.length === 0 ? '状态汇报' : `汇报：${subj}`, '状态汇报'],
+        [subj.length === 0 ? 'Status report' : `Report: ${subj}`, 'Status report']
+      );
     }
     case 'Reply': {
       const subj = truncateChars(scrubAll(safeStr(event.subject)), 26);
-      if (isKo) {
-        return [subj.length === 0 ? '회신 전달' : `회신: ${subj}`, '회신 전달'];
-      }
-      return [subj.length === 0 ? 'Reply sent' : `Reply: ${subj}`, 'Reply sent'];
+      return pick(
+        [subj.length === 0 ? '회신 전달' : `회신: ${subj}`, '회신 전달'],
+        [subj.length === 0 ? '已回复' : `回复：${subj}`, '已回复'],
+        [subj.length === 0 ? 'Reply sent' : `Reply: ${subj}`, 'Reply sent']
+      );
     }
     case 'WorkerStart': {
-      const cleanProv = localizeWorkerLabel(
-        scrubAll(safeStr(event.provider, s.workerGeneric)),
-        locale
-      );
+      const cleanProv = localizeWorkerLabel(scrubAll(safeStr(event.provider, s.workerGeneric)), locale);
       const rawTitle = safeNullableStr(event.taskTitle);
       const t = rawTitle && rawTitle.trim().length > 0 ? rawTitle : null;
-      const normal = isKo
-        ? t
-          ? `도우미(${cleanProv}): ${truncateChars(scrubAll(t), 22)}`
-          : `도우미 시작 (${cleanProv})`
-        : t
-          ? `Worker(${cleanProv}): ${truncateChars(scrubAll(t), 22)}`
-          : `Worker started (${cleanProv})`;
-      return [normal, s.workerNumbered(workerSeqHint)];
+      const title = t ? truncateChars(scrubAll(t), 22) : '';
+      return pick(
+        [t ? `도우미(${cleanProv}): ${title}` : `도우미 시작 (${cleanProv})`, s.workerNumbered(workerSeqHint)],
+        [t ? `子工作者(${cleanProv})：${title}` : `子工作者启动（${cleanProv}）`, s.workerNumbered(workerSeqHint)],
+        [t ? `Worker(${cleanProv}): ${title}` : `Worker started (${cleanProv})`, s.workerNumbered(workerSeqHint)]
+      );
     }
     case 'WorkerDone': {
       const rawSubj = safeStr(event.subject);
-      const subj =
-        rawSubj === '완료 보고' || rawSubj === 'Completed'
-          ? ''
-          : truncateChars(scrubAll(rawSubj), 24);
-      if (isKo) {
-        return [subj.length === 0 ? '완료 보고' : `완료: ${subj}`, '완료 보고'];
-      }
-      return [subj.length === 0 ? 'Completed' : `Done: ${subj}`, 'Completed'];
+      const subj = rawSubj === '완료 보고' || rawSubj === 'Completed' || rawSubj === '完成汇报' ? '' : truncateChars(scrubAll(rawSubj), 24);
+      return pick(
+        [subj.length === 0 ? '완료 보고' : `완료: ${subj}`, '완료 보고'],
+        [subj.length === 0 ? '完成汇报' : `完成：${subj}`, '完成汇报'],
+        [subj.length === 0 ? 'Completed' : `Done: ${subj}`, 'Completed']
+      );
     }
     case 'WorkerFailed': {
       const rawSubj = safeStr(event.subject);
-      const subj =
-        rawSubj === '작업 실패' || rawSubj === 'Task failed'
-          ? ''
-          : truncateChars(scrubAll(rawSubj), 24);
-      if (isKo) {
-        return [subj.length === 0 ? '작업 실패' : `실패: ${subj}`, '작업 실패'];
-      }
-      return [subj.length === 0 ? 'Task failed' : `Failed: ${subj}`, 'Task failed'];
+      const subj = rawSubj === '작업 실패' || rawSubj === 'Task failed' || rawSubj === '任务失败' ? '' : truncateChars(scrubAll(rawSubj), 24);
+      return pick(
+        [subj.length === 0 ? '작업 실패' : `실패: ${subj}`, '작업 실패'],
+        [subj.length === 0 ? '任务失败' : `失败：${subj}`, '任务失败'],
+        [subj.length === 0 ? 'Task failed' : `Failed: ${subj}`, 'Task failed']
+      );
     }
     case 'Escalation': {
       const rawReason = safeStr(event.reason);
-      const clean =
-        rawReason === '승인/개입 필요' || rawReason === '승인/차단' || rawReason === 'Needs approval'
-          ? ''
-          : truncateChars(scrubAll(rawReason), 24);
-      if (isKo) {
-        return [clean.length === 0 ? '승인/개입 필요' : `개입 필요: ${clean}`, '승인/개입 필요'];
-      }
-      return [clean.length === 0 ? 'Needs approval' : `Needs help: ${clean}`, 'Needs approval'];
+      const clean = rawReason === '승인/개입 필요' || rawReason === '승인/차단' || rawReason === 'Needs approval' || rawReason === '需要审批' ? '' : truncateChars(scrubAll(rawReason), 24);
+      return pick(
+        [clean.length === 0 ? '승인/개입 필요' : `개입 필요: ${clean}`, '승인/개입 필요'],
+        [clean.length === 0 ? '需要审批/介入' : `需要介入：${clean}`, '需要审批/介入'],
+        [clean.length === 0 ? 'Needs approval' : `Needs help: ${clean}`, 'Needs approval']
+      );
     }
     case 'ApprovalClosed':
-      return isKo ? ['승인 완료 · 재개', '재개'] : ['Approved · Resumed', 'Resumed'];
+      return pick(['승인 완료 · 재개', '재개'], ['已批准 · 已恢复', '已恢复'], ['Approved · Resumed', 'Resumed']);
     case 'ItemNeedsYou': {
       const num = safeNum(event.number);
       const cleanTitle = truncateChars(scrubAll(safeStr(event.title)), 22);
-      if (isKo) {
-        const normal =
-          cleanTitle.length === 0
-            ? `결정 대기 (#${num})`
-            : `결정 대기 (#${num}): ${cleanTitle}`;
-        return [normal, `결정 대기 (#${num})`];
-      }
-      const normal =
-        cleanTitle.length === 0
-          ? `Needs you (#${num})`
-          : `Needs you (#${num}): ${cleanTitle}`;
-      return [normal, `Needs you (#${num})`];
+      return pick(
+        [
+          cleanTitle.length === 0 ? `결정 대기 (#${num})` : `결정 대기 (#${num}): ${cleanTitle}`,
+          `결정 대기 (#${num})`,
+        ],
+        [
+          cleanTitle.length === 0 ? `需要你（#${num}）` : `需要你（#${num}）：${cleanTitle}`,
+          `需要你（#${num}）`,
+        ],
+        [
+          cleanTitle.length === 0 ? `Needs you (#${num})` : `Needs you (#${num}): ${cleanTitle}`,
+          `Needs you (#${num})`,
+        ]
+      );
     }
     case 'BossReplied': {
       const itemNumber = safeNullableNum(event.itemNumber);
       if (itemNumber !== null) {
-        return isKo
-          ? [`사장님 응답 (#${itemNumber})`, `사장님 응답 (#${itemNumber})`]
-          : [`Owner replied (#${itemNumber})`, `Owner replied (#${itemNumber})`];
+        return pick(
+          [`사장님 응답 (#${itemNumber})`, `사장님 응답 (#${itemNumber})`],
+          [`主人回复（#${itemNumber}）`, `主人回复（#${itemNumber}）`],
+          [`Owner replied (#${itemNumber})`, `Owner replied (#${itemNumber})`]
+        );
       }
       const subj = truncateChars(scrubAll(safeStr(event.subject)), 22);
-      if (isKo) {
-        return [subj.length === 0 ? '사장님 응답' : `사장님 응답: ${subj}`, '사장님 응답'];
-      }
-      return [subj.length === 0 ? 'Owner replied' : `Owner replied: ${subj}`, 'Owner replied'];
+      return pick(
+        [subj.length === 0 ? '사장님 응답' : `사장님 응답: ${subj}`, '사장님 응답'],
+        [subj.length === 0 ? '主人回复' : `主人回复：${subj}`, '主人回复'],
+        [subj.length === 0 ? 'Owner replied' : `Owner replied: ${subj}`, 'Owner replied']
+      );
     }
     case 'ItemDone': {
       const num = safeNum(event.number);
       const cleanTitle = truncateChars(scrubAll(safeStr(event.title)), 22);
-      if (isKo) {
-        const normal =
-          cleanTitle.length === 0
-            ? `항목 완료 (#${num})`
-            : `항목 완료 (#${num}): ${cleanTitle}`;
-        return [normal, `항목 완료 (#${num})`];
-      }
-      const normal =
-        cleanTitle.length === 0
-          ? `Item done (#${num})`
-          : `Item done (#${num}): ${cleanTitle}`;
-      return [normal, `Item done (#${num})`];
+      return pick(
+        [
+          cleanTitle.length === 0 ? `항목 완료 (#${num})` : `항목 완료 (#${num}): ${cleanTitle}`,
+          `항목 완료 (#${num})`,
+        ],
+        [
+          cleanTitle.length === 0 ? `事项完成（#${num}）` : `事项完成（#${num}）：${cleanTitle}`,
+          `事项完成（#${num}）`,
+        ],
+        [
+          cleanTitle.length === 0 ? `Item done (#${num})` : `Item done (#${num}): ${cleanTitle}`,
+          `Item done (#${num})`,
+        ]
+      );
     }
     case 'ItemCanceled': {
       const num = safeNum(event.number);
       const cleanTitle = truncateChars(scrubAll(safeStr(event.title)), 22);
-      if (isKo) {
-        const normal =
-          cleanTitle.length === 0
-            ? `항목 취소 (#${num})`
-            : `항목 취소 (#${num}): ${cleanTitle}`;
-        return [normal, `항목 취소 (#${num})`];
-      }
-      const normal =
-        cleanTitle.length === 0
-          ? `Item canceled (#${num})`
-          : `Item canceled (#${num}): ${cleanTitle}`;
-      return [normal, `Item canceled (#${num})`];
+      return pick(
+        [
+          cleanTitle.length === 0 ? `항목 취소 (#${num})` : `항목 취소 (#${num}): ${cleanTitle}`,
+          `항목 취소 (#${num})`,
+        ],
+        [
+          cleanTitle.length === 0 ? `事项取消（#${num}）` : `事项取消（#${num}）：${cleanTitle}`,
+          `事项取消（#${num}）`,
+        ],
+        [
+          cleanTitle.length === 0 ? `Item canceled (#${num})` : `Item canceled (#${num}): ${cleanTitle}`,
+          `Item canceled (#${num})`,
+        ]
+      );
     }
     case 'BotWorking': {
       const rawTool = safeNullableStr(event.tool);
       const t = rawTool && rawTool.trim().length > 0 ? rawTool : null;
-      if (isKo) {
-        return [t ? `작업 중 (${scrubAll(t)})` : '작업 중', '작업 중'];
-      }
-      return [t ? `Working (${scrubAll(t)})` : 'Working', 'Working'];
+      return pick(
+        [t ? `작업 중 (${scrubAll(t)})` : '작업 중', '작업 중'],
+        [t ? `工作中（${scrubAll(t)}）` : '工作中', '工作中'],
+        [t ? `Working (${scrubAll(t)})` : 'Working', 'Working']
+      );
     }
     case 'ToolChanged': {
       const rawTool = safeNullableStr(event.tool);
       const t = rawTool && rawTool.trim().length > 0 ? rawTool : null;
-      if (isKo) {
-        return [t ? `도구 전환: ${scrubAll(t)}` : '작업 중', '작업 중'];
-      }
-      return [t ? `Tool: ${scrubAll(t)}` : 'Working', 'Working'];
+      return pick(
+        [t ? `도구 전환: ${scrubAll(t)}` : '작업 중', '작업 중'],
+        [t ? `工具切换：${scrubAll(t)}` : '工作中', '工作中'],
+        [t ? `Tool: ${scrubAll(t)}` : 'Working', 'Working']
+      );
     }
     case 'BotIdle':
-      return isKo ? ['대기 중', '대기 중'] : ['Idle', 'Idle'];
+      return pick(['대기 중', '대기 중'], ['空闲', '空闲'], ['Idle', 'Idle']);
     case 'WaitingAnswer':
-      return isKo ? ['응답 대기', '응답 대기'] : ['Waiting for reply', 'Waiting for reply'];
+      return pick(['응답 대기', '응답 대기'], ['等待回复', '等待回复'], ['Waiting for reply', 'Waiting for reply']);
     case 'BotFailed': {
       const rawMsg = safeNullableStr(event.message);
       const trimmed = rawMsg && rawMsg.trim().length > 0 ? rawMsg.trim() : null;
       const m = trimmed ? localizeBotErrorMessage(trimmed, locale) : null;
-      if (isKo) {
-        return [m ? `오류: ${truncateChars(scrubAll(m), 24)}` : '오류 발생', '오류 발생'];
-      }
-      return [m ? `Error: ${truncateChars(scrubAll(m), 24)}` : 'Error occurred', 'Error occurred'];
+      return pick(
+        [m ? `오류: ${truncateChars(scrubAll(m), 24)}` : '오류 발생', '오류 발생'],
+        [m ? `错误：${truncateChars(scrubAll(m), 24)}` : '发生错误', '发生错误'],
+        [m ? `Error: ${truncateChars(scrubAll(m), 24)}` : 'Error occurred', 'Error occurred']
+      );
     }
     case 'AutomationRun': {
       const name = truncateChars(scrubAll(safeStr(event.automationName)), 20);
-      if (isKo) {
-        const normal = event.success
-          ? event.noReply
-            ? `정기 점검 이상 없음: ${name}`
-            : `정기 점검 완료: ${name}`
-          : `정기 점검 실패: ${name}`;
-        const redacted = event.success ? '정기 점검 완료' : '정기 점검 실패';
-        return [normal, redacted];
-      }
-      const normal = event.success
-        ? event.noReply
-          ? `Check OK: ${name}`
-          : `Check done: ${name}`
-        : `Check failed: ${name}`;
-      const redacted = event.success ? 'Automation done' : 'Automation failed';
-      return [normal, redacted];
+      const normalKo = event.success ? (event.noReply ? `정기 점검 이상 없음: ${name}` : `정기 점검 완료: ${name}`) : `정기 점검 실패: ${name}`;
+      const normalZh = event.success ? (event.noReply ? `定时检查正常：${name}` : `定时检查完成：${name}`) : `定时检查失败：${name}`;
+      const normalEn = event.success ? (event.noReply ? `Check OK: ${name}` : `Check done: ${name}`) : `Check failed: ${name}`;
+      return pick(
+        [normalKo, event.success ? '정기 점검 완료' : '정기 점검 실패'],
+        [normalZh, event.success ? '定时检查完成' : '定时检查失败'],
+        [normalEn, event.success ? 'Automation done' : 'Automation failed']
+      );
     }
     case 'BotPaused':
-      return isKo ? ['일시 정지', '일시 정지'] : ['Paused', 'Paused'];
+      return pick(['일시 정지', '일시 정지'], ['已暂停', '已暂停'], ['Paused', 'Paused']);
     case 'WorkerExited':
-      return isKo ? ['도우미 종료', '도우미 퇴장'] : ['Worker exited', 'Worker left'];
+      return pick(['도우미 종료', '도우미 퇴장'], ['子工作者退出', '子工作者离开'], ['Worker exited', 'Worker left']);
     case 'WorkerReleased':
-      return isKo ? ['도우미 퇴장', '도우미 퇴장'] : ['Worker left', 'Worker left'];
+      return pick(['도우미 퇴장', '도우미 퇴장'], ['子工作者离开', '子工作者离开'], ['Worker left', 'Worker left']);
     case 'BotJoined': {
       const cleanName = scrubAll(safeStr(event.botName));
-      return isKo
-        ? [`새 봇 합류: ${cleanName}`, `새 봇 합류 (${cleanName})`]
-        : [`Bot joined: ${cleanName}`, `Bot joined (${cleanName})`];
+      return pick(
+        [`새 봇 합류: ${cleanName}`, `새 봇 합류 (${cleanName})`],
+        [`新机器人加入：${cleanName}`, `新机器人加入（${cleanName}）`],
+        [`Bot joined: ${cleanName}`, `Bot joined (${cleanName})`]
+      );
     }
     default:
       return [s.recordedEventFallback, s.recordedEventFallback];

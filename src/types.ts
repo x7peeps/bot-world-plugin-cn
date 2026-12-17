@@ -760,6 +760,24 @@ export function botStatusLabel(status: BotActivityStatus, locale: UiLocale = 'en
         return '대기 중';
     }
   }
+  if (locale === 'zh-CN') {
+    switch (status.kind) {
+      case 'Paused':
+        return '已暂停';
+      case 'NeedsOwner':
+        return '需要你';
+      case 'Blocked':
+        return '审批·阻塞';
+      case 'WaitingAnswer':
+        return '等待回复';
+      case 'Working':
+        return '工作中';
+      case 'Error':
+        return '错误';
+      case 'Idle':
+        return '空闲';
+    }
+  }
   switch (status.kind) {
     case 'Paused':
       return 'Paused';

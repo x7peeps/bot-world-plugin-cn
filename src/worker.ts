@@ -514,6 +514,27 @@ export function buildStatusBarText(
     return redactMode ? s.statusBarOfflineRedacted : s.statusBarOffline;
   }
 
+  if (locale === 'zh-CN') {
+    if (redactMode) {
+      const parts = [s.statusBarBrand, s.statusBarRedactedTag, `工作中 ${workingCount}`];
+      if (activeWorkerCount > 0) parts.push(`子工作者 +${activeWorkerCount}`);
+      if (needsOwnerCount > 0) parts.push(`需要你 ${needsOwnerCount}`);
+      return parts.join(' · ');
+    }
+    if (needsOwnerCount > 0) {
+      const parts = [s.statusBarBrand, `需要你 ${needsOwnerCount}`];
+      if (workingCount > 0) parts.push(`工作中 ${workingCount}`);
+      if (activeWorkerCount > 0) parts.push(`子工作者 +${activeWorkerCount}`);
+      return parts.join(' · ');
+    }
+    if (workingCount > 0 || activeWorkerCount > 0) {
+      const parts = [s.statusBarBrand, `工作中 ${workingCount}`];
+      if (activeWorkerCount > 0) parts.push(`子工作者 +${activeWorkerCount}`);
+      return parts.join(' · ');
+    }
+    return `${s.statusBarBrand} · 空闲 ${botCount}`;
+  }
+
   if (locale === 'ko') {
     if (redactMode) {
       const parts = [s.statusBarBrand, s.statusBarRedactedTag, `작업 ${workingCount}`];
@@ -587,6 +608,17 @@ export function formatStatusBarParams(
       : workingCount > 0 || activeWorkerCount > 0
         ? 'accent'
         : 'neutral';
+
+  if (locale === 'zh-CN') {
+    const tooltip = redactMode
+      ? `隐藏模式已开启 · 工作中 ${workingCount} · 子工作者 ${activeWorkerCount} · 需要你 ${needsOwnerCount}`
+      : needsOwnerCount > 0
+        ? `需要你 ${needsOwnerCount} · 工作中 ${workingCount} · 活跃子工作者 ${activeWorkerCount}`
+        : workingCount > 0 || activeWorkerCount > 0
+          ? `工作中 ${workingCount} · 活跃子工作者 ${activeWorkerCount} · 机器人总数 ${botCount}`
+          : `机器人总数 ${botCount} · 全部空闲`;
+    return { id: 'bot-world-status', text, icon: 'bot', tone, tooltip };
+  }
 
   if (locale === 'ko') {
     const tooltip = redactMode
