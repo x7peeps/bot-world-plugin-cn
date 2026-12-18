@@ -641,6 +641,9 @@ export function formatStatusBarParams(
   return { id: 'bot-world-status', text, icon: 'bot', tone, tooltip };
 }
 
+/** Longest frame error line kept for the plugin logs. */
+const MAX_UI_ERROR_LOG_CHARS = 600;
+
 export class BotWorldWorkerController {
   private readonly orca: OrcaWorkerApi;
   private readonly cli: OrcaClient;
@@ -1604,6 +1607,25 @@ export class BotWorldWorkerController {
           languageSetting: this.prefs.languageSetting,
           locale: this.currentLocale(),
         };
+      }),
+
+      // A panel or editor frame reporting a render failure, so it reaches `orca plugin logs`
+      // instead of dying in a frame console nobody has open.
+      this.orca.panels.handle('botWorld.reportUiError', (input) => {
+        if (!input || typeof input !== 'object' || Array.isArray(input)) {
+          throw makeHostError('invalid_params', 'input must be an object');
+        }
+        const clean = stripDangerousKeys(input as Record<string, unknown>);
+        if (clean.surface !== 'panel' && clean.surface !== 'editor') {
+          throw makeHostError('invalid_params', 'surface must be panel or editor');
+        }
+        if (typeof clean.message !== 'string' || clean.message.length === 0) {
+          throw makeHostError('invalid_params', 'message must be a non-empty string');
+        }
+        const message = clean.message.replace(/\s+/g, ' ').trim().slice(0, MAX_UI_ERROR_LOG_CHARS);
+        // The text is the plugin's own; scrubbed anyway before it lands in a shared log.
+        this.orca.log(`bot-world ${clean.surface} error: ${scrubAll(message)}`);
+        return { logged: true };
       }),
 
       this.orca.panels.handle('botWorld.setTheme', async (input) => {

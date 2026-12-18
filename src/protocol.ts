@@ -69,6 +69,10 @@ declare module 'orca' {
       input: { language: LanguageSetting; hostLocale?: string };
       output: { languageSetting: LanguageSetting; locale: UiLocale };
     };
+    'botWorld.reportUiError': {
+      input: { surface: 'panel' | 'editor'; message: string };
+      output: { logged: boolean };
+    };
     'botWorld.sendQuickMessage': {
       input: { botId: string; message: string };
       output: QuickSendResponse;

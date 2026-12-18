@@ -101,6 +101,7 @@ const CHARACTER_SPECS_BY_LOCALE: Readonly<
 > = Object.freeze({
   en: buildCharacterSpecs('en'),
   ko: buildCharacterSpecs('ko'),
+  'zh-CN': buildCharacterSpecs('zh-CN'),
 });
 
 export const CHARACTER_SPECS: Readonly<Record<CharacterId, CharacterSpec>> =
@@ -154,6 +155,15 @@ const NAME_OVERRIDES = new Map<string, CharacterId>([
   ['bot world', 'bot_world'],
   ['bot-world', 'bot_world'],
   ['bot_world', 'bot_world'],
+  ['总管', 'ddochi'],
+  ['协调', 'ddochi'],
+  ['安全', 'security'],
+  ['成本', 'cost'],
+  ['工具', 'internal_tools'],
+  ['助理', 'personal_assist'],
+  ['助手', 'personal_assist'],
+  ['文档', 'doc_review'],
+  ['机器人世界', 'bot_world'],
 ]);
 
 type ThemeGeometry = {
@@ -304,6 +314,12 @@ const THEME_CONFIGS_BY_LOCALE: Readonly<Record<UiLocale, Readonly<Record<ThemeId
       cozy_cafe: buildThemeConfig('cozy_cafe', 'ko'),
       cyber_ops: buildThemeConfig('cyber_ops', 'ko'),
     }),
+    'zh-CN': Object.freeze({
+      startup_office: buildThemeConfig('startup_office', 'zh-CN'),
+      corporate_office: buildThemeConfig('corporate_office', 'zh-CN'),
+      cozy_cafe: buildThemeConfig('cozy_cafe', 'zh-CN'),
+      cyber_ops: buildThemeConfig('cyber_ops', 'zh-CN'),
+    }),
   });
 
 export const THEME_CONFIGS: Readonly<Record<ThemeId, ThemeConfig>> = THEME_CONFIGS_BY_LOCALE.en;
@@ -343,22 +359,22 @@ export function fnv1aHash(text: string): number {
 }
 
 const KEYWORD_CHARACTER_RULES: ReadonlyArray<readonly [CharacterId, RegExp]> = [
-  ['cost', /(?:cost|finops|billing|budget|비용|예산)/],
-  ['cve', /(?:cve|advisory|vuln|audit|scan|취약점|감사)/],
-  ['ddochi', /(?:coord|lead|orchestr|manager|dispatcher|조율|총괄|리더|팀장)/],
-  ['iac', /(?:(?:^|[^a-z])iac(?:$|[^a-z])|infra|terraform|pulumi|ansible|k8s|kubernetes|devops|인프라)/],
+  ['cost', /(?:cost|finops|billing|budget|비용|예산|成本|费用|预算|计费)/],
+  ['cve', /(?:cve|advisory|vuln|audit|scan|취약점|감사|漏洞)/],
+  ['ddochi', /(?:coord|lead|orchestr|manager|dispatcher|조율|총괄|리더|팀장|协调|统筹|总管|队长|调度)/],
+  ['iac', /(?:(?:^|[^a-z])iac(?:$|[^a-z])|infra|terraform|pulumi|ansible|k8s|kubernetes|devops|인프라|基础设施)/],
   [
     'security',
-    /(?:security|appsec|infosec|secops|(?:^|[^a-z])sec(?:$|[^a-z]|bot)|(?:^|[^a-z])o?auth(?!or)|guard|보안|인증)/,
+    /(?:security|appsec|infosec|secops|(?:^|[^a-z])sec(?:$|[^a-z]|bot)|(?:^|[^a-z])o?auth(?!or)|guard|보안|인증|安全|认证|鉴权)/,
   ],
   [
     'cloud_ops',
-    /(?:cloud|(?:^|[^a-z])ops(?:$|[^a-z])|(?:^|[^a-z])sre(?:$|[^a-z])|deploy|on-?call|monitor|운영|온콜)/,
+    /(?:cloud|(?:^|[^a-z])ops(?:$|[^a-z])|(?:^|[^a-z])sre(?:$|[^a-z])|deploy|on-?call|monitor|운영|온콜|云端|云平台|部署|监控|值班)/,
   ],
-  ['internal_tools', /(?:tool|(?:^|[^a-z])ci(?:$|[^a-z])|cicd|ci\/cd|build|(?:^|[^a-z])auto|도구|자동화)/],
-  ['doc_review', /(?:(?:^|[^a-z])docs?(?:$|[^a-z])|document|review|(?:^|[^a-z])qa(?:$|[^a-z])|(?:^|[^a-z])test|리뷰|문서)/],
-  ['personal_assist', /(?:assist|help|plan|note|(?:^|[^a-z])pm(?:$|[^a-z])|보조|기획)/],
-  ['bot_world', /(?:bot[\s_-]?world|(?:^|[^a-z])world(?:$|[^a-z])|월드)/],
+  ['internal_tools', /(?:tool|(?:^|[^a-z])ci(?:$|[^a-z])|cicd|ci\/cd|build|(?:^|[^a-z])auto|도구|자동화|工具|自动化|构建|流水线)/],
+  ['doc_review', /(?:(?:^|[^a-z])docs?(?:$|[^a-z])|document|review|(?:^|[^a-z])qa(?:$|[^a-z])|(?:^|[^a-z])test|리뷰|문서|文档|评审|审查|测试)/],
+  ['personal_assist', /(?:assist|help|plan|note|(?:^|[^a-z])pm(?:$|[^a-z])|보조|기획|助理|助手|日程|笔记)/],
+  ['bot_world', /(?:bot[\s_-]?world|(?:^|[^a-z])world(?:$|[^a-z])|월드|机器人世界)/],
 ];
 
 export function resolveCharacterId(botId: string, botName: string): CharacterId {

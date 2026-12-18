@@ -213,9 +213,22 @@ describe('zh-CN localization completeness and three-language toggle', () => {
       assert.ok(!src.includes("currentLocale() === 'ko' ? 'en' : 'ko'"), `${file} still has the old ko-only toggle`);
     }
     const chromeSrc = fs.readFileSync(path.join(import.meta.dirname, '..', 'shared/toolbar-chrome.ts'), 'utf8');
-    assert.ok(chromeSrc.includes("st.locale !== 'en'"), 'langBtn active state must cover zh-CN/ko/en');
-    assert.ok(chromeSrc.includes('languageTargetLabel('), 'langBtn label must show the next language');
-    assert.ok(UI_STRINGS['zh-CN'].shortcutSwitchLanguage.includes('中文 → English → 한국어'));
+    // The button names the language the page is in. 1.1.1 labelled it with the next language
+    // ("한" on an English page), which read as the page being one step behind.
+    assert.ok(
+      chromeSrc.includes("setButtonContent(chrome.langBtn, 'globe', isPanel ? undefined : s.langToggleText)"),
+      'langBtn label must name the current language'
+    );
+    assert.ok(!chromeSrc.includes('languageTargetLabel('), 'langBtn must not show the next language');
+    const expectedLabels: Record<'en' | 'ko' | 'zh-CN', string> = { en: 'EN', ko: '한글', 'zh-CN': '中文' };
+    for (const locale of ['en', 'ko', 'zh-CN'] as const) {
+      assert.equal(UI_STRINGS[locale].langToggleText, expectedLabels[locale], 'language button label');
+      assert.equal(
+        UI_STRINGS[locale].tipLanguage,
+        UI_STRINGS[locale].shortcutSwitchLanguage,
+        'tooltip and shortcuts list name the same action'
+      );
+    }
   });
 
   test('worker setLanguage RPC accepts zh-CN and persists it', async () => {

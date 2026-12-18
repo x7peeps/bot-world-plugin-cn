@@ -217,6 +217,12 @@ export class TooltipController {
     }
     this.tipEl.classList.add('bw-hidden');
     this.tipEl.setAttribute('aria-hidden', 'true');
+    if (wasVisible) {
+      // Drop the text with the tooltip: after a language switch a hidden bubble must not keep
+      // the previous language in the page.
+      this.textEl.textContent = '';
+      this.kbdEl.textContent = '';
+    }
   }
 
   private readonly handleMouseOver = (ev: MouseEvent): void => {

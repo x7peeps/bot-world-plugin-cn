@@ -38,10 +38,16 @@ export function getHostLocale(): string {
   return 'en';
 }
 
+/**
+ * Reads the `locale` entry of a per-language table. Falls back to English when a table has no
+ * entry for it, so an incomplete table can never crash the whole page (1.1.1 rendered zh-CN
+ * halfway and left the rest of the page in the previous language for exactly that reason).
+ */
 export function pickLocale<T>(byLocale: Readonly<Record<UiLocale, T>>, locale: UiLocale = 'en'): T {
-  if (locale === 'ko') return byLocale.ko;
-  if (locale === 'zh-CN') return byLocale['zh-CN'];
-  return byLocale.en;
+  // Own entry only: a key such as `'__proto__'` must fall through to English, not read
+  // `Object.prototype`.
+  const own = Object.hasOwn(byLocale, locale) ? byLocale[locale] : undefined;
+  return (own !== undefined ? own : byLocale.en) as T;
 }
 
 export function normalizeLanguageSetting(value: unknown): LanguageSetting {
@@ -178,6 +184,19 @@ export const CHARACTER_TEXTS: Readonly<Record<UiLocale, Readonly<Record<Characte
         roleHint: '모니터·UI',
       },
       worker_helper: { displayName: '도우미', shortName: '도우미', roleHint: '하위 작업 도우미' },
+    }),
+    'zh-CN': Object.freeze({
+      ddochi: { displayName: '猫头鹰', shortName: '猫头鹰', roleHint: '协调·队长' },
+      security: { displayName: '刺猬', shortName: '刺猬', roleHint: '安全·认证' },
+      iac: { displayName: '章鱼', shortName: '章鱼', roleHint: '基础设施·运维' },
+      cloud_ops: { displayName: '冰狐', shortName: '冰狐', roleHint: '云端·部署' },
+      cost: { displayName: '青蛙', shortName: '青蛙', roleHint: '成本·指标' },
+      internal_tools: { displayName: '浣熊', shortName: '浣熊', roleHint: '工具·自动化' },
+      personal_assist: { displayName: '企鹅', shortName: '企鹅', roleHint: '助理·文档' },
+      cve: { displayName: '侦探熊', shortName: '侦探熊', roleHint: '漏洞·审计' },
+      doc_review: { displayName: '羊驼', shortName: '羊驼', roleHint: '评审·QA' },
+      bot_world: { displayName: '猫咪机器人', shortName: '猫咪机器人', roleHint: '监控·UI' },
+      worker_helper: { displayName: '子工作者', shortName: '子工作者', roleHint: '子任务助手' },
     }),
   });
 
@@ -725,7 +744,7 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     redactOff: 'Redact',
     refresh: 'Refresh',
     langToggleText: 'EN',
-    langToggleTitle: 'Switch language (中文 → EN → 한국어)',
+    langToggleTitle: 'Interface language: English · Switch language',
     connecting: 'Connecting',
     offline: 'Offline',
     connectedBots: (count) => `Connected · ${count} ${count === 1 ? 'bot' : 'bots'}`,
@@ -869,7 +888,7 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     shortcutsClose: 'Close',
     shortcutToggleTheme: 'Toggle theme',
     shortcutToggleRedact: 'Toggle redact mode',
-    shortcutSwitchLanguage: 'Switch language (中文 → EN → 한국어)',
+    shortcutSwitchLanguage: 'Switch interface language',
     shortcutCycleAtmosphere: 'Cycle atmosphere',
     shortcutToggleDemo: 'Toggle demo office',
     shortcutTogglePlay: 'Play / Pause replay',
@@ -1181,7 +1200,7 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     tipPhoto: 'Save a PNG photo card of the current office state',
     tipReport: 'View 24h office digest & weekly trend',
     tipRedact: 'Mask sensitive bot names, tasks, tools, and logs',
-    tipLanguage: 'Switch interface language (中文 → EN → 한국어) [L]',
+    tipLanguage: 'Switch interface language',
     tipDemo: 'Preview Bot World with a simulated live office',
     tipShortcuts: 'Show keyboard shortcuts',
     tipRefresh: 'Poll live Orca status now',
@@ -1405,8 +1424,8 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     redactOn: '가림',
     redactOff: '가림',
     refresh: '새로고침',
-    langToggleText: '한',
-    langToggleTitle: '언어 전환 (中文 → EN → 한국어)',
+    langToggleText: '한글',
+    langToggleTitle: '표시 언어: 한국어 · 언어 전환',
     connecting: '연결 중',
     offline: '오프라인',
     connectedBots: (count) => `연결됨 · ${count}봇`,
@@ -1547,7 +1566,7 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     shortcutsClose: '닫기',
     shortcutToggleTheme: '사무실 테마 전환',
     shortcutToggleRedact: '가림 모드 전환',
-    shortcutSwitchLanguage: '언어 전환 (中文 → EN → 한국어)',
+    shortcutSwitchLanguage: '표시 언어 전환',
     shortcutCycleAtmosphere: '시간대 분위기 전환',
     shortcutToggleDemo: '데모 오피스 전환',
     shortcutTogglePlay: '리플레이 재생 / 일시정지',
@@ -1859,7 +1878,7 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     tipPhoto: '현재 사무실 상태를 PNG 포토 카드로 저장',
     tipReport: '24시간 사무실 리포트 및 주간 추이 보기',
     tipRedact: '민감한 봇 이름·작업·도구·메시지 가리기',
-    tipLanguage: '표시 언어 전환 (中文 → EN → 한국어) [L]',
+    tipLanguage: '표시 언어 전환',
     tipDemo: '가상 데모 오피스로 기능 미리보기',
     tipShortcuts: '키보드 단축키 목록 보기',
     tipRefresh: 'Orca 실시간 상태를 지금 다시 불러옵니다',
@@ -2083,8 +2102,8 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     redactOn: '隐藏敏感信息',
     redactOff: '隐藏敏感信息',
     refresh: '刷新',
-    langToggleText: '中',
-    langToggleTitle: '切换语言（中文 / EN / 한국어）· 当前：中文，下一语言：English',
+    langToggleText: '中文',
+    langToggleTitle: '界面语言：中文 · 切换语言',
     connecting: '连接中',
     offline: '离线',
     connectedBots: (count) => `已连接 · ${count} 个机器人`,
@@ -2222,7 +2241,7 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     shortcutsClose: '关闭',
     shortcutToggleTheme: '切换主题',
     shortcutToggleRedact: '切换隐藏模式',
-    shortcutSwitchLanguage: '切换语言（中文 → English → 한국어）',
+    shortcutSwitchLanguage: '切换界面语言',
     shortcutCycleAtmosphere: '切换氛围',
     shortcutToggleDemo: '切换演示办公室',
     shortcutTogglePlay: '播放 / 暂停回放',
@@ -2534,7 +2553,7 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     tipPhoto: '保存当前办公室状态的 PNG 照片卡',
     tipReport: '查看 24 小时办公室摘要与周趋势',
     tipRedact: '遮盖敏感的机器人名称、任务、工具和日志',
-    tipLanguage: '切换界面语言（中文 / EN / 한국어）· 快捷键 L',
+    tipLanguage: '切换界面语言',
     tipDemo: '用模拟实时办公室预览 Bot World',
     tipShortcuts: '显示键盘快捷键',
     tipRefresh: '立即轮询 Orca 实时状态',
@@ -2730,17 +2749,24 @@ export function tStrings(locale: UiLocale = 'en'): UiDictionary {
 export function localizeBotErrorMessage(message: string, locale: UiLocale = 'en'): string {
   const s = tStrings(locale);
   const trimmed = message.trim();
-  if (trimmed === 'Interrupted' || trimmed === '중단됨') {
+  // Worker snapshots and the 24h timeline keep the raw message, but values written by older
+  // versions or in another display language arrive here, so match every language's wording.
+  if (trimmed === 'Interrupted' || trimmed === '중단됨' || trimmed === '已中断') {
     return s.interruptedLabel;
   }
   if (
     trimmed === '자동화 실행 전달 실패' ||
     trimmed === 'Automation dispatch failed' ||
-    trimmed === 'Automation failed'
+    trimmed === 'Automation failed' ||
+    trimmed === '自动化失败'
   ) {
     return s.automationDispatchFailedLabel;
   }
-  if (trimmed === '오류 상세 가려짐' || trimmed === 'Error details hidden') {
+  if (
+    trimmed === '오류 상세 가려짐' ||
+    trimmed === 'Error details hidden' ||
+    trimmed === '错误详情已隐藏'
+  ) {
     return s.errorHiddenLabel;
   }
   return message;

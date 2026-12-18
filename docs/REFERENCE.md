@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.1.0`)
+# Bot World Technical Reference (`v1.1.2`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history.
 
@@ -155,8 +155,10 @@ orca plugin test . --json
 
 ---
 
-## Release History (`v0.1.0` → `v1.1.0`)
+## Release History (`v0.1.0` → `v1.1.2`)
 
+- **`v1.1.2`**: **One language per page** — fixes the three-language switch (`L`) of `v1.1.1`, which mixed languages: the zh-CN character and theme tables were missing (a zh-CN render crashed halfway and left the rest of the page in the previous language), the language button was labelled with the *next* language, and hidden controls (Broadcast bar, roam buttons, tooltips) kept the language they were first drawn in. The panel and editor now repaint once from the state the worker builds in the new language, every control follows the switch, and a render failure is written to `orca plugin logs` (`botWorld.reportUiError`) instead of being swallowed. The language button names the language shown: `中文` → `EN` → `한글` → `中文`.
+- **`v1.1.1`**: Simplified Chinese interface (`zh-CN`, the default `language` setting) and the three-language cycle for the language button and `L`.
 - **`v1.1.0`**: **Boss Raid & Pomodoro Co-op** (`X`, `bossRaidMode`: 4 pixel bosses, `15m`/`25m`/`50m` Pomodoro sprints, bot event attacks & owner clicks, isolated Practice Boss, Web Audio raid cues, `botWorld.raid.v1` non-PII stats, 24h Digest integration); **Git History Theater** (`Y`: 30s commit timelapse via opaque `repoId` + read-only `git log --numstat` with `shell: false` and zero emails, 24-commit Demo reel, `0.5x`/`1x`/`2x`/`4x` playback & scrubber, Redact masking, mutual exclusion); and **Quick Send & Needs You 1-Click Delivery Fix (`#1`)** (direct `orca agent send --id orca_session_id:<id> --text=<value> --json` replacing terminal-dependent `orca orchestration send`, plus automatic `orca bot chats open --focus` / `workspace:write` focus & clipboard copy fallback).
 - **`v1.0.0`**: Zero-layout-shift fixed-size toolbar (2-row 440px panel · single-row 1280px editor) & performance engine (parallel CLI polling, unchanged-snapshot fingerprint IPC suppression, 12s inactive-UI backoff, `ResizeObserver`, `visibilitychange` pause, offscreen backdrop cache, `DPR <= 2`, 3-tier Pocket Pet throttling, JPEG backdrops); opt-in **Needs You 1-Click Decision Reply** (`buildItemReplyArgs` / `botWorld.replyNeedsOwnerItem`, `allowQuickSend` default `false`, instant in Demo); **Stuck Bot Watchdog** (`StuckWatchdogTracker`, `stuckThresholdMin` default `15`, desk `⏳` badge, detail banner, 15m-cooldown Redact-safe OS alerts); and 24h Digest (`I`) **Daily Standup Markdown Export**.
 - **`v0.9.0`**: Creator Studio (`U`) for canvas-sanitized custom avatars, office backgrounds, and `.botworld-pack.json` sharing (`botWorld.creator.v1`); Broadcast Chroma-Key Pet Bar (`B`) with Green/Blue/Black/Charcoal keys & hover-reveal exit pill; universal native hover tooltips across every control; and Redact Mode (`R`) alias coverage across Pet/Broadcast/Quick Send/pills/filters/hover HUD/notifications.

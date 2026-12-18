@@ -9,7 +9,7 @@ import {
   isValidThemeId,
 } from '../src/types.ts';
 import { el } from './dom.ts';
-import { nextLanguageSetting, tStrings } from './i18n.ts';
+import { tStrings } from './i18n.ts';
 import {
   atmosphereIconName,
   setButtonContent,
@@ -20,16 +20,6 @@ import {
 import { setTooltip } from './tooltip.ts';
 
 export type ToolbarMode = 'panel' | 'editor';
-
-const LANGUAGE_TARGET_LABEL: Record<UiLocale, string> = {
-  'zh-CN': '中',
-  en: 'EN',
-  ko: '한',
-};
-
-function languageTargetLabel(currentLocale: UiLocale): string {
-  return LANGUAGE_TARGET_LABEL[nextLanguageSetting(currentLocale)];
-}
 
 export type ToolbarSyncState = {
   mode: ToolbarMode;
@@ -384,7 +374,7 @@ export function createToolbarChrome(
       onClick: () => handlers.onToggleLanguage(),
     },
     svgIcon('globe'),
-    ...(isPanel ? [] : [el('span', { className: 'bw-btn-label' }, languageTargetLabel(initialLocale))])
+    ...(isPanel ? [] : [el('span', { className: 'bw-btn-label' }, s.langToggleText)])
   ) as HTMLButtonElement;
 
   const demoBtn = el(
@@ -688,10 +678,11 @@ export function syncToolbarChrome(chrome: ToolbarChrome, st: ToolbarSyncState): 
   chrome.redactBtn.setAttribute('aria-label', s.redactToggleTitle);
   chrome.redactBtn.classList.toggle('bw-btn-warn', st.redactMode);
 
-  setButtonContent(chrome.langBtn, 'globe', isPanel ? undefined : languageTargetLabel(st.locale));
+  // The button names the language the page is in right now. 1.1.1 labelled it with the *next*
+  // language, which reads as the page being one step behind ("says Korean, shows English").
+  setButtonContent(chrome.langBtn, 'globe', isPanel ? undefined : s.langToggleText);
   setTooltip(chrome.langBtn, s.tipLanguage, 'L');
-  chrome.langBtn.setAttribute('aria-label', `${s.langToggleTitle} · ${s.langToggleText} → ${languageTargetLabel(st.locale)}`);
-  chrome.langBtn.classList.toggle('bw-btn-active', st.locale !== 'en');
+  chrome.langBtn.setAttribute('aria-label', s.langToggleTitle);
 
   setButtonContent(chrome.helpBtn, 'help-circle');
   setTooltip(chrome.helpBtn, s.tipShortcuts, '?');

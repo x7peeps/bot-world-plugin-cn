@@ -121,6 +121,7 @@ import {
   watchDocumentVisibility,
 } from '../shared/toolbar-chrome.ts';
 import { attachTooltips, setTooltip } from '../shared/tooltip.ts';
+import { reportUiError } from '../shared/ui-error.ts';
 import { resolveWeatherKind } from '../shared/weather.ts';
 import {
   cloneStarterTeamZones,
@@ -321,7 +322,7 @@ const toolbarChrome = createToolbarChrome('panel', initialLocale, {
   onToggleRaid: () => toggleRaidModal(),
   onToggleTheater: () => toggleTheaterModal(),
   onToggleRedact: () => void toggleRedact().catch(() => {}),
-  onToggleLanguage: () => void toggleLanguage().catch(() => {}),
+  onToggleLanguage: () => void toggleLanguage().catch((err) => reportUiError('panel', 'toggleLanguage', err)),
   onToggleDemo: () => {
     if (isDemoMode()) {
       exitDemoMode();
@@ -870,6 +871,10 @@ function updateRaidHudBadge(locale: UiLocale): void {
   const suppression = currentRaidSuppression();
   const engine = activeRaidEngine();
   if (suppression !== null || (!engine.activeBoss && !engine.isPomodoroActive())) {
+    // Copy follows the language while hidden, so the HUD never opens in the one it was built in.
+    raidHudBtn.textContent = s.raidHudCalm;
+    setTooltip(raidHudBtn, s.raidHudClickTip, 'X');
+    raidHudBtn.setAttribute('aria-label', s.raidHudClickTip);
     raidHudBtn.classList.add('bw-hidden');
     return;
   }
@@ -1573,16 +1578,22 @@ function toggleZonesVisibility(): void {
   renderUi();
 }
 
-function showStageToast(message: string): void {
-  stageToast.textContent = message;
-  stageToast.classList.remove('bw-hidden');
+/** How long a stage toast (photo saved, view switched, …) stays on screen. */
+const STAGE_TOAST_MS = 2200;
+
+function hideStageToast(): void {
   if (stageToastTimer !== null) {
     clearTimeout(stageToastTimer);
-  }
-  stageToastTimer = window.setTimeout(() => {
-    stageToast.classList.add('bw-hidden');
     stageToastTimer = null;
-  }, 2200);
+  }
+  stageToast.classList.add('bw-hidden');
+}
+
+function showStageToast(message: string): void {
+  hideStageToast();
+  stageToast.textContent = message;
+  stageToast.classList.remove('bw-hidden');
+  stageToastTimer = window.setTimeout(() => hideStageToast(), STAGE_TOAST_MS);
 }
 
 async function triggerPhotoCardSnapshot(): Promise<void> {
@@ -2338,10 +2349,20 @@ function toggleFollowCam(): void {
   renderUi();
 }
 
+let lastChromeLocale: UiLocale | null = null;
+
 function syncChromeLocale(locale: UiLocale): void {
   const s = tStrings(locale);
   const snap = currentDisplayedSnapshot();
   const botCount = Object.keys(snap.bots).length;
+  if (lastChromeLocale !== locale) {
+    // A tooltip or toast left on screen would keep showing the previous language.
+    lastChromeLocale = locale;
+    tooltipController.hide(false);
+    hideStageToast();
+  }
+  roamHighFiveBtn.textContent = s.roamHudHighFive;
+  roamCoffeeBtn.textContent = s.roamHudCoffee;
   syncToolbarChrome(toolbarChrome, {
     mode: 'panel',
     locale,
@@ -3265,6 +3286,16 @@ async function toggleLanguage(): Promise<void> {
       language: nextLanguage,
       hostLocale: getHostLocale(),
     });
+    // The worker rewrites everything it produces (event summaries, stuck alerts, redacted
+    // labels) in the new language. Paint once from that fresh state: repainting the old
+    // snapshot with new labels showed two languages until the fetch returned.
+    try {
+      const fresh = await orca.plugin.request('botWorld.getState', { locale: getHostLocale() });
+      applyIncomingPayload(fresh);
+      return;
+    } catch (err) {
+      reportUiError('panel', 'botWorld.getState after setLanguage', err);
+    }
     state.payload = {
       ...state.payload,
       languageSetting: res.languageSetting,
@@ -3272,10 +3303,8 @@ async function toggleLanguage(): Promise<void> {
     };
     livePayload = state.payload;
     renderUi();
-    const fresh = await orca.plugin.request('botWorld.getState', { locale: getHostLocale() });
-    applyIncomingPayload(fresh);
-  } catch {
-    // Ignore RPC failure
+  } catch (err) {
+    reportUiError('panel', 'botWorld.setLanguage', err);
   }
 }
 
@@ -3317,8 +3346,24 @@ async function triggerRefresh(): Promise<void> {
   }
 }
 
+/** How long the page may stay blank while the worker reports the saved language. */
+const FIRST_PAINT_FALLBACK_MS = 150;
+
+/**
+ * Paints the shell after a short delay unless cancelled first: a quick worker gets the page
+ * painted in the saved language straight away, a slow or missing one still gets a page.
+ * Returns the cancel function.
+ */
+function scheduleFallbackPaint(): () => void {
+  const timer = window.setTimeout(() => renderUi(), FIRST_PAINT_FALLBACK_MS);
+  return () => window.clearTimeout(timer);
+}
+
 async function boot(): Promise<void> {
-  renderUi();
+  // The first paint waits briefly for the saved language, so the page does not open in the
+  // Orca UI language and then flip.
+  const cancelFallbackPaint = scheduleFallbackPaint();
+  let stateApplied = false;
   reportUiActive(visibilityWatcher.isVisible());
   try {
     orca.on('theme', ({ colorScheme }) => {
@@ -3327,7 +3372,11 @@ async function boot(): Promise<void> {
     });
 
     orca.plugin.on('botWorld.stateUpdated', (payload) => {
-      applyIncomingPayload(payload);
+      try {
+        applyIncomingPayload(payload);
+      } catch (err) {
+        reportUiError('panel', 'botWorld.stateUpdated', err);
+      }
     });
 
     const initial = await orca.plugin.request('botWorld.getState', { locale: getHostLocale() });
@@ -3336,8 +3385,12 @@ async function boot(): Promise<void> {
     }
     void fetchLiveCreatorAssets().catch(() => {});
     applyIncomingPayload(initial);
-  } catch {
-    renderUi();
+    stateApplied = true;
+  } catch (err) {
+    reportUiError('panel', 'boot', err);
+  } finally {
+    cancelFallbackPaint();
+    if (!stateApplied) renderUi();
   }
 }
 
@@ -3609,4 +3662,4 @@ function cleanup(): void {
 window.addEventListener('beforeunload', cleanup);
 window.addEventListener('pagehide', cleanup);
 
-void boot().catch(() => {});
+void boot().catch((err) => reportUiError('panel', 'boot', err));

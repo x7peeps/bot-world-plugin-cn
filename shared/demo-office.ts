@@ -218,6 +218,8 @@ function formatDemoSnapshot(
       status = { ...status, prompt: tx(status.prompt, locale) };
     } else if (status.kind === 'Blocked' && status.reason) {
       status = { ...status, reason: tx(status.reason, locale) };
+    } else if (status.kind === 'Error' && status.message) {
+      status = { ...status, message: tx(status.message, locale) };
     }
 
     const statusLabel = botStatusLabel(status, locale);
@@ -346,6 +348,8 @@ function localizeWorldEvent(event: WorldEvent, locale: UiLocale): WorldEvent {
     case 'WorkerDone':
     case 'WorkerFailed':
       return { ...event, subject: tx(event.subject, locale) };
+    case 'BotFailed':
+      return event.message === null ? event : { ...event, message: tx(event.message, locale) };
     case 'Escalation':
       return { ...event, reason: tx(event.reason, locale) };
     case 'ItemNeedsYou':

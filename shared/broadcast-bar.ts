@@ -65,7 +65,7 @@ export class BroadcastBarController {
         className: 'bw-broadcast-mini-btn',
         onClick: options.onToggleRedact,
       },
-      'R'
+      ''
     ) as HTMLButtonElement;
 
     this.coffeeBtn = el(
@@ -105,7 +105,7 @@ export class BroadcastBarController {
         className: 'bw-broadcast-mini-btn bw-broadcast-exit-btn',
         onClick: options.onExit,
       },
-      'Exit'
+      ''
     ) as HTMLButtonElement;
 
     this.pill.appendChild(this.redactBtn);
@@ -146,9 +146,9 @@ export class BroadcastBarController {
         clearTimeout(this.hoverRevealTimer);
         this.hoverRevealTimer = null;
       }
-      return;
     }
 
+    // Copy follows the language even while the bar is hidden, so it never opens in an old one.
     const s = tStrings(options.locale);
     const needsCopyUpdate =
       this.lastLocale !== options.locale ||
