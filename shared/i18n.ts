@@ -1055,8 +1055,11 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
       if (reason === 'chat_unavailable') {
         return 'This bot has no live terminal and its chat tab could not be opened. Refresh and try again.';
       }
+      if (reason === 'session_mode') {
+        return 'This worker is a chat session with no terminal. Orca cannot open that session from here yet; use "↗ Workspace" to open its workspace.';
+      }
       if (reason === 'no_live_terminal' || reason === 'not_focused') {
-        return 'This bot has no live terminal to focus. Refresh or switch to its chat tab.';
+        return 'The terminal is not live: it may have closed, or this worker has none yet. Refresh and try again.';
       }
       if (reason === 'unavailable') {
         return 'Terminal focus is unavailable in this Orca host.';
@@ -1746,8 +1749,11 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
       if (reason === 'chat_unavailable') {
         return '이 봇에는 실시간 터미널이 없고 채팅 탭으로 이동하지 못했습니다. 새로고침한 뒤 다시 시도하세요.';
       }
+      if (reason === 'session_mode') {
+        return '이 워커는 채팅 세션으로 실행 중이며 터미널이 없습니다. Orca에서는 아직 여기서 이 세션을 바로 보여줄 수 없으니 ↗ 워크스페이스 버튼으로 워크스페이스를 여세요.';
+      }
       if (reason === 'no_live_terminal' || reason === 'not_focused') {
-        return '이 봇에는 포커스할 수 있는 실시간 터미널이 없습니다. 새로고침하거나 채팅 탭으로 전환하세요.';
+        return '포커스할 실시간 터미널이 없습니다. 터미널이 종료되었거나 이 워커에는 아직 없을 수 있습니다. 새로고침한 뒤 다시 시도하세요.';
       }
       if (reason === 'unavailable') {
         return '현재 Orca에서는 터미널 포커스를 지원하지 않습니다.';
@@ -2433,8 +2439,11 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
       if (reason === 'chat_unavailable') {
         return '该机器人当前没有可聚焦的终端，也无法打开会话标签页。请刷新状态后重试。';
       }
+      if (reason === 'session_mode') {
+        return '该工作者是会话模式，没有终端；Orca 暂不支持从这里直接打开它的会话，可点「↗ 工作区」进入它的工作区。';
+      }
       if (reason === 'no_live_terminal' || reason === 'not_focused') {
-        return '该机器人当前没有可聚焦的实时终端。请刷新状态或改用会话标签页。';
+        return '没有可聚焦的实时终端：它可能已关闭，或该工作者还没有终端。请刷新状态后重试。';
       }
       if (reason === 'unavailable') {
         return '当前 Orca 不支持终端聚焦。';

@@ -118,7 +118,7 @@ export function renderBotDetail(
     badges?: readonly OfficeBadgeId[];
     rpgProfile?: BotRpgProfile | null;
     onEquipProp?: (botId: string, propId: DeskPropId) => void;
-    onFocusTerminal?: (terminalId: string, botId?: string) => void;
+    onFocusTerminal?: (terminalId: string, botId?: string, workerId?: string) => void;
     onOpenWorkspace?: (workspaceId: string) => void;
     customAvatarUrl?: string | null;
     onUploadCustomAvatar?: (botId: string, file: File) => void;
@@ -288,7 +288,7 @@ export function renderBotDetail(
                 type: 'button',
                 className: 'bw-btn bw-btn-teleport',
                 tooltip: s.teleportTerminalTitle,
-                onClick: () => onFocusTerminal(jumpTerminalHandle, bot.id),
+                onClick: () => onFocusTerminal(jumpTerminalHandle, bot.id, jumpWorker.dispatchId),
               },
               s.teleportJumpActiveButton
             )
@@ -497,7 +497,7 @@ export function renderBotDetail(
                   type: 'button',
                   className: 'bw-btn bw-btn-teleport bw-btn-xs',
                   tooltip: s.teleportTerminalTitle,
-                  onClick: () => onFocusTerminal(jumpTerminalHandle, bot.id),
+                  onClick: () => onFocusTerminal(jumpTerminalHandle, bot.id, jumpWorker.dispatchId),
                 },
                 s.needsYouJumpTerminal
               )
@@ -518,7 +518,7 @@ export function renderBotDetail(
                 type: 'button',
                 className: 'bw-btn bw-btn-teleport bw-btn-xs',
                 tooltip: s.teleportTerminalTitle,
-                onClick: () => onFocusTerminal(jumpTerminalHandle, bot.id),
+                onClick: () => onFocusTerminal(jumpTerminalHandle, bot.id, jumpWorker.dispatchId),
               },
               s.needsYouJumpTerminal
             )
@@ -923,7 +923,7 @@ export function renderBotDetail(
                         type: 'button',
                         className: 'bw-btn bw-btn-teleport',
                         tooltip: s.teleportTerminalTitle,
-                        onClick: () => onFocusTerminal(termHandle, w.parentBotId ?? bot.id),
+                        onClick: () => onFocusTerminal(termHandle, w.parentBotId ?? bot.id, w.dispatchId),
                       },
                       s.teleportTerminalButton
                     )

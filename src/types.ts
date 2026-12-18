@@ -1137,6 +1137,7 @@ export type FocusTerminalResponse = {
     | 'unavailable'
     | 'not_focused'
     | 'no_live_terminal'
+    | 'session_mode'
     | 'chat_focused'
     | 'chat_unavailable'
     | string;

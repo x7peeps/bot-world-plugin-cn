@@ -1039,6 +1039,7 @@ describe('i18n localization across English and Korean', () => {
       UI_STRINGS.ko.teleportFailedToast('chat_focused'),
       UI_STRINGS.ko.teleportFailedToast('chat_unavailable'),
       UI_STRINGS.ko.teleportFailedToast('no_live_terminal'),
+      UI_STRINGS.ko.teleportFailedToast('session_mode'),
       UI_STRINGS.ko.deliveryErrorGeneric,
     ];
     for (const sample of koSamples) {
@@ -1058,5 +1059,15 @@ describe('i18n localization across English and Korean', () => {
     assert.ok(tStrings('en').teleportFailedToast('chat_focused').includes('chat tab'));
     assert.ok(tStrings('ko').teleportFailedToast('chat_focused').includes('채팅 탭'));
     assert.doesNotMatch(zh.teleportFailedToast('no live terminal has this id'), /no live terminal/i);
+
+    // Structured-chat workers (structworker_…) have no terminal: say so, never a raw error.
+    assert.ok(zh.teleportFailedToast('session_mode').includes('会话模式'));
+    assert.ok(zh.teleportFailedToast('session_mode').includes('工作区'));
+    assert.ok(tStrings('en').teleportFailedToast('session_mode').includes('chat session'));
+    assert.ok(tStrings('ko').teleportFailedToast('session_mode').includes('채팅 세션'));
+    for (const reason of ['session_mode', 'no_live_terminal', 'not_focused']) {
+      assert.doesNotMatch(tStrings('en').teleportFailedToast(reason), /no live terminal|unable to jump \(/i);
+      assert.doesNotMatch(tStrings('ko').teleportFailedToast(reason), /no live terminal|이동하지 못했습니다 \(/i);
+    }
   });
 });

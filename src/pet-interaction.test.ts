@@ -2,6 +2,7 @@ import { assert, describe, hostError, mockHost, mountWorker, test } from 'orca/t
 import { renderBotDetail } from '../shared/bot-detail-view.ts';
 import { createDemoOfficeSession } from '../shared/demo-office.ts';
 import { getThemeConfig } from '../shared/assets-catalog.ts';
+import { tStrings } from '../shared/i18n.ts';
 import { MotionDirector } from '../shared/motion.ts';
 import {
   MAX_PET_PARTICLES,
@@ -364,14 +365,15 @@ describe('Bot World v0.7.0 — Pocket Pet & Interaction', () => {
   test('Worker RPCs enforce allowQuickSend opt-in, unknown bot refusal, 2s cooldown, viewMode validation, and graceful teleport', async () => {
     const snap = makePetSnapshot();
     const client = createWorkerMockClient(snap);
-    client.terminalList = async () => ({
-      ok: true,
-      result: {
-        terminals: [
-          { handle: 'term_live_replacement', worktreeId: 'wt_worker_99', verdict: 'live' },
-        ],
-      },
-    });
+    const liveTerminals: Array<{ handle: string; worktreeId: string }> = [];
+    let terminalListCalls = 0;
+    client.terminalList = async () => {
+      terminalListCalls += 1;
+      return {
+        ok: true,
+        result: { terminals: liveTerminals.map((t) => ({ ...t, verdict: 'live' })) },
+      };
+    };
     let clockMs = 10_000;
     const sentCalls: Array<{ sessionId: string; message: string }> = [];
     const openCalls: Array<{ chatId: string; botName: string }> = [];
@@ -612,16 +614,86 @@ describe('Bot World v0.7.0 — Pocket Pet & Interaction', () => {
       assert.equal(noContext.reason, 'chat_unavailable');
       assert.doesNotMatch(noContext.reason ?? '', /no live terminal has this id/i);
 
-      // A stale worker handle is retried against the live terminal list before giving up.
+      // A structured-chat worker (structworker_…) is a chat session with no terminal: it is never
+      // sent to terminal.focus and no terminal elsewhere is substituted for it.
+      const focusCallsBefore = host.callsOf('terminal.focus').length;
+      const listCallsBefore = terminalListCalls;
+      const structured = await worker.request('botWorld.focusTerminal', {
+        terminalId: 'structworker_000a4142-69cc-487b-9414-39e7c352f8fd',
+        botId: 'bot-work',
+        workerId: 'w-live-1',
+      });
+      assert.deepEqual(structured, { ok: true, focused: false, reason: 'session_mode' });
+      assert.equal(host.callsOf('terminal.focus').length, focusCallsBefore);
+      assert.equal(terminalListCalls, listCallsBefore);
+      assert.doesNotMatch(tStrings('zh-CN').teleportFailedToast(structured.reason), /no live terminal|无法跳转（/i);
+
+      // Bot-level jump whose active worker is a structured chat: prompt only.
+      const botLevelStructured = await worker.request('botWorld.focusTerminal', {
+        terminalId: 'structworker_000a4142-69cc-487b-9414-39e7c352f8fd',
+        botId: 'bot-work',
+      });
+      assert.deepEqual(botLevelStructured, { ok: true, focused: false, reason: 'session_mode' });
+      assert.equal(host.callsOf('terminal.focus').length, focusCallsBefore);
+
+      // A stale terminal handle is replaced only by a live terminal in the CLICKED worker's own
+      // worktree. A sibling worker of the same bot sits in another worktree.
+      const focusLog: string[] = [];
       host.respond('terminal.focus', ({ terminalId }: { terminalId?: string }) => {
-        if (terminalId === 'term_live_replacement') return { focused: true };
+        focusLog.push(terminalId ?? '');
+        if (liveTerminals.some((t) => t.handle === terminalId)) return { focused: true };
         throw hostError('action_failed', 'no live terminal has this id');
       });
-      const staleTarget = await worker.request('botWorld.focusTerminal', {
+      snap.workers['w-sibling'] = {
+        ...snap.workers['w-live-1'],
+        dispatchId: 'w-sibling',
+        taskId: 't-2',
+        terminalHandle: 'term_sibling_99',
+        worktreeId: 'wt_sibling_99',
+      };
+      await controller.runPollTick(true);
+
+      // Only the sibling worktree has a live terminal: no cross-worktree jump.
+      liveTerminals.push({ handle: 'term_sibling_live', worktreeId: 'wt_sibling_99' });
+      focusLog.length = 0;
+      const noSameWorktree = await worker.request('botWorld.focusTerminal', {
+        terminalId: 'term_worker_99',
+        botId: 'bot-work',
+        workerId: 'w-live-1',
+      });
+      assert.deepEqual(noSameWorktree, { ok: false, focused: false, reason: 'no_live_terminal' });
+      assert.deepEqual(focusLog, ['term_worker_99']);
+      assert.doesNotMatch(tStrings('zh-CN').teleportFailedToast(noSameWorktree.reason), /no live terminal|无法跳转（/i);
+
+      // The clicked worker's own worktree has a live terminal: it is focused.
+      liveTerminals.push({ handle: 'term_same_worktree', worktreeId: 'wt_worker_99' });
+      focusLog.length = 0;
+      const sameWorktree = await worker.request('botWorld.focusTerminal', {
+        terminalId: 'term_worker_99',
+        botId: 'bot-work',
+        workerId: 'w-live-1',
+      });
+      assert.deepEqual(sameWorktree, { ok: true, focused: true });
+      assert.deepEqual(focusLog, ['term_worker_99', 'term_same_worktree']);
+
+      // Without workerId the worker is found by its handle.
+      focusLog.length = 0;
+      const byHandle = await worker.request('botWorld.focusTerminal', {
         terminalId: 'term_worker_99',
         botId: 'bot-work',
       });
-      assert.deepEqual(staleTarget, { ok: true, focused: true });
+      assert.deepEqual(byHandle, { ok: true, focused: true });
+      assert.deepEqual(focusLog, ['term_worker_99', 'term_same_worktree']);
+
+      // An unknown worker or handle gets the friendly prompt and no substitute terminal.
+      focusLog.length = 0;
+      const unknownWorker = await worker.request('botWorld.focusTerminal', {
+        terminalId: 'term_unknown',
+        botId: 'bot-work',
+        workerId: 'w-missing',
+      });
+      assert.deepEqual(unknownWorker, { ok: false, focused: false, reason: 'no_live_terminal' });
+      assert.deepEqual(focusLog, ['term_unknown']);
     } finally {
       await worker.deactivate();
     }
@@ -839,6 +911,7 @@ describe('Bot World v0.7.0 — Pocket Pet & Interaction', () => {
       const snap = makePetSnapshot();
       let focusedTerm = '';
       let focusedBotId: string | undefined;
+      let focusedWorkerId: string | undefined;
       let openedWs = '';
       renderBotDetail(detailRoot as unknown as HTMLElement, {
         snapshot: snap,
@@ -847,9 +920,10 @@ describe('Bot World v0.7.0 — Pocket Pet & Interaction', () => {
         botAppearances: {},
         locale: 'en',
         onSelectCharacter: () => {},
-        onFocusTerminal: (id, botId) => {
+        onFocusTerminal: (id, botId, workerId) => {
           focusedTerm = id;
           focusedBotId = botId;
+          focusedWorkerId = workerId;
         },
         onOpenWorkspace: (id) => {
           openedWs = id;
@@ -866,10 +940,12 @@ describe('Bot World v0.7.0 — Pocket Pet & Interaction', () => {
       wsBtn.listeners['click']?.[0]?.();
       assert.equal(focusedTerm, 'term_worker_99');
       assert.equal(focusedBotId, 'bot-work');
+      assert.equal(focusedWorkerId, 'w-live-1');
       assert.equal(openedWs, 'wt_worker_99');
       jumpBtn.listeners['click']?.[0]?.();
       assert.equal(focusedTerm, 'term_worker_99');
       assert.equal(focusedBotId, 'bot-work');
+      assert.equal(focusedWorkerId, 'w-live-1');
     } finally {
       g.document = prevDoc;
       g.Node = prevNode;
