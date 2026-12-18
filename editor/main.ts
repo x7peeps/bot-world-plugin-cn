@@ -2959,7 +2959,8 @@ function renderSidePanelsIfNeeded(
       onEquipProp: (botId, propId) => void equipBotDeskProp(botId, propId).catch(() => {}),
       onStartDemo: demoActive ? undefined : enterDemoMode,
       onSelectCharacter: (botId, charId) => void setBotAppearance(botId, charId).catch(() => {}),
-      onFocusTerminal: (terminalId) => void focusTerminal(terminalId).catch(() => {}),
+      onFocusTerminal: (terminalId, botId) =>
+        void focusTerminal(terminalId, botId).catch(() => {}),
       onOpenWorkspace: (workspaceId) => void openWorkspace(workspaceId).catch(() => {}),
       customAvatarUrl,
       onUploadCustomAvatar: (botId, file) => void handleUploadCustomAvatar(botId, file).catch(() => {}),
@@ -3497,14 +3498,14 @@ async function exitBroadcastMode(): Promise<void> {
   await setViewModeValue(state.lastNonBroadcastViewMode);
 }
 
-async function focusTerminal(terminalId: string): Promise<void> {
+async function focusTerminal(terminalId: string, botId?: string): Promise<void> {
   const s = tStrings(currentLocale());
   if (isDemoMode()) {
     showStageToast(s.demoTeleportTerminalToast);
     return;
   }
   try {
-    const res = await orca.plugin.request('botWorld.focusTerminal', { terminalId });
+    const res = await orca.plugin.request('botWorld.focusTerminal', { terminalId, botId });
     if (!res.ok || !res.focused) {
       showStageToast(s.teleportFailedToast(res.reason));
     }

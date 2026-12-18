@@ -1036,6 +1036,9 @@ describe('i18n localization across English and Korean', () => {
       UI_STRINGS.ko.deliveryErrorTimeout,
       UI_STRINGS.ko.deliveryErrorCliUnavailable,
       UI_STRINGS.ko.deliveryErrorRequestFailed,
+      UI_STRINGS.ko.teleportFailedToast('chat_focused'),
+      UI_STRINGS.ko.teleportFailedToast('chat_unavailable'),
+      UI_STRINGS.ko.teleportFailedToast('no_live_terminal'),
       UI_STRINGS.ko.deliveryErrorGeneric,
     ];
     for (const sample of koSamples) {
@@ -1045,5 +1048,15 @@ describe('i18n localization across English and Korean', () => {
         `Forbidden literal-translation pattern found in Korean string: ${sample}`
       );
     }
+  });
+
+  test('teleport failures show stable localized guidance instead of raw host errors', () => {
+    const zh = tStrings('zh-CN');
+    assert.ok(zh.teleportFailedToast('no_live_terminal').includes('没有可聚焦的实时终端'));
+    assert.ok(zh.teleportFailedToast('chat_focused').includes('会话标签页'));
+    assert.ok(zh.teleportFailedToast('chat_unavailable').includes('刷新状态'));
+    assert.ok(tStrings('en').teleportFailedToast('chat_focused').includes('chat tab'));
+    assert.ok(tStrings('ko').teleportFailedToast('chat_focused').includes('채팅 탭'));
+    assert.doesNotMatch(zh.teleportFailedToast('no live terminal has this id'), /no live terminal/i);
   });
 });

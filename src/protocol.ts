@@ -82,7 +82,7 @@ declare module 'orca' {
       output: ItemReplyResponse;
     };
     'botWorld.focusTerminal': {
-      input: { terminalId: string };
+      input: { terminalId: string; botId?: string };
       output: FocusTerminalResponse;
     };
     'botWorld.openWorkspace': {

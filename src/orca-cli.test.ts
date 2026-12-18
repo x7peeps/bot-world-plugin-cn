@@ -69,6 +69,7 @@ describe('OrcaCli security & argument validation', () => {
     assertAllowedSubcommand(['bot', 'item', 'list', '--bot', 'Ops Lead', '--json']);
     assertAllowedSubcommand(['bot', 'item', 'list', '--bot', 'Ops Lead', '--all', '--json']);
     assertAllowedSubcommand(['worktree', 'ps', '--since', '24h', '--json']);
+    assertAllowedSubcommand(['terminal', 'list', '--json']);
     assertAllowedSubcommand(['orchestration', 'inbox', '--limit', '30', '--full', '--json']);
     assertAllowedSubcommand(['orchestration', 'worker-list', '--limit', '100', '--full', '--json']);
     assertAllowedSubcommand(['orchestration', 'run-list', '--full', '--json']);

@@ -364,6 +364,14 @@ describe('Bot World v0.7.0 — Pocket Pet & Interaction', () => {
   test('Worker RPCs enforce allowQuickSend opt-in, unknown bot refusal, 2s cooldown, viewMode validation, and graceful teleport', async () => {
     const snap = makePetSnapshot();
     const client = createWorkerMockClient(snap);
+    client.terminalList = async () => ({
+      ok: true,
+      result: {
+        terminals: [
+          { handle: 'term_live_replacement', worktreeId: 'wt_worker_99', verdict: 'live' },
+        ],
+      },
+    });
     let clockMs = 10_000;
     const sentCalls: Array<{ sessionId: string; message: string }> = [];
     const openCalls: Array<{ chatId: string; botName: string }> = [];
@@ -566,6 +574,54 @@ describe('Bot World v0.7.0 — Pocket Pet & Interaction', () => {
       const refusedTerm = await worker.request('botWorld.focusTerminal', { terminalId: 'term_worker_99' });
       assert.equal(refusedTerm.ok, false);
       assert.equal(refusedTerm.focused, false);
+
+      // Terminal teleport resolves chat/session targets through the bot chat tab instead of
+      // calling terminal.focus with an id the host cannot focus.
+      host.respond('terminal.focus', () => {
+        throw hostError('action_failed', 'no live terminal has this id');
+      });
+      openChatShouldFail = false;
+      const openCallsBeforeTeleport = openCalls.length;
+      const chatTarget = await worker.request('botWorld.focusTerminal', {
+        terminalId: 'orca_session_id:chat-work',
+        botId: 'bot-work',
+      });
+      assert.deepEqual(chatTarget, { ok: true, focused: false, reason: 'chat_focused' });
+      assert.deepEqual(openCalls.slice(openCallsBeforeTeleport), [
+        { chatId: 'chat-work', botName: 'Ops Lead' },
+      ]);
+
+      openChatShouldFail = true;
+      const unavailableChat = await worker.request('botWorld.focusTerminal', {
+        terminalId: 'orca_session_id:chat-work',
+        botId: 'bot-work',
+      });
+      assert.deepEqual(unavailableChat, { ok: true, focused: false, reason: 'chat_unavailable' });
+
+      const missingBot = await worker.request('botWorld.focusTerminal', {
+        terminalId: 'orca_session_id:chat-work',
+        botId: 'unknown-bot',
+      });
+      assert.deepEqual(missingBot, { ok: true, focused: false, reason: 'chat_unavailable' });
+
+      const noContext = await worker.request('botWorld.focusTerminal', {
+        terminalId: 'orca_session_id:unknown-chat',
+      });
+      assert.equal(noContext.ok, true);
+      assert.equal(noContext.focused, false);
+      assert.equal(noContext.reason, 'chat_unavailable');
+      assert.doesNotMatch(noContext.reason ?? '', /no live terminal has this id/i);
+
+      // A stale worker handle is retried against the live terminal list before giving up.
+      host.respond('terminal.focus', ({ terminalId }: { terminalId?: string }) => {
+        if (terminalId === 'term_live_replacement') return { focused: true };
+        throw hostError('action_failed', 'no live terminal has this id');
+      });
+      const staleTarget = await worker.request('botWorld.focusTerminal', {
+        terminalId: 'term_worker_99',
+        botId: 'bot-work',
+      });
+      assert.deepEqual(staleTarget, { ok: true, focused: true });
     } finally {
       await worker.deactivate();
     }
@@ -782,6 +838,7 @@ describe('Bot World v0.7.0 — Pocket Pet & Interaction', () => {
       const detailRoot = new FakeElement('div');
       const snap = makePetSnapshot();
       let focusedTerm = '';
+      let focusedBotId: string | undefined;
       let openedWs = '';
       renderBotDetail(detailRoot as unknown as HTMLElement, {
         snapshot: snap,
@@ -790,8 +847,9 @@ describe('Bot World v0.7.0 — Pocket Pet & Interaction', () => {
         botAppearances: {},
         locale: 'en',
         onSelectCharacter: () => {},
-        onFocusTerminal: (id) => {
+        onFocusTerminal: (id, botId) => {
           focusedTerm = id;
+          focusedBotId = botId;
         },
         onOpenWorkspace: (id) => {
           openedWs = id;
@@ -807,7 +865,11 @@ describe('Bot World v0.7.0 — Pocket Pet & Interaction', () => {
       termBtn.listeners['click']?.[0]?.();
       wsBtn.listeners['click']?.[0]?.();
       assert.equal(focusedTerm, 'term_worker_99');
+      assert.equal(focusedBotId, 'bot-work');
       assert.equal(openedWs, 'wt_worker_99');
+      jumpBtn.listeners['click']?.[0]?.();
+      assert.equal(focusedTerm, 'term_worker_99');
+      assert.equal(focusedBotId, 'bot-work');
     } finally {
       g.document = prevDoc;
       g.Node = prevNode;

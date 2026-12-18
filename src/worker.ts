@@ -188,6 +188,21 @@ export type ItemReplyFn = (
 export type OpenBotChatFn = (chatId: string, botName: string) => Promise<CliEnvelope<unknown>>;
 export const QUICK_SEND_COOLDOWN_MS = 2_000;
 
+const STALE_TERMINAL_ERROR_RE = /no live terminal has this id|terminal_handle_stale|terminal_gone|terminal_not_found|terminal_exited/i;
+const SESSION_TARGET_PREFIXES = ['orca_session_id:', 'chat:'] as const;
+
+function isStaleTerminalTargetError(message: string): boolean {
+  return STALE_TERMINAL_ERROR_RE.test(message);
+}
+
+function isSessionLikeTargetId(targetId: string): boolean {
+  return SESSION_TARGET_PREFIXES.some((prefix) => targetId.startsWith(prefix));
+}
+
+function resolveChatIdFromTarget(targetId: string): string {
+  return targetId.replace(/^chat:/, '').replace(/^orca_session_id:/, '');
+}
+
 function validateHostTargetId(raw: unknown, fieldName: string): string {
   if (typeof raw !== 'string') {
     throw makeHostError('invalid_params', `Invalid ${fieldName}`);
@@ -1355,6 +1370,42 @@ export class BotWorldWorkerController {
     };
   }
 
+  private async resolveLiveTerminalHandle(
+    requestedHandle: string,
+    bot: BotState | null
+  ): Promise<string | null> {
+    const snapshot = this.session.getLatestSnapshot();
+    const workerCandidates = Object.values(snapshot.workers)
+      .filter((worker) => {
+        if (bot && worker.parentBotId !== bot.id && worker.parentBotName !== bot.name) return false;
+        return isWorkerActive(worker) || worker.liveness === 'Live';
+      })
+      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+    const worktreeIds = workerCandidates
+      .map((worker) => worker.worktreeId)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0);
+    if (worktreeIds.length === 0 || !this.cli.terminalList) return null;
+    try {
+      const env = await this.cli.terminalList();
+      const rows = Array.isArray(env.result) ? env.result : (env.result as { terminals?: unknown })?.terminals;
+      if (!Array.isArray(rows)) return null;
+      const handles = rows
+        .map((row) => {
+          if (!row || typeof row !== 'object') return null;
+          const record = row as { handle?: unknown; id?: unknown; worktreeId?: unknown; verdict?: unknown };
+          const handle = typeof record.handle === 'string' ? record.handle : record.id;
+          if (typeof handle !== 'string' || handle.length === 0) return null;
+          if (record.verdict !== undefined && record.verdict !== 'live') return null;
+          const worktreeId = typeof record.worktreeId === 'string' ? record.worktreeId : null;
+          return worktreeId && worktreeIds.includes(worktreeId) ? handle : null;
+        })
+        .filter((handle): handle is string => handle !== null && handle !== requestedHandle);
+      return handles[0] ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   private async updateStatusBar(): Promise<void> {
     if (!this.orca.host.has('statusBar.update')) return;
     try {
@@ -1708,17 +1759,45 @@ export class BotWorldWorkerController {
         }
         const clean = stripDangerousKeys(input as Record<string, unknown>);
         const terminalId = validateHostTargetId(clean.terminalId, 'terminalId');
-        if (!this.orca.host.has('terminal.focus')) {
-          return { ok: false, focused: false, reason: 'unavailable' };
+        const botId =
+          typeof clean.botId === 'string' && isSafeKey(clean.botId) ? clean.botId : null;
+        const bot = botId ? this.session.getLatestSnapshot().bots[botId] : null;
+        const focusTarget = async (targetId: string): Promise<FocusTerminalResponse> => {
+          if (!this.orca.host.has('terminal.focus')) {
+            return { ok: false, focused: false, reason: 'unavailable' };
+          }
+          try {
+            const res = await this.orca.host.call('terminal.focus', { terminalId: targetId });
+            return Boolean(res?.focused)
+              ? { ok: true, focused: true }
+              : { ok: true, focused: false, reason: 'not_focused' };
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'refused';
+            return isStaleTerminalTargetError(msg)
+              ? { ok: false, focused: false, reason: 'no_live_terminal' }
+              : { ok: false, focused: false, reason: scrubAll(msg) };
+          }
+        };
+        if (isSessionLikeTargetId(terminalId)) {
+          const chatId = resolveChatIdFromTarget(terminalId);
+          const chatBotId = this.session.getLatestSnapshot().chatIndex[chatId] ?? botId;
+          const chatBot = chatBotId ? this.session.getLatestSnapshot().bots[chatBotId] : null;
+          if (!chatBot) {
+            return { ok: true, focused: false, reason: 'chat_unavailable' };
+          }
+          try {
+            const res = await this.openBotChatFn(chatId, chatBot.name);
+            return res?.ok
+              ? { ok: true, focused: false, reason: 'chat_focused' }
+              : { ok: true, focused: false, reason: 'chat_unavailable' };
+          } catch {
+            return { ok: true, focused: false, reason: 'chat_unavailable' };
+          }
         }
-        try {
-          const res = await this.orca.host.call('terminal.focus', { terminalId });
-          const focused = Boolean(res?.focused);
-          return focused ? { ok: true, focused: true } : { ok: true, focused: false, reason: 'not_focused' };
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : 'refused';
-          return { ok: false, focused: false, reason: scrubAll(msg) };
-        }
+        const direct = await focusTarget(terminalId);
+        if (direct.focused || direct.reason !== 'no_live_terminal') return direct;
+        const replacement = await this.resolveLiveTerminalHandle(terminalId, bot);
+        return replacement ? focusTarget(replacement) : direct;
       }),
 
       this.orca.panels.handle('botWorld.openWorkspace', async (input): Promise<OpenWorkspaceResponse> => {

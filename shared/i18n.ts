@@ -1048,8 +1048,21 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     teleportJumpActiveButton: '↗ Jump to Active Terminal',
     demoTeleportTerminalToast: 'Demo mode: would jump to worker terminal',
     demoTeleportWorkspaceToast: 'Demo mode: would open worker workspace',
-    teleportFailedToast: (reason) =>
-      reason ? `Unable to jump (${reason})` : 'Unable to jump to target in Orca',
+    teleportFailedToast: (reason) => {
+      if (reason === 'chat_focused') {
+        return 'Opened the bot’s chat tab; this session has no live terminal to focus.';
+      }
+      if (reason === 'chat_unavailable') {
+        return 'This bot has no live terminal and its chat tab could not be opened. Refresh and try again.';
+      }
+      if (reason === 'no_live_terminal' || reason === 'not_focused') {
+        return 'This bot has no live terminal to focus. Refresh or switch to its chat tab.';
+      }
+      if (reason === 'unavailable') {
+        return 'Terminal focus is unavailable in this Orca host.';
+      }
+      return reason ? `Unable to jump (${scrubAllForToast(reason)})` : 'Unable to jump to target in Orca';
+    },
     quickSendTitle: 'Quick Send',
     quickSendTargetAria: 'Target bot',
     quickSendPlaceholder: 'Message selected bot… (Enter to send)',
@@ -1726,8 +1739,21 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     teleportJumpActiveButton: '↗ 활성 터미널로 이동',
     demoTeleportTerminalToast: '데모 모드: 실제 모드에서 해당 워커 터미널로 즉시 이동합니다',
     demoTeleportWorkspaceToast: '데모 모드: 실제 모드에서 해당 워커 워크스페이스를 엽니다',
-    teleportFailedToast: (reason) =>
-      reason ? `이동하지 못했습니다 (${reason})` : 'Orca에서 해당 대상으로 이동할 수 없습니다',
+    teleportFailedToast: (reason) => {
+      if (reason === 'chat_focused') {
+        return '봇의 채팅 탭으로 이동했습니다. 이 세션에는 포커스할 터미널이 없습니다.';
+      }
+      if (reason === 'chat_unavailable') {
+        return '이 봇에는 실시간 터미널이 없고 채팅 탭으로 이동하지 못했습니다. 새로고침한 뒤 다시 시도하세요.';
+      }
+      if (reason === 'no_live_terminal' || reason === 'not_focused') {
+        return '이 봇에는 포커스할 수 있는 실시간 터미널이 없습니다. 새로고침하거나 채팅 탭으로 전환하세요.';
+      }
+      if (reason === 'unavailable') {
+        return '현재 Orca에서는 터미널 포커스를 지원하지 않습니다.';
+      }
+      return reason ? `이동하지 못했습니다 (${scrubAllForToast(reason)})` : 'Orca에서 해당 대상으로 이동할 수 없습니다';
+    },
     quickSendTitle: '빠른 전송',
     quickSendTargetAria: '대상 봇',
     quickSendPlaceholder: '선택한 봇에게 메시지 보내기… (Enter 전송)',
@@ -2400,7 +2426,21 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     teleportJumpActiveButton: '↗ 跳到活跃终端',
     demoTeleportTerminalToast: '演示模式：本会跳转到工作者终端',
     demoTeleportWorkspaceToast: '演示模式：本会打开工作者工作区',
-    teleportFailedToast: (reason) => (reason ? `无法跳转（${reason}）` : '无法跳转到 Orca 中的目标'),
+    teleportFailedToast: (reason) => {
+      if (reason === 'chat_focused') {
+        return '已打开该机器人的会话标签页；此会话模式没有可聚焦的终端。';
+      }
+      if (reason === 'chat_unavailable') {
+        return '该机器人当前没有可聚焦的终端，也无法打开会话标签页。请刷新状态后重试。';
+      }
+      if (reason === 'no_live_terminal' || reason === 'not_focused') {
+        return '该机器人当前没有可聚焦的实时终端。请刷新状态或改用会话标签页。';
+      }
+      if (reason === 'unavailable') {
+        return '当前 Orca 不支持终端聚焦。';
+      }
+      return reason ? `无法跳转（${scrubAllForToast(reason)}）` : '无法跳转到 Orca 中的目标';
+    },
     quickSendTitle: '快速发送',
     quickSendTargetAria: '目标机器人',
     quickSendPlaceholder: '给所选机器人发消息…（回车发送）',
@@ -2744,6 +2784,13 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
 
 export function tStrings(locale: UiLocale = 'en'): UiDictionary {
   return pickLocale(UI_STRINGS, locale);
+}
+
+const RAW_TELEPORT_ERROR_RE =
+  /no live terminal|action_failed|terminal[_-]|capability_denied|permission|unavailable|refused/i;
+
+function scrubAllForToast(reason: string): string {
+  return RAW_TELEPORT_ERROR_RE.test(reason) ? '' : reason;
 }
 
 export function localizeBotErrorMessage(message: string, locale: UiLocale = 'en'): string {

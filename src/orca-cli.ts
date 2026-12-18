@@ -373,6 +373,15 @@ export function assertAllowedSubcommand(args: readonly string[]): void {
   }
 
   if (
+    a0 === 'terminal' &&
+    a1 === 'list' &&
+    args.length === 3 &&
+    args[2] === '--json'
+  ) {
+    return;
+  }
+
+  if (
     a0 === 'worktree' &&
     a1 === 'ps' &&
     args.length === 5 &&
@@ -498,6 +507,7 @@ export interface OrcaClient {
   botChats(botName: string): Promise<CliEnvelope<unknown>>;
   botItemList(botName: string, all: boolean): Promise<CliEnvelope<unknown>>;
   worktreePs(since?: string): Promise<CliEnvelope<unknown>>;
+  terminalList?(): Promise<CliEnvelope<unknown>>;
   orchestrationInbox(limit: number): Promise<CliEnvelope<unknown>>;
   orchestrationWorkerList(limit: number, cursor?: string | null): Promise<CliEnvelope<unknown>>;
   orchestrationRunList(): Promise<CliEnvelope<unknown>>;
@@ -666,6 +676,10 @@ export class OrcaCli implements OrcaClient {
         ? ['bot', 'item', 'list', '--bot', clean, '--all', '--json']
         : ['bot', 'item', 'list', '--bot', clean, '--json']
     );
+  }
+
+  async terminalList(): Promise<CliEnvelope<unknown>> {
+    return this.runEnvelope(['terminal', 'list', '--json']);
   }
 
   async worktreePs(since = '24h'): Promise<CliEnvelope<unknown>> {

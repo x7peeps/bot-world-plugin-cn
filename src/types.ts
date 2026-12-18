@@ -1133,7 +1133,13 @@ export type StuckAlert = {
 export type FocusTerminalResponse = {
   ok: boolean;
   focused: boolean;
-  reason?: string;
+  reason?:
+    | 'unavailable'
+    | 'not_focused'
+    | 'no_live_terminal'
+    | 'chat_focused'
+    | 'chat_unavailable'
+    | string;
 };
 
 export type OpenWorkspaceResponse = {
