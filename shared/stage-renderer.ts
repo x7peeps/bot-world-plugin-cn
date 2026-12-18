@@ -1226,6 +1226,7 @@ export class StageRenderer {
       basePx: number;
       yBobPx: number;
       facing: Facing;
+      spriteFlip: 'none' | 'horizontal';
       carryProp: CarryProp | null;
       grayscale: boolean;
       dimmed: boolean;
@@ -1351,6 +1352,7 @@ export class StageRenderer {
         basePx: BOT_SPRITE_DESIGN_PX,
         yBobPx,
         facing: pose.facing,
+        spriteFlip: pose.facing === 'Left' ? 'horizontal' : 'none',
         carryProp: pose.carryProp,
         grayscale,
         dimmed,
@@ -1446,6 +1448,7 @@ export class StageRenderer {
         basePx: WORKER_SPRITE_DESIGN_PX,
         yBobPx,
         facing: pose.facing,
+        spriteFlip: pose.facing === 'Left' ? 'horizontal' : 'none',
         carryProp: pose.carryProp,
         grayscale: worker.liveness === 'Exited',
         dimmed: workerDimmed,
@@ -1495,6 +1498,7 @@ export class StageRenderer {
         basePx: WORKER_SPRITE_DESIGN_PX,
         yBobPx: pose.yBobPx,
         facing: pose.facing,
+        spriteFlip: pose.facing === 'Left' ? 'horizontal' : 'none',
         carryProp: pose.carryProp,
         grayscale: meta.kind === 'Leaving' && meta.liveness === 'Exited',
         dimmed: motionDimmed,
@@ -1545,6 +1549,7 @@ export class StageRenderer {
         basePx: BOT_SPRITE_DESIGN_PX,
         yBobPx: bob,
         facing: input.ownerAvatar.facing,
+        spriteFlip: 'none',
         carryProp: null,
         grayscale: false,
         dimmed: false,
@@ -1739,7 +1744,15 @@ export class StageRenderer {
           ctx.strokeStyle = actor.selected ? '#38bdf8' : 'rgba(248, 250, 252, 0.85)';
           ctx.stroke();
         } else {
-          ctx.drawImage(spriteImg, sb[0], sb[1], sb[2], sb[3]);
+          if (actor.spriteFlip === 'horizontal') {
+            ctx.save();
+            ctx.translate(sb[0] + sb[2] / 2, sb[1] + sb[3] / 2);
+            ctx.scale(-1, 1);
+            ctx.drawImage(spriteImg, -sb[2] / 2, -sb[3] / 2, sb[2], sb[3]);
+            ctx.restore();
+          } else {
+            ctx.drawImage(spriteImg, sb[0], sb[1], sb[2], sb[3]);
+          }
         }
       } else {
         drawRoundedRect(ctx, sb[0], sb[1], sb[2], sb[3], 10);
