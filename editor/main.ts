@@ -3506,7 +3506,9 @@ async function focusTerminal(terminalId: string, botId?: string, workerId?: stri
   }
   try {
     const res = await orca.plugin.request('botWorld.focusTerminal', { terminalId, botId, workerId });
-    if (!res.ok || !res.focused) {
+    if (res.reason === 'worker_chat_opened') {
+      showStageToast(s.workerChatOpenedToast(res.botName ?? ''));
+    } else if (!res.ok || !res.focused) {
       showStageToast(s.teleportFailedToast(res.reason));
     }
   } catch {

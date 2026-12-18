@@ -615,26 +615,56 @@ describe('Bot World v0.7.0 — Pocket Pet & Interaction', () => {
       assert.doesNotMatch(noContext.reason ?? '', /no live terminal has this id/i);
 
       // A structured-chat worker (structworker_…) is a chat session with no terminal: it is never
-      // sent to terminal.focus and no terminal elsewhere is substituted for it.
+      // sent to terminal.focus; the owner is taken to the worker's own bot chat instead.
+      openChatShouldFail = false;
       const focusCallsBefore = host.callsOf('terminal.focus').length;
       const listCallsBefore = terminalListCalls;
+      const chatCallsBefore = openCalls.length;
       const structured = await worker.request('botWorld.focusTerminal', {
         terminalId: 'structworker_000a4142-69cc-487b-9414-39e7c352f8fd',
         botId: 'bot-work',
         workerId: 'w-live-1',
       });
-      assert.deepEqual(structured, { ok: true, focused: false, reason: 'session_mode' });
+      assert.deepEqual(structured, {
+        ok: true,
+        focused: false,
+        reason: 'worker_chat_opened',
+        botName: 'Ops Lead',
+      });
+      assert.deepEqual(openCalls.slice(chatCallsBefore), [{ chatId: 'chat-work', botName: 'Ops Lead' }]);
       assert.equal(host.callsOf('terminal.focus').length, focusCallsBefore);
       assert.equal(terminalListCalls, listCallsBefore);
-      assert.doesNotMatch(tStrings('zh-CN').teleportFailedToast(structured.reason), /no live terminal|无法跳转（/i);
+      assert.ok(tStrings('zh-CN').workerChatOpenedToast(structured.botName ?? '').includes('Ops Lead'));
 
-      // Bot-level jump whose active worker is a structured chat: prompt only.
+      // Bot-level jump whose active worker is a structured chat: the bot's chat opens too.
       const botLevelStructured = await worker.request('botWorld.focusTerminal', {
         terminalId: 'structworker_000a4142-69cc-487b-9414-39e7c352f8fd',
         botId: 'bot-work',
       });
-      assert.deepEqual(botLevelStructured, { ok: true, focused: false, reason: 'session_mode' });
+      assert.equal(botLevelStructured.reason, 'worker_chat_opened');
+
+      // Without a bot id the worker's own bot is found from the snapshot.
+      const byWorkerOnly = await worker.request('botWorld.focusTerminal', {
+        terminalId: 'structworker_000a4142-69cc-487b-9414-39e7c352f8fd',
+        workerId: 'w-live-1',
+      });
+      assert.deepEqual(byWorkerOnly, {
+        ok: true,
+        focused: false,
+        reason: 'worker_chat_opened',
+        botName: 'Ops Lead',
+      });
+
+      // When the chat cannot be opened: a clear prompt, never a terminal.
+      openChatShouldFail = true;
+      const chatFailed = await worker.request('botWorld.focusTerminal', {
+        terminalId: 'structworker_000a4142-69cc-487b-9414-39e7c352f8fd',
+        botId: 'bot-work',
+        workerId: 'w-live-1',
+      });
+      assert.deepEqual(chatFailed, { ok: true, focused: false, reason: 'chat_unavailable' });
       assert.equal(host.callsOf('terminal.focus').length, focusCallsBefore);
+      openChatShouldFail = false;
 
       // A stale terminal handle is replaced only by a live terminal in the CLICKED worker's own
       // worktree. A sibling worker of the same bot sits in another worktree.

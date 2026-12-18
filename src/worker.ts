@@ -188,6 +188,7 @@ export type ItemReplyFn = (
 ) => Promise<CliEnvelope<unknown>>;
 export type OpenBotChatFn = (chatId: string, botName: string) => Promise<CliEnvelope<unknown>>;
 export const QUICK_SEND_COOLDOWN_MS = 2_000;
+const CHAT_UNAVAILABLE: FocusTerminalResponse = { ok: true, focused: false, reason: 'chat_unavailable' };
 
 const STALE_TERMINAL_ERROR_RE = /no live terminal has this id|terminal_handle_stale|terminal_gone|terminal_not_found|terminal_exited/i;
 const SESSION_TARGET_PREFIXES = ['orca_session_id:', 'chat:'] as const;
@@ -1389,16 +1390,57 @@ export class BotWorldWorkerController {
     const snapshot = this.session.getLatestSnapshot();
     const chatBotId = snapshot.chatIndex[chatId] ?? botId;
     const chatBot = chatBotId ? (snapshot.bots[chatBotId] ?? null) : null;
-    if (!chatBot) {
-      return { ok: true, focused: false, reason: 'chat_unavailable' };
-    }
+    if (!chatBot) return CHAT_UNAVAILABLE;
+    return (
+      (await this.openBotChat(chatId, chatBot.name, {
+        ok: true,
+        focused: false,
+        reason: 'chat_focused',
+      })) ?? CHAT_UNAVAILABLE
+    );
+  }
+
+  /**
+   * A structured-chat worker is a chat session without a terminal, and Orca has no interface that
+   * opens that particular session from a plugin. So the owner is taken to the chat of the bot the
+   * worker belongs to, which is where that worker was dispatched from.
+   */
+  private async focusWorkerSession(
+    terminalId: string,
+    bot: BotState | null,
+    workerId: string | null
+  ): Promise<FocusTerminalResponse> {
+    const snapshot = this.session.getLatestSnapshot();
+    const worker = this.resolveClickedWorker(terminalId, bot, workerId);
+    const bots = Object.values(snapshot.bots);
+    const ownerBot =
+      bot ??
+      (worker?.parentBotId ? (snapshot.bots[worker.parentBotId] ?? null) : null) ??
+      bots.find((b) => b.name === worker?.parentBotName) ??
+      null;
+    const homeChatId = ownerBot?.homeChatId;
+    if (!ownerBot || !homeChatId) return CHAT_UNAVAILABLE;
+    return (
+      (await this.openBotChat(homeChatId, ownerBot.name, {
+        ok: true,
+        focused: false,
+        reason: 'worker_chat_opened',
+        botName: ownerBot.name,
+      })) ?? CHAT_UNAVAILABLE
+    );
+  }
+
+  /** Runs `orca bot chats open --focus`; null when the chat could not be opened. */
+  private async openBotChat(
+    chatId: string,
+    botName: string,
+    opened: FocusTerminalResponse
+  ): Promise<FocusTerminalResponse | null> {
     try {
-      const res = await this.openBotChatFn(chatId, chatBot.name);
-      return res?.ok
-        ? { ok: true, focused: false, reason: 'chat_focused' }
-        : { ok: true, focused: false, reason: 'chat_unavailable' };
+      const res = await this.openBotChatFn(chatId, botName);
+      return res?.ok ? opened : null;
     } catch {
-      return { ok: true, focused: false, reason: 'chat_unavailable' };
+      return null;
     }
   }
 
@@ -1840,11 +1882,10 @@ export class BotWorldWorkerController {
         const workerId = optionalSafeKey(clean.workerId);
         const bot = botId ? (this.session.getLatestSnapshot().bots[botId] ?? null) : null;
 
-        // A structured-chat worker (structworker_…) is a chat session with no PTY. The host has no
-        // terminal to focus for it and no interface that opens that session from a plugin, so say
-        // so instead of sending the owner to a terminal that is not this worker's.
+        // A structured-chat worker (structworker_…) is a chat session with no PTY: never a
+        // terminal to focus, so take the owner to its bot's chat instead.
         if (isStructuredSessionTargetId(terminalId)) {
-          return { ok: true, focused: false, reason: 'session_mode' };
+          return this.focusWorkerSession(terminalId, bot, workerId);
         }
         if (isSessionLikeTargetId(terminalId)) {
           return this.focusBotChat(resolveChatIdFromTarget(terminalId), botId);

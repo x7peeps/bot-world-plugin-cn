@@ -1137,10 +1137,12 @@ export type FocusTerminalResponse = {
     | 'unavailable'
     | 'not_focused'
     | 'no_live_terminal'
-    | 'session_mode'
+    | 'worker_chat_opened'
     | 'chat_focused'
     | 'chat_unavailable'
     | string;
+  /** Bot whose chat was opened (worker_chat_opened). */
+  botName?: string;
 };
 
 export type OpenWorkspaceResponse = {
