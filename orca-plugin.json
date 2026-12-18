@@ -158,7 +158,7 @@
       },
       {
         "key": "pollIntervalSec",
-        "title": "轮询间隔（秒）（Poll Interval (seconds)）",
+        "title": "轮询间隔（Poll Interval，秒）",
         "type": "integer",
         "minimum": 2,
         "maximum": 60,
@@ -257,7 +257,7 @@
       },
       {
         "key": "stuckThresholdMin",
-        "title": "卡住判定阈值（分钟）（Stuck Bot Threshold (minutes)）",
+        "title": "卡住判定阈值（Stuck Bot Threshold，分钟）",
         "type": "integer",
         "minimum": 0,
         "maximum": 180,

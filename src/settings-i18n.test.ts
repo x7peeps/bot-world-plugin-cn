@@ -48,7 +48,7 @@ const EXPECTED: Record<string, { title: string; description: string; enumLabels?
     description: '隐藏敏感的任务标题、工具名称、消息正文和事件摘要',
   },
   pollIntervalSec: {
-    title: '轮询间隔（秒）（Poll Interval (seconds)）',
+    title: '轮询间隔（Poll Interval，秒）',
     description: '默认状态轮询间隔，单位为秒（2–60）',
   },
   atmosphereMode: {
@@ -76,7 +76,7 @@ const EXPECTED: Record<string, { title: string; description: string; enumLabels?
     description: '可选的系统通知：机器人进入“需要你”、出错或卡住看门狗状态时提醒（默认关闭；开启隐藏模式时同样脱敏）',
   },
   stuckThresholdMin: {
-    title: '卡住判定阈值（分钟）（Stuck Bot Threshold (minutes)）',
+    title: '卡住判定阈值（Stuck Bot Threshold，分钟）',
     description: '工作中的机器人或活跃子工作者多久没有状态、任务或工具变化就判定为卡住，单位为分钟（0 关闭看门狗）',
   },
   bossRaidMode: {
