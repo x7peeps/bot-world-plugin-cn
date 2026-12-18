@@ -1165,6 +1165,12 @@ export type BotWorldCreatorPack = {
   customAvatars: Record<string, string>;
 };
 
+/**
+ * Quick Send and Needs You quick replies work from the first message, until the owner turns
+ * `allowQuickSend` off in Settings. The manifest default, the worker and both pages start here.
+ */
+export const DEFAULT_ALLOW_QUICK_SEND = true;
+
 export type BotWorldStatePayload = {
   snapshot: WorldSnapshot;
   events: WorldEventRecord[];

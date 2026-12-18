@@ -2,7 +2,7 @@
 
 # Bot World for Orca
 
-**Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — read-only by default, with zero external network calls.**
+**Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
 ![Version 1.1.2](https://img.shields.io/badge/version-1.1.2-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
@@ -35,7 +35,7 @@
   - `0.5x`/`1x`/`2x`/`4x` playback speeds, scrubber, Redact masking (`Repo #N`, `Author #N`, summarized errors), and mutually exclusive view state with Boss Raid, 24h Replay, Pet, Broadcast, and modals.
 - **Pocket Pet & Quick Send**
   - Switch to Pocket Pet Terrarium (`G`) in either the sidebar or `.botworld` board — pet bots for heart reactions or toss **☕ Coffee / 🎾 Ball / 🍪 Treat** toys.
-  - Opt-in **Quick Send** paper planes from the Owner Desk (`allowQuickSend`, default `false`) deliver via `orca agent send --id orca_session_id:<id> --text=<value> --json` (`item.chatId` → `homeChatId` → `terminalHandle`) with automatic `orca bot chats open --focus` / `workspace:write` focus + clipboard copy fallback, plus 1-click **↗ Terminal** and **↗ Workspace** teleport.
+  - **Quick Send** paper planes from the Owner Desk (`allowQuickSend`, on by default, can be turned off in Settings): type in the box and press Enter or **✈ Send** to reach the selected bot. Delivery uses `orca agent send --id orca_session_id:<id> --text=<value> --json` (`item.chatId` → `homeChatId` → `terminalHandle`) with automatic `orca bot chats open --focus` / `workspace:write` focus + clipboard copy fallback, plus 1-click **↗ Terminal** and **↗ Workspace** teleport.
 - **Creator Studio & Broadcast Bar**
   - Open **Creator Studio** (`U`) to drag-and-drop custom bot avatars and office backgrounds (canvas-sanitized raster PNG/JPEG, SVG/HTML blocked) and share portable `.botworld-pack.json` asset packs.
   - Switch to the OBS/streaming **Broadcast Chroma-Key Pet Bar** (`B`) with Green/Blue/Black/Charcoal chroma keys, hover-reveal exit pill, and universal native hover tooltips across every control.
@@ -46,11 +46,11 @@
   - Fixed-height, fixed-width toolbar (2-row 440px panel · single-row 1280px editor with `0px` shift on click) and lightweight JPEG office backdrops.
   - Parallel CLI polling with unchanged-snapshot fingerprint IPC suppression and 12s inactive-UI backoff, plus `ResizeObserver`, `visibilitychange` pause, offscreen background cache, `DPR <= 2` cap, and 3-tier Pocket Pet throttling.
 - **Command & Ops Controls**
-  - Opt-in **Needs You 1-Click Decision Reply** (`allowQuickSend` default `false`, instant in Demo) and **Stuck Bot Watchdog** (`stuckThresholdMin` default `15`m: desk `⏳` badge, detail banner, and 15m-cooldown Redact-safe OS alerts).
+  - **Needs You 1-Click Decision Reply** (follows `allowQuickSend`, on by default, instant in Demo) and **Stuck Bot Watchdog** (`stuckThresholdMin` default `15`m: desk `⏳` badge, detail banner, and 15m-cooldown Redact-safe OS alerts).
   - One-click **Daily Standup Markdown Export** inside the 24h Office Digest (`I`).
 - **Replay, Digest & Privacy-First Design**
   - Scrub 24h snapshots, play a **10s Daily Timelapse**, inspect the **24h Office Digest** (`I`) with Daily MVP, Bot Growth, and **7-Day Weekly Trend**, or save a **PNG Photo Card** (`P`).
-  - Read-only by default, one-click **Redact Mode** (`R`), strict `connect-src 'none'` CSP with zero external network, and opt-in guards for Quick Send and OS Desktop Notifications.
+  - Read-only polling, one-click **Redact Mode** (`R`), strict `connect-src 'none'` CSP with zero external network, Quick Send on by default (turn it off in Settings for a fully read-only view), and opt-in OS Desktop Notifications.
 
 ## Showcase
 
@@ -81,9 +81,9 @@
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="assets/showcase/office-quicksend.jpg" alt="Bot World opt-in Quick Send bar launching a golden paper-plane courier" />
-      <br /><strong>Opt-In Quick Send Paper Planes</strong><br />
-      <sub>Golden paper-plane dispatch from the Owner Desk (opt-in in Live Mode, active in Demo).</sub>
+      <img src="assets/showcase/office-quicksend.jpg" alt="Bot World Quick Send bar launching a golden paper-plane courier" />
+      <br /><strong>Quick Send Paper Planes</strong><br />
+      <sub>Golden paper-plane dispatch from the Owner Desk (ready in Live Mode, active in Demo).</sub>
     </td>
     <td width="50%" align="center" valign="top">
       <img src="assets/showcase/office-report.jpg" alt="Bot World 24h Office Digest modal with Bot Growth and Levels and 7-Day Weekly Trend" />
@@ -122,7 +122,7 @@ See [Full Shortcuts, Settings & Security Reference](./docs/REFERENCE.md) for all
 
 ## Security & Privacy Summary
 
-- **Read-Only & Opt-In Writes**: CLI polling uses a strict `assertAllowedSubcommand()` allowlist (`execFile`, `shell: false`), and Git History Theater uses opaque `repoId` tokens with `assertAllowedGitArgs()` (`shell: false`, zero email placeholders). Both `allowQuickSend` (Quick Send & 1-click `Needs You` replies via `orca agent send` with `orca bot chats open` + clipboard fallback) and `desktopNotifications` (`Needs You` / `Error` / `Stuck Watchdog`) default to `false`, and `workspace:write` is used solely for `terminal.focus` / `workspace.open` teleport and fallback focus.
+- **Read-Only Polling & Explicit Sends**: CLI polling uses a strict `assertAllowedSubcommand()` allowlist (`execFile`, `shell: false`), and Git History Theater uses opaque `repoId` tokens with `assertAllowedGitArgs()` (`shell: false`, zero email placeholders). `allowQuickSend` (Quick Send & 1-click `Needs You` replies via `orca agent send` with `orca bot chats open` + clipboard fallback) defaults to `true` — every send is an explicit action you take, and turning it off in Settings makes Bot World fully read-only — while `desktopNotifications` (`Needs You` / `Error` / `Stuck Watchdog`) defaults to `false`; `workspace:write` is used solely for `terminal.focus` / `workspace.open` teleport and fallback focus.
 - **Zero External Network**: Isolated custom editor frame (`frame: "isolated"`) with `connect-src 'none'`; all audio, particles, PNG photo cards, Creator Studio re-encoding, and XP storage run 100% locally.
 - **PII Scrubbing & Redact Mode**: Secrets, tokens, emails, cards, and 12-digit AWS account IDs are masked before storage or rendering; `botWorld.weeklyTrend`, `botWorld.rpg.v1`, `botWorld.creator.v1`, and `botWorld.raid.v1` enforce strict schemas with zero PII.
 - **XSS-Safe DOM**: Built exclusively with `textContent` and `createTextNode` (zero `innerHTML` or `eval`).

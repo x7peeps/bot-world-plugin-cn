@@ -82,6 +82,7 @@ import {
   type BotWorldStatePayload,
   type CharacterId,
   type CreatorAssetsState,
+  DEFAULT_ALLOW_QUICK_SEND,
   type FocusTerminalResponse,
   type ItemReplyResponse,
   type LanguageSetting,
@@ -729,7 +730,7 @@ export class BotWorldWorkerController {
     atmosphereMode: 'auto',
     weatherMode: 'auto',
     viewMode: 'office',
-    allowQuickSend: false,
+    allowQuickSend: DEFAULT_ALLOW_QUICK_SEND,
     desktopNotifications: false,
     stuckThresholdMin: DEFAULT_STUCK_THRESHOLD_MIN,
     bossRaidMode: 'auto',
@@ -884,7 +885,7 @@ export class BotWorldWorkerController {
     let atmosphereMode: AtmosphereMode = 'auto';
     let weatherMode: WeatherMode = 'auto';
     let viewMode: ViewMode = 'office';
-    let allowQuickSend = false;
+    let allowQuickSend = DEFAULT_ALLOW_QUICK_SEND;
     let desktopNotifications = false;
     let stuckThresholdMin = DEFAULT_STUCK_THRESHOLD_MIN;
     let bossRaidMode: BossRaidMode = 'auto';

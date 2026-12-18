@@ -3,7 +3,7 @@
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
   "version": "1.1.2",
-  "description": "虚拟办公室、Boss Raid、Git 历史剧场与口袋宠物可视化插件，面向 Orca bots 和实时子工作者（默认只读，选择性启用快速发送）。基于 ddochi-nyang/bot-world-plugin 中文本地化。",
+  "description": "虚拟办公室、Boss Raid、Git 历史剧场与口袋宠物可视化插件，面向 Orca bots 和实时子工作者（输入即可给所选机器人发消息，可在设置中关闭；零外部网络调用）。基于 ddochi-nyang/bot-world-plugin 中文本地化。",
   "license": "MIT",
   "author": {
     "name": "x7peeps",
@@ -245,8 +245,8 @@
         "key": "allowQuickSend",
         "title": "Allow Quick Send to Bots",
         "type": "boolean",
-        "default": false,
-        "description": "Opt-in: allow sending messages and 1-click Needs You decision replies to Orca bots via direct agent send or chat-open + clipboard fallback (disabled by default for read-only safety)"
+        "default": true,
+        "description": "Allow sending messages and 1-click Needs You decision replies to Orca bots via direct agent send or chat-open + clipboard fallback (on by default; turn off to keep Bot World read-only)"
       },
       {
         "key": "desktopNotifications",

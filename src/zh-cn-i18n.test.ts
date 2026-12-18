@@ -60,6 +60,8 @@ const ALLOWED_LATIN = [
   'Esc',
   'Space',
   'REDACTED',
+  // The setting's title as Orca shows it in Settings; the opt-out hints quote it so it can be found.
+  'Allow Quick Send to Bots',
 ];
 
 function stripAllowedLatin(text: string): string {

@@ -784,7 +784,7 @@ export function normalizeChatId(rawId: string): string {
 }
 
 /**
- * Validates an opt-in Quick Send message body.
+ * Validates a Quick Send message body.
  * Rejects NUL and ASCII control characters (normalizing tabs/newlines cleanly) and enforces 1..500 chars.
  */
 export function validateQuickMessageBody(rawMessage: string): string {
@@ -814,7 +814,7 @@ export function validateQuickMessageBody(rawMessage: string): string {
 }
 
 /**
- * Builds an execFile argument vector for opt-in Quick Send via `orca agent send`.
+ * Builds an execFile argument vector for Quick Send via `orca agent send`.
  * Uses `--text=<msg>` so messages starting with `-` (e.g. `--now`) are never parsed as CLI flags.
  * Kept strictly separate from the read-only `assertAllowedSubcommand()` allowlist.
  */
@@ -825,7 +825,7 @@ export function buildQuickSendArgs(sessionId: string, message: string): string[]
 }
 
 /**
- * Builds an execFile argument vector for opt-in Needs You item replies via `orca agent send`.
+ * Builds an execFile argument vector for Needs You item replies via `orca agent send`.
  * Uses `--text=<msg>` so replies starting with `-` are never parsed as CLI flags.
  * Kept strictly separate from the read-only `assertAllowedSubcommand()` allowlist.
  */

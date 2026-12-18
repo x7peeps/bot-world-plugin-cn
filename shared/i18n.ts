@@ -1073,9 +1073,9 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     quickSendSending: 'Sending…',
     quickSendReadOnlyBadge: 'Read-only',
     quickSendDisabledTooltip:
-      'Read-only by default. Enable "Allow Quick Send to Bots" in Plugin Settings (or try Demo Mode!).',
+      'Quick Send is off. Turn on "Allow Quick Send to Bots" in Plugin Settings to message bots from here.',
     quickSendDisabledError:
-      'Quick Send is disabled. Enable "Allow Quick Send to Bots" in Plugin Settings.',
+      'Quick Send is off, so the message was not sent. Turn on "Allow Quick Send to Bots" in Plugin Settings.',
     quickSendRateLimitedError: 'Please wait 2 seconds before messaging this bot again.',
     quickSendUnknownBotError: 'Target bot was not found in the live snapshot.',
     quickSendInvalidError: 'Message must be 1–500 characters without control characters.',
@@ -1270,7 +1270,7 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     needsYouFallbackManualToast: (botName, itemNumber) =>
       `Direct send is unavailable; kept #${itemNumber} reply. Copy it and paste in ${botName}'s chat tab.`,
     needsYouReplyDisabledError:
-      'Quick Reply is disabled. Enable "Allow Quick Send to Bots" in Plugin Settings.',
+      'Quick Reply is off, so the reply was not sent. Turn on "Allow Quick Send to Bots" in Plugin Settings.',
     needsYouUnknownItemError: 'Matching Needs You item was not found on this bot.',
     deliveryErrorNoActiveSenderTerminal:
       'Direct send requires an active chat session. Move to the bot chat tab and paste to send.',
@@ -1766,9 +1766,9 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     quickSendSending: '전송 중…',
     quickSendReadOnlyBadge: '읽기 전용',
     quickSendDisabledTooltip:
-      '기본값은 읽기 전용입니다. 플러그인 설정에서 "Allow Quick Send to Bots"를 켜거나 데모 모드에서 바로 체험해 보세요.',
+      '빠른 전송이 꺼져 있습니다. 여기서 봇에게 메시지를 보내려면 플러그인 설정에서 "Allow Quick Send to Bots"를 켜세요.',
     quickSendDisabledError:
-      '빠른 전송이 비활성화되어 있습니다. 플러그인 설정에서 "Allow Quick Send to Bots"를 켜 주세요.',
+      '빠른 전송이 꺼져 있어 메시지를 보내지 않았습니다. 플러그인 설정에서 "Allow Quick Send to Bots"를 켜 주세요.',
     quickSendRateLimitedError: '잠시 후 다시 전송해 주세요 (봇별 2초 제한).',
     quickSendUnknownBotError: '대상 봇을 현재 스냅샷에서 찾을 수 없습니다.',
     quickSendInvalidError: '메시지는 제어 문자 없이 1~500자로 입력해 주세요.',
@@ -1963,7 +1963,7 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     needsYouFallbackManualToast: (botName, itemNumber) =>
       `직접 전송이 지원되지 않아 #${itemNumber} 응답을 유지했습니다. 복사한 뒤 ${botName} 봇 채팅 탭에 붙여넣어 전송하세요.`,
     needsYouReplyDisabledError:
-      '원클릭 응답이 비활성화되어 있습니다. 플러그인 설정에서 "Allow Quick Send to Bots"를 켜 주세요.',
+      '원클릭 응답이 꺼져 있어 응답을 보내지 않았습니다. 플러그인 설정에서 "Allow Quick Send to Bots"를 켜 주세요.',
     needsYouUnknownItemError: '해당 봇에서 일치하는 결정 대기 항목을 찾지 못했습니다.',
     deliveryErrorNoActiveSenderTerminal:
       '활성 발신 터미널이 없어 직접 전송할 수 없습니다. 봇 채팅 탭으로 이동해 붙여넣어 전송하세요.',
@@ -2453,8 +2453,8 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     quickSendButton: '✈ 发送',
     quickSendSending: '发送中…',
     quickSendReadOnlyBadge: '只读',
-    quickSendDisabledTooltip: '默认只读。请在插件设置中启用“允许向机器人快速发送”（也可试试演示模式！）。',
-    quickSendDisabledError: '快速发送已禁用。请在插件设置中启用“允许向机器人快速发送”。',
+    quickSendDisabledTooltip: '快速发送已关闭。在插件设置中打开“Allow Quick Send to Bots”，即可在这里给机器人发消息。',
+    quickSendDisabledError: '快速发送已关闭，消息未发出。请在插件设置中打开“Allow Quick Send to Bots”。',
     quickSendRateLimitedError: '请等待 2 秒后再向此机器人发送消息。',
     quickSendUnknownBotError: '在实时快照中未找到目标机器人。',
     quickSendInvalidError: '消息须为 1–500 个字符，且不含控制字符。',
@@ -2649,7 +2649,7 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     needsYouFallbackFocusedToast: (botName, itemNumber) => `已切换到 ${botName} 的聊天标签页并复制了 #${itemNumber} 回复。请粘贴发送。`,
     needsYouFallbackCopyOnlyToast: (botName, itemNumber) => `已复制 #${itemNumber} 回复。请切换到 ${botName} 的聊天标签页并粘贴发送。`,
     needsYouFallbackManualToast: (botName, itemNumber) => `无法直接发送；已保留 #${itemNumber} 回复。请复制并粘贴到 ${botName} 的聊天标签页。`,
-    needsYouReplyDisabledError: '快捷回复已禁用。请在插件设置中启用“允许向机器人快捷发送消息”。',
+    needsYouReplyDisabledError: '快捷回复已关闭，回复未发出。请在插件设置中打开“Allow Quick Send to Bots”。',
     needsYouUnknownItemError: '在此机器人上未找到对应的待决策事项。',
     deliveryErrorNoActiveSenderTerminal: '直接发送需要活跃的聊天会话。请切换到机器人聊天标签页并粘贴发送。',
     deliveryErrorAgentSendUnsupported: '当前 Orca 版本不支持直接向 Agent 发送消息。',

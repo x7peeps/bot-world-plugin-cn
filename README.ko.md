@@ -2,7 +2,7 @@
 
 # Bot World for Orca
 
-**Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 기본 읽기 전용이며 외부 네트워크 통신이 없습니다.**
+**Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
 ![Version 1.1.2](https://img.shields.io/badge/version-1.1.2-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
@@ -35,7 +35,7 @@
   - `0.5x`/`1x`/`2x`/`4x` 배속·탐색 막대, 가림 모드 마스킹(`저장소 #N`, `작성자 #N`, 오류 배너 경로 차단), 보스 레이드·24시간 리플레이·포켓 펫·방송 바·모달과의 상호 배타 전환을 지원합니다.
 - **포켓 펫과 빠른 전송**
   - 사이드바와 `.botworld` 보드 어디서든 **포켓 펫 테라리움(`G`)**으로 전환해 펫을 쓰다듬거나 **☕ 커피 / 🎾 공 / 🍪 간식**을 건넬 수 있습니다.
-  - 오너 책상에서 종이비행기를 날리는 옵트인 **빠른 전송**(`allowQuickSend`, 기본 `false`)은 `orca agent send --id orca_session_id:<id> --text=<value> --json`(`item.chatId` → `homeChatId` → `terminalHandle`)으로 직접 전송하며, 휴면·구버전 채팅일 때는 `orca bot chats open --focus` / `workspace:write` 포커스 및 클립보드 복사로 자동 전환합니다. 1클릭 **↗ 터미널** · **↗ 워크스페이스** 이동도 지원합니다.
+  - 오너 책상에서 종이비행기를 날리는 **빠른 전송**(`allowQuickSend`, 기본 켜짐, 플러그인 설정에서 끌 수 있음)은 입력창에 메시지를 쓰고 Enter 또는 **✈ 전송**을 누르면 선택한 봇에게 전달됩니다. `orca agent send --id orca_session_id:<id> --text=<value> --json`(`item.chatId` → `homeChatId` → `terminalHandle`)으로 직접 전송하며, 휴면·구버전 채팅일 때는 `orca bot chats open --focus` / `workspace:write` 포커스 및 클립보드 복사로 자동 전환합니다. 1클릭 **↗ 터미널** · **↗ 워크스페이스** 이동도 지원합니다.
 - **크리에이터 스튜디오와 방송용 크로마키 바**
   - **크리에이터 스튜디오(`U`)**에서 드래그 앤 드롭으로 커스텀 봇 아바타와 오피스 배경을 등록하고(캔버스 재인코딩 래스터 PNG/JPEG만 허용, SVG/HTML 차단) `.botworld-pack.json` 팩으로 내보내거나 가져옵니다.
   - OBS·스트리밍용 **방송용 크로마키 펫 바(`B`)**(초록/파랑/검정/차콜 배경 및 마우스 오버 종료 알약 버튼)로 전환하고, 모든 컨트롤에서 통일된 네이티브 툴팁을 확인할 수 있습니다.
@@ -46,11 +46,11 @@
   - 고정 높이·고정 폭 상단바(440px 패널 2단 · 1280px 에디터 단일 행, 클릭 시 `0px` 변동)와 JPEG 오피스 배경 경량화를 적용했습니다.
   - CLI 병렬 폴링, 스냅샷 지문 무변화 시 IPC 억제, UI 비활성 12초 백오프, `ResizeObserver`, `visibilitychange` 정지, 오프스크린 배경 캐시, `DPR <= 2` 상한, 포켓 펫 3단계 감속을 지원합니다.
 - **운영 제어 및 스탠드업 내보내기**
-  - 옵트인 **결정 대기 1클릭 응답**(`allowQuickSend` 기본 `false`, 데모 즉시 체험)과 **멈춤 봇 감시(Stuck Bot Watchdog)**(`stuckThresholdMin` 기본 15분: 책상 `⏳` 배지 · 상세 배너 · 15분 쿨다운 마스킹 알림)를 제공합니다.
+  - **결정 대기 1클릭 응답**(`allowQuickSend`를 따르며 기본 켜짐, 데모 즉시 체험)과 **멈춤 봇 감시(Stuck Bot Watchdog)**(`stuckThresholdMin` 기본 15분: 책상 `⏳` 배지 · 상세 배너 · 15분 쿨다운 마스킹 알림)를 제공합니다.
   - 24시간 오피스 리포트(`I`)에서 **일간 스탠드업 Markdown 내보내기**를 1클릭으로 복사합니다.
 - **리플레이, 다이제스트와 프라이버시**
   - 24시간 스냅샷 탐색, **10초 일간 타임랩스**, **24시간 오피스 리포트(`I`)**(오늘의 MVP, 봇 성장·레벨, **7일 주간 추이**, Markdown 복사), **PNG 포토 카드(`P`)** 저장을 제공합니다.
-  - 기본 읽기 전용, 원클릭 **가림 모드(`R`)**, `connect-src 'none'` CSP, 옵트인 빠른 전송 및 OS 데스크톱 알림 보호 장치를 적용합니다.
+  - 읽기 전용 폴링, 원클릭 **가림 모드(`R`)**, `connect-src 'none'` CSP, 기본 켜짐인 빠른 전송(설정에서 끄면 완전한 읽기 전용)과 옵트인 OS 데스크톱 알림 보호 장치를 적용합니다.
 
 ## 쇼케이스
 
@@ -81,9 +81,9 @@
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="assets/showcase/office-quicksend.jpg" alt="Bot World 옵트인 빠른 전송 바에서 황금 종이비행기를 날리는 화면" />
-      <br /><strong>옵트인 빠른 전송 종이비행기</strong><br />
-      <sub>오너 책상에서 출발하는 황금 종이비행기 전송(실시간 모드는 옵트인, 데모에서 즉시 체험).</sub>
+      <img src="assets/showcase/office-quicksend.jpg" alt="Bot World 빠른 전송 바에서 황금 종이비행기를 날리는 화면" />
+      <br /><strong>빠른 전송 종이비행기</strong><br />
+      <sub>오너 책상에서 출발하는 황금 종이비행기 전송(실시간 모드와 데모 모두 기본 사용 가능).</sub>
     </td>
     <td width="50%" align="center" valign="top">
       <img src="assets/showcase/office-report.jpg" alt="Bot World 24시간 오피스 리포트 모달의 봇 성장과 7일 주간 추이 화면" />
@@ -122,7 +122,7 @@
 
 ## 보안 및 프라이버시 요약
 
-- **기본 읽기 전용 및 옵트인 쓰기**: CLI 조회는 `assertAllowedSubcommand()` 허용 목록(`execFile`, `shell: false`)으로만 실행하며, Git 히스토리 극장은 불투명 `repoId`와 `assertAllowedGitArgs()` 읽기 전용 `git` 명령(이메일 미수집)만 허용합니다. `allowQuickSend`(빠른 전송 및 1클릭 `결정 대기` 응답 — `orca agent send` 직접 전송 및 `orca bot chats open`/클립보드 폴백)와 `desktopNotifications`(`결정 대기` / `오류` / `멈춤 감시`)는 모두 기본값이 `false`이며, `workspace:write`는 `terminal.focus` / `workspace.open` 1클릭 이동과 폴백 포커스에만 사용합니다.
+- **읽기 전용 폴링 및 명시적 전송**: CLI 조회는 `assertAllowedSubcommand()` 허용 목록(`execFile`, `shell: false`)으로만 실행하며, Git 히스토리 극장은 불투명 `repoId`와 `assertAllowedGitArgs()` 읽기 전용 `git` 명령(이메일 미수집)만 허용합니다. `allowQuickSend`(빠른 전송 및 1클릭 `결정 대기` 응답 — `orca agent send` 직접 전송 및 `orca bot chats open`/클립보드 폴백)는 기본값이 `true`이며(모든 전송은 오너가 직접 실행하고, 설정에서 끄면 완전한 읽기 전용), `desktopNotifications`(`결정 대기` / `오류` / `멈춤 감시`)는 기본값이 `false`입니다. `workspace:write`는 `terminal.focus` / `workspace.open` 1클릭 이동과 폴백 포커스에만 사용합니다.
 - **외부 네트워크 통신 없음**: 격리된 에디터 프레임(`frame: "isolated"`)과 `connect-src 'none'` CSP를 적용해 오디오, 날씨 입자, PNG 포토 카드, 크리에이터 스튜디오 이미지 재인코딩, XP 저장이 전부 로컬에서 동작합니다.
 - **개인정보 마스킹 및 가림 모드**: 비밀 키, 토큰, 이메일, 카드번호, 12자리 AWS 계정 ID를 저장·렌더링 전에 마스킹하며 `botWorld.weeklyTrend`, `botWorld.rpg.v1`, `botWorld.creator.v1`, `botWorld.raid.v1`에는 개인정보를 저장하지 않습니다.
 - **XSS 방지 DOM**: `textContent`와 `createTextNode`만 사용해 렌더링합니다(`innerHTML`, `eval` 미사용).

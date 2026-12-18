@@ -432,7 +432,7 @@ describe('Bot World Stage-2 Operational Command Center & Stage-1 Polish', () => 
     );
 
     try {
-      // Disabled by default
+      // Turned off in Settings
       const disabledRes = await worker.request('botWorld.replyNeedsOwnerItem', {
         botId: 'bot-sec',
         itemNumber: 14,
@@ -442,7 +442,7 @@ describe('Bot World Stage-2 Operational Command Center & Stage-1 Polish', () => 
       if (!disabledRes.ok) assert.equal(disabledRes.code, 'disabled');
       assert.equal(cliCalls.length, 0);
 
-      // Opt-in enabled
+      // Turned back on
       await workerOrca.settings.set('allowQuickSend', true);
 
       // Unknown bot & unknown item rejected

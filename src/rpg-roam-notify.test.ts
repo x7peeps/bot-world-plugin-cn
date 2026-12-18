@@ -244,7 +244,7 @@ function withFakeDom<T>(fn: (g: Record<string, unknown>) => T): T {
 }
 
 describe('Bot World v0.8.0 — Bot RPG, Desk Props, Owner Roaming, Banter & Desktop Alerts', () => {
-  test('manifest declares v0.8.0, notifications:show capability, opt-in defaults, and <=6 screenshots', () => {
+  test('manifest declares v0.8.0, notifications:show capability, desktop-notification opt-in, and <=6 screenshots', () => {
     const manifest = JSON.parse(fs.readFileSync(path.resolve('orca-plugin.json'), 'utf8')) as {
       version: string;
       capabilities: Array<{ kind: string }>;
@@ -256,7 +256,8 @@ describe('Bot World v0.8.0 — Bot RPG, Desk Props, Owner Roaming, Banter & Desk
     assert.ok(manifest.screenshots.length <= 6);
     const quickSendSetting = manifest.contributes.settings.find((s) => s.key === 'allowQuickSend');
     const notifySetting = manifest.contributes.settings.find((s) => s.key === 'desktopNotifications');
-    assert.equal(quickSendSetting?.default, false);
+    // Quick Send ships on so the owner can message a bot without opening Settings (item 243).
+    assert.equal(quickSendSetting?.default, true);
     assert.equal(notifySetting?.default, false);
   });
 

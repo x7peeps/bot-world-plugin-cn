@@ -362,7 +362,7 @@ describe('Bot World v0.7.0 — Pocket Pet & Interaction', () => {
     ]);
   });
 
-  test('Worker RPCs enforce allowQuickSend opt-in, unknown bot refusal, 2s cooldown, viewMode validation, and graceful teleport', async () => {
+  test('Worker RPCs respect an allowQuickSend opt-out, unknown bot refusal, 2s cooldown, viewMode validation, and graceful teleport', async () => {
     const snap = makePetSnapshot();
     const client = createWorkerMockClient(snap);
     const liveTerminals: Array<{ handle: string; worktreeId: string }> = [];

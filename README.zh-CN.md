@@ -2,7 +2,7 @@
 
 # Bot World for Orca — 中文版
 
-**将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 默认只读，零外部网络调用。**
+**将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
 ![Version 1.1.2](https://img.shields.io/badge/version-1.1.2-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
@@ -37,7 +37,7 @@
   - `0.5x`/`1x`/`2x`/`4x` 播放速度、拖动条、脱敏遮罩（`Repo #N`、`Author #N`、汇总错误），以及与 Boss Raid、24 小时回放、宠物、广播和模态框互斥的视图状态。
 - **口袋宠物与快速发送**
   - 在侧边栏或 `.botworld` 看板中切换至口袋宠物生态缸 (`G`) — 抚摸 bot 触发爱心反应，或投掷 **☕ 咖啡 / 🎾 球 / 🍪 零食** 玩具。
-  - 选择性启用 **快速发送**纸飞机从主人桌发出（`allowQuickSend`，默认 `false`），通过 `orca agent send --id orca_session_id:<id> --text=<value> --json` 投递（`item.chatId` → `homeChatId` → `terminalHandle`），自动执行 `orca bot chats open --focus` / `workspace:write` 聚焦 + 剪贴板复制回退，另有一键 **↗ 终端** 和 **↗ 工作区** 传送。
+  - **快速发送**纸飞机从主人桌发出（`allowQuickSend`，默认开启，可在插件设置中关闭）：在输入框输入文字后按回车或点 **✈ 发送**，消息即送达所选机器人；投递通过 `orca agent send --id orca_session_id:<id> --text=<value> --json`（`item.chatId` → `homeChatId` → `terminalHandle`），自动执行 `orca bot chats open --focus` / `workspace:write` 聚焦 + 剪贴板复制回退，另有一键 **↗ 终端** 和 **↗ 工作区** 传送。
 - **创作者工作室与广播栏**
   - 打开**创作者工作室** (`U`) 可拖拽自定义 bot 头像和办公室背景（canvas 净化的光栅 PNG/JPEG，阻止 SVG/HTML），并分享可移植的 `.botworld-pack.json` 资源包。
   - 切换至 OBS/直播**广播色度键宠物栏** (`B`)，支持绿/蓝/黑/炭色色度键、悬停显示的退出按钮，以及所有控件的通用原生悬停提示。
@@ -48,11 +48,11 @@
   - 固定高度、固定宽度的工具栏（2 行 440px 面板 · 单行 1280px 编辑器，点击时 `0px` 偏移），以及轻量级 JPEG 办公室背景。
   - 并行 CLI 轮询，未变更快照指纹 IPC 抑制和 12 秒非活跃 UI 退避，配合 `ResizeObserver`、`visibilitychange` 暂停、离屏背景缓存、`DPR <= 2` 上限和三级口袋宠物节流。
 - **命令与运维控制**
-  - 选择性启用 **Needs You 一键决策回复**（`allowQuickSend` 默认 `false`，Demo 中即时生效）和**卡住 Bot 看门狗**（`stuckThresholdMin` 默认 `15` 分钟：桌面 `⏳` 徽章、详情横幅和 15 分钟冷却的脱敏安全系统通知）。
+  - **Needs You 一键决策回复**（随 `allowQuickSend` 默认开启，可在设置中关闭；Demo 中即时生效）和**卡住 Bot 看门狗**（`stuckThresholdMin` 默认 `15` 分钟：桌面 `⏳` 徽章、详情横幅和 15 分钟冷却的脱敏安全系统通知）。
   - 24 小时办公室摘要 (`I`) 内一键**每日站会 Markdown 导出**。
 - **回放、摘要与隐私优先设计**
   - 拖动 24 小时快照、播放 **10 秒每日延时**、查看 **24 小时办公室摘要** (`I`)（含每日 MVP、Bot 成长和 **7 天周趋势**），或保存 **PNG 照片卡片** (`P`)。
-  - 默认只读，一键**脱敏模式** (`R`)，严格 `connect-src 'none'` CSP 零外部网络，快速发送和 OS 桌面通知均为选择性启用。
+  - 状态轮询只读，一键**脱敏模式** (`R`)，严格 `connect-src 'none'` CSP 零外部网络；快速发送开箱即用（可在设置中关闭），OS 桌面通知为选择性启用。
 
 ## 展示
 
@@ -83,9 +83,9 @@
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="assets/showcase/office-quicksend.jpg" alt="Bot World opt-in Quick Send bar launching a golden paper-plane courier" />
-      <br /><strong>选择性启用快速发送纸飞机</strong><br />
-      <sub>从主人桌发出的金色纸飞机投递（实时模式中选择性启用，Demo 中激活）。</sub>
+      <img src="assets/showcase/office-quicksend.jpg" alt="Bot World Quick Send bar launching a golden paper-plane courier" />
+      <br /><strong>快速发送纸飞机</strong><br />
+      <sub>从主人桌发出的金色纸飞机投递（实时模式与 Demo 中默认可用）。</sub>
     </td>
     <td width="50%" align="center" valign="top">
       <img src="assets/showcase/office-report.jpg" alt="Bot World 24h Office Digest modal with Bot Growth and Levels and 7-Day Weekly Trend" />
@@ -124,7 +124,7 @@
 
 ## 安全与隐私摘要
 
-- **只读与选择性写入**：CLI 轮询使用严格的 `assertAllowedSubcommand()` 白名单（`execFile`，`shell: false`），Git 历史剧场使用不透明 `repoId` 令牌配合 `assertAllowedGitArgs()`（`shell: false`，零邮箱占位符）。`allowQuickSend`（快速发送与一键 `Needs You` 回复，通过 `orca agent send` 配合 `orca bot chats open` + 剪贴板回退）和 `desktopNotifications`（`Needs You` / `Error` / `Stuck Watchdog`）均默认为 `false`，`workspace:write` 仅用于 `terminal.focus` / `workspace.open` 传送和回退聚焦。
+- **只读轮询与显式写入**：CLI 轮询使用严格的 `assertAllowedSubcommand()` 白名单（`execFile`，`shell: false`），Git 历史剧场使用不透明 `repoId` 令牌配合 `assertAllowedGitArgs()`（`shell: false`，零邮箱占位符）。`allowQuickSend`（快速发送与一键 `Needs You` 回复，通过 `orca agent send` 配合 `orca bot chats open` + 剪贴板回退）默认开启——每条消息都由主人亲手发送，可在设置中关闭以保持完全只读；`desktopNotifications`（`Needs You` / `Error` / `Stuck Watchdog`）默认为 `false`，`workspace:write` 仅用于 `terminal.focus` / `workspace.open` 传送和回退聚焦。
 - **零外部网络**：隔离自定义编辑器框架（`frame: "isolated"`）配合 `connect-src 'none'`；所有音频、粒子、PNG 照片卡片、创作者工作室重编码和 XP 存储均 100% 本地运行。
 - **PII 清洗与脱敏模式**：密钥、令牌、邮箱、卡片和 12 位 AWS 账户 ID 在存储或渲染前被遮蔽；`botWorld.weeklyTrend`、`botWorld.rpg.v1`、`botWorld.creator.v1` 和 `botWorld.raid.v1` 强制严格 schema，零 PII。
 - **XSS 安全 DOM**：完全使用 `textContent` 和 `createTextNode` 构建（零 `innerHTML` 或 `eval`）。

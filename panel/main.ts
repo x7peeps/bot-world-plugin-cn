@@ -28,6 +28,7 @@ import {
   type WeatherMode,
   type WorldSnapshot,
   type ZoneColor,
+  DEFAULT_ALLOW_QUICK_SEND,
   createEmptySnapshot,
   isSafeKey,
 } from '../src/types.ts';
@@ -175,7 +176,7 @@ const state: {
     weatherMode: 'auto',
     soundMode: 'off',
     viewMode: 'office',
-    allowQuickSend: false,
+    allowQuickSend: DEFAULT_ALLOW_QUICK_SEND,
     redactMode: false,
     botAppearances: {},
     rpgProfiles: {},
