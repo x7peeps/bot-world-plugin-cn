@@ -512,8 +512,8 @@ export class StageLayout {
   bossDesk: [number, number] = [825, 215];
   officeDoor: [number, number] = [1140, 625];
   automationBoard: [number, number] = [175, 320];
-  botDesks = new Map<string, { x: number; y: number; workerOffset: [number, number] }>();
-  workerSeats = new Map<string, { x: number; y: number; parentBotId: string }>();
+  botDesks = new Map<string, { x: number; y: number; workerOffset: [number, number]; facing: 'left' | 'right' }>();
+  workerSeats = new Map<string, { x: number; y: number; parentBotId: string; facing: 'left' | 'right' }>();
   botNameToId = new Map<string, string>();
 
   static fromSnapshot(
@@ -553,7 +553,9 @@ export class StageLayout {
         dx = clamped.x;
         dy = clamped.y;
       }
-      layout.botDesks.set(bot.id, { x: dx, y: dy, workerOffset: wOff });
+      // idx 超出主题桌位时位置走 deskPosition 的 overflow grid，没有桌位朝向，回退 right
+      const facing = theme.botDesks[idx]?.facing ?? 'right';
+      layout.botDesks.set(bot.id, { x: dx, y: dy, workerOffset: wOff, facing });
       layout.botNameToId.set(bot.name, bot.id);
     });
 
@@ -579,7 +581,7 @@ export class StageLayout {
 
       const wx = Math.max(36, Math.min(designW - 36, desk.x + desk.workerOffset[0] + stackDx));
       const wy = Math.max(minWorkerY, Math.min(maxWorkerY, desk.y + desk.workerOffset[1] + stackDy));
-      layout.workerSeats.set(worker.dispatchId, { x: wx, y: wy, parentBotId: pid });
+      layout.workerSeats.set(worker.dispatchId, { x: wx, y: wy, parentBotId: pid, facing: desk.facing });
     }
 
     return layout;
@@ -1062,11 +1064,19 @@ export class MotionDirector {
         isWalking: true,
       };
     }
+    let facing: Facing = 'Right';
+    if (actorKey.startsWith('bot:')) {
+      const desk = this.layout.botDesks.get(actorKey.slice(4));
+      if (desk) facing = desk.facing === 'left' ? 'Left' : 'Right';
+    } else if (actorKey.startsWith('worker:')) {
+      const seat = this.layout.workerSeats.get(actorKey.slice(7));
+      if (seat) facing = seat.facing === 'left' ? 'Left' : 'Right';
+    }
     return {
       footX: defaultPos[0],
       footY: defaultPos[1],
       yBobPx: 0,
-      facing: 'Right',
+      facing,
       carryProp: null,
       isWalking: false,
     };

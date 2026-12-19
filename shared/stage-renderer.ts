@@ -23,10 +23,12 @@ import {
 } from '../src/types.ts';
 import {
   CHARACTER_SPECS,
-  type ThemeConfig,
+  type SeatedSeatOffset,
   getThemeConfig,
+  resolveActorSprite,
   resolveCharacterIdWithPrefs,
   resolveCharacterSpritePath,
+  resolveSeatedSeatOffset,
   resolveThemeAssetPath,
 } from './assets-catalog.ts';
 import {
@@ -398,6 +400,7 @@ export class StageRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly imageCache = new Map<string, HTMLImageElement>();
+  private readonly failedImagePaths = new Set<string>();
   private readonly onSelectBot: (botId: string) => void;
   private readonly onHoverBot?: (botId: string | null) => void;
   private readonly onMoveBot?: (botId: string, pos: DeskCoordinate) => void;
@@ -541,6 +544,7 @@ export class StageRenderer {
         validateCustomAssetDataUrl(safePath, 'avatar');
       if (!validCustom) return null;
     }
+    if (this.failedImagePaths.has(safePath)) return null;
     const cached = this.imageCache.get(safePath);
     if (cached) {
       return cached.complete && cached.naturalWidth > 0 ? cached : null;
@@ -555,6 +559,16 @@ export class StageRenderer {
     }
     const img = new Image();
     img.onload = () => {
+      if (!this.destroyed) {
+        this.renderNow();
+      }
+    };
+    img.onerror = () => {
+      // 加载失败（如 sit.png 缺失）：记下不再重试，让调用方回退到 idle.png。
+      // 自定义 data: 图保持原有行为，不记入失败表（避免集合随 data URL 增长）。
+      if (!safePath.startsWith('../assets/')) return;
+      this.failedImagePaths.add(safePath);
+      this.imageCache.delete(safePath);
       if (!this.destroyed) {
         this.renderNow();
       }
@@ -1220,12 +1234,16 @@ export class StageRenderer {
       footY: number;
       zBias: number;
       spritePath: string;
+      fallbackSpritePath: string | null;
+      seatOffsetX: number;
+      seatOffsetY: number;
       isCustomAvatar?: boolean;
       scale: number;
       anchor: [number, number];
       basePx: number;
       yBobPx: number;
       facing: Facing;
+      spriteFlip: 'none' | 'horizontal';
       carryProp: CarryProp | null;
       grayscale: boolean;
       dimmed: boolean;
@@ -1339,18 +1357,33 @@ export class StageRenderer {
           ? validateCustomAssetDataUrl(input.customAvatars[bot.id], 'avatar')
           : null;
 
+      // 静止坐姿读 sit.png；行走、拖拽、自定义头像保持 idle
+      const isSeated = !pose.isWalking && !isDraggingBot && !customAvatarUrl;
+      const sprite = customAvatarUrl
+        ? { spritePath: customAvatarUrl, fallbackSpritePath: null }
+        : resolveActorSprite(charId, isSeated);
+      const seatOffset: SeatedSeatOffset = isSeated
+        ? resolveSeatedSeatOffset(input.themeId, idx)
+        : [0, 0];
+      const seatOffsetX = seatOffset[0];
+      const seatOffsetY = seatOffset[1];
+
       actors.push({
         botId: bot.id,
         footX: pose.footX + xShakePx,
         footY: pose.footY,
         zBias: isDraggingBot ? 10 : 0,
-        spritePath: customAvatarUrl ?? resolveCharacterSpritePath(charId),
+        spritePath: sprite.spritePath,
+        fallbackSpritePath: sprite.fallbackSpritePath,
+        seatOffsetX,
+        seatOffsetY,
         isCustomAvatar: Boolean(customAvatarUrl),
         scale: customAvatarUrl ? 0.92 : spec.scale,
         anchor: spec.anchor,
         basePx: BOT_SPRITE_DESIGN_PX,
         yBobPx,
         facing: pose.facing,
+        spriteFlip: pose.facing === 'Left' ? 'horizontal' : 'none',
         carryProp: pose.carryProp,
         grayscale,
         dimmed,
@@ -1363,11 +1396,11 @@ export class StageRenderer {
         isDragging: isDraggingBot,
       });
 
-      const [sx, sy] = designToScreen(vt, pose.footX, pose.footY);
+      const [sx, sy] = designToScreen(vt, pose.footX + seatOffsetX, pose.footY + seatOffsetY);
       const sb = spriteBounds(
         vt,
-        pose.footX + xShakePx,
-        pose.footY,
+        pose.footX + xShakePx + seatOffsetX,
+        pose.footY + seatOffsetY,
         BOT_SPRITE_DESIGN_PX,
         spec.scale,
         spec.anchor,
@@ -1435,17 +1468,30 @@ export class StageRenderer {
           : 0;
 
       const workerDimmed = filterActive && !filterSet.has(seat.parentBotId);
+      // 在座且未行走的 worker 读 worker_helper/sit.png，座位偏移跟所属 bot 的 slot 走
+      const workerSeated = !pose.isWalking;
+      const workerSprite = resolveActorSprite('worker_helper', workerSeated);
+      const parentSlot = orderedBots.findIndex((b) => b.id === seat.parentBotId);
+      const workerSeatOffset: SeatedSeatOffset = workerSeated
+        ? resolveSeatedSeatOffset(input.themeId, parentSlot)
+        : [0, 0];
+      const workerSeatOffsetX = workerSeatOffset[0];
+      const workerSeatOffsetY = workerSeatOffset[1];
       actors.push({
         botId: null,
         footX: pose.footX,
         footY: pose.footY,
         zBias: 1,
-        spritePath: resolveCharacterSpritePath('worker_helper'),
+        spritePath: workerSprite.spritePath,
+        fallbackSpritePath: workerSprite.fallbackSpritePath,
+        seatOffsetX: workerSeatOffsetX,
+        seatOffsetY: workerSeatOffsetY,
         scale: workerSpec.scale,
         anchor: workerSpec.anchor,
         basePx: WORKER_SPRITE_DESIGN_PX,
         yBobPx,
         facing: pose.facing,
+        spriteFlip: pose.facing === 'Left' ? 'horizontal' : 'none',
         carryProp: pose.carryProp,
         grayscale: worker.liveness === 'Exited',
         dimmed: workerDimmed,
@@ -1456,11 +1502,11 @@ export class StageRenderer {
         isWorker: true,
       });
 
-      const [wx, wy] = designToScreen(vt, pose.footX, pose.footY);
+      const [wx, wy] = designToScreen(vt, pose.footX + workerSeatOffsetX, pose.footY + workerSeatOffsetY);
       const wb = spriteBounds(
         vt,
-        pose.footX,
-        pose.footY,
+        pose.footX + workerSeatOffsetX,
+        pose.footY + workerSeatOffsetY,
         WORKER_SPRITE_DESIGN_PX,
         workerSpec.scale,
         workerSpec.anchor,
@@ -1489,12 +1535,17 @@ export class StageRenderer {
         footX: pose.footX,
         footY: pose.footY,
         zBias: 1,
+        // 入场 / 递送 / 离场中的 worker 不坐椅子，保持 idle
         spritePath: resolveCharacterSpritePath('worker_helper'),
+        fallbackSpritePath: null,
+        seatOffsetX: 0,
+        seatOffsetY: 0,
         scale: workerSpec.scale,
         anchor: workerSpec.anchor,
         basePx: WORKER_SPRITE_DESIGN_PX,
         yBobPx: pose.yBobPx,
         facing: pose.facing,
+        spriteFlip: pose.facing === 'Left' ? 'horizontal' : 'none',
         carryProp: pose.carryProp,
         grayscale: meta.kind === 'Leaving' && meta.liveness === 'Exited',
         dimmed: motionDimmed,
@@ -1540,11 +1591,15 @@ export class StageRenderer {
         footY: ownerFootY,
         zBias: 2,
         spritePath: resolveCharacterSpritePath('ddochi'),
+        fallbackSpritePath: null,
+        seatOffsetX: 0,
+        seatOffsetY: 0,
         scale: 1,
         anchor: [0.5, 0.9],
         basePx: BOT_SPRITE_DESIGN_PX,
         yBobPx: bob,
         facing: input.ownerAvatar.facing,
+        spriteFlip: 'none',
         carryProp: null,
         grayscale: false,
         dimmed: false,
@@ -1611,7 +1666,11 @@ export class StageRenderer {
 
     // Paint actors
     for (const actor of actors) {
-      const [fx, fy] = designToScreen(vt, actor.footX, actor.footY);
+      const [fx, fy] = designToScreen(
+        vt,
+        actor.footX + actor.seatOffsetX,
+        actor.footY + actor.seatOffsetY
+      );
       const shadowW = (actor.isWorker ? 40 : 56) * vt.scale;
       const shadowH = (actor.isWorker ? 12 : 16) * vt.scale;
       const sx = fx - shadowW * 0.5;
@@ -1701,14 +1760,17 @@ export class StageRenderer {
 
       const sb = spriteBounds(
         vt,
-        actor.footX,
-        actor.footY,
+        actor.footX + actor.seatOffsetX,
+        actor.footY + actor.seatOffsetY,
         actor.basePx,
         actor.scale,
         actor.anchor,
         actor.yBobPx
       );
-      const spriteImg = this.loadImage(actor.spritePath);
+      // sit.png 缺失或加载失败时回退 idle.png，不画占位灰块
+      const spriteImg =
+        this.loadImage(actor.spritePath) ??
+        (actor.fallbackSpritePath ? this.loadImage(actor.fallbackSpritePath) : null);
       ctx.save();
       if (actor.grayscale || runtimeDimmed) {
         ctx.filter = 'grayscale(90%) opacity(75%)';
@@ -1739,7 +1801,15 @@ export class StageRenderer {
           ctx.strokeStyle = actor.selected ? '#38bdf8' : 'rgba(248, 250, 252, 0.85)';
           ctx.stroke();
         } else {
-          ctx.drawImage(spriteImg, sb[0], sb[1], sb[2], sb[3]);
+          if (actor.spriteFlip === 'horizontal') {
+            ctx.save();
+            ctx.translate(sb[0] + sb[2] / 2, sb[1] + sb[3] / 2);
+            ctx.scale(-1, 1);
+            ctx.drawImage(spriteImg, -sb[2] / 2, -sb[3] / 2, sb[2], sb[3]);
+            ctx.restore();
+          } else {
+            ctx.drawImage(spriteImg, sb[0], sb[1], sb[2], sb[3]);
+          }
         }
       } else {
         drawRoundedRect(ctx, sb[0], sb[1], sb[2], sb[3], 10);
@@ -3455,6 +3525,7 @@ export class StageRenderer {
     this.canvas.removeEventListener('pointerleave', this.handlePointerLeave);
     this.canvas.removeEventListener('wheel', this.handleWheel);
     this.imageCache.clear();
+    this.failedImagePaths.clear();
     this.bgCacheCanvas = null;
     this.bgCacheCtx = null;
     this.bgCacheKey = '';
