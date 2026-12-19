@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { assert, describe, test } from 'orca/testing';
-import { getThemeConfig } from '../shared/assets-catalog.ts';
+import { deskPosition, getThemeConfig } from '../shared/assets-catalog.ts';
 import { StageLayout, MotionDirector } from '../shared/motion.ts';
 import { createEmptySnapshot, type BotState, type WorkerState } from './types.ts';
 
@@ -159,5 +159,42 @@ describe('Desk facing propagation (item 245)', () => {
     // Drawing code must apply horizontal flip
     assert.ok(src.includes("if (actor.spriteFlip === 'horizontal')"), 'draw code should handle horizontal spriteFlip');
     assert.ok(src.includes("ctx.scale(-1, 1);"), 'flip must use horizontal scale(-1,1)');
+  });
+
+  test('overflow seats: 15 bots (idx >= theme.botDesks.length) keep facing, overflow grid position and actorPose', () => {
+    for (const themeId of ['startup_office', 'corporate_office', 'cyber_ops', 'cozy_cafe'] as const) {
+      const theme = getThemeConfig(themeId, 'en');
+      assert.ok(theme.botDesks.length < 15, `${themeId} 的主题桌位应少于 15 个`);
+      const bots: Record<string, BotState> = {};
+      const order: string[] = [];
+      for (let i = 0; i < 15; i++) {
+        const id = `b${i}`;
+        bots[id] = makeBot(id, `Bot ${i}`, 'Idle');
+        order.push(id);
+      }
+      const workers: Record<string, WorkerState> = {
+        w15: makeWorker('w15', 'b14', 'Bot 14'),
+      };
+      const snap = makeSnapshot(bots, order, workers);
+
+      // 不应抛错（此前 idx >= 14 时 theme.botDesks[idx].facing 崩溃）
+      const layout = StageLayout.fromSnapshot(snap, theme);
+      const overflowDesk = layout.botDesks.get('b14');
+      assert.ok(overflowDesk, `${themeId}: 第 15 个 bot 应有座位`);
+      assert.equal(overflowDesk.facing, 'right', `${themeId}: 溢出座位 facing 回退 right`);
+      const [expectX, expectY] = deskPosition(theme, 14);
+      assert.equal(overflowDesk.x, expectX, `${themeId}: 溢出座位 x 走 overflow grid`);
+      assert.equal(overflowDesk.y, expectY, `${themeId}: 溢出座位 y 走 overflow grid`);
+
+      const overflowWorker = layout.workerSeats.get('w15');
+      assert.ok(overflowWorker, `${themeId}: 挂在溢出 bot 下的 worker 应有座位`);
+      assert.equal(overflowWorker.facing, overflowDesk.facing, 'worker 座位继承回退后的 facing');
+
+      const motion = new MotionDirector();
+      motion.syncLayout(snap, theme);
+      const pose = motion.actorPose('bot:b14', [overflowDesk.x, overflowDesk.y]);
+      assert.equal(pose.facing, 'Right');
+      assert.equal(pose.isWalking, false);
+    }
   });
 });

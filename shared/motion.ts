@@ -553,8 +553,9 @@ export class StageLayout {
         dx = clamped.x;
         dy = clamped.y;
       }
-      const slot = theme.botDesks[idx];
-      layout.botDesks.set(bot.id, { x: dx, y: dy, workerOffset: wOff, facing: slot.facing });
+      // idx 超出主题桌位时位置走 deskPosition 的 overflow grid，没有桌位朝向，回退 right
+      const facing = theme.botDesks[idx]?.facing ?? 'right';
+      layout.botDesks.set(bot.id, { x: dx, y: dy, workerOffset: wOff, facing });
       layout.botNameToId.set(bot.name, bot.id);
     });
 
