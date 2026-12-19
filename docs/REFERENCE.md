@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.1.2`)
+# Bot World Technical Reference (`v1.1.3`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history.
 
@@ -155,8 +155,9 @@ orca plugin test . --json
 
 ---
 
-## Release History (`v0.1.0` → `v1.1.2`)
+## Release History (`v0.1.0` → `v1.1.3`)
 
+- **`v1.1.3`**: **Seated sprites, Quick Send on by default, Chinese settings** — every bot sits on its desk chair with a real seated sprite (`assets/characters/<id>/sit.png`, 11 characters) facing the desk and mirrored for left-facing seats; seated seat offsets are a per-theme × desk-slot `dx`/`dy` table (14 seats per theme, overflow grid falls back to `[0, 8]`); a 15th bot no longer crashes the editor (an overflow seat with no desk slot falls back to facing `right`); **Quick Send** (`allowQuickSend`) now defaults to `true` — type and press Enter or the send button to deliver to the selected bot (turn it off in settings to stay read-only); and the plugin settings page (`orca-plugin.json` titles, descriptions and enum labels) is localized to Simplified Chinese.
 - **`v1.1.2`**: **One language per page** — fixes the three-language switch (`L`) of `v1.1.1`, which mixed languages: the zh-CN character and theme tables were missing (a zh-CN render crashed halfway and left the rest of the page in the previous language), the language button was labelled with the *next* language, and hidden controls (Broadcast bar, roam buttons, tooltips) kept the language they were first drawn in. The panel and editor now repaint once from the state the worker builds in the new language, every control follows the switch, and a render failure is written to `orca plugin logs` (`botWorld.reportUiError`) instead of being swallowed. The language button names the language shown: `中文` → `EN` → `한글` → `中文`.
 - **`v1.1.1`**: Simplified Chinese interface (`zh-CN`, the default `language` setting) and the three-language cycle for the language button and `L`.
 - **`v1.1.0`**: **Boss Raid & Pomodoro Co-op** (`X`, `bossRaidMode`: 4 pixel bosses, `15m`/`25m`/`50m` Pomodoro sprints, bot event attacks & owner clicks, isolated Practice Boss, Web Audio raid cues, `botWorld.raid.v1` non-PII stats, 24h Digest integration); **Git History Theater** (`Y`: 30s commit timelapse via opaque `repoId` + read-only `git log --numstat` with `shell: false` and zero emails, 24-commit Demo reel, `0.5x`/`1x`/`2x`/`4x` playback & scrubber, Redact masking, mutual exclusion); and **Quick Send & Needs You 1-Click Delivery Fix (`#1`)** (direct `orca agent send --id orca_session_id:<id> --text=<value> --json` replacing terminal-dependent `orca orchestration send`, plus automatic `orca bot chats open --focus` / `workspace:write` focus & clipboard copy fallback).
