@@ -333,6 +333,22 @@ export const CHARACTER_SPRITE_PATHS: Readonly<Record<CharacterId, string>> = Obj
   worker_helper: '../assets/characters/worker_helper/idle.png',
 });
 
+// 坐姿精灵（item 245）：单帧 192x192 RGBA，全部朝右，锚点 [0.5, 0.9] 与 idle.png 相同。
+// 左向桌由渲染层按桌位 facing 水平镜像，精灵文件本身不预翻。
+export const CHARACTER_SIT_SPRITE_PATHS: Readonly<Record<CharacterId, string>> = Object.freeze({
+  ddochi: '../assets/characters/ddochi/sit.png',
+  security: '../assets/characters/security/sit.png',
+  iac: '../assets/characters/iac/sit.png',
+  cloud_ops: '../assets/characters/cloud_ops/sit.png',
+  cost: '../assets/characters/cost/sit.png',
+  internal_tools: '../assets/characters/internal_tools/sit.png',
+  personal_assist: '../assets/characters/personal_assist/sit.png',
+  cve: '../assets/characters/cve/sit.png',
+  doc_review: '../assets/characters/doc_review/sit.png',
+  bot_world: '../assets/characters/bot_world/sit.png',
+  worker_helper: '../assets/characters/worker_helper/sit.png',
+});
+
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
 export const MAX_STRIP_DEPTH = 16;

@@ -1,4 +1,5 @@
 import {
+  CHARACTER_SIT_SPRITE_PATHS,
   CHARACTER_SPRITE_PATHS,
   type CharacterId,
   POOL_CHARACTER_IDS,
@@ -342,8 +343,35 @@ export function resolveThemeAssetPath(themeId: string): string {
   return isValidThemeId(themeId) ? THEME_BG_PATHS[themeId] : THEME_BG_PATHS.startup_office;
 }
 
-export function resolveCharacterSpritePath(charId: string): string {
-  return isValidCharacterId(charId) ? CHARACTER_SPRITE_PATHS[charId] : CHARACTER_SPRITE_PATHS.ddochi;
+export function resolveCharacterSpritePath(charId: string, pose: SpritePose = 'idle'): string {
+  const id = isValidCharacterId(charId) ? charId : 'ddochi';
+  return pose === 'sit' ? CHARACTER_SIT_SPRITE_PATHS[id] : CHARACTER_SPRITE_PATHS[id];
+}
+
+export type SpritePose = 'idle' | 'sit';
+
+/**
+ * 坐姿座位偏移（设计像素，item 245）。sit.png 自带椅子，按 botDesks 原 x/y 贴上去时
+ * 椅子会压在底图原有的办公椅上；下移一点让精灵的椅子落到椅面方向。
+ * 只作用于静止坐姿，行走/站姿/拖拽坐标不变。
+ */
+export const SEATED_SEAT_OFFSET: readonly [number, number] = Object.freeze([0, 8]);
+
+/**
+ * 选精灵：坐姿读 <id>/sit.png，其余读 idle.png。
+ * fallbackSpritePath 是 sit.png 缺失或加载失败时回退用的 idle.png。
+ */
+export function resolveActorSprite(
+  charId: string,
+  seated: boolean
+): { spritePath: string; fallbackSpritePath: string | null } {
+  if (!seated) {
+    return { spritePath: resolveCharacterSpritePath(charId), fallbackSpritePath: null };
+  }
+  return {
+    spritePath: resolveCharacterSpritePath(charId, 'sit'),
+    fallbackSpritePath: resolveCharacterSpritePath(charId),
+  };
 }
 
 export function fnv1aHash(text: string): number {
