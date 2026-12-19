@@ -142,10 +142,10 @@ describe('Bot World v0.3.0 — Power User Edition features', () => {
     const themeSetting = manifest.contributes.settings.find((s) => s.key === 'defaultTheme');
     assert.deepEqual(themeSetting?.enum, ['startup_office', 'corporate_office', 'cozy_cafe', 'cyber_ops']);
     assert.deepEqual(themeSetting?.enumLabels, [
-      'Startup Office',
-      'Corporate Office',
-      'Cozy Cafe',
-      'Cyber Ops',
+      '初创办公室（Startup Office）',
+      '企业办公室（Corporate Office）',
+      '温馨咖啡馆（Cozy Cafe）',
+      '赛博运维（Cyber Ops）',
     ]);
 
     for (const themeId of ['cozy_cafe', 'cyber_ops'] as const) {
