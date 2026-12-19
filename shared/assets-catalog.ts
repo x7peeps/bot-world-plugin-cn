@@ -351,11 +351,93 @@ export function resolveCharacterSpritePath(charId: string, pose: SpritePose = 'i
 export type SpritePose = 'idle' | 'sit';
 
 /**
- * 坐姿座位偏移（设计像素，item 245）。sit.png 自带椅子，按 botDesks 原 x/y 贴上去时
- * 椅子会压在底图原有的办公椅上；下移一点让精灵的椅子落到椅面方向。
- * 只作用于静止坐姿，行走/站姿/拖拽坐标不变。
+ * 坐姿座位偏移表（设计像素，item 245）：[dx, dy]，按主题 × 桌位 slot 给出。
+ * sit.png 自带椅子，按 botDesks 原 x/y 贴上去会压在底图原有的办公椅上；把座位锚点
+ * 挪到底图椅子的椅面/脚轮中心，让精灵椅子坐到那张椅子上。数值来自底图按座位
+ * 140×130 裁切、3 倍放大逐格量得的底图椅子脚轮中心相对锚点的位移。
+ * 只作用于静止坐姿；行走/站姿/拖拽/自定义头像坐标不变。
  */
-export const SEATED_SEAT_OFFSET: readonly [number, number] = Object.freeze([0, 8]);
+export type SeatedSeatOffset = readonly [number, number];
+
+/** 溢出座位（idx >= theme.botDesks.length）或未量到椅子的 slot 用这个默认值 */
+export const SEATED_SEAT_OVERFLOW_OFFSET: SeatedSeatOffset = Object.freeze([0, 8]);
+
+export const SEATED_SEAT_OFFSETS: Readonly<Record<ThemeId, readonly SeatedSeatOffset[]>> =
+  Object.freeze({
+    startup_office: Object.freeze([
+      [-40, 16], // 0
+      [-44, 20], // 1
+      [18, -27], // 2
+      [43, -68], // 3
+      [0, 8], // 4：附近无底图椅子，用默认值
+      [-7, 67], // 5
+      [0, 8], // 6：附近无底图椅子，用默认值
+      [45, 55], // 7
+      [-25, 67], // 8
+      [40, 55], // 9
+      [-17, 17], // 10
+      [12, 12], // 11
+      [3, -10], // 12
+      [-30, -8], // 13
+    ]),
+    corporate_office: Object.freeze([
+      [2, 15], // 0
+      [-20, 6], // 1
+      [-43, 18], // 2
+      [-42, 20], // 3
+      [2, 17], // 4
+      [-20, 12], // 5
+      [25, -12], // 6
+      [7, 33], // 7
+      [-20, 12], // 8
+      [-22, 13], // 9
+      [-15, 8], // 10
+      [-32, 58], // 11
+      [-13, -7], // 12
+      [-35, 16], // 13
+    ]),
+    cozy_cafe: Object.freeze([
+      [-33, 28], // 0
+      [-42, 43], // 1
+      [-53, -20], // 2
+      [-57, 17], // 3
+      [-58, 15], // 4
+      [-32, 27], // 5
+      [-60, 17], // 6
+      [-53, 15], // 7
+      [-50, 18], // 8
+      [0, 8], // 9：附近无底图椅子，用默认值
+      [22, 23], // 10
+      [-32, 15], // 11
+      [23, 27], // 12
+      [-7, 21], // 13
+    ]),
+    cyber_ops: Object.freeze([
+      [-30, 13], // 0
+      [-60, 10], // 1
+      [33, 15], // 2
+      [-40, 5], // 3
+      [17, -23], // 4
+      [47, -2], // 5
+      [33, -12], // 6
+      [-22, 12], // 7
+      [-38, 42], // 8
+      [-13, 18], // 9
+      [-18, 34], // 10
+      [0, 32], // 11
+      [60, 40], // 12
+      [0, 8], // 13：附近无底图椅子，用默认值
+    ]),
+  });
+
+export function resolveSeatedSeatOffset(themeId: string, slotIndex: number): SeatedSeatOffset {
+  if (!isValidThemeId(themeId)) return SEATED_SEAT_OVERFLOW_OFFSET;
+  const row = SEATED_SEAT_OFFSETS[themeId];
+  if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= row.length) {
+    return SEATED_SEAT_OVERFLOW_OFFSET;
+  }
+  return row[slotIndex] ?? SEATED_SEAT_OVERFLOW_OFFSET;
+}
 
 /**
  * 选精灵：坐姿读 <id>/sit.png，其余读 idle.png。

@@ -1,7 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { assert, describe, test } from 'orca/testing';
-import { deskPosition, getThemeConfig } from '../shared/assets-catalog.ts';
+import {
+  SEATED_SEAT_OFFSETS,
+  SEATED_SEAT_OVERFLOW_OFFSET,
+  deskPosition,
+  getThemeConfig,
+  resolveSeatedSeatOffset,
+} from '../shared/assets-catalog.ts';
 import { StageLayout, MotionDirector } from '../shared/motion.ts';
 import { createEmptySnapshot, type BotState, type WorkerState } from './types.ts';
 
@@ -189,6 +195,14 @@ describe('Desk facing propagation (item 245)', () => {
       const overflowWorker = layout.workerSeats.get('w15');
       assert.ok(overflowWorker, `${themeId}: 挂在溢出 bot 下的 worker 应有座位`);
       assert.equal(overflowWorker.facing, overflowDesk.facing, 'worker 座位继承回退后的 facing');
+
+      // 溢出座位（idx >= 14）的坐姿偏移走默认回退值，表内 slot 用自己的值
+      assert.deepEqual(
+        [...resolveSeatedSeatOffset(themeId, 14)],
+        [...SEATED_SEAT_OVERFLOW_OFFSET],
+        `${themeId}: 溢出席用默认坐姿偏移`
+      );
+      assert.deepEqual([...resolveSeatedSeatOffset(themeId, 0)], [...SEATED_SEAT_OFFSETS[themeId][0]]);
 
       const motion = new MotionDirector();
       motion.syncLayout(snap, theme);

@@ -23,12 +23,12 @@ import {
 } from '../src/types.ts';
 import {
   CHARACTER_SPECS,
-  SEATED_SEAT_OFFSET,
-  type ThemeConfig,
+  type SeatedSeatOffset,
   getThemeConfig,
   resolveActorSprite,
   resolveCharacterIdWithPrefs,
   resolveCharacterSpritePath,
+  resolveSeatedSeatOffset,
   resolveThemeAssetPath,
 } from './assets-catalog.ts';
 import {
@@ -1235,6 +1235,7 @@ export class StageRenderer {
       zBias: number;
       spritePath: string;
       fallbackSpritePath: string | null;
+      seatOffsetX: number;
       seatOffsetY: number;
       isCustomAvatar?: boolean;
       scale: number;
@@ -1361,7 +1362,11 @@ export class StageRenderer {
       const sprite = customAvatarUrl
         ? { spritePath: customAvatarUrl, fallbackSpritePath: null }
         : resolveActorSprite(charId, isSeated);
-      const seatOffsetY = isSeated ? SEATED_SEAT_OFFSET[1] : 0;
+      const seatOffset: SeatedSeatOffset = isSeated
+        ? resolveSeatedSeatOffset(input.themeId, idx)
+        : [0, 0];
+      const seatOffsetX = seatOffset[0];
+      const seatOffsetY = seatOffset[1];
 
       actors.push({
         botId: bot.id,
@@ -1370,6 +1375,7 @@ export class StageRenderer {
         zBias: isDraggingBot ? 10 : 0,
         spritePath: sprite.spritePath,
         fallbackSpritePath: sprite.fallbackSpritePath,
+        seatOffsetX,
         seatOffsetY,
         isCustomAvatar: Boolean(customAvatarUrl),
         scale: customAvatarUrl ? 0.92 : spec.scale,
@@ -1390,10 +1396,10 @@ export class StageRenderer {
         isDragging: isDraggingBot,
       });
 
-      const [sx, sy] = designToScreen(vt, pose.footX, pose.footY + seatOffsetY);
+      const [sx, sy] = designToScreen(vt, pose.footX + seatOffsetX, pose.footY + seatOffsetY);
       const sb = spriteBounds(
         vt,
-        pose.footX + xShakePx,
+        pose.footX + xShakePx + seatOffsetX,
         pose.footY + seatOffsetY,
         BOT_SPRITE_DESIGN_PX,
         spec.scale,
@@ -1462,10 +1468,15 @@ export class StageRenderer {
           : 0;
 
       const workerDimmed = filterActive && !filterSet.has(seat.parentBotId);
-      // 在座且未行走的 worker 读 worker_helper/sit.png
+      // 在座且未行走的 worker 读 worker_helper/sit.png，座位偏移跟所属 bot 的 slot 走
       const workerSeated = !pose.isWalking;
       const workerSprite = resolveActorSprite('worker_helper', workerSeated);
-      const workerSeatOffsetY = workerSeated ? SEATED_SEAT_OFFSET[1] : 0;
+      const parentSlot = orderedBots.findIndex((b) => b.id === seat.parentBotId);
+      const workerSeatOffset: SeatedSeatOffset = workerSeated
+        ? resolveSeatedSeatOffset(input.themeId, parentSlot)
+        : [0, 0];
+      const workerSeatOffsetX = workerSeatOffset[0];
+      const workerSeatOffsetY = workerSeatOffset[1];
       actors.push({
         botId: null,
         footX: pose.footX,
@@ -1473,6 +1484,7 @@ export class StageRenderer {
         zBias: 1,
         spritePath: workerSprite.spritePath,
         fallbackSpritePath: workerSprite.fallbackSpritePath,
+        seatOffsetX: workerSeatOffsetX,
         seatOffsetY: workerSeatOffsetY,
         scale: workerSpec.scale,
         anchor: workerSpec.anchor,
@@ -1490,10 +1502,10 @@ export class StageRenderer {
         isWorker: true,
       });
 
-      const [wx, wy] = designToScreen(vt, pose.footX, pose.footY + workerSeatOffsetY);
+      const [wx, wy] = designToScreen(vt, pose.footX + workerSeatOffsetX, pose.footY + workerSeatOffsetY);
       const wb = spriteBounds(
         vt,
-        pose.footX,
+        pose.footX + workerSeatOffsetX,
         pose.footY + workerSeatOffsetY,
         WORKER_SPRITE_DESIGN_PX,
         workerSpec.scale,
@@ -1526,6 +1538,7 @@ export class StageRenderer {
         // 入场 / 递送 / 离场中的 worker 不坐椅子，保持 idle
         spritePath: resolveCharacterSpritePath('worker_helper'),
         fallbackSpritePath: null,
+        seatOffsetX: 0,
         seatOffsetY: 0,
         scale: workerSpec.scale,
         anchor: workerSpec.anchor,
@@ -1579,6 +1592,7 @@ export class StageRenderer {
         zBias: 2,
         spritePath: resolveCharacterSpritePath('ddochi'),
         fallbackSpritePath: null,
+        seatOffsetX: 0,
         seatOffsetY: 0,
         scale: 1,
         anchor: [0.5, 0.9],
@@ -1652,7 +1666,11 @@ export class StageRenderer {
 
     // Paint actors
     for (const actor of actors) {
-      const [fx, fy] = designToScreen(vt, actor.footX, actor.footY + actor.seatOffsetY);
+      const [fx, fy] = designToScreen(
+        vt,
+        actor.footX + actor.seatOffsetX,
+        actor.footY + actor.seatOffsetY
+      );
       const shadowW = (actor.isWorker ? 40 : 56) * vt.scale;
       const shadowH = (actor.isWorker ? 12 : 16) * vt.scale;
       const sx = fx - shadowW * 0.5;
@@ -1742,7 +1760,7 @@ export class StageRenderer {
 
       const sb = spriteBounds(
         vt,
-        actor.footX,
+        actor.footX + actor.seatOffsetX,
         actor.footY + actor.seatOffsetY,
         actor.basePx,
         actor.scale,

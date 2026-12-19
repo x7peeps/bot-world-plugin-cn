@@ -3,10 +3,12 @@ import path from 'node:path';
 import { assert, describe, test } from 'orca/testing';
 import {
   CHARACTER_SPECS,
-  SEATED_SEAT_OFFSET,
+  SEATED_SEAT_OFFSETS,
+  SEATED_SEAT_OVERFLOW_OFFSET,
   getThemeConfig,
   resolveActorSprite,
   resolveCharacterSpritePath,
+  resolveSeatedSeatOffset,
 } from '../shared/assets-catalog.ts';
 import { MotionDirector } from '../shared/motion.ts';
 import {
@@ -387,17 +389,33 @@ describe('Sit sprites (item 245)', () => {
     });
   });
 
-  test('坐姿座位偏移：精灵、点击热区、气泡锚点都跟着偏移', () => {
+  test('坐姿座位偏移：按主题 × slot 生效（含 x/y），精灵、点击热区、气泡锚点都跟着偏移', () => {
+    // 偏移表：四主题各 14 席，都是有限数；越界 / 未知主题 / 溢出席用默认值
+    for (const themeId of ['startup_office', 'corporate_office', 'cyber_ops', 'cozy_cafe'] as const) {
+      assert.equal(SEATED_SEAT_OFFSETS[themeId].length, 14, `${themeId} 应有 14 席偏移`);
+      for (let slot = 0; slot < 14; slot++) {
+        const [dx, dy] = resolveSeatedSeatOffset(themeId, slot);
+        assert.ok(Number.isFinite(dx) && Number.isFinite(dy), `${themeId} slot ${slot} 偏移应为有限数`);
+        assert.ok(Math.abs(dx) <= 80 && Math.abs(dy) <= 80, `${themeId} slot ${slot} 偏移应在合理范围`);
+      }
+      assert.deepEqual([...resolveSeatedSeatOffset(themeId, 14)], [...SEATED_SEAT_OVERFLOW_OFFSET]);
+      assert.deepEqual([...resolveSeatedSeatOffset(themeId, 99)], [...SEATED_SEAT_OVERFLOW_OFFSET]);
+    }
+    assert.deepEqual([...resolveSeatedSeatOffset('not-a-theme', 0)], [...SEATED_SEAT_OVERFLOW_OFFSET]);
+    assert.deepEqual([...SEATED_SEAT_OVERFLOW_OFFSET], [0, 8]);
+
     withStage((stage) => {
       const theme = getThemeConfig('startup_office', 'en');
       const desk = theme.botDesks[0];
-      assert.deepEqual([...SEATED_SEAT_OFFSET], [0, 8], '坐姿偏移是一个集中常量');
+      const [dx, dy] = resolveSeatedSeatOffset('startup_office', 0);
+      assert.deepEqual([dx, dy], [-40, 16], 'startup_office slot 0 用表里的偏移');
 
       stage.render(makeSnapshot(1), { mvpBotId: 'b0' });
       const seated = findDraw(stage, 'ddochi');
-      const seatedTop = desk.y + SEATED_SEAT_OFFSET[1] - BOT_DESIGN_PX * SIT_ANCHOR[1];
+      const seatedTopX = desk.x + dx - BOT_DESIGN_PX * SIT_ANCHOR[0];
+      const seatedTop = desk.y + dy - BOT_DESIGN_PX * SIT_ANCHOR[1];
       const idleTop = desk.y - BOT_DESIGN_PX * SIT_ANCHOR[1];
-      assert.equal(seated.x, desk.x - BOT_DESIGN_PX * SIT_ANCHOR[0]);
+      assert.equal(seated.x, seatedTopX, '坐姿精灵按座位偏移横移');
       assert.equal(seated.y, seatedTop, '坐姿精灵按座位偏移下移');
       assert.equal(seated.h, BOT_DESIGN_PX);
 
@@ -411,11 +429,11 @@ describe('Sit sprites (item 245)', () => {
         `皇冠应跟随坐姿精灵顶部，实际 y=${crown.y}，期望 ${expectedCrownY}`
       );
 
-      // 点击热区：旧顶部（未偏移）已不在热区内，新顶部在热区内
+      // 点击热区：旧顶部（未偏移）不再命中；新精灵左侧（原热区之外）能命中
       stage.click(desk.x, idleTop + 2);
-      assert.deepEqual(stage.selected, [], '坐姿下移后，原精灵顶部上方不应再命中');
-      stage.click(desk.x, seatedTop + 2);
-      assert.deepEqual(stage.selected, ['b0'], '坐姿精灵新位置应可点中');
+      assert.deepEqual(stage.selected, [], '坐姿偏移后，原精灵顶部不应再命中');
+      stage.click(seatedTopX + 7, seatedTop + 4);
+      assert.deepEqual(stage.selected, ['b0'], '坐姿偏移后，新位置应可点中');
     });
   });
 
@@ -423,8 +441,9 @@ describe('Sit sprites (item 245)', () => {
     withStage((stage) => {
       const theme = getThemeConfig('startup_office', 'en');
       const desk = theme.botDesks[0];
-      const seatX = desk.x + desk.workerOffset[0];
-      const seatY = desk.y + desk.workerOffset[1];
+      const [dx, dy] = resolveSeatedSeatOffset('startup_office', 0);
+      const seatX = desk.x + desk.workerOffset[0] + dx;
+      const seatY = desk.y + desk.workerOffset[1] + dy;
       assert.equal(CHARACTER_SPECS.worker_helper.scale, 0.72);
 
       stage.render(makeSnapshot(1, true));
@@ -433,10 +452,10 @@ describe('Sit sprites (item 245)', () => {
       assert.equal(worker.src, SIT('worker_helper'));
       assert.ok(Math.abs(worker.w - size) < 1e-9, `worker 显示宽度应为 ${size}，实际 ${worker.w}`);
       assert.ok(Math.abs(worker.h - size) < 1e-9, `worker 显示高度应为 ${size}，实际 ${worker.h}`);
-      assert.ok(Math.abs(worker.x - (seatX - size * SIT_ANCHOR[0])) < 1e-9);
+      assert.ok(Math.abs(worker.x - (seatX - size * SIT_ANCHOR[0])) < 1e-9, 'worker 坐姿套用所属 bot 的 x 偏移');
       assert.ok(
-        Math.abs(worker.y - (seatY + SEATED_SEAT_OFFSET[1] - size * SIT_ANCHOR[1])) < 1e-9,
-        'worker 坐姿同样套用座位偏移'
+        Math.abs(worker.y - (seatY - size * SIT_ANCHOR[1])) < 1e-9,
+        'worker 坐姿套用所属 bot 的 y 偏移'
       );
     });
   });
