@@ -231,4 +231,17 @@ describe('Secret & PII scrubbing and redactMode', () => {
     assert.equal(out, longNumeric);
     assert.ok(elapsedMs < 500, `Expected linear-time card scan, took ${elapsedMs}ms`);
   });
+
+  test('fast-path scanning preserves edge cases: uppercase schemes/auth, surrogate pairs, and invalid short card groups', () => {
+    const jwt = 'eyJhbGci' + 'OiJIUzI1NiIsInR5cCI6IkpXVCJ9';
+    const sample =
+      `🚀 UPPER HTTPS://user:pass1234@git.example.com/repo.git BEARER ${jwt} mail=ops+1@sub.example.org short=12-3456-7890-1234 🎉`;
+    const cleaned = scrubAll(sample);
+    assert.ok(cleaned.startsWith('🚀 UPPER HTTPS://[REDACTED_TOKEN]@git.example.com/repo.git '));
+    assert.ok(cleaned.includes('Bearer [REDACTED_TOKEN]'));
+    assert.ok(cleaned.includes('mail=[REDACTED_PII]'));
+    assert.ok(cleaned.includes('short=12-3456-7890-1234 🎉'));
+    assert.ok(!cleaned.includes('pass1234'));
+    assert.ok(!cleaned.includes('ops+1@sub.example.org'));
+  });
 });

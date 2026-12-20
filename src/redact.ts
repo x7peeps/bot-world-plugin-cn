@@ -419,16 +419,17 @@ function matchPrefixedToken(rest: string): number | null {
   return null;
 }
 
-function matchSeparatedCard(rest: string): number | null {
+function matchSeparatedCard(input: string, start: number): number | null {
+  const maxLen = input.length - start;
   let idx = 0;
   let sep: number | null = null;
-  const groups: number[] = [];
+  let groupCount = 0;
   let curGroup = 0;
   let totalDigits = 0;
 
-  while (idx < rest.length) {
+  while (idx < maxLen) {
     if (idx > 26) return null;
-    const code = rest.charCodeAt(idx);
+    const code = input.charCodeAt(start + idx);
     if (isAsciiDigit(code)) {
       curGroup++;
       totalDigits++;
@@ -442,10 +443,12 @@ function matchSeparatedCard(rest: string): number | null {
       } else {
         sep = code;
       }
-      if (idx + 1 >= rest.length || !isAsciiDigit(rest.charCodeAt(idx + 1))) {
+      if (idx + 1 >= maxLen || !isAsciiDigit(input.charCodeAt(start + idx + 1))) {
         break;
       }
-      groups.push(curGroup);
+      // Every non-last group must contain 3..6 digits; fail fast on inputs like "1-1-1-..."
+      if (curGroup < 3 || curGroup > 6) return null;
+      groupCount++;
       curGroup = 0;
       idx++;
     } else {
@@ -454,41 +457,37 @@ function matchSeparatedCard(rest: string): number | null {
   }
 
   if (curGroup > 0) {
-    groups.push(curGroup);
+    if (curGroup < 1 || curGroup > 6) return null;
+    groupCount++;
   }
-  if (sep === null || groups.length < 3) return null;
-
-  for (let g = 0; g < groups.length - 1; g++) {
-    if (groups[g] < 3 || groups[g] > 6) return null;
-  }
-  const lastGroup = groups[groups.length - 1] ?? 0;
-  if (lastGroup < 1 || lastGroup > 6) return null;
+  if (sep === null || groupCount < 3) return null;
 
   if (totalDigits < 13 || totalDigits > 19) return null;
 
-  if (idx < rest.length && isAsciiAlnum(rest.charCodeAt(idx))) {
+  if (idx < maxLen && isAsciiAlnum(input.charCodeAt(start + idx))) {
     return null;
   }
   return idx;
 }
 
-function matchPaymentCard(rest: string): number | null {
-  if (rest.length === 0 || !isAsciiDigit(rest.charCodeAt(0))) {
+function matchPaymentCard(input: string, start: number): number | null {
+  const maxLen = input.length - start;
+  if (maxLen === 0 || !isAsciiDigit(input.charCodeAt(start))) {
     return null;
   }
-  const sepLen = matchSeparatedCard(rest);
+  const sepLen = matchSeparatedCard(input, start);
   if (sepLen !== null) return sepLen;
 
   let digitLen = 0;
-  while (digitLen < rest.length && isAsciiDigit(rest.charCodeAt(digitLen))) {
+  while (digitLen < maxLen && isAsciiDigit(input.charCodeAt(start + digitLen))) {
     digitLen++;
   }
   if (digitLen < 13 || digitLen > 19) return null;
-  if (digitLen < rest.length && isAsciiAlnum(rest.charCodeAt(digitLen))) {
+  if (digitLen < maxLen && isAsciiAlnum(input.charCodeAt(start + digitLen))) {
     return null;
   }
   if (digitLen === 13) {
-    const first = rest.charCodeAt(0);
+    const first = input.charCodeAt(start);
     if (first !== 51 && first !== 52 && first !== 53 && first !== 54) {
       return null;
     }
@@ -496,22 +495,24 @@ function matchPaymentCard(rest: string): number | null {
   return digitLen;
 }
 
-function matchAwsAccountId(rest: string): number | null {
+function matchAwsAccountId(input: string, start: number): number | null {
+  const maxLen = input.length - start;
   let digitLen = 0;
-  while (digitLen < rest.length && isAsciiDigit(rest.charCodeAt(digitLen))) {
+  while (digitLen < maxLen && isAsciiDigit(input.charCodeAt(start + digitLen))) {
     digitLen++;
   }
   if (digitLen !== 12) return null;
-  if (rest.length > 12 && isAsciiAlnum(rest.charCodeAt(12))) {
+  if (maxLen > 12 && isAsciiAlnum(input.charCodeAt(start + 12))) {
     return null;
   }
   return 12;
 }
 
-function matchEmail(rest: string): number | null {
+function matchEmail(input: string, start: number): number | null {
+  const maxLen = input.length - start;
   let atPos = -1;
-  for (let idx = 0; idx < rest.length; idx++) {
-    const b = rest.charCodeAt(idx);
+  for (let idx = 0; idx < maxLen; idx++) {
+    const b = input.charCodeAt(start + idx);
     if (b === 64) {
       // '@'
       if (idx === 0) return null;
@@ -534,13 +535,14 @@ function matchEmail(rest: string): number | null {
   }
   if (atPos < 0) return null;
 
-  const domainPart = rest.slice(atPos + 1);
+  const domainStart = start + atPos + 1;
+  const domainMaxLen = input.length - domainStart;
   let domainLen = 0;
   let hasDot = false;
   let lastDotPos = 0;
 
-  for (let idx = 0; idx < domainPart.length; idx++) {
-    const b = domainPart.charCodeAt(idx);
+  for (let idx = 0; idx < domainMaxLen; idx++) {
+    const b = input.charCodeAt(domainStart + idx);
     if (b === 46) {
       if (idx === 0 || idx === lastDotPos + 1) return null;
       hasDot = true;
@@ -558,105 +560,193 @@ function matchEmail(rest: string): number | null {
   const tldLen = domainLen - (lastDotPos + 1);
   if (tldLen < 2) return null;
   for (let k = lastDotPos + 1; k < domainLen; k++) {
-    if (!isAsciiAlpha(domainPart.charCodeAt(k))) return null;
+    if (!isAsciiAlpha(input.charCodeAt(domainStart + k))) return null;
   }
   return atPos + 1 + domainLen;
+}
+
+function canStartHttpScheme(input: string, i: number): boolean {
+  if (i + 7 >= input.length) return false;
+  const c1 = input.charCodeAt(i + 1);
+  if (c1 !== 116 && c1 !== 84) return false; // 't'/'T'
+  const c2 = input.charCodeAt(i + 2);
+  if (c2 !== 116 && c2 !== 84) return false; // 't'/'T'
+  const c3 = input.charCodeAt(i + 3);
+  if (c3 !== 112 && c3 !== 80) return false; // 'p'/'P'
+  const c4 = input.charCodeAt(i + 4);
+  if (c4 === 58) {
+    // http://
+    return input.charCodeAt(i + 5) === 47 && input.charCodeAt(i + 6) === 47;
+  }
+  if (c4 === 115 || c4 === 83) {
+    // https://
+    return (
+      i + 8 < input.length &&
+      input.charCodeAt(i + 5) === 58 &&
+      input.charCodeAt(i + 6) === 47 &&
+      input.charCodeAt(i + 7) === 47
+    );
+  }
+  return false;
+}
+
+function canStartAuthHeader(input: string, i: number, code: number): boolean {
+  if (i + 6 >= input.length) return false;
+  if (code === 66 || code === 98) {
+    // Bearer / Basic
+    const c1 = input.charCodeAt(i + 1);
+    return c1 === 101 || c1 === 69 || c1 === 97 || c1 === 65;
+  }
+  if (code === 84 || code === 116) {
+    // Token
+    const c1 = input.charCodeAt(i + 1);
+    return c1 === 111 || c1 === 79;
+  }
+  return false;
+}
+
+function canStartPrefixedToken(code: number): boolean {
+  return (
+    code === 65 || // 'A': AKIA, ASIA, AIza
+    code === 120 || // 'x': xox*-, xapp-
+    code === 103 || // 'g': gh*_, github_pat_, glpat-
+    code === 115 || // 's': sk-ant-, sk-
+    code === 110 || // 'n': npm_
+    code === 112 // 'p': pypi-
+  );
 }
 
 export function scrubSecrets(input: string): string {
   if (!input) return '';
   let out = '';
+  let lastCopied = 0;
   let i = 0;
+  const len = input.length;
 
-  while (i < input.length) {
-    const rest = input.slice(i);
+  while (i < len) {
+    const code = input.charCodeAt(i);
 
-    const pemLen = matchPemPrivateKey(rest);
-    if (pemLen !== null) {
-      out += '[REDACTED_PRIVATE_KEY]';
-      i += pemLen;
-      continue;
-    }
-
-    const webhookLen = matchWebhookUrl(rest);
-    if (webhookLen !== null) {
-      out += '[REDACTED_WEBHOOK]';
-      i += webhookLen;
-      continue;
-    }
-
-    const userinfoMatch = matchUrlUserinfo(rest);
-    if (userinfoMatch !== null) {
-      out += rest.slice(0, userinfoMatch.schemeLen) + '[REDACTED_TOKEN]';
-      i += userinfoMatch.schemeLen + userinfoMatch.userinfoLen;
-      continue;
-    }
-
-    if (isTokenBoundary(input, i)) {
-      const authMatch = matchAuthHeaderToken(rest);
-      if (authMatch !== null) {
-        out += `${authMatch.label} [REDACTED_TOKEN]`;
-        i += authMatch.totalLen;
-        continue;
-      }
-
-      const tokenLen = matchPrefixedToken(rest);
-      if (tokenLen !== null) {
-        out += '[REDACTED_TOKEN]';
-        i += tokenLen;
+    if (code === 45 && input.startsWith('-----BEGIN ', i)) {
+      const pemLen = matchPemPrivateKey(input.slice(i));
+      if (pemLen !== null) {
+        if (i > lastCopied) out += input.slice(lastCopied, i);
+        out += '[REDACTED_PRIVATE_KEY]';
+        i += pemLen;
+        lastCopied = i;
         continue;
       }
     }
 
-    const cp = input.codePointAt(i) ?? 0;
-    const chLen = cp > 0xffff ? 2 : 1;
-    out += input.slice(i, i + chLen);
+    if ((code === 104 || code === 72) && canStartHttpScheme(input, i)) {
+      const rest = input.slice(i);
+      const webhookLen = matchWebhookUrl(rest);
+      if (webhookLen !== null) {
+        if (i > lastCopied) out += input.slice(lastCopied, i);
+        out += '[REDACTED_WEBHOOK]';
+        i += webhookLen;
+        lastCopied = i;
+        continue;
+      }
+
+      const userinfoMatch = matchUrlUserinfo(rest);
+      if (userinfoMatch !== null) {
+        if (i > lastCopied) out += input.slice(lastCopied, i);
+        out += rest.slice(0, userinfoMatch.schemeLen) + '[REDACTED_TOKEN]';
+        i += userinfoMatch.schemeLen + userinfoMatch.userinfoLen;
+        lastCopied = i;
+        continue;
+      }
+    }
+
+    const maybeAuth = canStartAuthHeader(input, i, code);
+    const maybePrefixed = canStartPrefixedToken(code);
+    if ((maybeAuth || maybePrefixed) && isTokenBoundary(input, i)) {
+      const rest = input.slice(i);
+      if (maybeAuth) {
+        const authMatch = matchAuthHeaderToken(rest);
+        if (authMatch !== null) {
+          if (i > lastCopied) out += input.slice(lastCopied, i);
+          out += `${authMatch.label} [REDACTED_TOKEN]`;
+          i += authMatch.totalLen;
+          lastCopied = i;
+          continue;
+        }
+      }
+
+      if (maybePrefixed) {
+        const tokenLen = matchPrefixedToken(rest);
+        if (tokenLen !== null) {
+          if (i > lastCopied) out += input.slice(lastCopied, i);
+          out += '[REDACTED_TOKEN]';
+          i += tokenLen;
+          lastCopied = i;
+          continue;
+        }
+      }
+    }
+
+    const chLen = code >= 0xd800 && code <= 0xdbff && (input.codePointAt(i) ?? 0) > 0xffff ? 2 : 1;
     i += chLen;
   }
 
+  if (lastCopied === 0) return input;
+  if (lastCopied < len) out += input.slice(lastCopied);
   return out;
 }
 
 export function scrubPii(input: string): string {
   if (!input) return '';
   let out = '';
+  let lastCopied = 0;
   let i = 0;
+  const len = input.length;
+  let nextAt = input.indexOf('@');
 
-  while (i < input.length) {
-    const rest = input.slice(i);
+  while (i < len) {
+    const code = input.charCodeAt(i);
 
-    if (isEmailBoundary(input, i)) {
-      const emailLen = matchEmail(rest);
+    if (nextAt >= 0 && nextAt < i) {
+      nextAt = input.indexOf('@', i);
+    }
+
+    if (nextAt > i && nextAt - i <= 65 && isEmailBoundary(input, i)) {
+      const emailLen = matchEmail(input, i);
       if (emailLen !== null) {
+        if (i > lastCopied) out += input.slice(lastCopied, i);
         out += '[REDACTED_PII]';
         i += emailLen;
+        lastCopied = i;
         continue;
       }
     }
 
-    if (isDigitBoundary(input, i)) {
-      const cardLen = matchPaymentCard(rest);
+    if (isAsciiDigit(code) && isDigitBoundary(input, i)) {
+      const cardLen = matchPaymentCard(input, i);
       if (cardLen !== null) {
+        if (i > lastCopied) out += input.slice(lastCopied, i);
         out += '[REDACTED_PII]';
         i += cardLen;
+        lastCopied = i;
         continue;
       }
       if (!isUuidTail(input, i)) {
-        const awsLen = matchAwsAccountId(rest);
+        const awsLen = matchAwsAccountId(input, i);
         if (awsLen !== null) {
+          if (i > lastCopied) out += input.slice(lastCopied, i);
           out += '[REDACTED_PII]';
           i += awsLen;
+          lastCopied = i;
           continue;
         }
       }
     }
 
-    const cp = input.codePointAt(i) ?? 0;
-    const chLen = cp > 0xffff ? 2 : 1;
-    out += input.slice(i, i + chLen);
+    const chLen = code >= 0xd800 && code <= 0xdbff && (input.codePointAt(i) ?? 0) > 0xffff ? 2 : 1;
     i += chLen;
   }
 
+  if (lastCopied === 0) return input;
+  if (lastCopied < len) out += input.slice(lastCopied);
   return out;
 }
 
