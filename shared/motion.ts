@@ -1,3 +1,4 @@
+import { bindPetalDesks } from './petal-seats.ts';
 import type { PetalFacility, PetalSocial } from './petal-recreation.ts';
 import { DeskMoveDirector } from './desk-moves.ts';
 import { isStudioWorkerLifecycle, StudioAssistants, type StudioParentFrame } from './studio-assistants.ts';
@@ -511,7 +512,7 @@ export class StageLayout {
   automationBoard: [number, number] = [175, 320];
   officeNavigation?: ThemeConfig['officeNavigation'];
   officeInteractions?: ThemeConfig['officeInteractions'];
-  botDesks = new Map<string, { slot: number; x: number; y: number; workerOffset: [number, number]; facing: 'left' | 'right'; screen?: OfficeScreen; keepsakePoint?: OfficePoint }>();
+  botDesks = new Map<string, { slot: number; homeSlot?: number; x: number; y: number; workerOffset: [number, number]; facing: 'left' | 'right'; screen?: OfficeScreen; keepsakePoint?: OfficePoint }>();
   workerSeats = new Map<string, { x: number; y: number; parentBotId: string; facing: 'left' | 'right' }>();
   botNameToId = new Map<string, string>();
 
@@ -533,6 +534,7 @@ export class StageLayout {
         ? snapshot.botOrder.filter((id) => isSafeKey(id) && Object.hasOwn(snapshot.bots, id))
         : Object.keys(snapshot.bots);
 
+    const studioBindings=bindPetalDesks(theme,orderedIds,customDeskPositions);
     orderedIds.forEach((botId, idx) => {
       const bot = snapshot.bots[botId];
       if (!bot) return;
@@ -554,12 +556,16 @@ export class StageLayout {
         dx = clamped.x;
         dy = clamped.y;
       }
-      // idx 超出主题桌位时位置走 deskPosition 的 overflow grid，没有桌位朝向，回退 right
-      const facing = theme.botDesks[idx]?.facing ?? 'right';
+      const binding=studioBindings.get(bot.id),physical=binding?.seat;
+      if(binding){dx=binding.position.x;dy=binding.position.y;}
+      const slot=physical?.slot??idx;
+      const facing=physical?.facing??theme.botDesks[idx]?.facing??'right';
       layout.botDesks.set(bot.id, {
-        slot: idx, x: dx, y: dy, workerOffset: wOff, facing,
-        screen: dx === defaultX && dy === defaultY ? theme.officeInteractions?.screens[idx] : undefined,
-        keepsakePoint: dx === defaultX && dy === defaultY ? theme.officeInteractions?.keepsakePoints?.[idx] : undefined,
+        slot, ...(theme.id==='startup_office'?{homeSlot:idx}:{}), x: dx, y: dy, workerOffset: physical?.workerOffset??wOff, facing,
+        screen: physical ? theme.officeInteractions?.screens[slot]
+          : !binding&&dx===defaultX&&dy===defaultY?theme.officeInteractions?.screens[idx]:undefined,
+        keepsakePoint: physical ? theme.officeInteractions?.keepsakePoints?.[slot]
+          : !binding&&dx===defaultX&&dy===defaultY?theme.officeInteractions?.keepsakePoints?.[idx]:undefined,
       });
       layout.botNameToId.set(bot.name, bot.id);
     });

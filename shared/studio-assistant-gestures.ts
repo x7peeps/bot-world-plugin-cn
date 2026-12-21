@@ -32,9 +32,8 @@ export function studioCrewEffects(actors: readonly StudioAssistantActor[], local
   const hopping = actors.find(a => a.phase === 'working' && a.hopProgress !== undefined)?.id;
   const motionLimit = STUDIO_MAX_ASSISTANT_GESTURES - Number(hopping !== undefined);
   // Completion gets a brief visual acknowledgment before idle chatter when both compete for room.
-  const ranked=[...actors].sort((a,b)=>Number(b.phase==='leaving')-Number(a.phase==='leaving') || seed(a.id)-seed(b.id));
-  for (const a of ranked) {
-    const n=seed(a.id);
+  const ranked=actors.map(a=>({a,n:seed(a.id)})).sort((p,q)=>Number(q.a.phase==='leaving')-Number(p.a.phase==='leaving') || p.n-q.n);
+  for (const {a,n} of ranked) {
     const working=a.phase==='working', waiting=a.phase==='waiting', exit=a.phase==='leaving';
     if (!working && !waiting && !exit) continue;
     const span=working ? 5.6+(n%19)*.18 : 9.4+(n%13)*.29;
@@ -75,3 +74,9 @@ export function studioCrewEffects(actors: readonly StudioAssistantActor[], local
   }
   return samples;
 }
+
+export function createStudioCrewFrame(actors:readonly StudioAssistantActor[],locale:UiLocale,reduced:boolean){
+  const effects=studioCrewEffects(actors,locale,reduced);
+  return {actors,effects};
+}
+export type StudioCrewFrame=ReturnType<typeof createStudioCrewFrame>;

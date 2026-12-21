@@ -2,11 +2,47 @@
 """Build the local, fictional display filmstrips. Usage: python3 tools/build-studio-screen-atlas.py."""
 from pathlib import Path
 import argparse
+import re
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 MODES = ('code', 'research', 'writing', 'media', 'design', 'ops', 'general', 'dashboard', 'game', 'lock')
 W, H, FRAMES = 64, 28, 12
+
+INK = dict((mode, (base, accent)) for mode, base, accent in re.findall(
+    r"(\w+):\['(#[0-9a-f]{6})','(#[0-9a-f]{6})'\]",
+    (ROOT/'shared/studio-screens.ts').read_text(encoding='utf-8'),
+))
+if set(INK) != set(MODES):
+    raise ValueError('Studio screen palette does not match atlas rows')
+
+def work_badge(p,kind):
+    if kind not in MODES[:8]:
+        return
+    base, ink = INK[kind]
+    p.rounded_rectangle((2,6,20,25),radius=2,fill=base)
+    p.line([(3,24),(19,24)],fill=ink,width=1)
+    def line(pts): p.line(pts,fill=ink,width=2,joint='curve')
+    if kind=='code':
+        line([(8,10),(4,15),(8,20)]); line([(14,10),(18,15),(14,20)])
+        p.line([(12,10),(10,20)],fill=ink,width=1)
+    elif kind=='research':
+        p.ellipse((5,8,15,18),outline=ink,width=2); line([(13,16),(18,21)])
+    elif kind=='writing':
+        p.rounded_rectangle((6,8,16,21),radius=1,outline=ink,width=2)
+        p.line([(9,12),(13,12)],fill=ink,width=1); p.line([(9,16),(13,16)],fill=ink,width=1)
+    elif kind=='media':
+        p.polygon([(7,9),(7,20),(17,14)],fill=ink)
+    elif kind=='design':
+        p.ellipse((4,9,13,18),outline=ink,width=2)
+        p.rectangle((11,13,18,20),outline=ink,width=2)
+    elif kind=='ops':
+        line([(4,18),(7,15),(9,17),(12,10),(15,19),(18,13)])
+    elif kind=='general':
+        p.rectangle((5,10,15,19),outline=ink,width=1)
+        p.rectangle((8,8,17,16),outline=ink,width=2)
+    else:
+        p.arc((4,10,18,23),182,356,fill=ink,width=2); line([(11,17),(15,12)])
 
 def frame(kind, i):
     color = dict(code='#66d498', research='#77d9df', writing='#f4ce8b', media='#e2a7cb',
@@ -122,6 +158,9 @@ def frame(kind, i):
             box(25,12,15,10,'#b3c8df')
             dot(31,15,'#2e415c'); box(32,16,1,3,'#2e415c')
             dot(56,21,'#cca879')
+    # Static shape/color at left; the fictional activity stays in a separate animated pane.
+    # This remains recognizable at 28x16, and it never shows any live text.
+    work_badge(p,kind)
     return im
 
 def main():

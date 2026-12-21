@@ -6,7 +6,10 @@ import type {
   WorldEvent,
 } from '../src/types.ts';
 
+export type StudioFacilityCue = 'studio_coffee' | 'studio_sofa' | 'studio_cycle' | 'studio_arcade' | 'studio_page' | 'studio_stretch';
+
 export type SoundCueKind =
+  | StudioFacilityCue
   | 'needs_you'
   | 'task_done'
   | 'error'
@@ -30,6 +33,12 @@ export const DEFAULT_CUE_COOLDOWNS_MS: Readonly<Record<SoundCueKind, number>> = 
   raid_victory: 3000,
   theater_commit: 220,
   theater_milestone: 1200,
+  studio_coffee: 6500,
+  studio_sofa: 7200,
+  studio_cycle: 8000,
+  studio_arcade: 8200,
+  studio_page: 7000,
+  studio_stretch: 7500,
 });
 
 export function classifyEventSoundCue(event: WorldEvent): SoundCueKind | null {
@@ -144,6 +153,7 @@ export type SoundscapeOptions = {
 };
 
 export class SoundscapeEngine {
+  private playbackBlocked = false;
   private mode: SoundMode = 'off';
   private unlocked = false;
   private disposed = false;
@@ -224,6 +234,14 @@ export class SoundscapeEngine {
     }
   }
 
+  /** Focus and replay stop already scheduled voices, not just future requests. */
+  setPlaybackBlocked(blocked: boolean): void {
+    if (this.disposed || this.playbackBlocked === blocked) return;
+    this.playbackBlocked = blocked;
+    if (blocked) this.stopAllAudioNodes();
+    else if (this.mode === 'ambient' && this.unlocked) this.startAmbientLoop();
+  }
+
   updateAmbientContext(weatherKind: WeatherKind, phase: AtmospherePhase, themeId: ThemeId): void {
     const nextProfile = resolveAmbientProfile(weatherKind, phase, themeId);
     if (nextProfile === this.ambientProfile) {
@@ -240,10 +258,13 @@ export class SoundscapeEngine {
   }
 
   playCue(cue: SoundCueKind, options?: { suppressed?: boolean }): boolean {
-    if (this.disposed || options?.suppressed || this.mode === 'off' || !this.unlocked || !this.audioCtx) {
+    if (this.disposed || this.playbackBlocked || options?.suppressed || this.mode === 'off' || !this.unlocked || !this.audioCtx) {
       return false;
     }
-    if (this.activeCueStoppers.size >= MAX_ACTIVE_CUES) {
+    // Studio cues may contain three short layers; do not exceed the voice cap.
+    const studio = cue.startsWith('studio_');
+    if (studio && this.audioCtx.state !== undefined && this.audioCtx.state !== 'running') return false;
+    if (this.activeCueStoppers.size > MAX_ACTIVE_CUES - (studio ? 3 : 1)) {
       return false;
     }
     const now = this.nowMs();
@@ -364,8 +385,66 @@ export class SoundscapeEngine {
     osc.stop(tEnd + 0.01);
   }
 
+  private scheduleNoise(ctx: AudioContextLike, freq: number, offset: number,
+    duration: number, peak: number, attack = .010): void {
+    const start = ctx.currentTime + offset;
+    const end = start + duration;
+    const source=ctx.createBufferSource(), filter=ctx.createBiquadFilter(), gain=ctx.createGain();
+    source.buffer=this.getOrCreatePinkNoiseBuffer(ctx);
+    source.loop=false;
+    filter.type='bandpass';
+    filter.frequency.setValueAtTime(freq,start);
+    filter.Q?.setValueAtTime(.85,start);
+    gain.gain.setValueAtTime(.0001,start);
+    gain.gain.linearRampToValueAtTime(peak,start+attack);
+    gain.gain.exponentialRampToValueAtTime(.0001,end);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    const stop=()=>{
+      try { source.stop(); } catch { /* Already finished */ }
+      try { source.disconnect?.(); filter.disconnect?.(); gain.disconnect?.(); } catch { /* Disposed graph */ }
+      this.activeCueStoppers.delete(stop);
+    };
+    this.activeCueStoppers.add(stop);
+    source.onended=stop;
+    source.start(start);
+    source.stop(end+.01);
+  }
+
   private synthesizeCue(ctx: AudioContextLike, cue: SoundCueKind): void {
     switch (cue) {
+      case 'studio_coffee':
+        // A low machine hum, a short pour, then the porcelain cup touches the tray.
+        this.scheduleTone(ctx,123,.01,.26,.019,'triangle');
+        this.scheduleNoise(ctx,860,.06,.38,.115,.07);
+        this.scheduleTone(ctx,708,.34,.16,.024,'sine');
+        break;
+      case 'studio_sofa':
+        // Cushion settles with a muted low thump and short fabric movement.
+        this.scheduleTone(ctx,102,.015,.115,.026,'sine');
+        this.scheduleNoise(ctx,390,.01,.25,.135,.035);
+        break;
+      case 'studio_cycle':
+        // Two discrete flywheel ticks, not a loop that repeats until the ride ends.
+        this.scheduleNoise(ctx,1320,.025,.10,.10);
+        this.scheduleTone(ctx,183,.026,.11,.019,'triangle');
+        this.scheduleNoise(ctx,1090,.22,.105,.09);
+        break;
+      case 'studio_arcade':
+        // Soft two-note game-start earcon; no voice or copyrighted game sample.
+        this.scheduleTone(ctx,349,.01,.09,.030,'triangle');
+        this.scheduleTone(ctx,523,.11,.21,.027,'sine');
+        this.scheduleNoise(ctx,1600,0,.055,.075);
+        break;
+      case 'studio_page':
+        this.scheduleNoise(ctx,1490,.01,.23,.108,.028);
+        this.scheduleNoise(ctx,920,.15,.12,.068);
+        break;
+      case 'studio_stretch':
+        this.scheduleNoise(ctx,455,.019,.25,.086,.043);
+        this.scheduleTone(ctx,160,0,.16,.016,'sine');
+        break;
       case 'needs_you':
         // Soft warm two-tone wooden knock / doorbell (E5 -> G5, gain ~0.10)
         this.scheduleTone(ctx, 659.25, 0, 0.13, 0.10, 'triangle');
@@ -460,7 +539,7 @@ export class SoundscapeEngine {
 
   private startAmbientLoop(): void {
     const ctx = this.audioCtx;
-    if (!ctx || this.disposed) return;
+    if (!ctx || this.disposed || this.playbackBlocked) return;
     if (this.activeAmbientNodes && this.activeAmbientNodes.profile === this.ambientProfile) {
       return;
     }

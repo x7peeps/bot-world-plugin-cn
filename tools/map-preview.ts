@@ -1,3 +1,7 @@
+import { computeBotRpgProfile } from '../shared/bot-rpg.ts';
+import { buildDeskDisplays } from '../shared/desk-display.ts';
+import type { BotRpgProfile,DeskPropId } from '../src/types.ts';
+import { deskPreferencesAfterDrop } from '../shared/petal-seats.ts';
 import { OwnerAvatarController } from '../shared/owner-avatar.ts';
 import { handlePetalFacilityTap } from '../shared/petal-recreation.ts';
 import { PETAL_GLASS_PATH, PETAL_GLASS_H, PETAL_GLASS_W, petalBackground } from '../shared/petal-atmosphere.ts';
@@ -13,13 +17,14 @@ import { createEmptySnapshot, isValidThemeId, type AtmosphereMode, type WeatherM
 
 const query = new URLSearchParams(location.search);
 const n = Number(query.get('count') ?? 20);
-const count = Number.isInteger(n) && n >= 0 && n <= 20 ? n : 20;
+const count = Number.isInteger(n) && n >= 0 && n <= 26 ? n : 20;
 const requestedTheme = query.get('theme');
 const themeId = isValidThemeId(requestedTheme) ? requestedTheme : 'startup_office';
 const canvas = document.querySelector('canvas')!;
 const snapshot = createEmptySnapshot();
 const theme = getThemeConfig(themeId);
 const propsEnabled = query.get('props') === '1';
+const ornamentProof = query.get('ornaments') === '1';
 const waitingHelpers = query.get('helpers') === 'waiting';
 const helpersEnabled = query.get('helpers') === '1' || waitingHelpers;
 const crewFxEnabled = query.get('crewfx') === '1';
@@ -35,7 +40,7 @@ const light = (['auto','day','sunset','night'].includes(lightPref??'') ? lightPr
 const weatherPref=query.get('weather');
 const wantedWeather=(['auto','clear','rain','snow','starlight'].includes(weatherPref??'') ? weatherPref : 'clear') as WeatherMode;
 const specialties = ['代码开发','视频剪辑','音乐音频','系统运维','情报研究','视觉设计','工作协调'];
-const labels = ['搭档', '守望', '桔梗', '云朵', '松子', '工具箱', '纸飞机', '小巡', '书签', '团子', '小桥', '核桃', '晴雨', '芽芽', '小芽', '风铃', '小鹿', '山雀', '元气', '茶茶'];
+const labels = ['搭档', '守望', '桔梗', '云朵', '松子', '工具箱', '纸飞机', '小巡', '书签', '团子', '小桥', '核桃', '晴雨', '芽芽', '小芽', '风铃', '小鹿', '山雀', '元气', '茶茶', '溢出一', '溢出二', '溢出三', '溢出四', '溢出五', '溢出六'];
 const looks = ['ddochi','security','iac','cloud_ops','cost','internal_tools','personal_assist','cve','doc_review','bot_world'] as const;
 const botAppearances: Record<string, (typeof looks)[number]> = {};
 const workTools=['apply_patch','web_search','draft','ffmpeg','figma','deploy','dispatch'];
@@ -107,6 +112,11 @@ function cueScene(kind: OfficeBreakKind) {
   }
   throw new Error(`Production scheduler did not reach ${kind}`);
 }
+const ornamentRoles=['camera','duck','record','toolbox','lens','palette','cup','notes','film','router','swatch','headphones'] as const;
+const ornamentXp:DeskPropId[]=['gold_trophy','rubber_duck','mini_plant','mech_keyboard','dual_monitor','cat_plush'];
+const qaRoles=ornamentProof?Object.fromEntries(snapshot.botOrder.map((id,i)=>[id,ornamentRoles[i%ornamentRoles.length]])):undefined;
+const qaRpg:Record<string,BotRpgProfile>|undefined=ornamentProof?Object.fromEntries(snapshot.botOrder.map((id,i)=>
+  [id,computeBotRpgProfile(id,{xp:560,equippedProp:ornamentXp[i%ornamentXp.length]})])):undefined;
 const drawn = { seats: 0, standing: 0, helpers: 0, any: 0 };
 const renderedBoxes: number[][] = [];
 const metrics:Array<{src:string;box:number[];alpha:number;turn:number}> = [];
@@ -209,7 +219,7 @@ const countDraw = (...args: unknown[]) => {
 };
 ctx.drawImage = countDraw as typeof ctx.drawImage;
 let clicked: string | null = null;
-const releases: Array<{ id: string; where: DeskCoordinate }> = [];
+const releases: Array<{ id: string; where: DeskCoordinate; clearOverride?: boolean }> = [];
 const renderer = new StageRenderer(canvas, {
   ...(leisureProof && {onDoubleClickFloor(nx:number,ny:number){
     const g=theme.officeInteractions!;
@@ -217,9 +227,9 @@ const renderer = new StageRenderer(canvas, {
     syncOwner();
   }}),
   onSelectBot: (id) => { clicked = id; },
-  ...(propsEnabled && { onMoveBot(id: string, where: DeskCoordinate) {
-    releases.push({ id, where });
-    input.customDeskPositions = { ...input.customDeskPositions, [id]: where };
+  ...(propsEnabled && { onMoveBot(id: string, where: DeskCoordinate, clearOverride=false) {
+    releases.push({ id, where, clearOverride });
+    input.customDeskPositions = deskPreferencesAfterDrop(input.customDeskPositions??{},id,where,clearOverride);
     renderer.update(input);
   }}),
 });
@@ -228,7 +238,8 @@ const input: StageRenderInput = {
   snapshot, themeId, locale: 'zh-CN', atmosphereMode: light, weatherMode: wantedWeather,
   selectedBotId: null, redactMode: false, botAppearances, motion,
   timelapseActive: !scene && !leisureProof && !groupProof && !propsEnabled && !crewEnabled && !helpersEnabled && !screensEnabled && !skyProof,
-  deskKeepsakes: propsEnabled ? awardDeskKeepsakes({},snapshot.bots) : undefined,
+  deskKeepsakes: qaRoles??(propsEnabled ? awardDeskKeepsakes({},snapshot.bots) : undefined),
+  rpgProfiles:qaRpg,
 };
 function syncOwner(){
   input.ownerAvatar={roaming:owner.roaming,x:owner.x,y:owner.y,facing:owner.facing,walkPhase:owner.walkPhase,
@@ -283,7 +294,9 @@ async function capture() {
       paintedNames: [...paintedNames], avatarNameHits, darkPlates,
     } : {}), ...(screensEnabled ? {displayTiles:[...displayTiles],visibleStrings:[...visibleStrings]} : {}),
     ...(waitingHelpers || crewEnabled || crewFxEnabled || groupProof ? {crewStickers,crew:motion.studioAssistants.actors()} : {}),
-    ...(skyProof ? {glassLayers,glassOrder,litActors,displayTiles:[...displayTiles]} : {}) };
+    ...(skyProof ? {glassLayers,glassOrder,litActors,displayTiles:[...displayTiles]} : {}),
+    ...(ornamentProof?{ornaments:[...buildDeskDisplays(theme,motion.layout,qaRoles,qaRpg)],rpg:Object.keys(qaRpg??{}).length}:{}),
+  };
   document.documentElement.dataset.proof = JSON.stringify(proof);
   const expectedHits = !canCheckHits ? 0 : themeId === 'startup_office' ? count : Math.min(1, count);
   if ((helpersEnabled||groupProof) && (drawn.helpers!==(helpersEnabled?count:0)+(groupProof?20:0)
@@ -331,6 +344,7 @@ async function capture() {
         const desk = motion.layout.botDesks.get(id);
         return { released: [...releases], item: input.deskKeepsakes?.[id], frame: motion.deskMoves.frame(id),
           desk, resetting: Boolean(input.replay?.isReplay),
+          ornaments:ornamentProof?buildDeskDisplays(theme,motion.layout,input.replay?.isReplay?undefined:qaRoles,qaRpg).get(id):undefined,
           chosen: input.customDeskPositions?.[id] ?? null };
       },
       relocate(where) { input.customDeskPositions = where; renderer.update(input); },

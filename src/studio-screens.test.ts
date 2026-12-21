@@ -4,7 +4,7 @@ import { getThemeConfig } from '../shared/assets-catalog.ts';
 import { StageLayout } from '../shared/motion.ts';
 import { type OfficeBreakVisual } from '../shared/office-breaks.ts';
 import { type StudioAssistantActor } from '../shared/studio-assistants.ts';
-import { canUseStudioScreens,classifyStudioWork,paintStudioScreens,STUDIO_SCREEN_FILMS,
+import { studioFilmInk,canUseStudioScreens,classifyStudioWork,paintStudioScreens,STUDIO_SCREEN_FILMS,
   STUDIO_SCREEN_FRAMES,STUDIO_SCREEN_H,STUDIO_SCREEN_W,StudioScreens } from '../shared/studio-screens.ts';
 import { createEmptySnapshot, type WorldSnapshot, type WorkerState } from './types.ts';
 
@@ -138,4 +138,13 @@ test('atlas paint uses clip and one crop per visible screen, with no animated pi
   calls.length=0;
   paintStudioScreens(c,atlas,work,{...vt,originX:-1500},1400,800);
   assert.ok(!calls.some(a=>a[0]==='draw'));
+});
+
+test('each work film has a distinctive high-contrast pixel mark for narrow workstation screens',()=>{
+ const films=['code','research','writing','media','design','ops','general'] as const;
+ const swatches=films.map(f=>studioFilmInk(f));
+ assert.equal(new Set(swatches.map(a=>a[1])).size,7);
+ const light=(h:string)=>{const s=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+   return .2126*s[0]+.7152*s[1]+.0722*s[2];};
+ for(const [bg,glyph] of swatches)assert.ok((light(glyph)+.05)/(light(bg)+.05)>=4.5,'tiny category icon readable without relying on hue');
 });

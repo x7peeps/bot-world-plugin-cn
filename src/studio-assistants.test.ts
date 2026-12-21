@@ -300,3 +300,50 @@ test('crowded queues use genuinely varied two-dimensional positions while retain
     }
   }
 });
+
+test('forty waiting assistants remain attached to the same family in a re-ordered snapshot for ten studio minutes', async () => {
+  const {studioCrewFamily} = await import('../shared/studio-assistants.ts');
+  for (const count of [15, 20]) {
+    const s=crew(count);
+    for(let i=0;i<40;i++)s.workers['dense'+i]=worker('dense'+i,'bot-'+(i%count),'waiting');
+    const m=seed(s);
+    const map=()=>m.studioAssistants.actors().map(a=>[a.id,a.parentBotId,a.x,a.y]).sort();
+    const before=map();
+    assert.equal(before.length,40);
+    const reverse=structuredClone(s);
+    reverse.workers=Object.fromEntries(Object.entries(reverse.workers).reverse());
+    assert.deepEqual(seed(reverse).studioAssistants.actors().map(a=>[a.id,a.parentBotId,a.x,a.y]).sort(),before);
+    for(let t=0;t<600;t++)m.studioAssistants.step(1,m.layout);
+    assert.deepEqual(map(),before);
+    const actors=m.studioAssistants.actors();
+    for (const actor of actors) {
+      const family=studioCrewFamily(actors,{assistantId:actor.id})!;
+      assert.equal(family.parentBotId,actor.parentBotId);
+      assert.ok(family.assistantIds.has(actor.id));
+      assert.deepEqual(family,studioCrewFamily(actors,{botId:actor.parentBotId}));
+      const ink=studioQueueInkBounds([actor.x,actor.y]);
+      assert.ok(theme.officeInteractions!.screens.every(box=>!hits(box,ink)));
+      for(const desk of m.layout.botDesks.values())assert.ok(!hits(ink,[desk.x-23,desk.y-13,46,14]));
+    }
+    assert.equal(studioCrewFamily(actors,{assistantId:'missing'}),null);
+  }
+});
+
+test('a forty-assistant burst clears the three approaches and never stacks two silhouettes on the threshold', () => {
+  const s=crew(20);
+  for(let i=0;i<40;i++)s.workers['exit'+i]=worker('exit'+i,'bot-'+(i%20),'waiting');
+  const m=seed(s);
+  const vacant=crew(20);
+  m.studioAssistants.sync(vacant,m.layout,true);
+  const routeLanes = new Set(m.studioAssistants.exitRoutes().map(r=>r.lane));
+  assert.ok(['north','middle','south'].every(id=>routeLanes.has(id as 'north'|'middle'|'south')));
+  const exitIds=new Set<string>();
+  for(let t=0;t<60/.033 && m.studioAssistants.actors().length;t++){
+    m.step(.033,vacant,theme);
+    const inThreshold = m.studioAssistants.actors().filter(a=>a.x===1290 && a.y<630 && a.y>=613);
+    assert.ok(inThreshold.length<=1,JSON.stringify(inThreshold));
+    if(inThreshold[0])exitIds.add(inThreshold[0].id);
+  }
+  assert.equal(m.studioAssistants.actors().length,0,JSON.stringify(m.studioAssistants.actors()));
+  assert.equal(exitIds.size,40);
+});

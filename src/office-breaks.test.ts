@@ -111,7 +111,7 @@ test('real handoff motion cancels a screen easter egg even if the bot snapshot i
 
 test('a dragged desk has no physical monitor; desk easter eggs cannot mis-paint an unrelated empty screen', () => {
   const { snap, motion } = fixture();
-  const moved = { b0: { x: 294, y: 320 } };
+  const moved = { b0: { x: 327, y: 320 } };
   const visited = new Set<OfficeBreakKind>();
   for (let i = 0; i < 520; i++) {
     motion.step(.25, snap, theme, moved, true);

@@ -4,7 +4,7 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.2.0](https://img.shields.io/badge/version-1.2.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.2.1](https://img.shields.io/badge/version-1.2.1-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
 ![Bot World live preview](assets/showcase/preview.gif)
 
@@ -26,6 +26,7 @@
 
 - **Living Virtual Office**
   - The Startup Office introduces the compact **Petal Cluster** map (14+6 seats, 20 screens), naturally tilted screen-facing sit-back sprites, 14 role-aware desk keepsakes, two-dimensionally scattered waiting assistants, animated work screens, six recreation facilities, and registered sunset/night lighting with window-only weather.
+  - v1.2.1: keyboard access (Tab / arrows / Enter / Esc) browses desks and facilities, with seat moves only in the `.botworld` editor (available seats only; returning home restores facing); assistants are identified only when viewed and leave through separate lanes; desk keepsakes and RPG equipment keep separate ledgers with matching items shown once; work screens play only fictional pre-rendered animations, nights keep blue windows with local warm lights; optional light facility sounds are off by default.
   - 4 themes (`Startup Office`, `Corporate Office`, `Cozy Cafe`, `Cyber Ops`) with `Auto`/`Day`/`Sunset`/`Night` lighting (`A`) and `Rain`/`Snow`/`Starlight` weather (`W`).
   - Zero-asset procedural Web Audio soundscape (`M`, off by default), drag-and-drop custom seating, and translucent `.botworld` Team Zones (`Z`).
 - **Boss Raid & Pomodoro Co-op (`X`)**
@@ -56,6 +57,18 @@
 ## Showcase
 
 <table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/showcase/petal-cluster-day.jpg" alt="Bot World Petal Cluster office in daylight with work screens, desk keepsakes, and assistants" />
+      <br /><strong>1.2.1 Petal Cluster &amp; keyboard access</strong><br />
+      <sub>Browse desks and facilities with Tab/arrows/Enter/Esc; move seats in the editor; assistants leave through separate lanes.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/showcase/petal-cluster-night-rain.jpg" alt="Bot World Petal Cluster at night in rain with blue windows and local warm lamps" />
+      <br /><strong>Night warm lighting &amp; facility soundscape</strong><br />
+      <sub>Blue windows stay; desk lamp, coffee bar and sofa get local warm light; nine weather sets; facility cues default off.</sub>
+    </td>
+  </tr>
   <tr>
     <td width="50%" align="center" valign="top">
       <img src="assets/showcase/office-rpg-roam.jpg" alt="Bot World Owner Avatar Roaming, High-Five proximity HUD, and RPG desk props" />

@@ -36,6 +36,21 @@ export type StudioAssistantActor = {
   hopProgress?: number;
   exitLane?: PetalExitLane | 'local';
 };
+export type StudioCrewSelection = { botId: string } | { assistantId: string };
+
+/** Only resolve a family on demand, using stable live IDs rather than names or coordinates. */
+export function studioCrewFamily(
+  actors: readonly StudioAssistantActor[],
+  selection: StudioCrewSelection,
+): { parentBotId: string; assistantIds: ReadonlySet<string> } | null {
+  const visible = (actor: StudioAssistantActor): boolean => actor.alpha > .18;
+  const parentBotId = 'botId' in selection ? selection.botId :
+    actors.find(actor => actor.id === selection.assistantId && visible(actor))?.parentBotId;
+  if (!parentBotId) return null;
+  const assistantIds = new Set(actors.filter(actor => actor.parentBotId === parentBotId && visible(actor)).map(actor => actor.id));
+  return assistantIds.size ? { parentBotId, assistantIds } : null;
+}
+
 type Trail = { from: Point; to: Point; length: number; walked: number };
 type Track = {
   actor: StudioAssistantActor;
@@ -137,7 +152,8 @@ function scatteredQueueFoot(id:string,parent:string,desk:Point,preferred:number,
   const fallback:Point[]=sides.flatMap(([side])=>[34,44,54,65,77,91].flatMap(dx=>
     [y-18,y,y+18,y-38,y+38,...lanes].map(py=>[x+side*dx,py] as Point)));
   // If a pathological custom desk has no safe nearby ground, do not render on a screen or a pet.
-  return fallback.find(clear);
+  return fallback.find(p => clear(p) && placed.every(q =>
+    Math.hypot(p[0]-q.point[0],p[1]-q.point[1]) >= (q.parent===parent ? 3.6 : 7)));
 }
 
 export function studioSeatedPose(id: string, worker = false): { turn: number; x: number; y: number } {
@@ -160,6 +176,7 @@ export class StudioAssistants {
   private syncedLayout: StageLayout | null = null;
   private syncedKeys = '';
   private exitSerial = 0;
+  private thresholdOwner: Track | null = null;
   private crewTime = 0;
   private nextHopAt = HOP_FIRST_AT;
   private hopSerial = 0;
@@ -172,6 +189,7 @@ export class StudioAssistants {
     this.syncedLayout = null;
     this.syncedKeys = '';
     this.exitSerial = 0;
+    this.thresholdOwner = null;
     this.crewTime = 0;
     this.nextHopAt = HOP_FIRST_AT;
     this.hopSerial = 0;
@@ -380,8 +398,11 @@ export class StudioAssistants {
         queueBodies.push(seatBounds(location,HELPER_SIZE));
       }
     }
-    for (const [pid, items] of workersByParent) {
-      const desk = layout.botDesks.get(pid)!;
+    // Normalize parent order as well as sibling order; an equivalent snapshot arriving
+    // from a differently ordered IPC record must not reshuffle two neighboring families.
+    for (const [pid, desk] of layout.botDesks) {
+      const items = workersByParent.get(pid);
+      if (!items) continue;
       const facing = desk.facing === 'left' ? 'Left' : 'Right';
       let working = 0;
       // Queue position is independent of input object insert order.
@@ -438,14 +459,20 @@ export class StudioAssistants {
         if (t.path.length === 0) t.actor.facing = facing;
       }
     }
-    for (const [id,t] of this.tracks) {
-      if (!desired.has(id)) this.exit(t,layout);
-    }
+    // When a batch completes together, reserve passage downstream-first;
+    // otherwise workers beside the aisle can step in front of already routed queues.
+    const completed=[...this.tracks.values()].filter(t=>!t.exit&&!desired.has(t.actor.id));
+    for (const t of this.exitOrder(completed)) this.exit(t,layout);
+  }
+
+  private exitOrder(tracks: Track[]): Track[] {
+    return tracks.sort((a,b)=>b.actor.x-a.actor.x || a.actor.id.localeCompare(b.actor.id));
   }
 
   events(events: readonly WorldEvent[], snapshot: WorldSnapshot, layout: StageLayout): void {
     if (!this.enabled) return;
     const startIds = new Set<string>();
+    const completed = new Set<Track>();
     for (const e of events) {
       if (!isStudioWorkerLifecycle(e)) continue;
       if (e.kind === 'WorkerStart') {
@@ -463,9 +490,10 @@ export class StudioAssistants {
       const t = this.tracks.get(e.dispatchId);
       if (t) {
         t.actor.activity = e.kind === 'WorkerFailed' ? 'failed' : e.kind === 'WorkerDone' ? 'done' : 'left';
-        this.exit(t, layout);
+        completed.add(t);
       }
     }
+    for (const t of this.exitOrder([...completed])) this.exit(t,layout);
     this.syncedLayout = null;
     this.sync(snapshot,layout,true,startIds);
   }
@@ -509,6 +537,15 @@ export class StudioAssistants {
         const ratio=(leg.walked+travel)/leg.length;
         const next:Point=[leg.from[0]+(leg.to[0]-leg.from[0])*ratio,leg.from[1]+(leg.to[1]-leg.from[1])*ratio];
         if(t.exit) {
+          // Every route merges here. Forecast offsets can drift when a walker yields to
+          // a bot; the actual final leg remains exclusive through its owner's fade.
+          const [doorX, doorY] = layout.officeDoor;
+          const doorway = t.path.length === 1 ||
+            (Math.abs(next[0]-doorX) < 11 && next[1] >= doorY-3 && next[1] <= doorY);
+          if (doorway && this.thresholdOwner && this.thresholdOwner !== t) {
+            a.bob = 0;
+            break;
+          }
           const here:Point=[a.x,a.y];
           const blocked = botFeet.some(p=>hitAlong(here,next,p,14,5.2)) ||
             [...this.tracks.values()].some(o=>o!==t && o.actor.alpha>.18 &&
@@ -521,6 +558,7 @@ export class StudioAssistants {
             break;
           }
           t.blocked=0;
+          if (doorway) this.thresholdOwner = t;
         }
         leg.walked += travel;
         t.distance += travel;
@@ -536,7 +574,10 @@ export class StudioAssistants {
         a.phase='threshold';
         t.threshold+=budget/SPEED;
         a.alpha=Math.max(0,1-t.threshold/THRESHOLD_SECONDS);
-        if (a.alpha===0) this.tracks.delete(id);
+        if (a.alpha===0) {
+          if (this.thresholdOwner === t) this.thresholdOwner = null;
+          this.tracks.delete(id);
+        }
       } else {
         const desk = layout.botDesks.get(a.parentBotId);
         a.facing=desk?.facing === 'left' ? 'Left' : 'Right';
@@ -586,24 +627,49 @@ export class StudioAssistants {
     if (door && Math.hypot(start[0]-door[0],start[1]-door[1])<54) return;
     const sign=Math.sign(alongX ? leg.to[0]-a.x : leg.to[1]-a.y);
     const rest=leg.length-leg.walked;
-    if(rest<19) return;
+    if(rest<.1) return;
     const solids=[...bots,...this.actors().filter(o=>o!==a&&o.alpha>.18).map((o):Point=>[o.x,o.y])];
-    for(const shift of [7,-7,12,-12,19,-19,25,-25]){
-      const span=Math.min(34,rest);
-      const p:Point=alongX?[a.x,a.y+shift]:[a.x+shift,a.y];
-      const q:Point=alongX?[a.x+sign*span,a.y+shift]:[a.x+shift,a.y+sign*span];
-      const rejoin:Point=alongX?[q[0],a.y]:[a.x,q[1]];
-      const points:Point[]=[start,p,q,rejoin,leg.to];
-      if(!points.every((v,i)=>i===0||petalFloorSegmentClear(points[i-1],v))) continue;
-      const near=(p:Point,q:Point,o:Point)=>{
-        const cx=Math.max(Math.min(p[0],q[0]),Math.min(Math.max(p[0],q[0]),o[0]));
-        const cy=Math.max(Math.min(p[1],q[1]),Math.min(Math.max(p[1],q[1]),o[1]));
-        return Math.hypot((cx-o[0])/12,(cy-o[1])/5.5)<1;
-      };
-      if(solids.some(o=>near(start,p,o)||near(p,q,o)||near(q,rejoin,o))) continue;
-      t.path.splice(0,1,...this.legs(points));
-      t.blocked=0;
-      return;
+    const near=(p:Point,q:Point,o:Point)=>{
+      const cx=Math.max(Math.min(p[0],q[0]),Math.min(Math.max(p[0],q[0]),o[0]));
+      const cy=Math.max(Math.min(p[1],q[1]),Math.min(Math.max(p[1],q[1]),o[1]));
+      const closest = Math.hypot((cx-o[0])/12,(cy-o[1])/5.5);
+      const initial = Math.hypot((p[0]-o[0])/12,(p[1]-o[1])/5.5);
+      return closest < 1 && closest < initial-.001;
+    };
+    // Rejoin after the corner rather than repeatedly fighting for precisely the
+    // same junction pixel. This clears crossing queues in narrow work aisles.
+    const nextLeg=t.path[1];
+    if (nextLeg && (nextLeg.from[0]!==nextLeg.to[0]) !== alongX && rest<=32) {
+      const nextSign=Math.sign(alongX?nextLeg.to[1]-leg.to[1]:nextLeg.to[0]-leg.to[0]);
+      for(const sidestep of [14,22,34,45,57,68]) {
+        if (sidestep>=nextLeg.length) break;
+        const p:Point=alongX?[a.x,a.y+nextSign*sidestep]:[a.x+nextSign*sidestep,a.y];
+        const q:Point=alongX?[leg.to[0],p[1]]:[p[0],leg.to[1]];
+        const points:Point[]=[start,p,q,nextLeg.to];
+        if(!points.every((v,i)=>i===0||petalFloorSegmentClear(points[i-1],v))) continue;
+        if(solids.some(o=>near(start,p,o)||near(p,q,o))) continue;
+        t.path.splice(0,2,...this.legs(points));
+        t.blocked=0;
+        return;
+      }
+    }
+    // A pawn at a corner can trap a walker against a desk edge. Back up a few
+    // pixels if the direct sidestep would approach it, then go around on clean floor.
+    for(const back of [0,7,13,20]) {
+      const pivot:Point=alongX?[a.x-sign*back,a.y]:[a.x,a.y-sign*back];
+      for(const shift of [7,-7,12,-12,19,-19,25,-25,34,-34,43,-43]){
+        for (const span of [...new Set([20,34,48,64,85].map(n=>Math.min(n,rest)))]) {
+          const p:Point=alongX?[pivot[0],pivot[1]+shift]:[pivot[0]+shift,pivot[1]];
+          const q:Point=alongX?[a.x+sign*span,p[1]]:[p[0],a.y+sign*span];
+          const rejoin:Point=alongX?[q[0],a.y]:[a.x,q[1]];
+          const points:Point[]=[start,pivot,p,q,rejoin,leg.to];
+          if(!points.every((v,i)=>i===0||petalFloorSegmentClear(points[i-1],v))) continue;
+          if(solids.some(o=>points.slice(1,-1).some((v,i)=>near(points[i],v,o)))) continue;
+          t.path.splice(0,1,...this.legs(points));
+          t.blocked=0;
+          return;
+        }
+      }
     }
   }
 }

@@ -99,6 +99,12 @@ export class OwnerAvatarController {
     return true;
   }
 
+  cancelFacility(): void {
+    if(!this.leisure)return;
+    this.leisure=null;
+    this.targetX=null;this.targetY=null;this.waypoints=[];this.ripple=null;this.isMoving=false;
+  }
+
   private readonly heldDirs = new Set<OwnerMoveDir>();
   private readonly cooldowns = new Map<string, number>();
 

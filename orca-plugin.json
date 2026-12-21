@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.2.0",
-  "description": "虚拟办公室、Boss Raid、Git 历史剧场与口袋宠物可视化插件，面向 Orca bots 和实时子工作者（输入即可给所选机器人发消息，可在设置中关闭；零外部网络调用）。基于 ddochi-nyang/bot-world-plugin 中文本地化。",
+  "version": "1.2.1",
+  "description": "把 Orca 同事与子任务变成虚拟办公室。花瓣群桌增加键盘找设施和换工位，助手聚队后分流离场；桌面收藏与 RPG 装备分开记录、同款只摆一次。夜间保留蓝窗与暖灯，工作屏使用不含任务内容的预制动画；可选轻量设施声效，默认关闭。",
   "license": "MIT",
   "author": {
     "name": "x7peeps",
@@ -17,10 +17,16 @@
   },
   "screenshots": [
     {
-      "path": "assets/showcase/startup-office.jpg",
+      "path": "assets/showcase/petal-cluster-day.jpg",
       "theme": "dark",
-      "alt": "初创办公室主题下的 Bot World 宽屏 .botworld 办公室看板，包含 10 个实时机器人、子工作者、角色切换器与 24 小时事件时间轴",
-      "caption": "宽屏 .botworld 办公室看板，展示实时机器人工位、子工作者、角色切换器与 24 小时事件时间轴"
+      "alt": "Bot World 花瓣群桌白天场景：工作屏、桌面收藏与助手在工位间活动",
+      "caption": "1.2.1 花瓣群桌：键盘访问工位与设施，工作屏只播预制虚构动画"
+    },
+    {
+      "path": "assets/showcase/petal-cluster-night-rain.jpg",
+      "theme": "dark",
+      "alt": "Bot World 花瓣群桌夜雨场景：蓝窗与桌灯、咖啡台、沙发局部暖光",
+      "caption": "夜间雨景：保留蓝窗，桌灯、咖啡台与沙发局部暖光；设施短音默认关闭"
     },
     {
       "path": "assets/showcase/corporate-office.jpg",
@@ -33,12 +39,6 @@
       "theme": "dark",
       "alt": "Bot World 宽屏 .botworld 办公室看板，开启隐藏模式，24 小时时间轴回放暂停在较早的时间点",
       "caption": "隐藏模式的隐私保护，配合 24 小时时间轴拖动与播放"
-    },
-    {
-      "path": "assets/showcase/night-office.jpg",
-      "theme": "dark",
-      "alt": "夜间模式下的 Bot World 宽屏 .botworld 办公室看板，呈现温暖的台灯光晕、冒热气的咖啡、空闲的 Zzz 气泡，以及正从门口进入的子工作者",
-      "caption": "活力办公室夜间模式，呈现温暖的台灯聚光、空闲 Zzz 气泡与子工作者通勤动画"
     },
     {
       "path": "assets/showcase/cozy-cafe.jpg",

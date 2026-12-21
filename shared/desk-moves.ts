@@ -1,5 +1,4 @@
 import type { DeskCoordinate } from '../src/types.ts';
-import type { DeskKeepsake } from '../src/desk-keepsakes.ts';
 
 type Point = Readonly<DeskCoordinate>;
 type Transition = { from: Point; to: Point; time: number; duration: number; placedOnly: boolean };
@@ -18,12 +17,12 @@ export class DeskMoveDirector {
 
   reconcile(
     positions: ReadonlyMap<string, Point>, custom: Readonly<Record<string, Point>> | undefined,
-    items: Readonly<Record<string, DeskKeepsake>> | undefined, enabled: boolean, drop?: DeskDrop,
+    items: Readonly<Record<string,unknown>> | ReadonlyMap<string,unknown> | undefined, enabled: boolean, drop?: DeskDrop,
   ): void {
     if (!enabled || !items) { this.reset(); return; }
     const next = new Map<string, { pos: Point; custom: boolean }>();
     for (const [id, pos] of positions) {
-      if (!Object.hasOwn(items,id)) continue;
+      if (!(items instanceof Map ? items.has(id) : Object.hasOwn(items,id))) continue;
       const previous=this.prior.get(id);
       const customized=Boolean(custom && Object.hasOwn(custom,id));
       next.set(id,{pos:{ x:pos.x,y:pos.y },custom:customized});

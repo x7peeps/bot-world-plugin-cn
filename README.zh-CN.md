@@ -4,7 +4,7 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.2.0](https://img.shields.io/badge/version-1.2.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.2.1](https://img.shields.io/badge/version-1.2.1-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
 ![Bot World live preview](assets/showcase/preview.gif)
 
@@ -28,6 +28,7 @@
 
 - **生动的虚拟办公室**
   - 初创办公室新增紧凑型「花瓣群桌」地图（14+6 席、20 屏），包含自然微歪的面向屏幕背坐姿态、14 种角色桌面小玩意、二维随机散布的等待助手、动画工作屏、六处活动设施，以及对位黄昏/夜景与仅限窗外的天气效果。
+  - 1.2.1：花瓣群桌支持键盘（Tab/方向键/Enter/Esc）查看工位与设施、在 .botworld 编辑器换座（空位才接受、回原位恢复朝向）；助手只在查看时标识、聚队后分走廊依次离场；桌面收藏与 RPG 装备分开记录、同款只摆一件；工作屏只播预制虚构动画，夜间保留蓝窗并加局部暖灯；可选轻量设施声效，默认关闭。
   - 4 种主题（`Startup Office`、`Corporate Office`、`Cozy Cafe`、`Cyber Ops`），支持 `Auto`/`Day`/`Sunset`/`Night` 光照 (`A`) 和 `Rain`/`Snow`/`Starlight` 天气 (`W`)。
   - 零资源程序化 Web Audio 音景（`M`，默认关闭），支持拖拽自定义座位，以及半透明 `.botworld` 团队区域 (`Z`)。
 - **Boss Raid 与番茄钟协作 (`X`)**
@@ -58,6 +59,18 @@
 ## 展示
 
 <table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/showcase/petal-cluster-day.jpg" alt="Bot World 花瓣群桌白天场景：工作屏、桌面收藏与助手" />
+      <br /><strong>1.2.1 花瓣群桌与键盘访问</strong><br />
+      <sub>Tab/方向键/Enter/Esc 浏览工位与设施；编辑器换座、助手分走廊离场。</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/showcase/petal-cluster-night-rain.jpg" alt="Bot World 花瓣群桌夜雨场景：蓝窗与局部暖灯" />
+      <br /><strong>夜间暖光与设施声景</strong><br />
+      <sub>保留蓝窗，桌灯/咖啡台/沙发局部暖光；九组天气；设施短音默认关闭。</sub>
+    </td>
+  </tr>
   <tr>
     <td width="50%" align="center" valign="top">
       <img src="assets/showcase/office-rpg-roam.jpg" alt="Bot World Owner Avatar Roaming, High-Five proximity HUD, and RPG desk props" />

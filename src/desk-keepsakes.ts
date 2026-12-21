@@ -9,6 +9,9 @@ export type DeskKeepsake = typeof DESK_KEEPSAKE_IDS[number];
 export const MAX_DESK_KEEPSAKES = 512;
 
 const allowed = new Set<string>(DESK_KEEPSAKE_IDS);
+export function isValidDeskKeepsake(value:unknown):value is DeskKeepsake {
+  return typeof value==='string'&&allowed.has(value);
+}
 const pools: ReadonlyArray<readonly [RegExp, readonly DeskKeepsake[]]> = [
   [/视频|剪辑|摄像|摄影|分镜|素材|영상|편집|ffmpeg|video|film|camera|motion|render/i, ['camera','film']],
   [/音乐|音频|播客|配音|作曲|声效|混音|음악|오디오|music|audio|suno|podcast|sound/i, ['headphones','record']],
@@ -25,7 +28,7 @@ export function sanitizeDeskKeepsakes(raw: unknown): Record<string, DeskKeepsake
   if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
     for (const [key, item] of Object.entries(raw)) {
       if (clean.size >= MAX_DESK_KEEPSAKES) break;
-      if (validKey(key) && typeof item === 'string' && allowed.has(item)) clean.set(key, item as DeskKeepsake);
+      if (validKey(key) && isValidDeskKeepsake(item)) clean.set(key, item);
     }
   }
   return toPlainSafeRecord(clean);

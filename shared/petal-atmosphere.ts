@@ -1,5 +1,5 @@
 import type { AtmospherePhase, WeatherKind } from '../src/types.ts';
-import type { StudioScreenPlayback } from './studio-screens.ts';
+import {studioFilmInk,type StudioScreenPlayback} from './studio-screens.ts';
 import type { ViewportTransform } from './camera.ts';
 
 const ROOT = '../assets/themes/startup_office/';
@@ -20,9 +20,24 @@ const ARCHES = [
 const SILLS = [[105,227,89],[331,422,87],[460,508,89],[602,739,88],[930,1049,102],[1054,1167,102]] as const;
 const FOUNTAINS = [
   [165,256,104,64],[515,268,103,66],[170,488,111,71],[529,585,100,68],
-  [738,267,91,68],[689,150,118,74],[1117,421,187,74],[1125,701,114,52],
+  [738,267,91,68],[689,150,118,74],[1094,415,186,68],[1124,681,135,64],
   [1028,260,132,89],[1280,465,101,96],[1288,630,90,55],
 ] as const;
+
+type RGB=readonly [number,number,number];
+type GlassTreatment={opacity:readonly [number,number];palette:readonly [RGB,RGB]};
+export function petalGlassTreatment(kind:Exclude<WeatherKind,'clear'>,phase:AtmospherePhase):GlassTreatment{
+  const night=phase==='night', dusk=phase==='sunset';
+  if(kind==='rain')return night
+    ?{opacity:[.16,.19],palette:[[34,71,123],[72,127,175]]}
+    :{opacity:dusk?[.26,.22]:[.32,.23],palette:[[42,80,124],[157,192,209]]};
+  if(kind==='snow')return night
+    ?{opacity:[.20,.22],palette:[[70,113,173],[161,195,223]]}
+    :{opacity:dusk?[.37,.32]:[.43,.36],palette:[[119,153,190],[223,239,245]]};
+  return night
+    ?{opacity:[.06,.08],palette:[[54,91,154],[125,169,233]]}
+    :{opacity:dusk?[.24,.16]:[.31,.15],palette:[[52,78,148],[139,146,196]]};
+}
 
 function seeds(n:number,count:number):number[]{
   const out=[];
@@ -89,14 +104,10 @@ export class PetalWindowWeather {
   }
 
   private renderGlass(c:CanvasRenderingContext2D,kind:Exclude<WeatherKind,'clear'>,phase:AtmospherePhase,time:number):void {
-    const night=phase==='night';
+    const night=phase==='night',glass=petalGlassTreatment(kind,phase);
+    const colors=([0,1] as const).map(i=>`rgba(${glass.palette[i].join(',')},${glass.opacity[i]})`);
     for (const [i,[x,y,w,h]] of ARCHES.entries()) {
       const fade=c.createLinearGradient(x,y,x,y+h);
-      const colors=kind==='rain'
-        ? (night ? ['rgba(37,76,127,.18)','rgba(81,137,172,.19)'] : ['rgba(45,86,130,.38)','rgba(166,196,207,.25)'])
-        : kind==='snow'
-          ? (night ? ['rgba(63,103,157,.19)','rgba(149,181,209,.22)'] : ['rgba(123,155,188,.48)','rgba(230,241,240,.39)'])
-          : (night ? ['rgba(60,96,161,.06)','rgba(130,166,230,.07)'] : ['rgba(52,78,148,.39)','rgba(141,136,197,.18)']);
       fade.addColorStop(0,colors[0]);fade.addColorStop(1,colors[1]);
       c.fillStyle=fade;c.fillRect(x,y,w,h);
       const rand=WEATHER_SEEDS[i];
@@ -177,11 +188,9 @@ export function petalLocalWarmth(x:number,y:number):number {
   return value;
 }
 
-const TINT: Record<StudioScreenPlayback['film'],string> = {
-  code:'100,232,175',research:'123,215,239',writing:'242,204,142',media:'212,166,226',
-  design:'185,165,251',ops:'105,192,247',general:'231,209,136',dashboard:'126,201,229',
-  game:'167,174,252',lock:'125,165,223',
-};
+const glowRgb=(hex:string)=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)).join(',');
+const TINT=Object.fromEntries((['code','research','writing','media','design','ops','general','dashboard','game','lock'] as const)
+  .map(film=>[film,glowRgb(studioFilmInk(film)[1])]));
 export function petalScreenSpillStrength(p:StudioScreenPlayback):number {
   return (p.film==='lock' ? p.frame>=7 && p.frame<=9 ? .012 : .11 : p.film==='game' ? .24 : .19) * p.opacity;
 }

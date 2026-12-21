@@ -37,6 +37,18 @@ export type PetalSocial = {
   kind:'coffee'|'high_five'; from:OfficePoint; to:OfficePoint; botId:string; age:number;
 };
 
+export function requestOfficeFacility(
+  owner:import('./owner-avatar.ts').OwnerAvatarController,motion:import('./motion.ts').MotionDirector,
+  snapshot:import('../src/types.ts').WorldSnapshot,g:OfficeInteractions,kind:PetalFacility,
+):'started'|'occupied'|'current'|'unavailable'{
+  if(!PETAL_FACILITIES.includes(kind))return 'unavailable';
+  if(owner.facility===kind)return 'current';
+  if(petalFacilityBusy(owner.facility,motion.officeBreak?.kind,kind))return 'occupied';
+  if(!owner.visitFacility(kind,petalOwnerFoot(g,kind)))return 'unavailable';
+  if(kind==='arcade')motion.invitePetalArcade(snapshot);
+  return 'started';
+}
+
 /** Shared by editor, panel, and the Canvas verification host. Return true when the tap hit a facility. */
 export function handlePetalFacilityTap(
   owner:import('./owner-avatar.ts').OwnerAvatarController,motion:import('./motion.ts').MotionDirector,
@@ -44,7 +56,6 @@ export function handlePetalFacilityTap(
 ):boolean {
   const kind=petalFacilityAt(x,y);
   if(!kind)return false;
-  if(owner.facility===kind||petalFacilityBusy(owner.facility,motion.officeBreak?.kind,kind))return true;
-  if(owner.visitFacility(kind,petalOwnerFoot(g,kind))&&kind==='arcade')motion.invitePetalArcade(snapshot);
+  requestOfficeFacility(owner,motion,snapshot,g,kind);
   return true;
 }

@@ -1,3 +1,5 @@
+import { deskKeepsakeName,deskExhibit,type DeskDisplay } from './desk-display.ts';
+import type { DeskKeepsake } from '../src/desk-keepsakes.ts';
 import {
   actorDisplayName,
   actorParentOrSelfBotId,
@@ -118,6 +120,8 @@ export function renderBotDetail(
     onStartDemo?: () => void;
     badges?: readonly OfficeBadgeId[];
     rpgProfile?: BotRpgProfile | null;
+    deskKeepsake?:DeskKeepsake;
+    deskDisplay?:DeskDisplay|null;
     onEquipProp?: (botId: string, propId: DeskPropId) => void;
     onFocusTerminal?: (terminalId: string, botId?: string, workerId?: string) => void;
     onOpenWorkspace?: (workspaceId: string) => void;
@@ -149,6 +153,8 @@ export function renderBotDetail(
     onStartDemo,
     badges,
     rpgProfile,
+    deskKeepsake,
+    deskDisplay,
     onEquipProp,
     onFocusTerminal,
     onOpenWorkspace,
@@ -619,6 +625,17 @@ export function renderBotDetail(
   const span = Math.max(1, nextThreshold - lvFloor);
   const progressRatio = Math.max(0, Math.min(1, (resolvedRpg.xp - lvFloor) / span));
 
+  const exhibit=deskExhibit(deskKeepsake,resolvedRpg.equippedProp,deskDisplay);
+  const exhibitStrings=locale==='zh-CN'
+    ? {xp:'XP 装备 · 随等级解锁',gift:'角色赠礼 · 随同事保存',same:'同款只摆一件',table:'已摆桌面',shelf:'已摆侧桌',stored:'没空位，仍在册',unknown:''}
+    : locale==='ko'
+      ? {xp:'XP 장비 · 레벨 보상',gift:'역할 선물 · 동료별 보관',same:'같은 소품은 하나만 전시',table:'책상에 전시',shelf:'보조 선반에 전시',stored:'자리가 없어 보관 중',unknown:''}
+      : {xp:'XP equipment · unlocked by level',gift:'Role gift · kept with coworker',same:'One display for matching items',
+         table:'On desk',shelf:'On side stand',stored:'No space; still kept',unknown:''};
+  const shown=(status:typeof exhibit.role):string=>status?exhibitStrings[status]:'';
+  const rpgName=resolvedRpg.equippedProp==='dual_monitor'
+    ? locale==='zh-CN'?'摆件小屏（不播放任务）':locale==='ko'?'장식 모니터 (작업 재생 안 함)':'Decorative display (no activity)'
+    : s.rpgPropLabels[resolvedRpg.equippedProp];
   const propPills: DomChild[] = [
     el(
       'button',
@@ -685,8 +702,14 @@ export function renderBotDetail(
             className: `bw-report-bar-fill bw-rpg-progress-fill ${fillStepClass(progressRatio)}`,
           })
         ),
-        el('div', { className: 'bw-rpg-prop-label' }, s.rpgDeskPropTitle),
-        el('div', { className: 'bw-rpg-prop-grid' }, ...propPills)
+        el('div', { className: 'bw-rpg-prop-label' }, exhibitStrings.xp),
+        exhibit.xp ? el('p',{className:'bw-rpg-exhibit bw-rpg-exhibit-'+exhibit.xp},
+          [rpgName,shown(exhibit.xp)].filter(Boolean).join(' · ')) : null,
+        el('div', { className: 'bw-rpg-prop-grid' }, ...propPills),
+        deskKeepsake ? el('div',{className:'bw-rpg-gift'},
+          el('div',{className:'bw-rpg-prop-label'},exhibitStrings.gift),
+          el('p',{className:'bw-rpg-exhibit bw-rpg-exhibit-'+(exhibit.role??'unknown')},
+            [deskKeepsakeName(deskKeepsake,locale),shown(exhibit.role),exhibit.shared?exhibitStrings.same:''].filter(Boolean).join(' · '))) : null
       )
     )
   );

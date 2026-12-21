@@ -1,10 +1,10 @@
-import type { OfficeScreen, ThemeId } from './assets-catalog.ts';
+import type { OfficeScreen } from './assets-catalog.ts';
 import type { ViewportTransform } from './camera.ts';
 import type { StageLayout } from './motion.ts';
 import type { OfficeBreakVisual } from './office-breaks.ts';
 import type { StudioAssistantActor } from './studio-assistants.ts';
 import { studioAssistantIntent } from './studio-assistants.ts';
-import type { WorldSnapshot } from '../src/types.ts';
+import type { ThemeId, WorldSnapshot } from '../src/types.ts';
 
 export const STUDIO_SCREEN_ATLAS = '../assets/themes/startup_office/screen-atlas.png';
 export const STUDIO_SCREEN_FILMS = ['code','research','writing','media','design','ops','general','dashboard','game','lock'] as const;
@@ -13,6 +13,21 @@ export const STUDIO_SCREEN_TICK_MS = 240;
 type Film = typeof STUDIO_SCREEN_FILMS[number];
 type WorkFilm = Exclude<Film,'game'|'lock'|'dashboard'>;
 export type StudioScreenPlayback = { seat: string | null; screen: OfficeScreen; film: Film; frame: number; opacity: number };
+// Authoritative color tokens read by the offline atlas builder. Each large work icon
+// uses a different shape as well as color. Nothing here can contain a task string.
+const WORK_INK:Readonly<Record<Film,readonly [string,string]>>={
+  code:['#17382d','#a3e9ba'],
+  research:['#143845','#aeeaf5'],
+  writing:['#40312a','#ffe2ae'],
+  media:['#401f33','#f6a6c2'],
+  design:['#342448','#d8bcff'],
+  ops:['#203252','#8ecbfd'],
+  general:['#383622','#e6dd9f'],
+  dashboard:['#1c3641','#a6dbe0'],
+  game:['#312449','#f9d993'],
+  lock:['#152438','#a8c6e7'],
+};
+export function studioFilmInk(kind:Film):readonly [string,string] {return WORK_INK[kind];}
 type WorkingDisplay = { film: WorkFilm; offset: number };
 
 const bands: ReadonlyArray<readonly [WorkFilm, RegExp]> = [

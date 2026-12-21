@@ -1,3 +1,5 @@
+import { OfficeMapAccess, requestOfficeFacility, requestOfficeSeat } from '../shared/office-access.ts';
+import { deskPreferencesAfterDrop } from '../shared/petal-seats.ts';
 import { handlePetalFacilityTap } from '../shared/petal-recreation.ts';
 import { awardDeskKeepsakes, type DeskKeepsake } from '../src/desk-keepsakes.ts';
 import { diffSnapshots } from '../src/events.ts';
@@ -128,6 +130,7 @@ import {
   shouldIgnoreShortcutEvent,
 } from '../shared/shortcuts.ts';
 import { SoundscapeEngine } from '../shared/soundscape.ts';
+import { bindStudioSoundscape } from '../shared/studio-soundscape.ts';
 import { StageRenderer, resolveAtmospherePhase } from '../shared/stage-renderer.ts';
 import { TimelapseController } from '../shared/timelapse.ts';
 import {
@@ -233,6 +236,14 @@ const soundscape = new SoundscapeEngine();
 const liveMilestones = new MilestoneTracker();
 const demoMilestones = new MilestoneTracker();
 const ownerAvatar = new OwnerAvatarController();
+const studioSoundscape=bindStudioSoundscape(soundscape,()=>({
+  theme: activeThemeId(),
+  replay: replay.isReplay,
+  live: !isPetMode() && !isBroadcastMode() && !timelapse.active && !theaterEngine.isActive(),
+  userFoot: ownerAvatar.roaming ? [ownerAvatar.x * 1376,ownerAvatar.y * 768] : undefined,
+  owner: ownerAvatar.recreation,
+  bot: liveMotion.officeBreak,
+}));
 const liveRaidEngine = new BossRaidEngine();
 const demoRaidEngine = new BossRaidEngine();
 let liveRaidStats: BossRaidStats = createEmptyBossRaidStats();
@@ -854,19 +865,14 @@ const renderer = new StageRenderer(canvasEl, {
       updateStageOverlayLabel();
     }
   },
-  onMoveBot: (botId, pos) => {
+  onMoveBot: (botId, pos, clearOverride = false) => {
     if (!isSafeKey(botId)) return;
     if (isDemoMode()) {
-      demoCustomPositions = { ...demoCustomPositions, [botId]: pos };
+      demoCustomPositions = deskPreferencesAfterDrop(demoCustomPositions,botId,pos,clearOverride);
     } else {
-      const nextPositions = { ...(state.docData.customDeskPositions ?? {}) };
-      Object.defineProperty(nextPositions, botId, {
-        value: pos,
-        enumerable: true,
-        writable: true,
-        configurable: true,
-      });
-      updateDocumentPrefs({ customDeskPositions: nextPositions });
+      updateDocumentPrefs({ customDeskPositions: deskPreferencesAfterDrop(
+        state.docData.customDeskPositions ?? {},botId,pos,clearOverride,
+      ) });
     }
     renderUi();
   },
@@ -1360,6 +1366,36 @@ function syncRaidLoop(): void {
   }
 }
 
+const officeMap = new OfficeMapAccess({
+  state:()=>{
+    const theme=ownerPetalTheme();
+    if(!theme||activeViewMode()!=='office')return null;
+    const snap=currentDisplayedSnapshot(),locale=currentLocale();
+    return {theme,locale,selected:resolveSelectedBotId(snap),desks:liveMotion.layout.botDesks,writable:isDemoMode()||Boolean(docSession&&!docSession.readOnly),
+      botOptions:orderedSnapshotBotIds(snap).map(id=>({id,label:activeRedactMode()?getBotRedactedAlias(id,snap,locale):scrubAll(snap.bots[id].name)})),
+      ownerFacility:ownerAvatar.facility,botFacility:liveMotion.officeBreak?.kind};
+  },
+  select:id=>renderer.selectOfficeBot(id),
+  move:(id,slot)=>{
+    const theme=ownerPetalTheme();
+    if(!theme||activeViewMode()!=='office')return false;
+    const drop=requestOfficeSeat(theme,liveMotion.layout.botDesks,id,slot,isDemoMode()||Boolean(docSession&&!docSession.readOnly));
+    return !!drop&&renderer.moveOfficeBot(id,drop);
+  },
+  async go(id){
+    if(!ownerPetalTheme()||activeViewMode()!=='office')return 'unavailable';
+    if(!ownerAvatar.roaming)await toggleRoamMode();
+    const geometry=ownerPetalTheme()?.officeInteractions;
+    if(!geometry||activeViewMode()!=='office')return 'unavailable';
+    const result=requestOfficeFacility(ownerAvatar,liveMotion,currentDisplayedSnapshot(),geometry,id);
+    syncOwnerRoamLoop();renderUi();
+    return result;
+  },
+  stop:()=>{ownerAvatar.cancelFacility();renderUi();},
+  pauseKeys:()=>ownerAvatar.clearKeys(),
+});
+stageWrap.appendChild(officeMap.root);
+
 const petRenderer = new PetTerrariumRenderer(petCanvasEl, {
   onSelectAndPet: (botId) => {
     state.selectionCleared = false;
@@ -1619,6 +1655,8 @@ function syncOwnerRoamLoop(): void {
             botAppearances: appearances,
             customDeskPositions: activeCustomPositions(),
             rpgProfiles: activeRpgProfiles(),
+            deskKeepsakes: isDemoMode()
+              ? (demoDeskKeepsakes=awardDeskKeepsakes(demoDeskKeepsakes,snap.bots)) : state.payload.deskKeepsakes,
             ownerAvatar: {
               roaming: ownerAvatar.roaming,
               x: ownerAvatar.x,
@@ -1685,6 +1723,7 @@ async function toggleRoamMode(): Promise<void> {
   ownerAvatar.clearKeys();
   syncOwnerRoamLoop();
   renderUi();
+  officeMap.showRoamHint(ownerAvatar.roaming);
 }
 
 function activeThemeId(): ThemeId {
@@ -2736,6 +2775,7 @@ function renderStageFrame(
   const wMode = activeWeatherMode();
   const phase = resolveAtmospherePhase(atmoMode, displayTimestampMs);
   const wKind = resolveWeatherKind(wMode, phase, themeId);
+  studioSoundscape.refresh();
   soundscape.updateAmbientContext(wKind, phase, themeId);
 
   const broadcastActive = isBroadcastMode();
@@ -2884,6 +2924,7 @@ let lastDetailRedact: boolean | null = null;
 let lastDetailLocale: UiLocale | null = null;
 let lastDetailAppearancesJson = '';
 let lastDetailRpgJson = '';
+let lastDeskExhibitSig = '';
 let lastDetailCreatorTs = -1;
 let lastDetailAllowQuickSend: boolean | null = null;
 let lastDetailReplyingKey: string | null = null;
@@ -2906,6 +2947,9 @@ function renderSidePanelsIfNeeded(
   const appearancesJson = JSON.stringify(appearances);
   const rpgProfiles = activeRpgProfiles();
   const rpgJson = JSON.stringify(rpgProfiles);
+  const deskDisplay=selectedId&&!isPetMode()?renderer.deskDisplayForDetail(selectedId):null;
+  const kept=selectedId&&!replay.isReplay?(isDemoMode()?demoDeskKeepsakes:state.payload.deskKeepsakes)?.[selectedId]:undefined;
+  const exhibitSig=[kept,deskDisplay===null?'unknown':deskDisplay?.shelf?'shelf':'table',...(deskDisplay?.items.map(p=>p.id)??[])].join('|');
   const creatorAssets = activeCreatorAssets();
   const demoActive = isDemoMode();
   const allowQuickSend = Boolean(state.payload.allowQuickSend);
@@ -2931,6 +2975,7 @@ function renderSidePanelsIfNeeded(
     locale !== lastDetailLocale ||
     appearancesJson !== lastDetailAppearancesJson ||
     rpgJson !== lastDetailRpgJson ||
+    exhibitSig !== lastDeskExhibitSig ||
     creatorAssets.updatedAtMs !== lastDetailCreatorTs ||
     allowQuickSend !== lastDetailAllowQuickSend ||
     replyingItemKey !== lastDetailReplyingKey ||
@@ -2951,6 +2996,7 @@ function renderSidePanelsIfNeeded(
     lastDetailLocale = locale;
     lastDetailAppearancesJson = appearancesJson;
     lastDetailRpgJson = rpgJson;
+    lastDeskExhibitSig = exhibitSig;
     lastDetailCreatorTs = creatorAssets.updatedAtMs;
     lastDetailAllowQuickSend = allowQuickSend;
     lastDetailReplyingKey = replyingItemKey;
@@ -2980,6 +3026,9 @@ function renderSidePanelsIfNeeded(
       botCount: Object.keys(snap.bots).length,
       badges: selectedBot ? (badgeSummary.badgesByBot[selectedBot.id] ?? []) : [],
       rpgProfile: selectedBot && Object.hasOwn(rpgProfiles, selectedBot.id) ? rpgProfiles[selectedBot.id] : null,
+      deskDisplay,
+      deskKeepsake: selectedBot && !replay.isReplay
+        ? (isDemoMode()?demoDeskKeepsakes:state.payload.deskKeepsakes)?.[selectedBot.id] : undefined,
       onEquipProp: (botId, propId) => void equipBotDeskProp(botId, propId).catch(() => {}),
       onStartDemo: demoActive ? undefined : enterDemoMode,
       onSelectCharacter: (botId, charId) => void setBotAppearance(botId, charId).catch(() => {}),
@@ -3098,6 +3147,7 @@ function syncReplayLoop(): void {
         const selectedId = resolveSelectedBotId(snap);
         renderTimelineControlsOnly(snap, locale);
         renderStageFrame(themeId, redactMode, appearances, snap, selectedId, locale);
+  officeMap.refresh();
         renderSidePanelsIfNeeded(snap, selectedId, redactMode, appearances, locale, false);
         if ((replay.isPlaying || timelapse.active) && visibilityWatcher.isVisible()) {
           replayTimerId = requestAnimationFrame(tick);
@@ -3128,6 +3178,7 @@ function renderUi(forceSidePanels = false): void {
   renderToolbarOnly(themeId, redactMode, snap, locale);
   renderTimelineControlsOnly(snap, locale);
   renderStageFrame(themeId, redactMode, appearances, snap, selectedId, locale);
+  officeMap.refresh();
   renderSidePanelsIfNeeded(snap, selectedId, redactMode, appearances, locale, forceSidePanels);
   renderShortcutsHelp();
   renderReportModal();
@@ -3454,7 +3505,9 @@ async function cycleWeather(): Promise<void> {
 
 async function cycleSound(fromUserGesture = false): Promise<void> {
   const nextMode = nextSoundMode(activeSoundMode());
+  studioSoundscape.refresh();
   soundscape.setMode(nextMode, { fromUserGesture });
+  studioSoundscape.refresh();
   if (isDemoMode()) {
     demoSoundMode = nextMode;
     syncDemoTick(false, false);
@@ -3938,6 +3991,7 @@ async function boot(): Promise<void> {
 const handleGestureUnlock = (): void => {
   if (activeSoundMode() !== 'off' && !soundscape.isUnlocked()) {
     if (soundscape.unlockFromUserGesture()) {
+      studioSoundscape.refresh();
       const displayTs = replay.isReplay
         ? replay.cursorMs
         : state.payload.snapshot.capturedAt > 0
@@ -3951,6 +4005,7 @@ const handleGestureUnlock = (): void => {
 };
 
 const handleKeyDown = (ev: KeyboardEvent): void => {
+  if(officeMap.open)return;
   handleGestureUnlock();
   const modalOpen = state.shortcutsOpen || state.reportOpen || state.raidOpen || state.zonesOpen || state.creatorOpen;
   if (shouldIgnoreShortcutEvent(ev, { modalOpen })) return;
@@ -4226,6 +4281,7 @@ function cleanup(): void {
   window.removeEventListener('keyup', handleKeyUp);
   window.removeEventListener('blur', handleWindowBlur);
   window.removeEventListener('pointerdown', handleGestureUnlock);
+  studioSoundscape.dispose();
   soundscape.dispose();
   tooltipController.dispose();
   broadcastBar.dispose();

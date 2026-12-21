@@ -1,9 +1,10 @@
-import type { DeskKeepsake } from '../src/desk-keepsakes.ts';
+import type { DeskOrnament } from './desk-display.ts';
+import type { ThemeId } from '../src/types.ts';
 
 const ink = '#302420';
 /** Small painted objects in local design pixels following the furniture light from upper left. */
-export function paintDeskKeepsake(
-  ctx: CanvasRenderingContext2D, item: DeskKeepsake, x: number, y: number, size = 1, carrier = false, tray = false,
+export function paintDeskOrnament(
+  ctx: CanvasRenderingContext2D, item: DeskOrnament, x: number, y: number, size = 1, carrier = false,
 ): void {
   ctx.save(); ctx.translate(x,y); ctx.scale(size,size);
   const oval=(x0:number,y0:number,rx:number,ry:number,fill:string,outline=false)=>{
@@ -19,10 +20,6 @@ export function paintDeskKeepsake(
     for(let i=2;i<coords.length;i+=2)ctx.lineTo(coords[i],coords[i+1]);
     ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke();
   };
-  if(tray) {
-    box(-14,0,28,5,2,'#845031');box(-14,-2,28,5,2,'#d0a164');
-    line('#ffe5a5',.7,[-11,-1,10,-1]);
-  }
   if(!carrier)oval(1,2,11,2.7,'#30201f62');
   switch(item) {
     case 'duck':
@@ -98,6 +95,44 @@ export function paintDeskKeepsake(
       line('#527046',1.2,[0,-7,0,-13]);oval(-2.8,-11,2.7,1.65,'#8eaa60',true);
       oval(2.8,-13,3.1,1.7,'#b0c47a',true);
       break;
+    case 'side_monitor':
+      // An amber, idle sunset ornament, intentionally the opposite of the split work atlas.
+      box(-5,-.1,10,2.4,1,'#ab7650');box(-2,-5,4,6,1,'#79513e');
+      box(-10,-14,20,10.5,2,'#705043');box(-8.1,-12.2,16.2,6.9,.75,'#322630',false);
+      line('#b57961',.95,[-6,-7.6,6,-7.6]);
+      oval(-.1,-9.45,2.4,1.8,'#edbb75');
+      oval(7,-4,1,.55,'#bb8249');break;
+    case 'cat_plush':
+      ctx.beginPath();ctx.moveTo(4,0);ctx.quadraticCurveTo(13,-2,8,-8);ctx.strokeStyle=ink;ctx.lineWidth=2.8;ctx.stroke();
+      ctx.strokeStyle='#bf876b';ctx.lineWidth=1.5;ctx.stroke();
+      oval(0,-4,7.1,4.8,'#c38973',true);
+      box(-6.2,-12.5,12.2,9.7,3.2,'#e7b08c');
+      line(ink,1.2,[-5.8,-10.5,-5.1,-15,-1.8,-12.7]);line(ink,1.2,[2,-12.4,5,-15,5.9,-10.4]);
+      oval(-2.4,-8.7,.75,.9,ink);oval(2.1,-8.7,.75,.9,ink);oval(-.1,-7.2,.7,.7,'#78424a');break;
+    case 'gold_trophy':
+      oval(-6,-8,3.4,3,'#b57a40',true);oval(6,-8,3.4,3,'#916337',true);
+      oval(-6,-8,1.9,1.55,'#4d3d31');oval(6,-8,1.9,1.55,'#4d3d31');
+      box(-6,-12,12,7.8,2.7,'#e5ae58');oval(0,-12,6.1,1.9,'#ffdb8e',true);
+      box(-1.6,-5,3.2,5.6,.7,'#d49751');box(-6,0,12,2.5,1,'#7d5140');
+      line('#fff0b9',.8,[-3.5,-10,-3,-7]);line('#ebc280',.8,[-3,1,3,1]);break;
   }
+  ctx.restore();
+}
+
+
+/** Real visible support for off-grid desks, in the visual language of each office. */
+export function paintDeskDisplayShelf(ctx:CanvasRenderingContext2D,x:number,y:number,width:number,
+  scale:number,theme:ThemeId):void {
+  ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
+  const finish=theme==='cyber_ops'?['#364b61','#657788','#283949']:
+    theme==='corporate_office'?['#907c6b','#c6b9a8','#605957']:['#916349','#cca576','#5f4c46'];
+  ctx.beginPath();ctx.ellipse(0,11,width*.51,3.1,0,0,Math.PI*2);ctx.fillStyle='#281e2760';ctx.fill();
+  ctx.fillStyle=finish[2];
+  ctx.fillRect(-width/2+3,1,2.1,10);
+  ctx.fillRect(width/2-5,1,2.2,10);
+  ctx.beginPath();ctx.roundRect(-width/2,-5,width,10,3);ctx.fillStyle=finish[0];ctx.fill();
+  ctx.beginPath();ctx.roundRect(-width/2,-6.4,width,8,3);ctx.fillStyle=finish[1];ctx.fill();
+  ctx.beginPath();ctx.moveTo(-width/2+4,-4.8);ctx.lineTo(width/2-4,-4.8);
+  ctx.strokeStyle='#ead4b178';ctx.lineWidth=.8;ctx.stroke();
   ctx.restore();
 }

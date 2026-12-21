@@ -1,3 +1,4 @@
+import { OfficeMapAccess, requestOfficeFacility, requestOfficeSeat } from '../shared/office-access.ts';
 import { handlePetalFacilityTap } from '../shared/petal-recreation.ts';
 import { awardDeskKeepsakes, type DeskKeepsake } from '../src/desk-keepsakes.ts';
 import { diffSnapshots } from '../src/events.ts';
@@ -116,6 +117,7 @@ import {
   shouldIgnoreShortcutEvent,
 } from '../shared/shortcuts.ts';
 import { SoundscapeEngine } from '../shared/soundscape.ts';
+import { bindStudioSoundscape } from '../shared/studio-soundscape.ts';
 import { StageRenderer, resolveAtmospherePhase } from '../shared/stage-renderer.ts';
 import { TimelapseController } from '../shared/timelapse.ts';
 import {
@@ -238,6 +240,14 @@ theaterEngine.onCommit((ev) => {
   );
 });
 const ownerAvatar = new OwnerAvatarController();
+const studioSoundscape=bindStudioSoundscape(soundscape,()=>({
+  theme: state.payload.activeTheme,
+  replay: replay.isReplay,
+  live: !isPetMode() && !isBroadcastMode() && !timelapse.active && !theaterEngine.isActive(),
+  userFoot: ownerAvatar.roaming ? [ownerAvatar.x * 1376,ownerAvatar.y * 768] : undefined,
+  owner: ownerAvatar.recreation,
+  bot: liveMotion.officeBreak,
+}));
 const prevBotLevels = new Map<string, number>();
 let ownerRoamRafId: number | null = null;
 let lastOwnerRoamMs = 0;
@@ -759,6 +769,36 @@ const renderer = new StageRenderer(canvasEl, {
   },
   onStrikeBoss: () => handleOwnerBossStrike(),
 });
+
+const officeMap = new OfficeMapAccess({
+  state:()=>{
+    const theme=ownerPetalTheme();
+    if(!theme||activeViewMode()!=='office')return null;
+    const snap=currentDisplayedSnapshot(),locale=currentLocale();
+    return {theme,locale,selected:state.selectedBotId,desks:liveMotion.layout.botDesks,writable:false,
+      botOptions:orderedSnapshotBotIds(snap).map(id=>({id,label:state.payload.redactMode?getBotRedactedAlias(id,snap,locale):scrubAll(snap.bots[id].name)})),
+      ownerFacility:ownerAvatar.facility,botFacility:liveMotion.officeBreak?.kind};
+  },
+  select:id=>renderer.selectOfficeBot(id),
+  move:(id,slot)=>{
+    const theme=ownerPetalTheme();
+    if(!theme||activeViewMode()!=='office')return false;
+    const drop=requestOfficeSeat(theme,liveMotion.layout.botDesks,id,slot,false);
+    return !!drop&&renderer.moveOfficeBot(id,drop);
+  },
+  async go(id){
+    if(!ownerPetalTheme()||activeViewMode()!=='office')return 'unavailable';
+    if(!ownerAvatar.roaming)await toggleRoamMode();
+    const geometry=ownerPetalTheme()?.officeInteractions;
+    if(!geometry||activeViewMode()!=='office')return 'unavailable';
+    const result=requestOfficeFacility(ownerAvatar,liveMotion,currentDisplayedSnapshot(),geometry,id);
+    syncOwnerRoamLoop();renderUi();
+    return result;
+  },
+  stop:()=>{ownerAvatar.cancelFacility();renderUi();},
+  pauseKeys:()=>ownerAvatar.clearKeys(),
+});
+stageWrap.appendChild(officeMap.root);
 
 const petRenderer = new PetTerrariumRenderer(petCanvasEl, {
   onSelectAndPet: (botId) => {
@@ -1482,6 +1522,8 @@ function syncOwnerRoamLoop(): void {
               ? theaterEngine.buildCastAppearances()
               : state.payload.botAppearances,
             rpgProfiles: activeRpgProfiles(),
+            deskKeepsakes: isDemoMode()
+              ? (demoDeskKeepsakes=awardDeskKeepsakes(demoDeskKeepsakes,snap.bots)) : state.payload.deskKeepsakes,
             ownerAvatar: {
               roaming: ownerAvatar.roaming,
               x: ownerAvatar.x,
@@ -1548,6 +1590,7 @@ async function toggleRoamMode(): Promise<void> {
   ownerAvatar.clearKeys();
   syncOwnerRoamLoop();
   renderUi();
+  officeMap.showRoamHint(ownerAvatar.roaming);
 }
 
 function activeAtmosphereMode(): AtmosphereMode {
@@ -2646,6 +2689,7 @@ function renderUi(): void {
   const wMode = activeWeatherMode();
   const phase = resolveAtmospherePhase(atmoMode, displayTimestampMs);
   const wKind = resolveWeatherKind(wMode, phase, activeTheme);
+  studioSoundscape.refresh();
   soundscape.updateAmbientContext(wKind, phase, activeTheme);
 
   const broadcastActive = isBroadcastMode();
@@ -2765,6 +2809,7 @@ function renderUi(): void {
     updateTheaterHudNow(locale, redactMode);
   }
 
+  officeMap.refresh();
   botStrip.hidden = botCount === 0;
   const botIndexMap = new Map<string, number>();
   orderedSnapshotBotIds(snap).forEach((id, idx) => {
@@ -2809,6 +2854,9 @@ function renderUi(): void {
       botCount,
       badges: selectedBot ? (badgeSummary.badgesByBot[selectedBot.id] ?? []) : [],
       rpgProfile: selectedBot && Object.hasOwn(rpgProfiles, selectedBot.id) ? rpgProfiles[selectedBot.id] : null,
+      deskDisplay:selectedBot&&!isPetMode()?renderer.deskDisplayForDetail(selectedBot.id):null,
+      deskKeepsake: selectedBot && !replay.isReplay
+        ? (isDemoMode()?demoDeskKeepsakes:state.payload.deskKeepsakes)?.[selectedBot.id] : undefined,
       onEquipProp: (botId, propId) => void equipBotDeskProp(botId, propId).catch(() => {}),
       onStartDemo: isDemoMode() ? undefined : enterDemoMode,
       onSelectCharacter: (botId, charId) => void setBotAppearance(botId, charId).catch(() => {}),
@@ -2995,7 +3043,9 @@ async function cycleWeather(): Promise<void> {
 
 async function cycleSound(fromUserGesture = false): Promise<void> {
   const nextMode = nextSoundMode(activeSoundMode());
+  studioSoundscape.refresh();
   soundscape.setMode(nextMode, { fromUserGesture });
+  studioSoundscape.refresh();
   if (isDemoMode()) {
     demoSoundMode = nextMode;
     syncDemoTick(false);
@@ -3424,6 +3474,7 @@ async function boot(): Promise<void> {
 const handleGestureUnlock = (): void => {
   if (activeSoundMode() !== 'off' && !soundscape.isUnlocked()) {
     if (soundscape.unlockFromUserGesture()) {
+      studioSoundscape.refresh();
       const displayTs = replay.isReplay
         ? replay.cursorMs
         : state.payload.snapshot.capturedAt > 0
@@ -3437,6 +3488,7 @@ const handleGestureUnlock = (): void => {
 };
 
 const handleKeyDown = (ev: KeyboardEvent): void => {
+  if(officeMap.open)return;
   handleGestureUnlock();
   const modalOpen = state.shortcutsOpen || state.reportOpen || state.raidOpen || state.zonesOpen || state.creatorOpen;
   if (shouldIgnoreShortcutEvent(ev, { modalOpen })) return;
@@ -3679,6 +3731,7 @@ function cleanup(): void {
   window.removeEventListener('keyup', handleKeyUp);
   window.removeEventListener('blur', handleWindowBlur);
   window.removeEventListener('pointerdown', handleGestureUnlock);
+  studioSoundscape.dispose();
   soundscape.dispose();
   tooltipController.dispose();
   broadcastBar.dispose();

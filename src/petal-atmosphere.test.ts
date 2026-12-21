@@ -3,7 +3,7 @@ import { assert, test } from 'orca/testing';
 import { getThemeConfig } from '../shared/assets-catalog.ts';
 import { resolveAtmospherePhase } from '../shared/stage-renderer.ts';
 import { resolveWeatherKind } from '../shared/weather.ts';
-import { PetalWindowWeather, petalBackground, petalWeatherFrame, paintPetalScreenSpill, petalLocalWarmth,
+import { petalGlassTreatment,PetalWindowWeather, petalBackground, petalWeatherFrame, paintPetalScreenSpill, petalLocalWarmth,
   petalScreenSpillStrength, showsPetalWindows, PETAL_GLASS_W, PETAL_GLASS_H } from '../shared/petal-atmosphere.ts';
 import { inflateSync } from 'node:zlib';
 
@@ -109,4 +109,13 @@ test('night screen spill follows the real monitor animation, dark standby dims, 
   assert.deepEqual(gradients,[]);
   paintPetalScreenSpill(c,[game,locked,sleeping],view,new Set(['x']));
   assert.equal(gradients.length,9);
+});
+
+test('weather glazes do not bleach the blue night or overwhelm local lighting',()=>{
+ const rain=petalGlassTreatment('rain','night'), snow=petalGlassTreatment('snow','day');
+ const dusk=petalGlassTreatment('rain','sunset');
+ assert.ok(rain.opacity[0]<dusk.opacity[0]&&dusk.opacity[0]<.35);
+ assert.ok(snow.opacity[0]>.35&&rain.palette[0][2]>rain.palette[0][0]);
+ assert.equal(petalGlassTreatment('starlight','night').opacity[0],.06);
+ assert.ok(petalLocalWarmth(1117,685)>petalLocalWarmth(893,620));
 });

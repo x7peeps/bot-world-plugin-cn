@@ -2665,3 +2665,93 @@ html.light .bw-rpg-level-pill {
   justify-content: flex-end;
   padding-top: 4px;
 }
+
+/* A small native, keyboard-operable alternative to the point-and-click office scene. */
+.bw-office-access {
+  position: absolute;
+  z-index: 9;
+  right: 8px;
+  bottom: 43px;
+}
+.bw-office-access[hidden], .bw-office-tip[hidden], .bw-office-note[hidden] { display: none; }
+.bw-office-entry, .bw-office-tip button {
+  min-height: 27px;
+  padding: 4px 8px;
+  border: 1px solid var(--bw-overlay-border);
+  border-radius: 7px;
+  color: var(--bw-overlay-fg);
+  background: var(--bw-overlay-bg);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.bw-office-entry:hover, .bw-office-tip button:hover { background: var(--bw-surface); color: var(--bw-fg); }
+.bw-office-tip {
+  position: absolute;
+  right: 0;
+  bottom: 34px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: min(265px, calc(100vw - 24px));
+  padding: 8px 10px;
+  color: #f6f0dd;
+  background: #213b3c;
+  border: 1px solid #86aaa0;
+  border-radius: 9px;
+  box-shadow: 0 4px 12px #0005;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.bw-office-tip p { margin: 0; }
+.bw-office-tip button { flex: none; }
+.bw-office-dialog {
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  margin: auto;
+  padding: 12px;
+  overflow-y: auto;
+  border: 1px solid var(--bw-border);
+  border-radius: 12px;
+  background: var(--bw-surface);
+  color: var(--bw-fg);
+  box-shadow: 0 8px 32px #0006;
+}
+.bw-office-dialog::backdrop { background: #11181588; }
+.bw-office-dialog header { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.bw-office-dialog h2 { margin: 0; font-size: 15px; }
+.bw-office-dialog section { border-top: 1px solid var(--bw-border); margin-top: 8px; padding-top: 8px; }
+.bw-office-dialog button, .bw-office-dialog select {
+  box-sizing: border-box;
+  min-height: 30px;
+  border: 1px solid var(--bw-border);
+  background: var(--bw-surface);
+  color: var(--bw-fg);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+}
+.bw-office-dialog button { padding: 5px 8px; cursor: pointer; }
+.bw-office-dialog button:disabled { opacity: .65; cursor: default; }
+.bw-office-dialog select { width: 100%; min-width: 0; padding-inline: 7px; }
+.bw-office-field { display: grid; grid-template-columns: minmax(55px, .7fr) minmax(0, 2fr); align-items: center; gap: 7px; margin-bottom: 6px; font-size: 12px; }
+.bw-office-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
+.bw-office-dialog .bw-office-primary:not(:disabled) { background:#266354; border-color:#266354; color:#fff; }
+.bw-office-status, .bw-office-note { margin:5px 0 0; font-size:11px; line-height:1.35; }
+.bw-office-status:empty { margin:0; }
+.bw-office-access :is(button,select):focus-visible { outline: 2px solid #1769aa; outline-offset: 2px; }
+@media (max-width: 420px) {
+  .bw-office-access { right: 6px; }
+  .bw-office-dialog { width: min(310px, calc(100vw - 20px)); }
+}
+@media (forced-colors: active) {
+  .bw-office-entry, .bw-office-tip, .bw-office-dialog { border-color: ButtonText; background: Canvas; color: CanvasText; }
+  .bw-office-access :is(button,select):focus-visible { outline-color: Highlight; }
+  .bw-office-dialog button:disabled { color: GrayText; opacity: 1; }
+}
+
+.bw-rpg-gift { margin-top: 7px; border-top: 1px solid var(--bw-border); padding-top: 5px; }
+.bw-rpg-exhibit { margin: 3px 0 6px; color: var(--bw-muted); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
+.bw-rpg-exhibit-stored { color: var(--bw-warn-fg); }

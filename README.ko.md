@@ -4,7 +4,7 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.2.0](https://img.shields.io/badge/version-1.2.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.2.1](https://img.shields.io/badge/version-1.2.1-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
 ![Bot World live preview](assets/showcase/preview.gif)
 
@@ -26,6 +26,7 @@
 
 - **살아 움직이는 가상 사무실**
   - 스타트업 오피스에 컴팩트한 **꽃잎 클러스터** 맵(14+6석, 20개 화면), 화면을 바라보는 자연스러운 뒷모습 좌석, 14종 역할별 책상 소품, 2차원으로 흩어지는 대기 도우미, 애니메이션 작업 화면, 6개 휴식 시설, 정합된 노을·야간 조명과 창문 전용 날씨를 추가했습니다.
+  - v1.2.1: 키보드(Tab/방향키/Enter/Esc)로 자리와 시설을 둘러보고, 이동은 `.botworld` 편집기에서 빈 자리만 허용·원래 자리로 돌아가면 방향을 복원합니다. 도우미는 볼 때만 표시되고 여러 통로로 차례로 퇴장합니다. 책상 소장품과 RPG 장비는 각각 기록되며 같은 소품은 한 번만 표시됩니다. 작업 화면은 미리 만든 가상 애니메이션만 재생하고, 야간에는 파란 창과 국소 따뜻한 등불을 유지합니다. 시설 효과음은 선택 사항이며 기본 꺼짐입니다.
   - 4가지 테마(`스타트업`, `대기업`, `코지 카페`, `사이버 관제실`), `자동`/`낮`/`노을`/`야간` 조명(`A`), `비`/`눈`/`별빛` 날씨(`W`)를 지원합니다.
   - Web Audio 기반 로컬 사운드스케이프(`M`, 기본 음소거), 드래그 앤 드롭 좌석 배치, `.botworld` 팀 구역(`Z`)을 제공합니다.
 - **보스 레이드와 포모도로 코옵 (`X`)**
@@ -56,6 +57,18 @@
 ## 쇼케이스
 
 <table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/showcase/petal-cluster-day.jpg" alt="Bot World 꽃잎 클러스터 낮 장면: 작업 화면, 책상 소장품, 도우미" />
+      <br /><strong>1.2.1 꽃잎 클러스터와 키보드 접근</strong><br />
+      <sub>Tab/방향키/Enter/Esc로 자리와 시설을 둘러보고 편집기에서 이동; 도우미는 통로를 나눠 퇴장.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="assets/showcase/petal-cluster-night-rain.jpg" alt="Bot World 꽃잎 클러스터 밤비 장면: 파란 창과 국소 따뜻한 등불" />
+      <br /><strong>야간 따뜻한 조명과 시설 사운드</strong><br />
+      <sub>파란 창은 유지하고 책상 등·커피 바·소파에 국소 따뜻한 빛; 9가지 날씨; 시설 효과음 기본 꺼짐.</sub>
+    </td>
+  </tr>
   <tr>
     <td width="50%" align="center" valign="top">
       <img src="assets/showcase/office-rpg-roam.jpg" alt="Bot World 오너 아바타 산책, 근접 하이파이브 HUD, RPG 책상 소품 화면" />
