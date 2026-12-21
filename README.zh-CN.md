@@ -4,7 +4,7 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.1.3](https://img.shields.io/badge/version-1.1.3-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.2.0](https://img.shields.io/badge/version-1.2.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
 ![Bot World live preview](assets/showcase/preview.gif)
 
@@ -27,6 +27,7 @@
 ## 功能亮点
 
 - **生动的虚拟办公室**
+  - 初创办公室新增紧凑型「花瓣群桌」地图（14+6 席、20 屏），包含自然微歪的面向屏幕背坐姿态、14 种角色桌面小玩意、二维随机散布的等待助手、动画工作屏、六处活动设施，以及对位黄昏/夜景与仅限窗外的天气效果。
   - 4 种主题（`Startup Office`、`Corporate Office`、`Cozy Cafe`、`Cyber Ops`），支持 `Auto`/`Day`/`Sunset`/`Night` 光照 (`A`) 和 `Rain`/`Snow`/`Starlight` 天气 (`W`)。
   - 零资源程序化 Web Audio 音景（`M`，默认关闭），支持拖拽自定义座位，以及半透明 `.botworld` 团队区域 (`Z`)。
 - **Boss Raid 与番茄钟协作 (`X`)**

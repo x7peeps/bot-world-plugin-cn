@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.1.3",
+  "version": "1.2.0",
   "description": "虚拟办公室、Boss Raid、Git 历史剧场与口袋宠物可视化插件，面向 Orca bots 和实时子工作者（输入即可给所选机器人发消息，可在设置中关闭；零外部网络调用）。基于 ddochi-nyang/bot-world-plugin 中文本地化。",
   "license": "MIT",
   "author": {
