@@ -1,3 +1,4 @@
+import { DESK_KEEPSAKE_STORAGE_KEY } from './desk-keepsakes.ts';
 import { assert, describe, mockHost, mountWorker, test } from 'orca/testing';
 import type { OrcaClient } from './orca-cli.ts';
 import { type WorldSnapshot, createEmptySnapshot } from './types.ts';
@@ -182,6 +183,38 @@ describe('BotWorld worker lifecycle & panel requests', () => {
     assert.ok(worker.posts.some((p) => p.event === 'botWorld.stateUpdated'));
     assert.deepEqual(worker.refusals, []);
     await worker.deactivate();
+  });
+
+  test('worker persists a role keepsake across work changes, preferences and remount', async () => {
+    const host = mockHost({ settings: { defaultTheme: 'startup_office', redactMode: false, pollIntervalSec: 5 } });
+    const { client, setWorkingTitle } = createMockClient();
+    let ctrl: BotWorldWorkerController;
+    const launch = () => mountWorker({
+      default: async (orca) => {
+        ctrl = new BotWorldWorkerController(orca,client);
+        await ctrl.init({ disableAutoLoop: true });
+        await ctrl.runPollTick(true);
+      },
+      deactivate: async () => ctrl.dispose(),
+    },{host});
+    setWorkingTitle('安全情报检索');
+    const first=await launch();
+    const a=await first.request('botWorld.getState');
+    const award=a.deskKeepsakes?.['bot-sec'];
+    try {
+      assert.ok(award==='lens'||award==='notes',`unexpected keepsake ${award}`);
+      assert.deepEqual(host.data().storage[DESK_KEEPSAKE_STORAGE_KEY],{'bot-sec':award});
+      setWorkingTitle('视频剪辑');
+      await first.request('botWorld.setBotAppearance',{botId:'bot-sec',characterId:'iac'});
+      const after=await first.request('botWorld.getState');
+      assert.equal(after.deskKeepsakes?.['bot-sec'],award);
+    } finally { await first.deactivate(); }
+    const restarted=await launch();
+    try {
+      const b=await restarted.request('botWorld.getState');
+      assert.equal(b.deskKeepsakes?.['bot-sec'],award);
+      assert.equal(b.botAppearances['bot-sec'],'iac');
+    } finally { await restarted.deactivate(); }
   });
 
   test('controller polls mock CLI, scrubs secrets before storage & UI, and respects redactMode', async () => {

@@ -50,6 +50,28 @@ export type OverflowGrid = {
   cols: number;
 };
 
+export type OfficePoint = readonly [number, number];
+
+export type OfficeScreen = readonly [x: number, y: number, width: number, height: number];
+export type OfficeZoneInteraction = 'tea' | 'sofa' | 'stretch' | 'books' | 'cycle' | 'arcade';
+export type OfficeInteractionSpot = { foot: OfficePoint; prop: OfficePoint; detail: OfficePoint; laneY?: number; hostFoot?: OfficePoint };
+export type OfficeInteractions = {
+  /** Display surface coordinates in seat order, including overflow, excluding bezels. */
+  screens: readonly OfficeScreen[];
+  bossScreen: OfficeScreen;
+  keepsakePoints?: readonly OfficePoint[];
+  spots: Readonly<Record<OfficeZoneInteraction, OfficeInteractionSpot>>;
+};
+
+export type OfficeNavigation = {
+  spineX: number;
+  upperLaneY: number;
+  storageDivider?: { innerSpineX: number; lowerLaneY: number };
+  workLanes: readonly number[];
+  activity: readonly OfficePoint[];
+  living: readonly OfficePoint[];
+};
+
 export type ThemeConfig = {
   id: ThemeId;
   name: string;
@@ -60,6 +82,9 @@ export type ThemeConfig = {
   automationBoard: Landmark;
   botDesks: readonly BotDeskSlot[];
   overflowGrid: OverflowGrid;
+  designedOverflow?: readonly OfficePoint[];
+  officeNavigation?: OfficeNavigation;
+  officeInteractions?: OfficeInteractions;
 };
 
 const CHARACTER_BASE_GEOMETRY: Readonly<
@@ -176,6 +201,9 @@ type ThemeGeometry = {
   automationBoardPos: [number, number];
   botDesks: readonly BotDeskSlot[];
   overflowGrid: OverflowGrid;
+  designedOverflow?: readonly OfficePoint[];
+  officeNavigation?: OfficeNavigation;
+  officeInteractions?: OfficeInteractions;
 };
 
 const THEME_GEOMETRIES: Readonly<Record<ThemeId, ThemeGeometry>> = Object.freeze({
@@ -183,26 +211,61 @@ const THEME_GEOMETRIES: Readonly<Record<ThemeId, ThemeGeometry>> = Object.freeze
     id: 'startup_office',
     bgPath: THEME_BG_PATHS.startup_office,
     designSize: [1376, 768],
-    bossDeskPos: [825, 215],
-    officeDoorPos: [1140, 625],
-    automationBoardPos: [175, 320],
+    // Floor-level avatar and landmark anchors measured on the painted backdrop.
+    bossDeskPos: [820, 160],
+    officeDoorPos: [1290, 630],
+    automationBoardPos: [156, 129],
     botDesks: [
-      { slot: 0, x: 318, y: 402, facing: 'right', workerOffset: [-42, 22] },
-      { slot: 1, x: 462, y: 486, facing: 'right', workerOffset: [-42, 22] },
-      { slot: 2, x: 588, y: 318, facing: 'left', workerOffset: [42, -18] },
-      { slot: 3, x: 698, y: 388, facing: 'left', workerOffset: [42, 18] },
-      { slot: 4, x: 222, y: 642, facing: 'right', workerOffset: [-42, 20] },
-      { slot: 5, x: 742, y: 588, facing: 'left', workerOffset: [40, 18] },
-      { slot: 6, x: 348, y: 706, facing: 'right', workerOffset: [-42, 10] },
-      { slot: 7, x: 492, y: 622, facing: 'right', workerOffset: [-42, 18] },
-      { slot: 8, x: 622, y: 702, facing: 'left', workerOffset: [42, 10] },
-      { slot: 9, x: 825, y: 704, facing: 'left', workerOffset: [44, -6] },
-      { slot: 10, x: 152, y: 495, facing: 'right', workerOffset: [-38, 22] },
-      { slot: 11, x: 258, y: 432, facing: 'right', workerOffset: [-38, 22] },
-      { slot: 12, x: 502, y: 565, facing: 'left', workerOffset: [40, 18] },
-      { slot: 13, x: 308, y: 586, facing: 'right', workerOffset: [-42, 20] },
+      { slot: 0, x: 173, y: 313, facing: 'right', workerOffset: [-50.85, -1] },
+      { slot: 1, x: 282, y: 313, facing: 'right', workerOffset: [-50.85, -1] },
+      { slot: 2, x: 421, y: 313, facing: 'right', workerOffset: [-50.85, -1] },
+      { slot: 3, x: 525, y: 313, facing: 'right', workerOffset: [-50.85, -1] },
+      { slot: 4, x: 172, y: 396, facing: 'right', workerOffset: [-50.85, -1] },
+      { slot: 5, x: 276, y: 396, facing: 'right', workerOffset: [-50.85, -1] },
+      { slot: 6, x: 422, y: 396, facing: 'right', workerOffset: [-50.85, -1] },
+      { slot: 7, x: 525, y: 396, facing: 'right', workerOffset: [-50.85, -1] },
+      { slot: 8, x: 171, y: 483, facing: 'right', workerOffset: [-50.85, -1] },
+      { slot: 9, x: 276, y: 483, facing: 'right', workerOffset: [-50.85, -1] },
+      { slot: 10, x: 422, y: 483, facing: 'right', workerOffset: [-50.85, -1] },
+      { slot: 11, x: 526, y: 483, facing: 'right', workerOffset: [-50.85, -1] },
+      { slot: 12, x: 173, y: 571, facing: 'right', workerOffset: [-50.85, -1] },
+      { slot: 13, x: 282, y: 571, facing: 'right', workerOffset: [-50.85, -1] },
     ],
-    overflowGrid: { originX: 905, originY: 155, stepX: 132, stepY: 74, cols: 3 },
+    overflowGrid: { originX: 422, originY: 571, stepX: 124, stepY: 88, cols: 2 },
+    designedOverflow: [[422, 571], [525, 571], [172, 658], [276, 658], [423, 658], [525, 658]],
+    officeNavigation: {
+      spineX: 909,
+      upperLaneY: 187,
+      storageDivider: { innerSpineX: 632, lowerLaneY: 672 },
+      workLanes: [321, 404, 491, 579, 667],
+      activity: [[1000, 287], [1094, 289], [1194, 286]],
+      living: [[1028, 499], [1112, 558], [1124, 718]],
+    },
+    officeInteractions: {
+      screens: [
+        [153, 232, 41, 18], [261, 232, 41, 18], [400, 232, 41, 18], [502, 233, 42, 17],
+        [152, 315, 41, 18], [254, 315, 42, 18], [401, 315, 43, 18], [503, 315, 41, 19],
+        [151, 402, 41, 18], [255, 401, 41, 19], [402, 402, 41, 18], [503, 402, 42, 18],
+        [153, 490, 41, 18], [261, 490, 42, 18], [401, 490, 43, 18], [504, 490, 41, 18],
+        [151, 578, 42, 19], [255, 578, 41, 19], [402, 578, 43, 19], [504, 578, 42, 19],
+      ],
+      keepsakePoints: [
+        [210, 266], [319, 266], [458, 266], [562, 266],
+        [209, 349], [313, 349], [459, 349], [562, 350],
+        [208, 436], [313, 436], [459, 436], [563, 436],
+        [210, 524], [319, 524], [459, 524], [562, 524],
+        [209, 613], [313, 613], [460, 613], [562, 613],
+      ],
+      bossScreen: [643, 102, 32, 17],
+      spots: {
+        tea: { foot: [1028, 499], hostFoot: [1066, 503], prop: [977, 409], detail: [982, 391], laneY: 558 },
+        sofa: { foot: [1124, 718], hostFoot: [1164, 718], prop: [1123, 675], detail: [1158, 651] },
+        stretch: { foot: [1094, 289], hostFoot: [1009, 287], prop: [1098, 253], detail: [1214, 157] },
+        books: { foot: [740, 399], hostFoot: [785, 399], prop: [740, 341], detail: [731, 323] },
+        cycle: { foot: [1190, 286], prop: [1190, 243], detail: [1215, 223] },
+        arcade: { foot: [1163, 619], hostFoot: [1206, 619], prop: [1185, 571], detail: [1185, 547] },
+      },
+    },
   },
   corporate_office: {
     id: 'corporate_office',
@@ -298,6 +361,9 @@ function buildThemeConfig(themeId: ThemeId, locale: UiLocale): ThemeConfig {
     },
     botDesks: geom.botDesks,
     overflowGrid: geom.overflowGrid,
+    ...(geom.designedOverflow ? { designedOverflow: geom.designedOverflow } : {}),
+    ...(geom.officeNavigation ? { officeNavigation: geom.officeNavigation } : {}),
+    ...(geom.officeInteractions ? { officeInteractions: geom.officeInteractions } : {}),
   };
 }
 
@@ -349,12 +415,31 @@ export function resolveCharacterSpritePath(charId: string, pose: SpritePose = 'i
 }
 
 export type SpritePose = 'idle' | 'sit';
+/** Full monitor remains above the rear-facing seating silhouette. Also used for helper spacing and hit tests. */
+/** Consistent studio helper size in seated, queued, walking and exiting poses. */
+export const OFFICE_ADJACENT_HELPER_SCALE = 0.47;
+
+/** Fit a tag between the current column's glass and the next, including visible stagger below. */
+export function officeSeatTag(
+  screens: readonly OfficeScreen[], slot: number
+): { x: number; width: number } | undefined {
+  const monitor = screens[slot];
+  if (!monitor) return undefined;
+  const possibleBelow = screens[slot + 4];
+  const left = Math.max(monitor[0]+monitor[2], possibleBelow ? possibleBelow[0]+possibleBelow[2] : 0)+3;
+  const n = slot%4 === 3 ? undefined : screens[slot+1];
+  const nb = slot%4 === 3 ? undefined : screens[slot+5];
+  const right = Math.min(left+70, n ? n[0]-3 : Infinity, nb ? nb[0]-3 : Infinity);
+  const width = Math.max(42,right-left);
+  return { x: left+width*.5, width };
+}
+
+export const OFFICE_MONITOR_SEAT_SCALE = 0.70;
+const STUDIO_SEAT_OFFSET: SeatedSeatOffset = Object.freeze([0, 0]);
 
 /**
- * 坐姿座位偏移表（设计像素，item 245）：[dx, dy]，按主题 × 桌位 slot 给出。
- * sit.png 自带椅子，按 botDesks 原 x/y 贴上去会压在底图原有的办公椅上；把座位锚点
- * 挪到底图椅子的椅面/脚轮中心，让精灵椅子坐到那张椅子上。数值来自底图按座位
- * 140×130 裁切、3 倍放大逐格量得的底图椅子脚轮中心相对锚点的位移。
+ * 座椅由 sit.png（联排工位用独立的 sit-back.png）提供。
+ * 旧主题保留逐席坐姿偏移，使姿势仍然对齐原工作区地面和桌子。
  * 只作用于静止坐姿；行走/站姿/拖拽/自定义头像坐标不变。
  */
 export type SeatedSeatOffset = readonly [number, number];
@@ -364,22 +449,9 @@ export const SEATED_SEAT_OVERFLOW_OFFSET: SeatedSeatOffset = Object.freeze([0, 8
 
 export const SEATED_SEAT_OFFSETS: Readonly<Record<ThemeId, readonly SeatedSeatOffset[]>> =
   Object.freeze({
-    startup_office: Object.freeze([
-      [-40, 16], // 0
-      [-44, 20], // 1
-      [18, -27], // 2
-      [43, -68], // 3
-      [0, 8], // 4：附近无底图椅子，用默认值
-      [-7, 67], // 5
-      [0, 8], // 6：附近无底图椅子，用默认值
-      [45, 55], // 7
-      [-25, 67], // 8
-      [40, 55], // 9
-      [-17, 17], // 10
-      [12, 12], // 11
-      [3, -10], // 12
-      [-30, -8], // 13
-    ]),
+    startup_office: Object.freeze(
+      THEME_GEOMETRIES.startup_office.botDesks.map(() => STUDIO_SEAT_OFFSET)
+    ),
     corporate_office: Object.freeze([
       [2, 15], // 0
       [-20, 6], // 1
@@ -432,6 +504,7 @@ export const SEATED_SEAT_OFFSETS: Readonly<Record<ThemeId, readonly SeatedSeatOf
 
 export function resolveSeatedSeatOffset(themeId: string, slotIndex: number): SeatedSeatOffset {
   if (!isValidThemeId(themeId)) return SEATED_SEAT_OVERFLOW_OFFSET;
+  if (themeId === 'startup_office') return STUDIO_SEAT_OFFSET;
   const row = SEATED_SEAT_OFFSETS[themeId];
   if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= row.length) {
     return SEATED_SEAT_OVERFLOW_OFFSET;
@@ -445,10 +518,14 @@ export function resolveSeatedSeatOffset(themeId: string, slotIndex: number): Sea
  */
 export function resolveActorSprite(
   charId: string,
-  seated: boolean
+  seated: boolean,
+  towardMonitor = false
 ): { spritePath: string; fallbackSpritePath: string | null } {
   if (!seated) {
     return { spritePath: resolveCharacterSpritePath(charId), fallbackSpritePath: null };
+  }
+  if (towardMonitor && (isPoolCharacterId(charId) || charId === 'worker_helper')) {
+    return { spritePath: `../assets/characters/${charId}/sit-back.png`, fallbackSpritePath: resolveCharacterSpritePath(charId, 'sit') };
   }
   return {
     spritePath: resolveCharacterSpritePath(charId, 'sit'),
@@ -571,6 +648,8 @@ export function deskPosition(theme: ThemeConfig, index: number): [number, number
   const minY = 145;
   const maxY = Math.max(minY, designH - 72);
 
+  const isStudio = theme.id === 'startup_office';
+  const workerOffset: [number, number] = isStudio ? [-50.85, -1] : [-38, 20];
   const overflowIdx = Math.max(0, index - theme.botDesks.length);
   const cols = Math.max(1, theme.overflowGrid.cols);
   const stepX = Math.max(124, theme.overflowGrid.stepX);
@@ -578,12 +657,16 @@ export function deskPosition(theme: ThemeConfig, index: number): [number, number
   const clampedOriginX = Math.max(minX, Math.min(maxX, theme.overflowGrid.originX));
   const clampedOriginY = Math.max(minY, Math.min(maxY, theme.overflowGrid.originY));
 
-  const placed: Array<[number, number]> = [];
+  const placed: Array<[number, number]> = theme.designedOverflow?.map(([x, y]) => [x, y]) ?? [];
+  if (overflowIdx < placed.length) {
+    const [x, y] = placed[overflowIdx];
+    return [x, y, workerOffset];
+  }
   const minPeerSpacingX = Math.max(118, stepX * 0.9);
   const minPeerSpacingY = Math.max(60, stepY * 0.85);
 
   // Pass 1: primary overflowGrid area on the right/configured zone
-  for (let y = clampedOriginY; y <= maxY && placed.length <= overflowIdx; y += stepY) {
+  for (let y = clampedOriginY; !theme.designedOverflow && y <= maxY && placed.length <= overflowIdx; y += stepY) {
     for (let col = 0; col < cols && placed.length <= overflowIdx; col++) {
       const x = clampedOriginX + col * stepX;
       if (
@@ -608,24 +691,18 @@ export function deskPosition(theme: ThemeConfig, index: number): [number, number
 
   // Pass 2: secondary full-canvas scan for large fleets (e.g. 30-45+ bots)
   if (placed.length <= overflowIdx) {
-    const scanStartX = minX + 15;
-    for (let y = minY; y <= maxY && placed.length <= overflowIdx; y += stepY) {
-      for (let x = scanStartX; x <= maxX && placed.length <= overflowIdx; x += stepX) {
-        if (
-          isClearOverflowCell(
-            x,
-            y,
-            theme,
-            placed,
-            minX,
-            maxX,
-            minY,
-            maxY,
-            designH,
-            minPeerSpacingX,
-            minPeerSpacingY
-          )
-        ) {
+    // 21+ are extra spots between physical chairs; don't move them into the lounge or main aisle.
+    const rows = isStudio
+      ? [694, 611, 527, 443, 359, 275, 191]
+      : Array.from({ length: Math.floor((maxY - minY) / stepY) + 1 }, (_, i) => minY + i * stepY);
+    const columns = isStudio ? [606, 690, 774, 858, 972, 1061, 1150, 1240, 104, 225, 348, 470]
+      : Array.from({ length: Math.floor((maxX - minX - 15) / stepX) + 1 }, (_, i) => minX + 15 + i * stepX);
+    for (const y of rows) {
+      for (const x of columns) {
+        if (placed.length > overflowIdx) break;
+        if (isClearOverflowCell(x, y, theme, placed, minX, maxX, minY, maxY, designH,
+          isStudio ? OVERFLOW_MIN_SEPARATION_PX : minPeerSpacingX,
+          isStudio ? OVERFLOW_MIN_SEPARATION_PX : minPeerSpacingY)) {
           placed.push([x, y]);
         }
       }
@@ -634,7 +711,7 @@ export function deskPosition(theme: ThemeConfig, index: number): [number, number
 
   if (overflowIdx < placed.length) {
     const [x, y] = placed[overflowIdx];
-    return [x, y, [-38, 20]];
+    return [x, y, workerOffset];
   }
 
   // Pass 3: deterministic lap-offset fallback if every non-overlapping cell is occupied
@@ -654,5 +731,5 @@ export function deskPosition(theme: ThemeConfig, index: number): [number, number
     x = baseX;
     y = baseY;
   }
-  return [x, y, [-38, 20]];
+  return [x, y, workerOffset];
 }

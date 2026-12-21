@@ -1,0 +1,50 @@
+import type { OfficeInteractions, OfficePoint, OfficeScreen, OfficeZoneInteraction } from './assets-catalog.ts';
+import type { UiLocale } from '../src/types.ts';
+
+export const PETAL_FACILITIES = ['tea','books','sofa','stretch','cycle','arcade'] as const;
+export type PetalFacility = OfficeZoneInteraction;
+export const PETAL_OWNER_TIME: Record<PetalFacility,number> = {
+  tea:6.3, books:7.0, sofa:7.6, stretch:6.7, cycle:8.2, arcade:10.2,
+};
+export const PETAL_FACILITY_HITS: Record<PetalFacility,OfficeScreen> = {
+  tea:[936,367,260,104], books:[664,253,170,129], sofa:[1048,635,137,74],
+  stretch:[1040,195,109,123], cycle:[1157,190,72,91], arcade:[1150,517,69,76],
+};
+const labels:Record<UiLocale,Readonly<Record<PetalFacility,string>>> = {
+  'zh-CN':{tea:'咖啡机',books:'书架',sofa:'沙发',stretch:'瑜伽垫',cycle:'动感单车',arcade:'双人游戏机'},
+  en:{tea:'Coffee bar',books:'Bookshelf',sofa:'Sofa',stretch:'Yoga mat',cycle:'Spin bike',arcade:'Two-player arcade'},
+  ko:{tea:'커피 머신',books:'책장',sofa:'소파',stretch:'요가 매트',cycle:'실내 자전거',arcade:'2인용 게임기'},
+};
+
+export function petalFacilityLabel(k:PetalFacility, locale:UiLocale):string {return labels[locale][k];}
+
+export function petalFacilityAt(x:number,y:number):PetalFacility|undefined {
+  return PETAL_FACILITIES.find(k=>{
+    const [px,py,w,h]=PETAL_FACILITY_HITS[k];
+    return x>=px&&y>=py&&x<=px+w&&y<=py+h;
+  });
+}
+
+export function petalOwnerFoot(o:OfficeInteractions, k:PetalFacility):OfficePoint {
+  return o.spots[k].hostFoot ?? o.spots[k].foot;
+}
+
+export function petalFacilityBusy(owner:PetalFacility|undefined, visiting:string|undefined,k:PetalFacility):boolean {
+  return k!=='arcade' && (owner===k || visiting===k);
+}
+
+export type PetalSocial = {
+  kind:'coffee'|'high_five'; from:OfficePoint; to:OfficePoint; botId:string; age:number;
+};
+
+/** Shared by editor, panel, and the Canvas verification host. Return true when the tap hit a facility. */
+export function handlePetalFacilityTap(
+  owner:import('./owner-avatar.ts').OwnerAvatarController,motion:import('./motion.ts').MotionDirector,
+  snapshot:import('../src/types.ts').WorldSnapshot, g:OfficeInteractions, x:number, y:number,
+):boolean {
+  const kind=petalFacilityAt(x,y);
+  if(!kind)return false;
+  if(owner.facility===kind||petalFacilityBusy(owner.facility,motion.officeBreak?.kind,kind))return true;
+  if(owner.visitFacility(kind,petalOwnerFoot(g,kind))&&kind==='arcade')motion.invitePetalArcade(snapshot);
+  return true;
+}

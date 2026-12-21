@@ -60,8 +60,8 @@ function makeSnapshot(bots: Record<string, BotState>, botOrder: string[], worker
 
 describe('Desk facing propagation (item 245)', () => {
   test('StageLayout propagates theme desk facing to botDesks and workerSeats', () => {
-    const theme = getThemeConfig('startup_office', 'en');
-    // startup_office slot 0: facing right, slot 2: facing left
+    const theme = getThemeConfig('cyber_ops', 'en');
+    // cyber_ops slot 0: facing right, slot 1: facing left
     const bots: Record<string, BotState> = {};
     const order: string[] = [];
     for (let i = 0; i < 4; i++) {
@@ -77,7 +77,7 @@ describe('Desk facing propagation (item 245)', () => {
     const layout = StageLayout.fromSnapshot(snap, theme);
     // botDesks facing should match theme slots
     assert.equal(layout.botDesks.get('b0')?.facing, 'right');
-    assert.equal(layout.botDesks.get('b2')?.facing, 'left');
+    assert.equal(layout.botDesks.get('b1')?.facing, 'left');
     // workerSeat facing should inherit from parent desk
     const wSeat = layout.workerSeats.get('w1');
     assert.ok(wSeat);
@@ -85,7 +85,7 @@ describe('Desk facing propagation (item 245)', () => {
   });
 
   test('actorPose for non-walking bot uses desk facing', () => {
-    const theme = getThemeConfig('startup_office', 'en');
+    const theme = getThemeConfig('cyber_ops', 'en');
     const bots: Record<string, BotState> = {};
     const order: string[] = [];
     for (let i = 0; i < 4; i++) {
@@ -96,8 +96,8 @@ describe('Desk facing propagation (item 245)', () => {
     const snap = makeSnapshot(bots, order, {});
     const motion = new MotionDirector();
     motion.syncLayout(snap, theme);
-    // b2 has facing left in startup_office
-    const pose = motion.actorPose('bot:b2', [100, 100]);
+    // b1 has facing left in cyber_ops
+    const pose = motion.actorPose('bot:b1', [100, 100]);
     assert.equal(pose.facing, 'Left');
     // b0 has facing right
     const pose2 = motion.actorPose('bot:b0', [100, 100]);
@@ -154,7 +154,7 @@ describe('Desk facing propagation (item 245)', () => {
     const src = fs.readFileSync(path.resolve('shared/stage-renderer.ts'), 'utf8');
     // Bot actor push must set spriteFlip based on pose.facing
     assert.ok(
-      /facing: pose\.facing,\n\s+spriteFlip: pose\.facing === 'Left' \? 'horizontal' : 'none',/.test(src),
+      /facing: pose\.facing,\n\s+spriteFlip: pose\.facing === 'Left' && !towardMonitor \? 'horizontal' : 'none',/.test(src),
       'bot actor push should set spriteFlip from pose.facing'
     );
     // Worker actor pushes must also set spriteFlip from pose.facing
@@ -163,8 +163,8 @@ describe('Desk facing propagation (item 245)', () => {
       'worker actor pushes should set spriteFlip from pose.facing'
     );
     // Drawing code must apply horizontal flip
-    assert.ok(src.includes("if (actor.spriteFlip === 'horizontal')"), 'draw code should handle horizontal spriteFlip');
-    assert.ok(src.includes("ctx.scale(-1, 1);"), 'flip must use horizontal scale(-1,1)');
+    assert.ok(src.includes("ctx.scale(actor.spriteFlip === 'horizontal' ? -1 : 1"), 'draw code should handle horizontal spriteFlip');
+    assert.ok(src.includes("actor.spriteFlip === 'horizontal' ? -1 : 1, actor.officeMotion?.squash ?? 1"), 'horizontal mirror preserves normal height');
   });
 
   test('overflow seats: 15 bots (idx >= theme.botDesks.length) keep facing, overflow grid position and actorPose', () => {
@@ -199,8 +199,8 @@ describe('Desk facing propagation (item 245)', () => {
       // 溢出座位（idx >= 14）的坐姿偏移走默认回退值，表内 slot 用自己的值
       assert.deepEqual(
         [...resolveSeatedSeatOffset(themeId, 14)],
-        [...SEATED_SEAT_OVERFLOW_OFFSET],
-        `${themeId}: 溢出席用默认坐姿偏移`
+        themeId === 'startup_office' ? [0, 0] : [...SEATED_SEAT_OVERFLOW_OFFSET],
+        `${themeId}: 溢出席按画面工位使用偏移`
       );
       assert.deepEqual([...resolveSeatedSeatOffset(themeId, 0)], [...SEATED_SEAT_OFFSETS[themeId][0]]);
 
@@ -211,4 +211,44 @@ describe('Desk facing propagation (item 245)', () => {
       assert.equal(pose.isWalking, false);
     }
   });
+});
+
+test('startup office idle bots walk to both break areas and return to their own desk', () => {
+  const theme = getThemeConfig('startup_office');
+  const snap = makeSnapshot({ b0: makeBot('b0', 'Bot 0', 'Idle') }, ['b0'], {});
+  const motion = new MotionDirector();
+  motion.banterEnabled = false;
+  const start: [number, number] = [theme.botDesks[0].x, theme.botDesks[0].y];
+  let activity = false, living = false, returned = false;
+  const near = (x: number, y: number, points: readonly (readonly [number, number])[]) =>
+    points.some(([px, py]) => Math.hypot(px - x, py - y) < 8);
+  for (let frame = 0; frame < 420; frame++) {
+    motion.step(0.25, snap, theme, undefined, true);
+    const pose = motion.actorPose('bot:b0', start);
+    if (pose.isWalking && theme.officeNavigation) {
+      activity ||= near(pose.footX, pose.footY, theme.officeNavigation.activity);
+      living ||= near(pose.footX, pose.footY, theme.officeNavigation.living);
+    } else if (activity || living) {
+      returned ||= pose.footX === start[0] && pose.footY === start[1];
+    }
+  }
+  assert.ok(activity && living && returned, 'a lone idle bot visits both areas and returns');
+});
+
+test('ambient walks are opt-in and a returning bot yields to Working', () => {
+  const theme = getThemeConfig('startup_office');
+  const snap = makeSnapshot({ b0: makeBot('b0', 'Bot 0', 'Idle') }, ['b0'], {});
+  const motion = new MotionDirector();
+  const start: [number, number] = [theme.botDesks[0].x, theme.botDesks[0].y];
+  for (let frame = 0; frame < 120; frame++) motion.step(0.25, snap, theme);
+  assert.equal(motion.actorPose('bot:b0', start).isWalking, false, 'replay and other consumers remain static');
+  for (let frame = 0; frame < 120; frame++) {
+    motion.step(0.25, snap, theme, undefined, true);
+    if (motion.actorPose('bot:b0', start).isWalking) break;
+  }
+  assert.ok(motion.actorPose('bot:b0', start).isWalking);
+  snap.bots.b0 = makeBot('b0', 'Bot 0', 'Working');
+  motion.step(0.25, snap, theme, undefined, true);
+  assert.equal(motion.actorPose('bot:b0', start).isWalking, false);
+  assert.deepEqual([motion.actorPose('bot:b0', start).footX, motion.actorPose('bot:b0', start).footY], start);
 });

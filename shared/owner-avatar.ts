@@ -1,5 +1,9 @@
 import { type WorldSnapshot, isSafeKey } from '../src/types.ts';
 import type { Facing } from './motion.ts';
+import type { OfficePoint } from './assets-catalog.ts';
+import type { OfficeBreakVisual } from './office-breaks.ts';
+import { petalClosestFloor, petalFloorSegmentClear, petalWalkRoute } from './map-navigation.ts';
+import { PETAL_OWNER_TIME, type PetalFacility } from './petal-recreation.ts';
 
 export const OWNER_MIN_X = 0.06;
 export const OWNER_MAX_X = 0.94;
@@ -62,6 +66,39 @@ export class OwnerAvatarController {
   targetY: number | null = null;
   ripple: OwnerRipple | null = null;
 
+  private floor: OfficePoint | undefined;
+  private waypoints: Array<[number,number]> = [];
+  private leisure: { kind:PetalFacility; foot:OfficePoint; age:number } | null = null;
+
+  get facility(): PetalFacility | undefined { return this.leisure?.kind; }
+
+  get recreation(): OfficeBreakVisual | undefined {
+    const a=this.leisure;
+    if(!a||this.isMoving||this.targetX!==null||this.waypoints.length)return undefined;
+    return {botId:'owner',kind:a.kind,phase:'action',time:a.age,
+      progress:Math.min(1,a.age/PETAL_OWNER_TIME[a.kind]),position:a.foot,heading:this.facing};
+  }
+
+  configurePetalFloor(size?:OfficePoint): void {
+    if (this.floor?.[0]===size?.[0] && this.floor?.[1]===size?.[1]) return;
+    this.floor=size;
+    this.waypoints=[];
+    this.leisure=null;
+    this.targetX=null;
+    this.targetY=null;
+    if(size&&this.roaming){
+      const [x,y]=petalClosestFloor([this.x*size[0],this.y*size[1]]);
+      this.x=x/size[0];this.y=y/size[1];
+    }
+  }
+
+  visitFacility(kind:PetalFacility,foot:OfficePoint):boolean {
+    if(!this.floor||!this.roaming)return false;
+    if(!this.walkToNormalized(foot[0]/this.floor[0],foot[1]/this.floor[1]))return false;
+    this.leisure={kind,foot,age:0};
+    return true;
+  }
+
   private readonly heldDirs = new Set<OwnerMoveDir>();
   private readonly cooldowns = new Map<string, number>();
 
@@ -73,6 +110,7 @@ export class OwnerAvatarController {
     this.targetY = null;
     this.isMoving = false;
     this.ripple = null;
+    this.waypoints=[];this.leisure=null;
   }
 
   setRoaming(enabled: boolean, bossDeskNorm?: readonly [number, number]): void {
@@ -83,6 +121,7 @@ export class OwnerAvatarController {
     this.targetY = null;
     this.isMoving = false;
     this.ripple = null;
+    this.waypoints=[];this.leisure=null;
     if (bossDeskNorm) {
       if (enabled) {
         // Step just in front of the Owner Desk so the avatar is immediately visible
@@ -109,6 +148,7 @@ export class OwnerAvatarController {
     if (!dir) return false;
     if (pressed) {
       this.heldDirs.add(dir);
+      this.waypoints=[];this.leisure=null;
       this.targetX = null;
       this.targetY = null;
     } else {
@@ -117,12 +157,24 @@ export class OwnerAvatarController {
     return true;
   }
 
-  walkToNormalized(nx: number, ny: number): void {
-    if (!this.roaming) return;
-    const [cx, cy] = clampOwnerCoord(nx, ny);
-    this.targetX = cx;
-    this.targetY = cy;
+  walkToNormalized(nx: number, ny: number): boolean {
+    if (!this.roaming) return false;
+    let [cx, cy] = clampOwnerCoord(nx, ny);
+    if(this.floor) {
+      const [w,h]=this.floor;
+      const from:OfficePoint=[this.x*w,this.y*h];
+      const to=petalClosestFloor([nx*w,ny*h]);
+      const route=petalWalkRoute(from,to);
+      if(!route)return false;
+      this.waypoints=route.slice(1).map(([x,y])=>[x/w,y/h]);
+      [cx,cy]=to.map((v,i)=>v/this.floor![i]) as [number,number];
+    }
+    const next=this.waypoints.shift()??[cx,cy];
+    this.leisure=null;
+    this.heldDirs.clear();
+    [this.targetX,this.targetY]=next;
     this.ripple = { x: cx, y: cy, age: 0, ttl: 0.75 };
+    return true;
   }
 
   step(dtSecs: number): boolean {
@@ -157,9 +209,13 @@ export class OwnerAvatarController {
       const dy = (vy / len) * stepDist;
       if (dx < -0.0001) this.facing = 'Left';
       else if (dx > 0.0001) this.facing = 'Right';
-      const [nx, ny] = clampOwnerCoord(this.x + dx, this.y + dy);
-      this.x = nx;
-      this.y = ny;
+      const [nx, ny] = this.floor ? [this.x+dx,this.y+dy] : clampOwnerCoord(this.x + dx, this.y + dy);
+      if(this.floor){
+        const [w,h]=this.floor;
+        const a:OfficePoint=[this.x*w,this.y*h], q:OfficePoint=[nx*w,ny*h];
+        if(petalFloorSegmentClear(a,[q[0],a[1]]))this.x=nx;
+        if(petalFloorSegmentClear([this.x*w,a[1]],[this.x*w,q[1]]))this.y=ny;
+      } else { this.x=nx;this.y=ny; }
       this.walkPhase += dt * 13;
       this.isMoving = true;
       return true;
@@ -171,19 +227,18 @@ export class OwnerAvatarController {
       const dist = Math.hypot(dx, dy);
       const stepDist = OWNER_WALK_SPEED * dt;
       if (dist <= stepDist || dist < 0.002) {
-        const [nx, ny] = clampOwnerCoord(this.targetX, this.targetY);
+        const [nx, ny] = this.floor ? [this.targetX,this.targetY] : clampOwnerCoord(this.targetX, this.targetY);
         this.x = nx;
         this.y = ny;
-        this.targetX = null;
-        this.targetY = null;
-        this.isMoving = false;
+        const next=this.waypoints.shift();
+        this.targetX=next?.[0]??null;
+        this.targetY=next?.[1]??null;
+        this.isMoving=Boolean(next);
       } else {
         if (dx < -0.0001) this.facing = 'Left';
         else if (dx > 0.0001) this.facing = 'Right';
-        const [nx, ny] = clampOwnerCoord(
-          this.x + (dx / dist) * stepDist,
-          this.y + (dy / dist) * stepDist
-        );
+        const x=this.x+(dx/dist)*stepDist, y=this.y+(dy/dist)*stepDist;
+        const [nx,ny]=this.floor?[x,y]:clampOwnerCoord(x,y);
         this.x = nx;
         this.y = ny;
         this.walkPhase += dt * 13;
@@ -192,6 +247,11 @@ export class OwnerAvatarController {
       return true;
     }
 
+    if(this.leisure) {
+      this.leisure.age+=dt;
+      if(this.leisure.age>=PETAL_OWNER_TIME[this.leisure.kind])this.leisure=null;
+      changed=true;
+    }
     if (this.isMoving) {
       this.isMoving = false;
       changed = true;
@@ -208,8 +268,9 @@ export class OwnerAvatarController {
     let best: NearbyBotMatch | null = null;
     for (const [botId, pos] of botPositionsNorm.entries()) {
       if (!isSafeKey(botId) || !Object.hasOwn(snapshot.bots, botId)) continue;
-      const d = Math.hypot(pos[0] - this.x, pos[1] - this.y);
-      if (d <= radius && (!best || d < best.distance || (d === best.distance && botId < best.botId))) {
+      const d = this.floor ? Math.hypot((pos[0]-this.x)*this.floor[0],(pos[1]-this.y)*this.floor[1])
+        : Math.hypot(pos[0] - this.x, pos[1] - this.y);
+      if (d <= (this.floor?66:radius) && (!best || d < best.distance || (d === best.distance && botId < best.botId))) {
         best = { botId, distance: d };
       }
     }

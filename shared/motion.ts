@@ -1,3 +1,6 @@
+import type { PetalFacility, PetalSocial } from './petal-recreation.ts';
+import { DeskMoveDirector } from './desk-moves.ts';
+import { isStudioWorkerLifecycle, StudioAssistants, type StudioParentFrame } from './studio-assistants.ts';
 import { formatEventSummaries } from '../src/events.ts';
 import { scrubAll } from '../src/redact.ts';
 import {
@@ -14,8 +17,10 @@ import {
   isSafeKey,
   isWorkerVisibleOnStage,
 } from '../src/types.ts';
-import { type ThemeConfig, deskPosition } from './assets-catalog.ts';
+import { type OfficePoint, type OfficeScreen, type ThemeConfig, deskPosition } from './assets-catalog.ts';
 import { tStrings } from './i18n.ts';
+import { officeWalkRoute } from './map-navigation.ts';
+import { OfficeBreaks, idleForOfficeBreak, type OfficeBreakSeat } from './office-breaks.ts';
 
 export const MAX_CONCURRENT_WALKERS = 8;
 export const MAX_BUBBLES = 5;
@@ -442,45 +447,36 @@ function roundTripSegments(
   ];
 }
 
+function pathSegments(
+  points: Array<[number, number]>,
+  duration: number,
+  carry: CarryProp | null,
+  onDoneBurst: BurstKind
+): WalkSegment[] {
+  const legs = points.slice(1).map((to, i) => {
+    const from = points[i];
+    return { from, to, len: Math.max(1, Math.hypot(to[0] - from[0], to[1] - from[1])) };
+  });
+  const total = legs.reduce((sum, leg) => sum + leg.len, 0);
+  return legs.map(({ from, to, len }, i) => ({
+    from, to, duration: duration * (len / total), carry,
+    onDoneBurst: i === legs.length - 1 ? onDoneBurst : 'None',
+  }));
+}
+
 function roundTripPathSegments(
   waypoints: Array<[number, number]>,
   legDuration: number,
   carry: CarryProp | null,
   onArriveBurst: BurstKind
 ): WalkSegment[] {
-  if (waypoints.length <= 2) {
-    const s = waypoints[0];
-    const e = waypoints[waypoints.length - 1] ?? s;
-    return roundTripSegments(s, e, legDuration, carry, onArriveBurst);
+  if (waypoints.length === 1) {
+    return roundTripSegments(waypoints[0], waypoints[0], legDuration, carry, onArriveBurst);
   }
-  const segLens: number[] = [];
-  let totalLen = 0;
-  for (let i = 0; i < waypoints.length - 1; i++) {
-    const len = Math.max(1, Math.hypot(waypoints[i + 1][0] - waypoints[i][0], waypoints[i + 1][1] - waypoints[i][1]));
-    segLens.push(len);
-    totalLen += len;
-  }
-  const segments: WalkSegment[] = [];
-  const lastOutIdx = segLens.length - 1;
-  for (let i = 0; i < segLens.length; i++) {
-    segments.push({
-      from: waypoints[i],
-      to: waypoints[i + 1],
-      duration: legDuration * (segLens[i] / totalLen),
-      carry,
-      onDoneBurst: i === lastOutIdx ? onArriveBurst : 'None',
-    });
-  }
-  for (let i = segLens.length - 1; i >= 0; i--) {
-    segments.push({
-      from: waypoints[i + 1],
-      to: waypoints[i],
-      duration: legDuration * (segLens[i] / totalLen),
-      carry: null,
-      onDoneBurst: 'None',
-    });
-  }
-  return segments;
+  return [
+    ...pathSegments(waypoints, legDuration, carry, onArriveBurst),
+    ...pathSegments([...waypoints].reverse(), legDuration, null, 'None'),
+  ];
 }
 
 function actorKeyFromRef(actor: ActorRef): string | null {
@@ -502,7 +498,8 @@ function currentWalkPos(walk: ActiveWalk): {
   const eased = easeInOut(rawT);
   const x = seg.from[0] + (seg.to[0] - seg.from[0]) * eased;
   const y = seg.from[1] + (seg.to[1] - seg.from[1]) * eased;
-  const yBobPx = -Math.abs(Math.sin(rawT * Math.PI * 4)) * 5;
+  const yBobPx = seg.to[0] === seg.from[0] && seg.to[1] === seg.from[1]
+    ? 0 : -Math.abs(Math.sin(rawT * Math.PI * 4)) * 5;
   const facing: Facing = seg.to[0] < seg.from[0] - 0.5 ? 'Left' : 'Right';
   return { x, y, yBobPx, facing, carry: seg.carry };
 }
@@ -512,7 +509,9 @@ export class StageLayout {
   bossDesk: [number, number] = [825, 215];
   officeDoor: [number, number] = [1140, 625];
   automationBoard: [number, number] = [175, 320];
-  botDesks = new Map<string, { x: number; y: number; workerOffset: [number, number]; facing: 'left' | 'right' }>();
+  officeNavigation?: ThemeConfig['officeNavigation'];
+  officeInteractions?: ThemeConfig['officeInteractions'];
+  botDesks = new Map<string, { slot: number; x: number; y: number; workerOffset: [number, number]; facing: 'left' | 'right'; screen?: OfficeScreen; keepsakePoint?: OfficePoint }>();
   workerSeats = new Map<string, { x: number; y: number; parentBotId: string; facing: 'left' | 'right' }>();
   botNameToId = new Map<string, string>();
 
@@ -526,6 +525,8 @@ export class StageLayout {
     layout.bossDesk = [theme.bossDesk.x, theme.bossDesk.y];
     layout.officeDoor = [theme.officeDoor.x, theme.officeDoor.y];
     layout.automationBoard = [theme.automationBoard.x, theme.automationBoard.y];
+    layout.officeNavigation = theme.officeNavigation;
+    layout.officeInteractions = theme.officeInteractions;
 
     const orderedIds =
       snapshot.botOrder.length > 0
@@ -555,7 +556,11 @@ export class StageLayout {
       }
       // idx 超出主题桌位时位置走 deskPosition 的 overflow grid，没有桌位朝向，回退 right
       const facing = theme.botDesks[idx]?.facing ?? 'right';
-      layout.botDesks.set(bot.id, { x: dx, y: dy, workerOffset: wOff, facing });
+      layout.botDesks.set(bot.id, {
+        slot: idx, x: dx, y: dy, workerOffset: wOff, facing,
+        screen: dx === defaultX && dy === defaultY ? theme.officeInteractions?.screens[idx] : undefined,
+        keepsakePoint: dx === defaultX && dy === defaultY ? theme.officeInteractions?.keepsakePoints?.[idx] : undefined,
+      });
       layout.botNameToId.set(bot.name, bot.id);
     });
 
@@ -628,6 +633,20 @@ export class MotionDirector {
   layout = new StageLayout();
   private layoutFingerprint = '';
   private activeWalks: ActiveWalk[] = [];
+  private readonly officeBreaks = new OfficeBreaks();
+  readonly deskMoves = new DeskMoveDirector();
+  readonly studioAssistants = new StudioAssistants();
+
+  get officeBreak() { return this.officeBreaks.visual; }
+  ownerSocial:PetalSocial|null=null;
+  reserveStudioFacility(kind?:PetalFacility):void { this.officeBreaks.reserveForOwner(kind); }
+  invitePetalArcade(snapshot:WorldSnapshot):boolean {
+    const {officeNavigation:nav,officeInteractions:interactions,botDesks}=this.layout;
+    if(!nav?.storageDivider||!interactions)return false;
+    return this.officeBreaks.inviteArcade(nav,interactions,[...botDesks].flatMap(([id,d])=>
+      this.canTakeOfficeBreak(snapshot,id)?[{id,foot:[d.x,d.y] as [number,number],screen:d.screen}]:[]));
+  }
+  cancelOfficeBreakFor(id: string): void { this.officeBreaks.cancelFor(id); }
   private actorQueues = new Map<string, QueuedMotion[]>();
   private actorQueueOrder: string[] = [];
   flyingProps: FlyingProp[] = [];
@@ -697,6 +716,7 @@ export class MotionDirector {
       : '';
     const fp = `${theme.id}|${theme.designSize.join('x')}|${snapshot.botOrder.join(',')}|${Object.keys(snapshot.bots).length}|${workerKeys}|${customFp}`;
     if (this.layoutFingerprint !== fp) {
+      this.officeBreaks.reset();
       this.layout = StageLayout.fromSnapshot(snapshot, theme, customDeskPositions);
       this.layoutFingerprint = fp;
     }
@@ -716,6 +736,10 @@ export class MotionDirector {
     this.lastBotPairKey = null;
     this.pendingBanterReply = null;
     this.banterCooldownSecs = 14;
+    this.ownerSocial=null;
+    this.officeBreaks.reset();
+    this.deskMoves.reset();
+    this.studioAssistants.reset();
   }
 
   recentBotPairCount(): number {
@@ -725,6 +749,10 @@ export class MotionDirector {
   hasActiveAnimations(): boolean {
     return (
       this.activeWalks.length > 0 ||
+      this.officeBreaks.hasAnimation ||
+      this.ownerSocial!==null ||
+      this.deskMoves.hasActive ||
+      this.studioAssistants.hasAnimation ||
       this.actorQueues.size > 0 ||
       this.flyingProps.length > 0 ||
       this.couriers.length > 0 ||
@@ -782,10 +810,15 @@ export class MotionDirector {
     ownerDesignPos: [number, number],
     botId: string,
     botDesignPos: [number, number],
-    locale?: UiLocale
+    locale?: UiLocale,
+    scene='legacy' as 'legacy'|'petal',
   ): void {
     const loc = locale ?? this.locale;
     const s = tStrings(loc);
+    if(scene==='petal') {
+      this.ownerSocial={kind,from:ownerDesignPos,to:botDesignPos,botId,age:0};
+      return;
+    }
     const midX = (ownerDesignPos[0] + botDesignPos[0]) * 0.5;
     const midY = (ownerDesignPos[1] + botDesignPos[1]) * 0.5;
     if (kind === 'high_five') {
@@ -859,7 +892,10 @@ export class MotionDirector {
     const prevWorkerSeats =
       events.length > 0 ? new Map(this.layout.workerSeats) : new Map<string, { x: number; y: number; parentBotId: string }>();
     this.syncLayout(snapshot, theme, customDeskPositions);
+    const liveStudio = theme.id === 'startup_office' && this.studioAssistants.enabled;
+    if (liveStudio) this.studioAssistants.events(events, snapshot, this.layout);
     for (const ev of events) {
+      if (liveStudio && isStudioWorkerLifecycle(ev)) continue;
       this.enqueueSingleEvent(ev, snapshot, prevWorkerSeats);
     }
     this.drainActorQueues();
@@ -869,11 +905,18 @@ export class MotionDirector {
     dtSecs: number,
     snapshot: WorldSnapshot,
     theme: ThemeConfig,
-    customDeskPositions?: Readonly<Record<string, DeskCoordinate>>
+    customDeskPositions?: Readonly<Record<string, DeskCoordinate>>,
+    allowBreakWalks = false,
+    studioDrag?: { id:string; position:DeskCoordinate },
   ): void {
     const dt = Math.max(0, Math.min(0.25, dtSecs));
     if (dt <= 0) return;
     this.elapsedSecs += dt;
+    if(this.ownerSocial){
+      this.ownerSocial.age+=dt;
+      if(this.ownerSocial.age>1.75)this.ownerSocial=null;
+    }
+    this.deskMoves.step(dt);
     if (this.recentBotPairs.size > 0) {
       for (const [pairKey, recordedAt] of this.recentBotPairs.entries()) {
         if (this.elapsedSecs - recordedAt > 18) {
@@ -882,6 +925,26 @@ export class MotionDirector {
       }
     }
     this.syncLayout(snapshot, theme, customDeskPositions);
+    if (this.studioAssistants.enabled && theme.id === 'startup_office') {
+      this.studioAssistants.sync(snapshot, this.layout, true);
+      const parentFrames = new Map<string,StudioParentFrame>();
+      const feet: Array<[number,number]> = [];
+      for (const [id,desk] of this.layout.botDesks) {
+        const drag = studioDrag?.id===id ? studioDrag.position : undefined;
+        const relocation = drag ?? this.deskMoves.frame(id)?.position;
+        if (relocation) {
+          const point: [number,number]=[relocation.x,relocation.y];
+          parentFrames.set(id,{position:point,kind:'desk'});
+          feet.push(point);
+          continue;
+        }
+        const pose=this.actorPose(`bot:${id}`,[desk.x,desk.y]);
+        const point: [number,number]=[pose.footX,pose.footY];
+        feet.push(point);
+        if(pose.isWalking) parentFrames.set(id,{position:point,kind:'travel'});
+      }
+      this.studioAssistants.step(dt, this.layout, id=>parentFrames.get(id)??null, feet);
+    }
 
     const bursts: Array<{ kind: BurstKind; pos: [number, number] }> = [];
     let i = 0;
@@ -963,9 +1026,40 @@ export class MotionDirector {
       }
     }
 
+    this.syncOfficeBreak(snapshot, allowBreakWalks);
+    if (allowBreakWalks && theme.officeInteractions && theme.officeNavigation) {
+      this.officeBreaks.step(dt, theme.officeNavigation, theme.officeInteractions, () => {
+        if (this.activeWalks.length >= MAX_CONCURRENT_WALKERS - 1) return [];
+        const seats: OfficeBreakSeat[] = [];
+        for (const [id, desk] of this.layout.botDesks) {
+          if (this.canTakeOfficeBreak(snapshot, id)) seats.push({ id, foot: [desk.x, desk.y], screen: desk.screen });
+        }
+        return seats;
+      });
+    }
     if (this.banterEnabled) {
       this.stepBanter(dt, snapshot);
     }
+  }
+
+  /** Render updates also call this, so Working, replay and timelapse win before the next frame. */
+  syncOfficeBreak(snapshot: WorldSnapshot, allow: boolean): void {
+    this.officeBreaks.reconcile(allow, (id) => this.canTakeOfficeBreak(snapshot, id));
+  }
+
+  private canTakeOfficeBreak(snapshot: WorldSnapshot, id: string): boolean {
+    const actorKey = `bot:${id}`;
+    return Object.hasOwn(snapshot.bots, id) && idleForOfficeBreak(snapshot.bots[id]) &&
+      !this.actorQueues.has(actorKey) && !this.activeWalks.some((w) => w.actorKey === actorKey);
+  }
+
+  private routeSegments(segments: WalkSegment[]): WalkSegment[] {
+    const nav = this.layout.officeNavigation;
+    if (!nav) return segments;
+    return segments.flatMap((seg) => {
+      const points = officeWalkRoute(nav, seg.from, seg.to);
+      return points.length < 2 ? [seg] : pathSegments(points, seg.duration, seg.carry, seg.onDoneBurst);
+    });
   }
 
   private stepBanter(dt: number, snapshot: WorldSnapshot): void {
@@ -1062,6 +1156,14 @@ export class MotionDirector {
         facing: pos.facing,
         carryProp: pos.carry,
         isWalking: true,
+      };
+    }
+    const visit = actorKey.startsWith('bot:') ? this.officeBreaks.visualFor(actorKey.slice(4)) : null;
+    if (visit && visit.kind !== 'slack' && visit.kind !== 'nap') {
+      return {
+        footX: visit.position[0], footY: visit.position[1],
+        yBobPx: visit.phase === 'action' ? 0 : -Math.abs(Math.sin(visit.time * 19)) * 3,
+        facing: visit.heading, carryProp: null, isWalking: true,
       };
     }
     let facing: Facing = 'Right';
@@ -1209,7 +1311,7 @@ export class MotionDirector {
         );
         this.spawnBurst('Sparkle', door, 4);
         this.scheduleWalkOrFlood(aKey, {
-          segments: [{ from: door, to: seat, duration: 2.2, carry: null, onDoneBurst: 'Sparkle' }],
+          segments: this.routeSegments([{ from: door, to: seat, duration: 2.2, carry: null, onDoneBurst: 'Sparkle' }]),
           workerMotion: meta,
           flyingFallback: null,
         });
@@ -1274,7 +1376,7 @@ export class MotionDirector {
           stillVisible ? 'DeliveringToParent' : 'Leaving'
         );
         this.scheduleWalkOrFlood(aKey, {
-          segments,
+          segments: this.routeSegments(segments),
           workerMotion: meta,
           flyingFallback: {
             kind: { kind: 'PaperAirplane', isFloodReplacement: true },
@@ -1424,7 +1526,7 @@ export class MotionDirector {
         );
         this.spawnBurst('GrayArchive', start, 4);
         this.scheduleWalkOrFlood(aKey, {
-          segments: [{ from: start, to: door, duration: 1.6, carry: null, onDoneBurst: 'Sparkle' }],
+          segments: this.routeSegments([{ from: start, to: door, duration: 1.6, carry: null, onDoneBurst: 'Sparkle' }]),
           workerMotion: meta,
           flyingFallback: null,
         });
@@ -1451,7 +1553,7 @@ export class MotionDirector {
           'Leaving'
         );
         this.scheduleWalkOrFlood(aKey, {
-          segments: [{ from: start, to: door, duration: 1.8, carry: null, onDoneBurst: 'Sparkle' }],
+          segments: this.routeSegments([{ from: start, to: door, duration: 1.8, carry: null, onDoneBurst: 'Sparkle' }]),
           workerMotion: meta,
           flyingFallback: null,
         });
@@ -1464,7 +1566,7 @@ export class MotionDirector {
         const door = this.layout.officeDoor;
         const aKey = `bot:${event.botId}`;
         this.scheduleWalkOrFlood(aKey, {
-          segments: [{ from: door, to: desk, duration: 2.4, carry: null, onDoneBurst: 'None' }],
+          segments: this.routeSegments([{ from: door, to: desk, duration: 2.4, carry: null, onDoneBurst: 'None' }]),
           workerMotion: null,
           flyingFallback: null,
         });
@@ -1520,6 +1622,7 @@ export class MotionDirector {
   }
 
   private scheduleWalkOrFlood(actorKey: string, motion: QueuedMotion): void {
+    if (actorKey.startsWith('bot:')) this.officeBreaks.cancelFor(actorKey.slice(4));
     const existing = this.actorQueues.get(actorKey)?.length ?? 0;
     const active = this.activeWalks.some((w) => w.actorKey === actorKey) ? 1 : 0;
     if (existing + active >= FLOOD_QUEUE_THRESHOLD) {
@@ -1841,6 +1944,7 @@ export class MotionDirector {
     visitEnd: [number, number],
     target: [number, number]
   ): Array<[number, number]> {
+    if (this.layout.officeNavigation) return officeWalkRoute(this.layout.officeNavigation, start, visitEnd);
     if (visitorKey && visitorKey.startsWith('worker:')) return [start, visitEnd];
     const dx = visitEnd[0] - start[0];
     const dy = visitEnd[1] - start[1];

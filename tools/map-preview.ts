@@ -1,0 +1,525 @@
+import { OwnerAvatarController } from '../shared/owner-avatar.ts';
+import { handlePetalFacilityTap } from '../shared/petal-recreation.ts';
+import { PETAL_GLASS_PATH, PETAL_GLASS_H, PETAL_GLASS_W, petalBackground } from '../shared/petal-atmosphere.ts';
+import { studioCrewEffects } from '../shared/studio-assistant-gestures.ts';
+import { diffSnapshots } from '../src/events.ts';
+import { STUDIO_SCREEN_ATLAS, STUDIO_SCREEN_FILMS, STUDIO_SCREEN_H, STUDIO_SCREEN_W } from '../shared/studio-screens.ts';
+import { awardDeskKeepsakes } from '../src/desk-keepsakes.ts';
+import { getThemeConfig } from '../shared/assets-catalog.ts';
+import { OFFICE_BREAKS, type OfficeBreakKind } from '../shared/office-breaks.ts';
+import { MotionDirector, ReplayController } from '../shared/motion.ts';
+import { StageRenderer, type StageRenderInput } from '../shared/stage-renderer.ts';
+import { createEmptySnapshot, isValidThemeId, type AtmosphereMode, type WeatherMode, type BotState, type DeskCoordinate, type WorkerState } from '../src/types.ts';
+
+const query = new URLSearchParams(location.search);
+const n = Number(query.get('count') ?? 20);
+const count = Number.isInteger(n) && n >= 0 && n <= 20 ? n : 20;
+const requestedTheme = query.get('theme');
+const themeId = isValidThemeId(requestedTheme) ? requestedTheme : 'startup_office';
+const canvas = document.querySelector('canvas')!;
+const snapshot = createEmptySnapshot();
+const theme = getThemeConfig(themeId);
+const propsEnabled = query.get('props') === '1';
+const waitingHelpers = query.get('helpers') === 'waiting';
+const helpersEnabled = query.get('helpers') === '1' || waitingHelpers;
+const crewFxEnabled = query.get('crewfx') === '1';
+const calmProof = query.get('calm') === '1';
+const leisureProof = query.get('leisure') === '1';
+const groupProof = query.get('groups') === '1';
+const crewEnabled = query.get('crew') === '1' && themeId === 'startup_office';
+const labelProbe = query.get('labels') === '1';
+const screensEnabled = query.get('screens') === '1';
+const skyProof = query.get('skies') === '1';
+const lightPref = query.get('light');
+const light = (['auto','day','sunset','night'].includes(lightPref??'') ? lightPref : 'day') as AtmosphereMode;
+const weatherPref=query.get('weather');
+const wantedWeather=(['auto','clear','rain','snow','starlight'].includes(weatherPref??'') ? weatherPref : 'clear') as WeatherMode;
+const specialties = ['代码开发','视频剪辑','音乐音频','系统运维','情报研究','视觉设计','工作协调'];
+const labels = ['搭档', '守望', '桔梗', '云朵', '松子', '工具箱', '纸飞机', '小巡', '书签', '团子', '小桥', '核桃', '晴雨', '芽芽', '小芽', '风铃', '小鹿', '山雀', '元气', '茶茶'];
+const looks = ['ddochi','security','iac','cloud_ops','cost','internal_tools','personal_assist','cve','doc_review','bot_world'] as const;
+const botAppearances: Record<string, (typeof looks)[number]> = {};
+const workTools=['apply_patch','web_search','draft','ffmpeg','figma','deploy','dispatch'];
+const workRoles=['代码开发','资料查找','写作','视频剪辑','视觉设计','系统运维','协调'];
+for (let i = 0; i < count; i++) {
+  const id = `qa-${i}`;
+  snapshot.bots[id] = {
+    id, name: labels[i], agent: 'claude', paused: false, specialty: propsEnabled ? specialties[i % specialties.length] : 'Triage',
+    status: { kind: 'Idle' }, currentTaskTitle: null, currentTool: null,
+    lastActivityAt: Date.now(), homeChatId: '', needsYouCount: 0, activeWorkerCount: 0,
+  } as BotState;
+  if (screensEnabled) {
+    const bot=snapshot.bots[id];
+    bot.specialty=workRoles[i%workRoles.length];
+    bot.currentTool=workTools[i%workTools.length];
+    bot.currentTaskTitle='PRIVATE_FIXTURE_TITLE_HIDE';
+    bot.status={kind:'Working',tool:bot.currentTool};
+  }
+  if (helpersEnabled) {
+    const wid = `helper-${i}`;
+    snapshot.workers[wid] = {
+      dispatchId: wid, taskId: wid, runId: wid, parentBotId: id, parentBotName: labels[i], provider:'claude',
+      model:'sonnet', workerState:'ready', dispatchStatus:'dispatched', terminalState:'attached',
+      worktreeId:wid, liveness:'Live', activity:waitingHelpers?'waiting':'working', toolName:null, taskTitle:'连排助手验证', updatedAt:Date.now(),
+    } as WorkerState;
+    snapshot.bots[id].activeWorkerCount=1;
+  }
+  snapshot.botOrder.push(id);
+  botAppearances[id] = looks[i % looks.length];
+}
+if(groupProof) {
+  for(const i of [0,5,10,17]) for(let n=0;n<5;n++) {
+    const parent='qa-'+i,id='petal-'+i+'-'+n;
+    snapshot.workers[id]={dispatchId:id,taskId:id,runId:id,parentBotId:parent,parentBotName:labels[i],provider:'claude',
+      model:null,workerState:'pending',dispatchStatus:'queued',terminalState:'attached',
+      worktreeId:id,liveness:'Live',activity:'waiting',toolName:null,taskTitle:null,updatedAt:Date.now()} as WorkerState;
+    snapshot.bots[parent].activeWorkerCount++;
+  }
+}
+if (crewEnabled) {
+  const parent = snapshot.botOrder[2] ?? snapshot.botOrder[0];
+  for (let i=0;parent&&i<4;i++) {
+    const id='crew-'+i;
+    snapshot.workers[id]={
+      dispatchId:id,taskId:id,runId:id,parentBotId:parent,parentBotName:snapshot.bots[parent].name,
+      provider:'claude',model:null,workerState:'ready',dispatchStatus:'dispatched',terminalState:'attached',
+      terminalHandle:null,worktreeId:id,liveness:'Live',activity:i===0?'working':'waiting',toolName:null,
+      taskTitle:null,updatedAt:Date.now(),
+    };
+  }
+  if (parent) snapshot.bots[parent].activeWorkerCount=4;
+}
+snapshot.capturedAt = query.has('hour') ? new Date(2026,11,21,Number(query.get('hour'))||0,0).getTime() : Date.now();
+snapshot.runtime.connected = true;
+const motion = new MotionDirector();
+motion.syncLayout(snapshot, theme);
+motion.banterEnabled = false;
+const requestedScene = query.get('scene');
+const scene = OFFICE_BREAKS.find((kind) => kind === requestedScene);
+const live = Boolean(scene && query.get('start') === 'transition');
+function cueScene(kind: OfficeBreakKind) {
+  for (let i = 0; i < 4200; i++) {
+    motion.step(.04, snapshot, theme, undefined, true);
+    const a = motion.officeBreak;
+    if (a?.kind !== kind) continue;
+    if (live && (a.phase === 'outbound' && a.progress >= .78 ||
+      (kind === 'slack' || kind === 'nap') && a.phase === 'action')) return a;
+    if (!live && a.phase === 'action' && a.progress >= .56) return a;
+  }
+  throw new Error(`Production scheduler did not reach ${kind}`);
+}
+const drawn = { seats: 0, standing: 0, helpers: 0, any: 0 };
+const renderedBoxes: number[][] = [];
+const metrics:Array<{src:string;box:number[];alpha:number;turn:number}> = [];
+const owner=new OwnerAvatarController();
+if(leisureProof){
+  owner.configurePetalFloor(theme.designSize);
+  owner.setRoaming(true,[theme.bossDesk.x/theme.designSize[0],theme.bossDesk.y/theme.designSize[1]]);
+}
+const nativeClear=ctxClear();
+function ctxClear() {
+  return canvas.getContext('2d')!.clearRect.bind(canvas.getContext('2d')!);
+}
+
+const ctx = canvas.getContext('2d')!;
+let darkPlates = 0;
+let crewStickers = 0;
+let idleCoffeeBadges = 0;
+let glassLayers = 0;
+let glassOrder = -1;
+let framePaints = 0;
+let litActors = 0;
+const displayTiles: Array<{film:string;frame:number;x:number;y:number;w:number;h:number;alpha:number}> = [];
+const visibleStrings: string[] = [];
+const paintedNames: Array<{name:string;x:number;y:number}> = [];
+const calmStart=performance.now();
+const calmFrames: Array<{t:number;dt:number;dy:number;dw:number;dturn:number;screens:number;stickers:number;
+  gestures:string[];hops:Array<{id:string;x:number;y:number;lift:number}>}> = [];
+let calmReference: typeof metrics | null = null;
+let calmQueued=false;
+function sampleSeatedFrame() {
+  calmQueued=false;
+  const main=metrics.filter(m=>!m.src.startsWith('worker_helper/') && m.src.endsWith('/sit-back.png'));
+  if(main.length!==count || !document.documentElement.dataset.renderReady || calmFrames.length>=6500)return;
+  if(!calmReference)calmReference=main.map(m=>({...m,box:[...m.box]}));
+  let dt=0,dy=0,dw=0,dturn=0;
+  for(const [i,m] of main.entries()){
+    const [,refY,,refB]=calmReference[i].box, [x,y,r,b]=m.box;
+    dt=Math.max(dt,Math.abs(m.box[0]-calmReference[i].box[0]));
+    dy=Math.max(dy,Math.abs(y-refY));
+    dw=Math.max(dw,Math.abs((b-y)-(refB-refY)),Math.abs((r-x)-(calmReference[i].box[2]-calmReference[i].box[0])));
+    dturn=Math.max(dturn,Math.abs(m.turn-calmReference[i].turn));
+  }
+  const actors=motion.studioAssistants.actors();
+  const effects=studioCrewEffects(actors,'zh-CN',window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const hops=effects.filter(e=>e.gesture==='hop').flatMap(e=>{
+    const a=actors.find(a=>a.id===e.id);
+    return a?[{id:a.id,x:a.x,y:a.y,lift:e.lift}]:[];
+  });
+  calmFrames.push({t:performance.now()-calmStart,dt,dy,dw,dturn,screens:displayTiles.length,stickers:crewStickers,
+    gestures:[...new Set(effects.flatMap(e=>e.gesture?[e.gesture]:[]))],hops});
+}
+ctx.clearRect = (...args) => {
+  if(calmProof&&!calmQueued){calmQueued=true;queueMicrotask(sampleSeatedFrame);}
+  idleCoffeeBadges=0; metrics.length=0; paintedNames.length=0; displayTiles.length=0; visibleStrings.length=0; darkPlates=0; crewStickers=0; glassLayers=0; glassOrder=-1; framePaints=0; litActors=0; return nativeClear(...args);};
+if (labelProbe || screensEnabled || crewEnabled || crewFxEnabled || leisureProof || groupProof) {
+  const paintFill = ctx.fill.bind(ctx);
+  ctx.fill = ((...args: unknown[]) => {
+    if (ctx.fillStyle === 'rgba(24, 24, 27, 0.88)') darkPlates++;
+    if (['#302d36','#244538','#694431'].includes(String(ctx.fillStyle))) crewStickers++;
+    return Reflect.apply(paintFill,ctx,args);
+  }) as typeof ctx.fill;
+  const paintText = ctx.fillText.bind(ctx);
+  ctx.fillText = (name,x,y,maxWidth) => {
+    if(name==='☕')idleCoffeeBadges++;
+    if (labels.includes(name)) paintedNames.push({name,x,y});
+    if (screensEnabled) visibleStrings.push(name);
+    if (maxWidth === undefined) paintText(name,x,y);
+    else paintText(name,x,y,maxWidth);
+  };
+}
+const paint = ctx.drawImage.bind(ctx);
+const countDraw = (...args: unknown[]) => {
+  const src = (args[0] as HTMLImageElement).src ?? '';
+  if(skyProof){
+    const source=args[0] as HTMLCanvasElement;
+    if(!src&&source.width===PETAL_GLASS_W&&source.height===PETAL_GLASS_H){glassLayers++;glassOrder=framePaints;}
+    if(src.includes('/characters/')&&ctx.filter.includes('brightness('))litActors++;
+  }
+  const helper = src.includes('/characters/worker_helper/');
+  if (src.endsWith('/screen-atlas.png') && args.length === 9) {
+    const [sx,sy,_sw,_sh,x,y,w,h] = args.slice(1) as number[];
+    displayTiles.push({film:STUDIO_SCREEN_FILMS[sy/STUDIO_SCREEN_H],frame:sx/STUDIO_SCREEN_W,x,y,w,h,
+      alpha:ctx.globalAlpha});
+  }
+  if (helper) drawn.helpers++;
+  else if (src.includes('/characters/') && /\/sit(?:-back)?\.png$/.test(src)) drawn.seats++;
+  if (!helper && src.includes('/characters/') && src.endsWith('/idle.png')) drawn.standing++;
+  if (src.includes('/characters/') && args.length === 5) {
+    const [x,y,w,h] = args.slice(1) as number[];
+    const m=ctx.getTransform();
+    const corners=[[x,y],[x+w,y],[x,y+h],[x+w,y+h]].map(([ux,uy])=>[m.a*ux+m.c*uy+m.e,m.b*ux+m.d*uy+m.f]);
+    const xs=corners.map(p=>p[0]), ys=corners.map(p=>p[1]);
+    const box=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+    renderedBoxes.push(box);
+    metrics.push({src:src.split('/characters/').at(-1)!,box,alpha:ctx.globalAlpha,turn:Math.atan2(m.b,m.a)});
+  }
+  drawn.any++;
+  framePaints++;
+  return Reflect.apply(paint, ctx, args);
+};
+ctx.drawImage = countDraw as typeof ctx.drawImage;
+let clicked: string | null = null;
+const releases: Array<{ id: string; where: DeskCoordinate }> = [];
+const renderer = new StageRenderer(canvas, {
+  ...(leisureProof && {onDoubleClickFloor(nx:number,ny:number){
+    const g=theme.officeInteractions!;
+    if(!handlePetalFacilityTap(owner,motion,snapshot,g,nx*1376,ny*768))owner.walkToNormalized(nx,ny);
+    syncOwner();
+  }}),
+  onSelectBot: (id) => { clicked = id; },
+  ...(propsEnabled && { onMoveBot(id: string, where: DeskCoordinate) {
+    releases.push({ id, where });
+    input.customDeskPositions = { ...input.customDeskPositions, [id]: where };
+    renderer.update(input);
+  }}),
+});
+// Keep a preview frame still, while actual Canvas and resources may render asynchronously.
+const input: StageRenderInput = {
+  snapshot, themeId, locale: 'zh-CN', atmosphereMode: light, weatherMode: wantedWeather,
+  selectedBotId: null, redactMode: false, botAppearances, motion,
+  timelapseActive: !scene && !leisureProof && !groupProof && !propsEnabled && !crewEnabled && !helpersEnabled && !screensEnabled && !skyProof,
+  deskKeepsakes: propsEnabled ? awardDeskKeepsakes({},snapshot.bots) : undefined,
+};
+function syncOwner(){
+  input.ownerAvatar={roaming:owner.roaming,x:owner.x,y:owner.y,facing:owner.facing,walkPhase:owner.walkPhase,
+    isMoving:owner.isMoving,ripple:owner.ripple,nearbyBotId:null,ownerTag:'主人',facility:owner.facility,recreation:owner.recreation};
+  renderer.update(input);
+}
+async function capture() {
+  const preload = [theme.bgPath, ...new Set(Object.values(botAppearances)
+    .flatMap((look) => (theme.officeInteractions ? ['sit', 'idle', 'sit-back'] : ['sit', 'idle'])
+      .map((pose) => `../assets/characters/${look}/${pose}.png`)))];
+  if (screensEnabled || scene) preload.push(STUDIO_SCREEN_ATLAS);
+  if(skyProof && themeId==='startup_office') preload.push(petalBackground('night'),petalBackground('sunset'),PETAL_GLASS_PATH);
+  if (helpersEnabled || crewEnabled || groupProof) preload.push('../assets/characters/worker_helper/sit.png','../assets/characters/worker_helper/sit-back.png','../assets/characters/worker_helper/idle.png');
+  await Promise.all(preload.map((src) => Object.assign(new Image(), { src }).decode()));
+  await document.fonts.ready;
+  const visited = scene ? cueScene(scene) : null;
+  // No CSS or overlaid fake actors: the production renderer paints the real director's state.
+  if(leisureProof)syncOwner();else renderer.update(input);
+  await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  Object.assign(drawn, { seats: 0, standing: 0, helpers: 0, any: 0 });
+  renderedBoxes.length=0;
+  renderer.update(input);
+  const isVisit = Boolean(visited && visited.kind !== 'slack' && visited.kind !== 'nap');
+  const hits: string[] = [];
+  const canCheckHits = canvas.width >= 1376 && canvas.height >= 768 &&
+    Math.abs(canvas.clientWidth / canvas.clientHeight - 1376 / 768) < .01 && !visited;
+  if (canCheckHits) {
+    const ids = themeId === 'startup_office' ? snapshot.botOrder : snapshot.botOrder.slice(-1);
+    const clientScale = canvas.clientWidth / 1376;
+    for (const id of ids) {
+      const pos = motion.layout.botDesks.get(id);
+      if (!pos) continue;
+      clicked = null;
+      canvas.dispatchEvent(new MouseEvent('click', {
+        clientX: pos.x * clientScale, clientY: (pos.y - 38) * clientScale,
+      }));
+      if (clicked === id) hits.push(id);
+    }
+  }
+  const overlapPairs = renderedBoxes.flatMap(([x1,y1,x2,y2],i)=>renderedBoxes.flatMap(([a1,b1,a2,b2],j)=>
+    j>i && Math.min(x2,a2)-Math.max(x1,a1)>.15 && Math.min(y2,b2)-Math.max(y1,b1)>.15 ? [[i,j]] : []));
+  const avatarNameHits: string[] = [];
+  if (labelProbe) {
+    for (const label of paintedNames) {
+      clicked = null;
+      canvas.dispatchEvent(new MouseEvent('click', {clientX:label.x,clientY:label.y}));
+      if (clicked === `qa-${labels.indexOf(label.name)}`) avatarNameHits.push(label.name);
+    }
+  }
+  const proof = { idleCoffeeBadges, overlapPairs, renderedBoxes: renderedBoxes.length, count, themeId, visited, drawn: { ...drawn },
+    hitCount: hits.length, clicked, backgroundDecoded: true, ...(labelProbe ? {
+      paintedNames: [...paintedNames], avatarNameHits, darkPlates,
+    } : {}), ...(screensEnabled ? {displayTiles:[...displayTiles],visibleStrings:[...visibleStrings]} : {}),
+    ...(waitingHelpers || crewEnabled || crewFxEnabled || groupProof ? {crewStickers,crew:motion.studioAssistants.actors()} : {}),
+    ...(skyProof ? {glassLayers,glassOrder,litActors,displayTiles:[...displayTiles]} : {}) };
+  document.documentElement.dataset.proof = JSON.stringify(proof);
+  const expectedHits = !canCheckHits ? 0 : themeId === 'startup_office' ? count : Math.min(1, count);
+  if ((helpersEnabled||groupProof) && (drawn.helpers!==(helpersEnabled?count:0)+(groupProof?20:0)
+    || (!waitingHelpers&&!groupProof&&overlapPairs.length>0))) {
+    throw new Error(`Adjacent helper boxes collide or were missing: ${JSON.stringify({proof, collisions:overlapPairs.map(pair=>pair.map(i=>metrics[i]))})}`);
+  }
+  if (drawn.seats !== count - (isVisit ? 1 : 0) || drawn.standing !== (isVisit ? 1 : 0) || hits.length !== expectedHits) {
+    throw new Error(`Actual sprite or click count mismatch: ${JSON.stringify(proof)}`);
+  }
+  if (visited?.screen && (scene === 'slack' || scene === 'nap') && !live) {
+    const qaWindow = window as unknown as { verifyPreemption: () => object };
+    qaWindow.verifyPreemption = () => {
+      const [x, y, w, h] = visited.screen!;
+      const grab = () => [...ctx.getImageData(x + 3, y + 3, w - 6, h - 6).data].join(',');
+      const bot = snapshot.bots[visited.botId];
+      const activeScreen = grab();
+      const idleStatus = bot.status;
+      bot.status = { kind: 'Working', tool: null };
+      renderer.update(input);
+      const workingCleared = !motion.officeBreak && grab() !== activeScreen;
+      bot.status = idleStatus;
+      motion.clearTransients();
+      const replayScene = cueScene(scene);
+      renderer.update(input);
+      const beforeReplay = grab();
+      const replay = new ReplayController();
+      replay.isReplay = true;
+      replay.cursorMs = snapshot.capturedAt;
+      renderer.update({ ...input, replay });
+      const replayCleared = !motion.officeBreak && Boolean(replayScene) && grab() !== beforeReplay;
+      if (!workingCleared || !replayCleared) throw Error(`Preemption pixels not restored for ${scene}`);
+      return { workingCleared, replayCleared };
+    };
+  }
+  if (propsEnabled) {
+    const qa = window as unknown as {
+      qaDesk: {
+        state: (id: string) => object;
+        relocate: (where: Record<string, DeskCoordinate>) => void;
+        replay: (on: boolean) => void;
+      }
+    };
+    qa.qaDesk = {
+      state(id) {
+        const desk = motion.layout.botDesks.get(id);
+        return { released: [...releases], item: input.deskKeepsakes?.[id], frame: motion.deskMoves.frame(id),
+          desk, resetting: Boolean(input.replay?.isReplay),
+          chosen: input.customDeskPositions?.[id] ?? null };
+      },
+      relocate(where) { input.customDeskPositions = where; renderer.update(input); },
+      replay(on) {
+        const replay = on ? new ReplayController() : null;
+        if (replay) { replay.isReplay = true; replay.cursorMs = snapshot.capturedAt; }
+        input.replay = replay;
+        renderer.update(input);
+      },
+    };
+  }
+  const qa = window as unknown as {
+    qaCrew: { state: () => object; setWorker: (id:string,status:string) => void };
+    qaMetrics: () => unknown[];
+    qaLabelMetrics: () => typeof paintedNames;
+    qaWeather: {
+      set:(phase:AtmosphereMode,weather:WeatherMode) => unknown;
+      state:()=>object;
+      replay:(on:boolean)=>unknown;
+    };
+    qaScreens: {
+      state: () => object;
+      mode: (status: 'work' | 'idle' | 'game' | 'lock') => unknown;
+      assistant: (id:string, activity:string, changeParent?:boolean) => void;
+      replay: (on:boolean) => void;
+    };
+  };
+  if (labelProbe) qa.qaLabelMetrics = () => paintedNames.map(p => ({...p}));
+  qa.qaMetrics = () => metrics.map(({src,box,alpha,turn})=>({src,box,alpha,turn}));
+  if(skyProof){
+    const hashRect=(x:number,y:number,w:number,h:number)=>{
+      const src=ctx.getImageData(x,y,w,h).data;
+      let hsh=2166136261;
+      for(const p of src)hsh=Math.imul(hsh^p,16777619);
+      return hsh>>>0;
+    };
+    qa.qaWeather={
+      state(){return {glassLayers,glassOrder,litActors,displayTiles:[...displayTiles],crewStickers,
+        window:hashRect(615,32,105,44), floor:hashRect(86,691,76,14), nameCount:paintedNames.length};},
+      set(phase,weather){input.atmosphereMode=phase;input.weatherMode=weather;renderer.update(input);return this.state();},
+      replay(on){
+        const replay=on?new ReplayController():null;
+        if(replay){replay.isReplay=true;replay.cursorMs=snapshot.capturedAt;}
+        input.replay=replay;
+        renderer.update(input);
+        return this.state();
+      },
+    };
+  }
+  if (screensEnabled) {
+    qa.qaScreens = {
+      state: () => ({displayTiles:[...displayTiles],visibleStrings:[...visibleStrings],officeBreak:motion.officeBreak}),
+      mode(status) {
+        const bot=snapshot.bots['qa-0'];
+        const working=status==='work';
+        bot.currentTool=working?'apply_patch':null;
+        bot.currentTaskTitle=working?'PRIVATE_FIXTURE_TITLE_HIDE':null;
+        bot.status=working?{kind:'Working',tool:bot.currentTool}:{kind:'Idle'};
+        if (status==='game'||status==='lock') {
+          motion.clearTransients();
+          renderer.update(input);
+          const kind=status==='game'?'slack':'nap';
+          for(let i=0;i<4500;i++){
+            motion.step(.038,snapshot,theme,undefined,true);
+            const a=motion.officeBreak;
+            if(a?.botId===bot.id&&a.kind===kind&&a.phase==='action'&&a.progress>=.05)break;
+          }
+        }
+        renderer.update(input);
+        return this.state();
+      },
+      assistant(id,activity,changeParent=true) {
+        const w=snapshot.workers[id];
+        const bot=snapshot.bots[w.parentBotId!];
+        if (changeParent) {
+          bot.status={kind:'Idle'};
+          bot.currentTool=null;
+          bot.currentTaskTitle=null;
+        }
+        w.activity=activity;
+        w.toolName='figma';
+        renderer.update(input);
+      },
+      replay(on) {
+        const replay=on ? new ReplayController() : null;
+        if(replay) { replay.isReplay=true;replay.cursorMs=snapshot.capturedAt; }
+        input.replay=replay;
+        renderer.update(input);
+      },
+    };
+  }
+  if(calmProof) {
+    const w=window as unknown as {qaCalm:{frames:()=>typeof calmFrames; tool:(tool:string)=>void}};
+    w.qaCalm={
+      frames:()=>calmFrames,
+      tool(tool) {
+        const previous=structuredClone(snapshot);
+        const bot=snapshot.bots['qa-0'];
+        bot.currentTool=tool;
+        bot.status={kind:'Working',tool};
+        motion.enqueueEvents(diffSnapshots(previous,snapshot,false,'zh-CN'),snapshot,theme,'zh-CN');
+        renderer.update(input);
+      },
+    };
+  }
+  if (crewEnabled || crewFxEnabled || waitingHelpers || groupProof) {
+    qa.qaCrew = {
+      state: () => ({actors: motion.studioAssistants.actors(), metrics: qa.qaMetrics(), routes: motion.studioAssistants.exitRoutes(),
+        stickers: crewStickers, effects: studioCrewEffects(motion.studioAssistants.actors(),'zh-CN',
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches)}),
+      setWorker(id,status) {
+        const previous=structuredClone(snapshot);
+        if (status==='remove') delete snapshot.workers[id];
+        else if (status==='finished') snapshot.workers[id].workerState='succeeded';
+        else snapshot.workers[id].activity=status;
+        const events=diffSnapshots(previous,snapshot,false,'zh-CN');
+        motion.enqueueEvents(events,snapshot,theme,'zh-CN');
+        renderer.update(input);
+      },
+    };
+  }
+  if(leisureProof) {
+    const qaLeisure=window as unknown as {qaLeisure:{state:()=>object; social:(k:'coffee'|'high_five')=>boolean}};
+    qaLeisure.qaLeisure={
+      state:()=>({bot:motion.officeBreak,owner:owner.recreation,facility:owner.facility,foot:[owner.x*1376,owner.y*768],
+        moving:owner.isMoving,social:motion.ownerSocial,coffeeBadges:idleCoffeeBadges,metrics:qa.qaMetrics()}),
+      social(k){
+        const spots=new Map(snapshot.botOrder.map(id=>{
+          const d=motion.layout.botDesks.get(id)!;
+          const a=motion.actorPose('bot:'+id,[d.x,d.y]);
+          return [id,[a.footX/1376,a.footY/768] as const] as const;
+        }));
+        const nearby=owner.findNearbyBot(snapshot,spots);
+        if(!nearby)return false;
+        const to=spots.get(nearby.botId)!;
+        motion.triggerOwnerInteraction(k,[owner.x*1376,owner.y*768],nearby.botId,[to[0]*1376,to[1]*768],'zh-CN','petal');
+        syncOwner();return true;
+      },
+    };
+    let last=performance.now();
+    const tick=(now:number)=>{
+      if(owner.step((now-last)/1000))syncOwner();
+      last=now;requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  if (live || propsEnabled || crewEnabled || screensEnabled || crewFxEnabled) {
+    (window as unknown as { recordScene: (ms: number) => Promise<{ data: string; states: string[] }> }).recordScene =
+      (ms) => new Promise((resolve, reject) => {
+        const states = new Set<string>();
+        const stream = canvas.captureStream(24);
+        const media = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9', videoBitsPerSecond: 2_600_000 });
+        const pieces: Blob[] = [];
+        let handle = 0;
+        const sample = () => {
+          const fx = motion.officeBreak;
+          if (crewFxEnabled) {
+            for(const e of studioCrewEffects(motion.studioAssistants.actors(),'zh-CN',false)) {
+              if (e.gesture) states.add(e.gesture);
+              if (e.sticker) states.add(e.sticker);
+              if (e.chatter) states.add(e.chatter);
+            }
+          } else if (screensEnabled) {
+            const tile=displayTiles.find(a=>a.x===theme.officeInteractions?.screens[0][0]&&a.y===theme.officeInteractions?.screens[0][1]);
+            states.add(tile ? `screen:${tile.film}:${tile.frame}` : 'screen:idle');
+          } else if (crewEnabled) {
+            for (const a of motion.studioAssistants.actors()) states.add(`${a.id}:${a.phase}`);
+          } else if (propsEnabled) {
+            const move = motion.deskMoves.frame('qa-0');
+            states.add(move ? `desk:${move.phase}` : 'desk:still');
+          } else {
+            states.add(fx ? `${fx.kind}:${fx.phase}` : 'idle');
+          }
+        };
+        media.ondataavailable = ({ data }) => { if (data.size) pieces.push(data); };
+        media.onerror = () => { clearInterval(handle); stream.getTracks().forEach((track) => track.stop()); reject(Error('Canvas recorder failed')); };
+        media.onstop = () => {
+          clearInterval(handle);
+          stream.getTracks().forEach((track) => track.stop());
+          const reader = new FileReader();
+          reader.onload = () => resolve({ data: String(reader.result).split(',')[1], states: [...states] });
+          reader.onerror = reject;
+          reader.readAsDataURL(new Blob(pieces, { type: 'video/webm' }));
+        };
+        media.start(1000); sample();
+        handle = setInterval(sample, 80);
+        setTimeout(() => { if (media.state !== 'inactive') media.stop(); }, ms);
+      });
+  }
+  document.documentElement.dataset.renderReady = 'true';
+}
+capture().catch((e) => { document.documentElement.dataset.renderError = String(e); console.error(e); });

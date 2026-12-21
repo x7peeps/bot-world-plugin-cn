@@ -1,3 +1,4 @@
+import type { DeskKeepsake } from './desk-keepsakes.ts';
 export type UiLocale = 'en' | 'ko' | 'zh-CN';
 export type LanguageSetting = 'auto' | 'en' | 'ko' | 'zh-CN';
 
@@ -1204,6 +1205,7 @@ export type BotWorldStatePayload = {
   bossRaidStats?: BossRaidStats;
   redactMode: boolean;
   botAppearances: Record<string, CharacterId>;
+  deskKeepsakes?: Readonly<Record<string, DeskKeepsake>>;
   rpgProfiles?: Record<string, BotRpgProfile>;
   pollIntervalSec: number;
   locale: UiLocale;

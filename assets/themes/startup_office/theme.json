@@ -3,24 +3,58 @@
   "name": "Startup Office",
   "background_path": "themes/startup_office/bg.jpg",
   "design_size": [1376, 768],
-  "boss_desk": { "x": 825.0, "y": 215.0, "label": "Owner Desk" },
-  "office_door": { "x": 1140.0, "y": 625.0, "label": "Entrance" },
-  "automation_board": { "x": 175.0, "y": 320.0, "label": "Automation Board" },
+  "boss_desk": {"x": 820, "y": 160, "label": "Owner Desk"},
+  "office_door": {"x": 1290.0, "y": 630.0, "label": "Entrance"},
+  "automation_board": {"x": 156, "y": 129, "label": "Automation Board"},
   "bot_desks": [
-    { "slot": 0, "x": 318.0, "y": 402.0, "facing": "right", "worker_offset": [-42.0, 22.0] },
-    { "slot": 1, "x": 462.0, "y": 486.0, "facing": "right", "worker_offset": [-42.0, 22.0] },
-    { "slot": 2, "x": 588.0, "y": 318.0, "facing": "left", "worker_offset": [42.0, -18.0] },
-    { "slot": 3, "x": 698.0, "y": 388.0, "facing": "left", "worker_offset": [42.0, 18.0] },
-    { "slot": 4, "x": 222.0, "y": 642.0, "facing": "right", "worker_offset": [-42.0, 20.0] },
-    { "slot": 5, "x": 742.0, "y": 588.0, "facing": "left", "worker_offset": [40.0, 18.0] },
-    { "slot": 6, "x": 348.0, "y": 706.0, "facing": "right", "worker_offset": [-42.0, 10.0] },
-    { "slot": 7, "x": 492.0, "y": 622.0, "facing": "right", "worker_offset": [-42.0, 18.0] },
-    { "slot": 8, "x": 622.0, "y": 702.0, "facing": "left", "worker_offset": [42.0, 10.0] },
-    { "slot": 9, "x": 825.0, "y": 704.0, "facing": "left", "worker_offset": [44.0, -6.0] },
-    { "slot": 10, "x": 152.0, "y": 495.0, "facing": "right", "worker_offset": [-38.0, 22.0] },
-    { "slot": 11, "x": 258.0, "y": 432.0, "facing": "right", "worker_offset": [-38.0, 22.0] },
-    { "slot": 12, "x": 502.0, "y": 565.0, "facing": "left", "worker_offset": [40.0, 18.0] },
-    { "slot": 13, "x": 308.0, "y": 586.0, "facing": "right", "worker_offset": [-42.0, 20.0] }
+    {"slot": 0, "x": 173, "y": 313, "facing": "right", "worker_offset": [-50.85, -1]},
+    {"slot": 1, "x": 282, "y": 313, "facing": "right", "worker_offset": [-50.85, -1]},
+    {"slot": 2, "x": 421, "y": 313, "facing": "right", "worker_offset": [-50.85, -1]},
+    {"slot": 3, "x": 525, "y": 313, "facing": "right", "worker_offset": [-50.85, -1]},
+    {"slot": 4, "x": 172, "y": 396, "facing": "right", "worker_offset": [-50.85, -1]},
+    {"slot": 5, "x": 276, "y": 396, "facing": "right", "worker_offset": [-50.85, -1]},
+    {"slot": 6, "x": 422, "y": 396, "facing": "right", "worker_offset": [-50.85, -1]},
+    {"slot": 7, "x": 525, "y": 396, "facing": "right", "worker_offset": [-50.85, -1]},
+    {"slot": 8, "x": 171, "y": 483, "facing": "right", "worker_offset": [-50.85, -1]},
+    {"slot": 9, "x": 276, "y": 483, "facing": "right", "worker_offset": [-50.85, -1]},
+    {"slot": 10, "x": 422, "y": 483, "facing": "right", "worker_offset": [-50.85, -1]},
+    {"slot": 11, "x": 526, "y": 483, "facing": "right", "worker_offset": [-50.85, -1]},
+    {"slot": 12, "x": 173, "y": 571, "facing": "right", "worker_offset": [-50.85, -1]},
+    {"slot": 13, "x": 282, "y": 571, "facing": "right", "worker_offset": [-50.85, -1]}
   ],
-  "overflow_grid": { "origin_x": 905.0, "origin_y": 155.0, "step_x": 132.0, "step_y": 74.0, "cols": 3 }
+  "overflow_grid": {"origin_x": 422, "origin_y": 571, "step_x": 124, "step_y": 88, "cols": 2},
+  "designed_overflow": [[422, 571], [525, 571], [172, 658], [276, 658], [423, 658], [525, 658]],
+  "office_navigation": {
+    "spine_x": 909,
+    "upper_lane_y": 187,
+    "work_lanes": [321, 404, 491, 579, 667],
+    "activity": [[1000, 287], [1094, 289], [1194, 286]],
+    "living": [[1028, 499], [1112, 558], [1124, 718]],
+    "storage_divider": {"inner_spine_x": 632, "lower_lane_y": 672}
+  },
+  "office_interactions": {
+    "screens": [
+      [153, 232, 41, 18], [261, 232, 41, 18], [400, 232, 41, 18], [502, 233, 42, 17],
+      [152, 315, 41, 18], [254, 315, 42, 18], [401, 315, 43, 18], [503, 315, 41, 19],
+      [151, 402, 41, 18], [255, 401, 41, 19], [402, 402, 41, 18], [503, 402, 42, 18],
+      [153, 490, 41, 18], [261, 490, 42, 18], [401, 490, 43, 18], [504, 490, 41, 18],
+      [151, 578, 42, 19], [255, 578, 41, 19], [402, 578, 43, 19], [504, 578, 42, 19]
+    ],
+    "boss_screen": [643, 102, 32, 17],
+    "spots": {
+      "tea": {"foot": [1028, 499], "host_foot": [1066, 503], "prop": [977, 409], "detail": [982, 391], "lane_y": 558},
+      "sofa": {"foot": [1124, 718], "host_foot": [1164, 718], "prop": [1123, 675], "detail": [1158, 651]},
+      "stretch": {"foot": [1094, 289], "host_foot": [1009, 287], "prop": [1098, 253], "detail": [1214, 157]},
+      "books": {"foot": [740, 399], "host_foot": [785, 399], "prop": [740, 341], "detail": [731, 323]},
+      "cycle": {"foot": [1190, 286], "prop": [1190, 243], "detail": [1215, 223]},
+      "arcade": {"foot": [1163, 619], "host_foot": [1206, 619], "prop": [1185, 571], "detail": [1185, 547]}
+    },
+    "keepsake_points": [
+      [210, 266], [319, 266], [458, 266], [562, 266],
+      [209, 349], [313, 349], [459, 349], [562, 350],
+      [208, 436], [313, 436], [459, 436], [563, 436],
+      [210, 524], [319, 524], [459, 524], [562, 524],
+      [209, 613], [313, 613], [460, 613], [562, 613]
+    ]
+  }
 }

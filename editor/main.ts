@@ -1,3 +1,5 @@
+import { handlePetalFacilityTap } from '../shared/petal-recreation.ts';
+import { awardDeskKeepsakes, type DeskKeepsake } from '../src/desk-keepsakes.ts';
 import { diffSnapshots } from '../src/events.ts';
 import '../src/protocol.ts';
 import { scrubAll } from '../src/redact.ts';
@@ -832,6 +834,7 @@ root.appendChild(theaterBackdrop);
 root.appendChild(zonesBackdrop);
 root.appendChild(creatorBackdrop);
 
+let demoDeskKeepsakes: Readonly<Record<string, DeskKeepsake>> = {};
 const renderer = new StageRenderer(canvasEl, {
   onSelectBot: (botId) => {
     state.selectionCleared = false;
@@ -871,8 +874,12 @@ const renderer = new StageRenderer(canvasEl, {
     updateCameraHud(currentLocale());
   },
   onDoubleClickFloor: (nx, ny) => {
-    if (!ownerAvatar.roaming || isPetMode()) return;
-    ownerAvatar.walkToNormalized(nx, ny);
+    if (!ownerAvatar.roaming || isPetMode() || replay.isReplay) return;
+    const geometry=ownerPetalTheme();
+    ownerAvatar.configurePetalFloor(geometry?.designSize);
+    const props=geometry?.officeInteractions;
+    if(!geometry||!props||!handlePetalFacilityTap(ownerAvatar,liveMotion,currentDisplayedSnapshot(),props,
+      nx*geometry.designSize[0],ny*geometry.designSize[1]))ownerAvatar.walkToNormalized(nx,ny);
     syncOwnerRoamLoop();
     renderUi();
   },
@@ -1535,6 +1542,12 @@ function updateOwnerRoamHud(
   return bot.id;
 }
 
+function ownerPetalTheme() {
+  const id=activeThemeId();
+  return id==='startup_office'&&!replay.isReplay&&!timelapse.active&&!theaterEngine.isActive()&&
+    !activeCreatorAssets().customBackground?getThemeConfig(id,currentLocale()):undefined;
+}
+
 async function triggerOwnerProximityInteraction(action: OwnerInteractionAction): Promise<void> {
   if (!ownerAvatar.roaming || isPetMode() || replay.isReplay) return;
   const snap = currentDisplayedSnapshot();
@@ -1550,13 +1563,14 @@ async function triggerOwnerProximityInteraction(action: OwnerInteractionAction):
   const botNorm = positions.get(nearby.botId) ?? [ownerAvatar.x, ownerAvatar.y];
   const ownerDesign: [number, number] = [ownerAvatar.x * designSize[0], ownerAvatar.y * designSize[1]];
   const botDesign: [number, number] = [botNorm[0] * designSize[0], botNorm[1] * designSize[1]];
-  liveMotion.triggerOwnerInteraction(action, ownerDesign, nearby.botId, botDesign, locale);
+  liveMotion.triggerOwnerInteraction(action, ownerDesign, nearby.botId, botDesign, locale,ownerPetalTheme()?'petal':'legacy');
   soundscape.playCue(action === 'high_five' ? 'task_done' : 'handoff', { suppressed: false });
   renderUi();
   await awardBotRpgXp(nearby.botId, action);
 }
 
 function syncOwnerRoamLoop(): void {
+  ownerAvatar.configurePetalFloor(ownerPetalTheme()?.designSize);
   if (ownerAvatar.roaming && !isPetMode() && visibilityWatcher.isVisible()) {
     if (ownerRoamRafId === null) {
       lastOwnerRoamMs = performance.now();
@@ -1567,6 +1581,7 @@ function syncOwnerRoamLoop(): void {
         }
         const dtSecs = Math.max(0, Math.min(0.25, (nowMs - lastOwnerRoamMs) / 1000));
         lastOwnerRoamMs = nowMs;
+        ownerAvatar.configurePetalFloor(ownerPetalTheme()?.designSize);
         const moved = ownerAvatar.step(dtSecs);
         if (moved) {
           const snap = currentDisplayedSnapshot();
@@ -1614,6 +1629,8 @@ function syncOwnerRoamLoop(): void {
               ripple: ownerAvatar.ripple,
               nearbyBotId,
               ownerTag: s.ownerTag,
+              facility: ownerAvatar.facility,
+              recreation: ownerAvatar.recreation,
             },
             motion: replay.isReplay ? replay.motion : liveMotion,
             replay,
@@ -1663,6 +1680,7 @@ async function toggleRoamMode(): Promise<void> {
     activeThemeId(),
     locale
   );
+  ownerAvatar.configurePetalFloor(ownerPetalTheme()?.designSize);
   ownerAvatar.toggleRoaming(bossDeskNorm);
   ownerAvatar.clearKeys();
   syncOwnerRoamLoop();
@@ -2810,6 +2828,9 @@ function renderStageFrame(
       selectedBotId: selectedId,
       redactMode,
       botAppearances: appearances,
+      deskKeepsakes: isDemoMode()
+        ? (demoDeskKeepsakes = awardDeskKeepsakes(demoDeskKeepsakes, snap.bots))
+        : state.payload.deskKeepsakes,
       customDeskPositions: activeCustomPositions(),
       rpgProfiles: activeRpgProfiles(),
       ownerAvatar: {
@@ -2822,6 +2843,8 @@ function renderStageFrame(
         ripple: ownerAvatar.ripple,
         nearbyBotId,
         ownerTag: s.ownerTag,
+              facility: ownerAvatar.facility,
+              recreation: ownerAvatar.recreation,
       },
       motion: activeMotion,
       replay,

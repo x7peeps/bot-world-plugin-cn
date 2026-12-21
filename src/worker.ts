@@ -1,3 +1,4 @@
+import { DESK_KEEPSAKE_STORAGE_KEY, awardDeskKeepsakes, sanitizeDeskKeepsakes, visibleDeskKeepsakes, type DeskKeepsake } from './desk-keepsakes.ts';
 import type { JsonValue, OrcaWorkerApi } from 'orca/worker';
 import {
   applyRaidOutcomeToStats,
@@ -692,6 +693,7 @@ export class BotWorldWorkerController {
   private readonly session = new PollerSession();
   private timeline = new TimelineBuffer();
   private weeklyTrendStore: WeeklyTrendStore = { days: [], seenIds: [] };
+  private deskKeepsakes: Readonly<Record<string, DeskKeepsake>> = {};
   private rpgStore: BotRpgStore = createEmptyBotRpgStore();
   private creatorStore: CreatorAssetsState = createEmptyCreatorAssetsState();
   private raidStats: BossRaidStats = createEmptyBossRaidStats();
@@ -824,6 +826,7 @@ export class BotWorldWorkerController {
     this.timeline = TimelineBuffer.hydrate(storedTimeline, initNowMs);
     const storedWeeklyTrend = await this.orca.storage.get(STORAGE_WEEKLY_TREND_KEY);
     this.weeklyTrendStore = hydrateWeeklyTrendStore(storedWeeklyTrend, initNowMs);
+    this.deskKeepsakes = sanitizeDeskKeepsakes(await this.orca.storage.get(DESK_KEEPSAKE_STORAGE_KEY));
     const storedRpg = await this.orca.storage.get(STORAGE_RPG_KEY);
     this.rpgStore = sanitizeBotRpgStore(storedRpg, initNowMs);
     const storedCreator = await this.orca.storage.get(STORAGE_CREATOR_KEY);
@@ -986,6 +989,7 @@ export class BotWorldWorkerController {
       bossRaidStats: { ...this.raidStats },
       redactMode: redact,
       botAppearances: { ...this.prefs.botAppearances },
+      deskKeepsakes: visibleDeskKeepsakes(this.deskKeepsakes, safeSnapshot.bots),
       rpgProfiles: buildRpgProfilesForSnapshot(this.rpgStore, safeSnapshot),
       pollIntervalSec: this.pollIntervalSec,
       locale,
@@ -1135,6 +1139,7 @@ export class BotWorldWorkerController {
       payload.snapshot.automations = {};
       payload.snapshot.workers = {};
       payload.botAppearances = {};
+      payload.deskKeepsakes = {};
       totalBytes = utf8ByteLength(payload);
     }
     if (totalBytes > MAX_IPC_PAYLOAD_BYTES) {
@@ -1608,6 +1613,18 @@ export class BotWorldWorkerController {
           }
         }
         return;
+      }
+
+      if (snapshot.initialSyncComplete && snapshot.runtime.connected) {
+        const nextKeepsakes = awardDeskKeepsakes(this.deskKeepsakes, snapshot.bots);
+        if (nextKeepsakes !== this.deskKeepsakes) {
+          try {
+            await this.orca.storage.set(DESK_KEEPSAKE_STORAGE_KEY, nextKeepsakes);
+            this.deskKeepsakes = nextKeepsakes;
+          } catch {
+            // A decoration must never stop polling or alter a task. Retry on a later good poll.
+          }
+        }
       }
 
       const suppressDiff = !hadPrevBots || !snapshot.initialSyncComplete;

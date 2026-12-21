@@ -1,8 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { assert, describe, test } from 'orca/testing';
+import { diffSnapshots } from './events.ts';
 import {
   CHARACTER_SPECS,
+  OFFICE_MONITOR_SEAT_SCALE,
+  OFFICE_ADJACENT_HELPER_SCALE,
   SEATED_SEAT_OFFSETS,
   SEATED_SEAT_OVERFLOW_OFFSET,
   getThemeConfig,
@@ -10,7 +13,7 @@ import {
   resolveCharacterSpritePath,
   resolveSeatedSeatOffset,
 } from '../shared/assets-catalog.ts';
-import { MotionDirector } from '../shared/motion.ts';
+import { MotionDirector, ReplayController } from '../shared/motion.ts';
 import {
   StageRenderer,
   type StageOwnerAvatarInput,
@@ -18,6 +21,7 @@ import {
 } from '../shared/stage-renderer.ts';
 import {
   VALID_CHARACTER_IDS,
+  POOL_CHARACTER_IDS,
   createEmptySnapshot,
   type BotState,
   type WorkerState,
@@ -81,8 +85,7 @@ function makeSnapshot(botCount: number, withWorker = false): WorldSnapshot {
     snap.botOrder.push(id);
   }
   if (withWorker) {
-    // activity 不用 'working'：在座 worker 工作时有 ±1.2px 的呼吸抖动，会干扰坐标断言
-    snap.workers.w1 = makeWorker('w1', 'b0', 'Bot 0', 'waiting');
+    snap.workers.w1 = makeWorker('w1', 'b0', 'Bot 0', 'working');
   }
   return snap;
 }
@@ -105,14 +108,26 @@ function startWalk(
   });
 }
 
-type DrawCall = { src: string; x: number; y: number; w: number; h: number; flipped: boolean };
+type DrawCall = { src: string; x: number; y: number; w: number; h: number; flipped: boolean;
+  bounds: number[]; turn: number };
 type TextCall = { text: string; x: number; y: number };
 
 function makeRecordingContext() {
   const draws: DrawCall[] = [];
   const texts: TextCall[] = [];
-  const flipStack: boolean[] = [];
-  let flipped = false;
+  const fills: string[] = [];
+  let m = [1,0,0,1,0,0], turn=0, flipped=false;
+  const stack: Array<{m:number[];turn:number;flipped:boolean}> = [];
+  const multiply = ([x,y,z,w,u,v]:number[]) => {
+    const [a,b,c,d,e,f]=m;
+    m=[a*x+c*y,b*x+d*y,a*z+c*w,b*z+d*w,a*u+c*v+e,b*u+d*v+f];
+  };
+  const bounds=(x:number,y:number,w:number,h:number) => {
+    const [a,b,c,d,e,f]=m;
+    const corners=[[x,y],[x+w,y],[x,y+h],[x+w,y+h]].map(([xx,yy])=>[a*xx+c*yy+e,b*xx+d*yy+f]);
+    return [Math.min(...corners.map(p=>p[0])),Math.min(...corners.map(p=>p[1])),
+      Math.max(...corners.map(p=>p[0])),Math.max(...corners.map(p=>p[1]))];
+  };
   const ctx = {
     shadowBlur: 0,
     shadowColor: '',
@@ -126,23 +141,13 @@ function makeRecordingContext() {
     textBaseline: 'alphabetic',
     globalAlpha: 1,
     filter: 'none',
-    save: () => {
-      flipStack.push(flipped);
-    },
-    restore: () => {
-      flipped = flipStack.pop() ?? false;
-    },
-    scale: (sx: number) => {
-      if (sx < 0) flipped = !flipped;
-    },
-    translate: () => {},
-    rotate: () => {},
-    setTransform: () => {
-      flipped = false;
-    },
-    resetTransform: () => {
-      flipped = false;
-    },
+    save: () => { stack.push({m:[...m],turn,flipped}); },
+    restore: () => { const frame=stack.pop(); if(frame){m=frame.m;turn=frame.turn;flipped=frame.flipped;} },
+    scale: (sx: number,sy=sx) => { if (sx < 0) flipped=!flipped; multiply([sx,0,0,sy,0,0]); },
+    translate: (x:number,y:number) => multiply([1,0,0,1,x,y]),
+    rotate: (r:number) => {turn+=r; multiply([Math.cos(r),Math.sin(r),-Math.sin(r),Math.cos(r),0,0]);},
+    setTransform: (...transform:number[]) => {m=transform;turn=0;flipped=false;},
+    resetTransform: () => {m=[1,0,0,1,0,0];turn=0;flipped=false;},
     setLineDash: () => {},
     clearRect: () => {},
     fillRect: () => {},
@@ -158,10 +163,10 @@ function makeRecordingContext() {
     rect: () => {},
     roundRect: () => {},
     clip: () => {},
-    fill: () => {},
+    fill: () => { fills.push(ctx.fillStyle); },
     stroke: () => {},
     drawImage: (img: { src?: string }, x: number, y: number, w: number, h: number) => {
-      draws.push({ src: String(img?.src ?? ''), x, y, w, h, flipped });
+      draws.push({ src: String(img?.src ?? ''), x, y, w, h, flipped, bounds: bounds(x,y,w,h),turn });
     },
     fillText: (text: string, x: number, y: number) => {
       texts.push({ text, x, y });
@@ -171,16 +176,18 @@ function makeRecordingContext() {
     createLinearGradient: () => ({ addColorStop: () => {} }),
     createRadialGradient: () => ({ addColorStop: () => {} }),
   };
-  return { ctx, draws, texts };
+  return { ctx, draws, texts, fills };
 }
 
 type StageHarness = {
   draws: DrawCall[];
   texts: TextCall[];
+  fills: string[];
   selected: string[];
   failPaths: (src: string) => boolean;
   render: (snap: WorldSnapshot, extra?: Partial<StageRenderInput>) => MotionDirector;
   click: (x: number, y: number) => void;
+  nextFrame: (now: number) => void;
 };
 
 function withStage<T>(run: (stage: StageHarness) => T): T {
@@ -194,7 +201,7 @@ function withStage<T>(run: (stage: StageHarness) => T): T {
     'ResizeObserver',
   ];
   const prev = new Map(keys.map((k) => [k, g[k]]));
-  const { ctx, draws, texts } = makeRecordingContext();
+  const { ctx, draws, texts, fills } = makeRecordingContext();
   const handlers = new Map<string, (ev: unknown) => void>();
   const canvas = {
     width: 0,
@@ -226,14 +233,16 @@ function withStage<T>(run: (stage: StageHarness) => T): T {
     observe() {}
     disconnect() {}
   };
-  g.requestAnimationFrame = () => 1;
-  g.cancelAnimationFrame = () => {};
+  let nextFrame: FrameRequestCallback | undefined;
+  g.requestAnimationFrame = (cb: FrameRequestCallback) => { nextFrame = cb; return 1; };
+  g.cancelAnimationFrame = () => { nextFrame = undefined; };
 
   const selected: string[] = [];
   const renderer = new StageRenderer(canvas, { onSelectBot: (id) => selected.push(id) });
   const stage: StageHarness = {
     draws,
     texts,
+    fills,
     selected,
     failPaths: () => false,
     render: (snap, extra = {}) => {
@@ -252,6 +261,11 @@ function withStage<T>(run: (stage: StageHarness) => T): T {
         ...extra,
       });
       return motion;
+    },
+    nextFrame(now) {
+      const current = nextFrame;
+      nextFrame = undefined;
+      current?.(now);
     },
     click: (x, y) => {
       handlers.get('click')?.({ clientX: x, clientY: y, altKey: false });
@@ -303,6 +317,7 @@ function findDraw(stage: StageHarness, id: string): DrawCall {
   return hit;
 }
 
+const BACK = (id: string) => `../assets/characters/${id}/sit-back.png`;
 const IDLE = (id: string) => `../assets/characters/${id}/idle.png`;
 const SIT = (id: string) => `../assets/characters/${id}/sit.png`;
 
@@ -344,43 +359,140 @@ describe('Sit sprites (item 245)', () => {
     });
   });
 
-  test('渲染：静止坐姿 bot 用 sit.png，行走中 bot 用 idle.png', () => {
+  test('渲染：联排桌 bot 面向屏幕（sit-back.png），行走中用 idle.png', () => {
     withStage((stage) => {
       const snap = makeSnapshot(1);
       const motion = new MotionDirector();
       stage.render(snap, { motion });
       const seated = findDraw(stage, 'ddochi');
-      assert.equal(seated.src, SIT('ddochi'));
-      assert.equal(seated.w, BOT_DESIGN_PX, '坐姿沿用 BOT_SPRITE_DESIGN_PX=90');
+      assert.equal(seated.src, BACK('ddochi'));
+      assert.equal(seated.w, BOT_DESIGN_PX * OFFICE_MONITOR_SEAT_SCALE);
 
       stage.draws.length = 0;
-      startWalk(motion, 'bot:b0', [100, 100], [318, 402]);
+      const desk = getThemeConfig('startup_office').botDesks[0];
+      startWalk(motion, 'bot:b0', [100, 100], [desk.x, desk.y]);
       stage.render(snap, { motion });
       const walking = findDraw(stage, 'ddochi');
       assert.equal(walking.src, IDLE('ddochi'), '行走中应使用 idle.png');
-      assert.equal(walking.y, 100 - BOT_DESIGN_PX * SIT_ANCHOR[1], '行走坐标不带坐姿偏移');
+      assert.ok(Math.abs(walking.bounds[1] - (100 - BOT_DESIGN_PX * OFFICE_MONITOR_SEAT_SCALE * SIT_ANCHOR[1])) < 1e-8);
+      assert.ok(Math.abs(walking.bounds[2]-walking.bounds[0] - (seated.bounds[2]-seated.bounds[0]))<1e-8, 'studio start/stop has one box size');
+    });
+  });
+
+  test('rear poses for ten pets and the helper exist; a relocated desk keeps its original side sprite', () => {
+    for (const id of [...POOL_CHARACTER_IDS,'worker_helper']) {
+      const png = fs.readFileSync(path.resolve('assets', 'characters', id, 'sit-back.png'));
+      assert.equal(png.readUInt32BE(16), 192);
+      assert.equal(png.readUInt32BE(20), 192);
+      assert.equal(png[25], 6, 'transparent RGBA');
+    }
+    withStage((stage) => {
+      stage.render(makeSnapshot(1), { customDeskPositions: { b0: { x: 350, y: 300 } } });
+      assert.equal(findDraw(stage, 'ddochi').src, SIT('ddochi'));
     });
   });
 
   test('渲染：左向桌坐姿 sit 精灵水平镜像，右向桌不镜像', () => {
     withStage((stage) => {
-      // startup_office：slot 0（b0）朝右，slot 2（b2）朝左
-      stage.render(makeSnapshot(3));
+      // cyber_ops：slot 0（b0）朝右，slot 1（b1）朝左
+      stage.render(makeSnapshot(3), { themeId: 'cyber_ops' });
       assert.equal(characterDraws(stage).length, 3, '三个 bot 各画一次');
       const right = findDraw(stage, 'ddochi');
-      const left = findDraw(stage, 'security');
+      const left = findDraw(stage, 'cloud_ops');
       assert.equal(right.src, SIT('ddochi'));
       assert.equal(right.flipped, false, '右向桌不镜像');
-      assert.equal(left.src, SIT('security'));
+      assert.equal(left.src, SIT('cloud_ops'));
       assert.equal(left.flipped, true, '左向桌 sit 精灵应水平镜像');
       assert.equal(left.x, -left.w / 2, '镜像围绕精灵中心');
       assert.equal(left.y, -left.h / 2, '镜像围绕精灵中心');
     });
   });
 
+  test('startup office draws 20 seats and 20 helpers without sprite overlap', () => {
+    withStage((stage) => {
+      const snap = makeSnapshot(20);
+      for (const id of snap.botOrder) {
+        snap.workers[id] = makeWorker(id, id, snap.bots[id].name, 'working');
+      }
+      stage.render(snap);
+      const sprites = characterDraws(stage);
+      const bots = sprites.filter((d) => !d.src.includes('/worker_helper/'));
+      assert.equal(bots.length, 20);
+      assert.equal(sprites.length, 40);
+      const lean = new Set<number>();
+      for (const bot of bots) {
+        assert.ok(bot.src.endsWith('/sit-back.png') && !bot.flipped);
+        assert.equal(bot.w, BOT_DESIGN_PX * OFFICE_MONITOR_SEAT_SCALE);
+        lean.add(bot.turn);
+      }
+      const theme = getThemeConfig('startup_office');
+      const seats = [...theme.botDesks.map(({ x, y }) => [x, y]), ...(theme.designedOverflow ?? [])];
+      assert.equal(seats.length, 20);
+      assert.ok(lean.size >= 4, 'resting turns vary, but are stable on rerender');
+      for (const [x,y] of seats) {
+        stage.click(x,y-34);
+      }
+      assert.equal(new Set(stage.selected).size,20);
+      for (const [i, a] of sprites.entries()) {
+        for (const b of sprites.slice(i + 1)) {
+          const [x0,y0,x1,y1]=a.bounds,[bx0,by0,bx1,by1]=b.bounds;
+          assert.ok(x1 <= bx0 || bx1 <= x0 || y1 <= by0 || by1 <= y0,
+            `sprite ${a.bounds} overlaps ${b.bounds}`);
+        }
+      }
+    });
+  });
+
+  test('the live Petal desk never changes main pet canvas geometry across work ticks and tool updates', () => {
+    withStage((stage) => {
+      const snap=makeSnapshot(3,true);
+      snap.bots.b1.status={kind:'NeedsOwner',count:1,prompt:null,optionsCount:0};
+      snap.bots.b2.status={kind:'Blocked',reason:null};
+      const theme=getThemeConfig('startup_office');
+      const motion=stage.render(snap,{atmosphereMode:'day'});
+      const ids=['ddochi','cloud_ops','security'] as const;
+      const geometry=()=>ids.map(id=>{const d=findDraw(stage,id); return [d.src,d.bounds,d.turn,d.w,d.h];});
+      const before=geometry();
+      function setTool(tool: string) {
+        const prev=structuredClone(snap);
+        snap.bots.b0.status={kind:'Working',tool};
+        snap.bots.b0.currentTool=tool;
+        motion.enqueueEvents(diffSnapshots(prev,snap,false,'en'),snap,theme);
+        stage.draws.length=0;
+        stage.render(snap,{motion,atmosphereMode:'day'});
+        assert.deepEqual(geometry(),before,'starting work and changing tool leave the seated body untouched');
+      }
+      setTool('apply_patch');
+      const clock=performance.now();
+      let painted=0;
+      for(let i=1;i<=180;i++){
+        if(i===61) setTool('read_file');
+        if(i===125) {
+          stage.draws.length=0;
+          stage.render(snap,{motion,atmosphereMode:'night'});
+          assert.deepEqual(geometry(),before,'changing local light does not move the sprite');
+        }
+        stage.draws.length=0;
+        stage.nextFrame(clock+i*50);
+        if(!characterDraws(stage).length)continue;
+        painted++;
+        assert.deepEqual(geometry(),before,`frame ${i}`);
+      }
+      assert.ok(painted>=35,`painted only ${painted} frames`);
+    });
+  });
+
+  test('idle bots in classic themes no longer flood the stage with a coffee status badge',()=>{
+    withStage((stage)=>{
+      stage.render(makeSnapshot(3),{themeId:'cozy_cafe',atmosphereMode:'day'});
+      assert.equal(characterDraws(stage).length,3);
+      assert.ok(stage.texts.every(t=>t.text!=='☕'));
+    });
+  });
+
   test('渲染：sit.png 加载失败时回退 idle.png，不画占位灰块', () => {
     withStage((stage) => {
-      stage.failPaths = (src) => src.endsWith('/sit.png');
+      stage.failPaths = (src) => /\/sit(?:-back)?\.png$/.test(src);
       stage.render(makeSnapshot(1, true));
       const bot = findDraw(stage, 'ddochi');
       assert.equal(bot.src, IDLE('ddochi'), 'sit 加载失败应回退 idle');
@@ -398,19 +510,20 @@ describe('Sit sprites (item 245)', () => {
         assert.ok(Number.isFinite(dx) && Number.isFinite(dy), `${themeId} slot ${slot} 偏移应为有限数`);
         assert.ok(Math.abs(dx) <= 80 && Math.abs(dy) <= 80, `${themeId} slot ${slot} 偏移应在合理范围`);
       }
-      assert.deepEqual([...resolveSeatedSeatOffset(themeId, 14)], [...SEATED_SEAT_OVERFLOW_OFFSET]);
-      assert.deepEqual([...resolveSeatedSeatOffset(themeId, 99)], [...SEATED_SEAT_OVERFLOW_OFFSET]);
+      const expected = themeId === 'startup_office' ? [0, 0] : [...SEATED_SEAT_OVERFLOW_OFFSET];
+      assert.deepEqual([...resolveSeatedSeatOffset(themeId, 14)], expected);
+      assert.deepEqual([...resolveSeatedSeatOffset(themeId, 99)], expected);
     }
     assert.deepEqual([...resolveSeatedSeatOffset('not-a-theme', 0)], [...SEATED_SEAT_OVERFLOW_OFFSET]);
     assert.deepEqual([...SEATED_SEAT_OVERFLOW_OFFSET], [0, 8]);
 
     withStage((stage) => {
-      const theme = getThemeConfig('startup_office', 'en');
+      const theme = getThemeConfig('cyber_ops', 'en');
       const desk = theme.botDesks[0];
-      const [dx, dy] = resolveSeatedSeatOffset('startup_office', 0);
-      assert.deepEqual([dx, dy], [-40, 16], 'startup_office slot 0 用表里的偏移');
+      const [dx, dy] = resolveSeatedSeatOffset('cyber_ops', 0);
+      assert.deepEqual([dx, dy], [-30, 13], 'cyber_ops slot 0 用表里的偏移');
 
-      stage.render(makeSnapshot(1), { mvpBotId: 'b0' });
+      stage.render(makeSnapshot(1), { mvpBotId: 'b0', themeId: 'cyber_ops' });
       const seated = findDraw(stage, 'ddochi');
       const seatedTopX = desk.x + dx - BOT_DESIGN_PX * SIT_ANCHOR[0];
       const seatedTop = desk.y + dy - BOT_DESIGN_PX * SIT_ANCHOR[1];
@@ -437,7 +550,7 @@ describe('Sit sprites (item 245)', () => {
     });
   });
 
-  test('worker_helper 坐姿用 worker_helper/sit.png 且保持 0.72 scale', () => {
+  test('worker_helper 紧凑席用 sit.png 并缩放以避免和邻桌相碰', () => {
     withStage((stage) => {
       const theme = getThemeConfig('startup_office', 'en');
       const desk = theme.botDesks[0];
@@ -448,19 +561,136 @@ describe('Sit sprites (item 245)', () => {
 
       stage.render(makeSnapshot(1, true));
       const worker = findDraw(stage, 'worker_helper');
-      const size = WORKER_DESIGN_PX * 0.72;
-      assert.equal(worker.src, SIT('worker_helper'));
+      const size = WORKER_DESIGN_PX * OFFICE_ADJACENT_HELPER_SCALE;
+      assert.equal(worker.src, BACK('worker_helper'));
       assert.ok(Math.abs(worker.w - size) < 1e-9, `worker 显示宽度应为 ${size}，实际 ${worker.w}`);
       assert.ok(Math.abs(worker.h - size) < 1e-9, `worker 显示高度应为 ${size}，实际 ${worker.h}`);
-      assert.ok(Math.abs(worker.x - (seatX - size * SIT_ANCHOR[0])) < 1e-9, 'worker 坐姿套用所属 bot 的 x 偏移');
+      assert.ok(Math.abs(worker.bounds[0] - (seatX - size * SIT_ANCHOR[0])) <= 1, 'worker 坐姿套用所属 bot 的 x 偏移及稳定轻微偏移');
       assert.ok(
-        Math.abs(worker.y - (seatY - size * SIT_ANCHOR[1])) < 1e-9,
+        Math.abs(worker.bounds[1] - (seatY - size * SIT_ANCHOR[1])) <= 1,
         'worker 坐姿套用所属 bot 的 y 偏移'
       );
     });
   });
 
-  test('owner avatar 漫游保持 idle，不受坐姿影响', () => {
+  test('studio helper uses exactly the same canvas box in queue, at work, walking out and replay isolation', () => {
+    withStage((stage) => {
+      const theme = getThemeConfig('startup_office');
+      const snapshot = makeSnapshot(1,true);
+      const motion = new MotionDirector();
+      const paint = () => {stage.draws.length=0;stage.render(snapshot,{motion});return findDraw(stage,'worker_helper');};
+      const seated=paint();
+      snapshot.workers.w1.activity='waiting';
+      paint();
+      // The queued point can be on the other side of the chair. Wait for the real
+      // walking transition to settle, while checking the same size in each moving frame.
+      for(let i=0;i<24&&motion.studioAssistants.actors()[0].phase!=='waiting';i++) {
+        motion.step(.05,snapshot,theme);
+        const walking=paint();
+        assert.equal(walking.w,seated.w);
+        assert.equal(walking.h,seated.h);
+      }
+      const waiting=paint();
+      assert.equal(waiting.src,IDLE('worker_helper'));
+      const sameSize = (actual: DrawCall) => {
+        for(const [lo,hi] of [[0,2],[1,3]]) {
+          assert.ok(Math.abs(actual.bounds[hi]-actual.bounds[lo]-(seated.bounds[hi]-seated.bounds[lo]))<1e-8);
+        }
+      };
+      sameSize(waiting);
+      assert.equal(motion.studioAssistants.actors()[0].phase,'waiting');
+      const replay = new ReplayController(); replay.isReplay=true;
+      stage.draws.length=0;
+      stage.render(snapshot,{motion,replay});
+      assert.equal(motion.studioAssistants.enabled,false);
+      assert.equal(findDraw(stage,'worker_helper').src,SIT('worker_helper'),'replay uses legacy view');
+      paint();
+      delete snapshot.workers.w1;
+      sameSize(paint());
+      motion.step(.25,snapshot,theme);
+      const leaving=paint();
+      sameSize(leaving);
+      assert.equal(leaving.src,IDLE('worker_helper'));
+    });
+  });
+
+  test('live studio prints a transparent name on all 20 avatars without dropping name or avatar clicks', () => {
+    withStage((stage) => {
+      const snap = makeSnapshot(20);
+      const names=Array.from({length:20},(_,i)=>'宠'+String(i).padStart(2,'0'));
+      const theme=getThemeConfig('startup_office');
+      for(const [i,id] of snap.botOrder.entries()) {
+        snap.bots[id].name=names[i];
+        snap.bots[id].currentTaskTitle='Only in detail';
+        snap.workers[id]=makeWorker(id,id,names[i]);
+      }
+      stage.render(snap);
+      assert.ok(!stage.fills.includes('rgba(24, 24, 27, 0.88)'), 'no dark plate in the live studio');
+      assert.ok(!stage.fills.includes('#0f766e'), 'no separate helper badge behind the names');
+      assert.ok(!stage.texts.some(t=>t.text.includes('Only in')), 'task detail text no longer occupies the wall');
+      const shapes=characterDraws(stage).filter(d=>!d.src.includes('/worker_helper/'));
+      const renderedNames=stage.texts.filter(t=>names.includes(t.text));
+      assert.equal(renderedNames.length,20);
+      const [x,y,w,h]=theme.officeInteractions!.screens[0];
+      assert.ok(!renderedNames.some(t=>t.x>=x&&t.x<=x+w&&t.y>=y&&t.y<=y+h));
+      for(const [i,name] of names.entries()) {
+        const pt=renderedNames.find(t=>t.text===name)!;
+        const shape=shapes.find(({bounds:[x0,y0,x1,y1]})=>pt.x>x0&&pt.x<x1&&pt.y>y0&&pt.y<y1);
+        assert.ok(shape, `${name} must be on its avatar`);
+        stage.click(pt.x,pt.y);
+        assert.equal(stage.selected.at(-1),snap.botOrder[i]);
+      }
+      assert.ok(stage.texts.some(t=>t.text.includes('Owner Desk')));
+      assert.ok(stage.texts.some(t=>t.text.includes('Entrance')));
+      assert.ok(stage.texts.some(t=>t.text.includes('Automation Board')));
+    });
+  });
+
+  test('studio label follows a walking sprite; overlapping movers do not stack name text', () => {
+    withStage((stage) => {
+      const s=makeSnapshot(2);
+      s.bots.b0.name='甲';
+      s.bots.b1.name='乙';
+      s.bots.b0.status={kind:'NeedsOwner',count:1};
+      const m=new MotionDirector();
+      stage.render(s,{motion:m});
+      const initial=stage.texts.find(t=>t.text==='! 甲')!;
+      assert.ok(initial);
+      stage.texts.length=0;
+      startWalk(m,'bot:b0',[809,495],[984,495]);
+      stage.render(s,{motion:m});
+      const moving=stage.texts.find(t=>t.text==='! 甲')!;
+      assert.ok(moving);
+      assert.ok(Math.abs(moving.x-809)<3 && Math.abs(moving.y-495)<18);
+      assert.notEqual(moving.x,initial.x);
+      stage.click(moving.x,moving.y);
+      assert.equal(stage.selected.at(-1),'b0');
+      stage.texts.length=0;
+      startWalk(m,'bot:b1',[809,495],[984,495]);
+      stage.render(s,{motion:m});
+      assert.ok(stage.texts.filter(t=>['! 甲','乙'].includes(t.text)).length<2,
+        'temporary complete overlap must not stack two names');
+    });
+  });
+
+  test('replay and non-studio maps still draw the original bot nameplate with its hit area', () => {
+    withStage((stage) => {
+      const s=makeSnapshot(1);
+      stage.render(s,{themeId:'cozy_cafe'});
+      assert.ok(stage.fills.includes('rgba(24, 24, 27, 0.88)'));
+      stage.fills.length=0;stage.texts.length=0;
+      const replay=new ReplayController();
+      replay.isReplay=true;
+      stage.render(s,{replay});
+      assert.ok(stage.fills.includes('rgba(24, 24, 27, 0.88)'));
+      const name=stage.texts.find(t=>t.text==='Bot 0')!;
+      assert.ok(name);
+      stage.click(name.x,name.y);
+      assert.equal(stage.selected.at(-1),'b0');
+    });
+  });
+
+  test('owner avatar 漫游使用独立绘制，不出现坐姿精灵', () => {
     withStage((stage) => {
       const ownerAvatar: StageOwnerAvatarInput = {
         roaming: true,
@@ -474,15 +704,13 @@ describe('Sit sprites (item 245)', () => {
         ownerTag: 'YOU',
       };
       stage.render(makeSnapshot(1), { ownerAvatar });
-      const src = fs.readFileSync(path.resolve('shared/stage-renderer.ts'), 'utf8');
-      assert.ok(
-        /spritePath: resolveCharacterSpritePath\('ddochi'\),/.test(src),
-        'owner avatar 仍读 ddochi idle.png'
+      const [w, h] = getThemeConfig('startup_office').designSize;
+      const atOwner = characterDraws(stage).filter((d) =>
+        Math.abs(d.x + d.w * SIT_ANCHOR[0] - w * ownerAvatar.x) < 1 &&
+        Math.abs(d.y + d.h * SIT_ANCHOR[1] - h * ownerAvatar.y) < 1
       );
-      assert.ok(
-        !characterDraws(stage).some((d) => d.src.endsWith('/sit.png') && d.y < 320),
-        'owner avatar 位置不应出现坐姿精灵'
-      );
+      assert.ok(stage.texts.some((t) => t.text === 'YOU' && t.x === w * ownerAvatar.x));
+      assert.equal(atOwner.length, 0, 'owner 位置不应出现坐姿精灵');
     });
   });
 });

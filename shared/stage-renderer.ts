@@ -1,3 +1,15 @@
+import { petalFacilityAt, type PetalFacility } from './petal-recreation.ts';
+import {paintPetalFacilities,paintPetalFacilityAction,paintPetalFacilityHints,paintPetalSocial} from './petal-recreation-paint.ts';
+import type { OfficeBreakVisual } from './office-breaks.ts';
+import { paintPetalScreenSpill, PETAL_GLASS_PATH, PETAL_WEATHER_MS, PetalWindowWeather,
+  petalBackground, petalLocalWarmth, petalScreenSpillStrength, showsPetalWindows } from './petal-atmosphere.ts';
+import type { StudioScreenPlayback } from './studio-screens.ts';
+import { studioCrewEffects, type CrewSticker } from './studio-assistant-gestures.ts';
+import { canUseStudioScreens, paintStudioScreens, STUDIO_SCREEN_ATLAS, STUDIO_SCREEN_TICK_MS, StudioScreens } from './studio-screens.ts';
+import { studioSeatedPose } from './studio-assistants.ts';
+import type { DeskKeepsake } from '../src/desk-keepsakes.ts';
+import type { DeskDrop } from './desk-moves.ts';
+import { paintDeskKeepsake } from './desk-keepsake-paint.ts';
 import { scrubAll } from '../src/redact.ts';
 import {
   type AtmosphereMode,
@@ -23,6 +35,9 @@ import {
 } from '../src/types.ts';
 import {
   CHARACTER_SPECS,
+  OFFICE_MONITOR_SEAT_SCALE,
+  OFFICE_ADJACENT_HELPER_SCALE,
+  officeSeatTag,
   type SeatedSeatOffset,
   getThemeConfig,
   resolveActorSprite,
@@ -69,6 +84,7 @@ import {
   type ReplayController,
   hasErrorDeskBeacon,
 } from './motion.ts';
+import { officeBreakActorMotion, paintOfficeBreakProps } from './office-break-effects.ts';
 import type { OwnerRipple } from './owner-avatar.ts';
 import { stuckAlertByBotMap } from './watchdog.ts';
 import { WeatherSystem, resolveWeatherKind } from './weather.ts';
@@ -341,6 +357,8 @@ export type StageOwnerAvatarInput = {
   ripple: OwnerRipple | null;
   nearbyBotId: string | null;
   ownerTag: string;
+  facility?: PetalFacility;
+  recreation?: OfficeBreakVisual;
 };
 
 export type StageRenderInput = {
@@ -353,6 +371,7 @@ export type StageRenderInput = {
   redactMode: boolean;
   botAppearances: Record<string, CharacterId>;
   customDeskPositions?: Readonly<Record<string, DeskCoordinate>>;
+  deskKeepsakes?: Readonly<Record<string, DeskKeepsake>>;
   rpgProfiles?: Readonly<Record<string, BotRpgProfile>>;
   ownerAvatar?: StageOwnerAvatarInput | null;
   motion: MotionDirector;
@@ -387,6 +406,7 @@ type DragCandidate = {
   startDesignY: number;
   isDragging: boolean;
   currentPos: DeskCoordinate;
+  pickedUpMs?: number;
 };
 
 type PanDragState = {
@@ -409,15 +429,22 @@ export class StageRenderer {
   private readonly onStrikeBoss?: () => void;
   readonly camera: CameraController;
   readonly weather = new WeatherSystem();
+  private readonly petalWeather = new PetalWindowWeather();
+  private petalWeatherVisible = false;
   private lastInput: StageRenderInput | null = null;
   private lastViewport: ViewportTransform | null = null;
   private lastStageViewport: StageViewport | null = null;
   private hitBoxes: HitBox[] = [];
   private bossHitRect: Rect | null = null;
   private dragCandidate: DragCandidate | null = null;
+  private deskDropIntent?: DeskDrop;
   private panDrag: PanDragState | null = null;
   private suppressNextClick = false;
   private rafId: number | null = null;
+  private readonly studioScreens = new StudioScreens();
+  private reduceStudioMotion: MediaQueryList | null = null;
+  private screenWake: ReturnType<typeof setTimeout> | null = null;
+  private studioScreenVisible = false;
   private lastFrameMs = 0;
   private lastIdleAnimRenderMs = 0;
   private animTick = 0;
@@ -482,7 +509,22 @@ export class StageRenderer {
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
       document.addEventListener('visibilitychange', this.handleVisibilityChange);
     }
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      this.reduceStudioMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+      this.reduceStudioMotion.addEventListener?.('change', this.handleScreenMotionPreference);
+    }
     this.resizeCanvas();
+  }
+
+  private readonly handleScreenMotionPreference = (): void => {
+    if (this.active && this.pageVisible) this.renderNow();
+    this.ensureAnimationLoopIfNeeded();
+  };
+
+  private cancelScreenWake(): void {
+    if (this.screenWake === null) return;
+    clearTimeout(this.screenWake);
+    this.screenWake = null;
   }
 
   private readonly handleWindowResize = (): void => {
@@ -500,6 +542,7 @@ export class StageRenderer {
     if (this.active === active) return;
     this.active = active;
     if (!active) {
+      this.cancelScreenWake();
       if (this.rafId !== null) {
         cancelAnimationFrame(this.rafId);
         this.rafId = null;
@@ -521,6 +564,7 @@ export class StageRenderer {
     if (this.pageVisible === visible) return;
     this.pageVisible = visible;
     if (!visible) {
+      this.cancelScreenWake();
       if (this.rafId !== null) {
         cancelAnimationFrame(this.rafId);
         this.rafId = null;
@@ -561,6 +605,7 @@ export class StageRenderer {
     img.onload = () => {
       if (!this.destroyed) {
         this.renderNow();
+        if (safePath === STUDIO_SCREEN_ATLAS || safePath === PETAL_GLASS_PATH) this.ensureAnimationLoopIfNeeded();
       }
     };
     img.onerror = () => {
@@ -603,15 +648,38 @@ export class StageRenderer {
   }
 
   update(input: StageRenderInput): void {
+    const previous = this.lastInput;
     this.lastInput = input;
+    if (previous && previous.motion !== input.motion) {
+      previous.motion.deskMoves.reset();
+      previous.motion.studioAssistants.reset();
+    }
+    if (this.dragCandidate && previous?.themeId === 'startup_office' &&
+        (input.themeId !== 'startup_office' || input.replay?.isReplay || input.timelapseActive || input.gitTheater?.isActive())) {
+      this.dragCandidate = null;
+      this.canvas.style.cursor = '';
+    }
     const locale = input.locale ?? 'en';
     const theme = getThemeConfig(input.themeId, locale);
     const displayTs = this.resolveDisplayTimestampMs(input);
     const phase = resolveAtmospherePhase(input.atmosphereMode ?? 'auto', displayTs);
     const weatherKind = resolveWeatherKind(input.weatherMode ?? 'auto', phase, input.themeId);
-    this.weather.syncKind(weatherKind, theme.designSize);
+    const petal = this.allowsStudioDeskProps(input);
+    this.weather.syncKind(petal?'clear':weatherKind, theme.designSize);
+    if(petal && phase!=='day') this.loadImage(petalBackground(phase));
+    if(petal && weatherKind!=='clear') this.loadImage(PETAL_GLASS_PATH);
     input.motion.setLocale(locale);
     input.motion.syncLayout(input.snapshot, theme, input.customDeskPositions);
+    input.motion.studioAssistants.sync(input.snapshot, input.motion.layout, this.allowsStudioDeskProps(input));
+    input.motion.deskMoves.reconcile(input.motion.layout.botDesks, input.customDeskPositions,
+      input.deskKeepsakes, this.allowsStudioDeskProps(input), this.deskDropIntent);
+    input.motion.syncOfficeBreak(input.snapshot, this.allowsOfficeBreaks(input, Boolean(theme.officeInteractions)));
+    input.motion.reserveStudioFacility(petal?input.ownerAvatar?.facility:undefined);
+    if(!petal||!input.ownerAvatar?.roaming)input.motion.ownerSocial=null;
+    const screensEnabled = this.allowsStudioScreens(input);
+    this.studioScreens.sync(input.snapshot, screensEnabled);
+    if (screensEnabled) this.loadImage(STUDIO_SCREEN_ATLAS);
+    else this.studioScreenVisible = false;
     if (this.camera.followBotId) {
       this.syncFollowTarget(input, theme.designSize, false);
     }
@@ -725,6 +793,20 @@ export class StageRenderer {
     return false;
   }
 
+  private allowsStudioDeskProps(input: StageRenderInput): boolean {
+    return input.themeId === 'startup_office' && !input.replay?.isReplay && !input.timelapseActive &&
+      !input.gitTheater?.isActive() && !input.customBackground;
+  }
+
+  private allowsStudioScreens(input: StageRenderInput): boolean {
+    return canUseStudioScreens(input.themeId,input.snapshot.runtime.connected,this.allowsStudioDeskProps(input));
+  }
+
+  private allowsOfficeBreaks(input: StageRenderInput, supportedTheme: boolean): boolean {
+    return supportedTheme && !this.dragCandidate?.isDragging && input.snapshot.runtime.connected && !input.replay?.isReplay &&
+      !input.timelapseActive && !input.gitTheater?.isActive() && !input.customBackground;
+  }
+
   private hasAmbientIdleAnimation(input: StageRenderInput): boolean {
     const mode = input.atmosphereMode ?? 'auto';
     const displayTs = this.resolveDisplayTimestampMs(input);
@@ -738,11 +820,13 @@ export class StageRenderer {
         return true;
       }
     }
-    return idleCount >= 2 && !input.replay?.isReplay;
+    const minimum = this.allowsOfficeBreaks(input, Boolean(getThemeConfig(input.themeId).officeInteractions)) ? 1 : 2;
+    return idleCount >= minimum && !input.replay?.isReplay;
   }
 
   private shouldAnimate(input: StageRenderInput): boolean {
     if (!this.active || !this.pageVisible) return false;
+    if (input.themeId === 'startup_office' && this.dragCandidate?.isDragging) return true;
     if (this.camera.isAnimating()) return true;
     if (input.ownerAvatar?.roaming && (input.ownerAvatar.isMoving || input.ownerAvatar.ripple !== null)) {
       return true;
@@ -761,9 +845,10 @@ export class StageRenderer {
     if (input.replay?.isReplay) {
       return input.replay.isPlaying;
     }
-    if (this.resolveWeatherForInput(input).weatherKind !== 'clear') {
-      return true;
-    }
+    if (this.resolveWeatherForInput(input).weatherKind !== 'clear' &&
+        (!this.allowsStudioDeskProps(input) || this.petalWeatherVisible && !this.reduceStudioMotion?.matches)) return true;
+    if (this.allowsStudioDeskProps(input) && !this.reduceStudioMotion?.matches &&
+        input.motion.studioAssistants.hasWorkingMembers) return true;
     if (this.hasActiveOrWorkingAnimation(input)) {
       return true;
     }
@@ -773,13 +858,32 @@ export class StageRenderer {
   private ensureAnimationLoopIfNeeded(): void {
     if (this.destroyed || !this.lastInput) return;
     if (this.shouldAnimate(this.lastInput)) {
+      this.cancelScreenWake();
       if (this.rafId === null) {
         this.lastFrameMs = performance.now();
         this.rafId = requestAnimationFrame(this.frameLoop);
       }
-    } else if (this.rafId !== null) {
+      return;
+    }
+    if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
+    }
+    // Most screens share the existing stage cadence. A quiet studio with only an active assistant
+    // wakes once per film tick while a display is actually visible, never starting a new RAF loop.
+    if (!this.active || !this.pageVisible || !this.studioScreenVisible ||
+        this.reduceStudioMotion?.matches || !this.allowsStudioScreens(this.lastInput)) {
+      this.cancelScreenWake();
+      return;
+    }
+    if (this.screenWake === null) {
+      this.screenWake = setTimeout(() => {
+        this.screenWake = null;
+        if (!this.destroyed && this.active && this.pageVisible) {
+          this.renderNow();
+          this.ensureAnimationLoopIfNeeded();
+        }
+      }, STUDIO_SCREEN_TICK_MS);
     }
   }
 
@@ -800,10 +904,13 @@ export class StageRenderer {
     const input = this.lastInput;
     const theme = getThemeConfig(input.themeId, input.locale ?? 'en');
     const { weatherKind } = this.resolveWeatherForInput(input);
+    const petal = this.allowsStudioDeskProps(input);
     const isPlayingReplay = Boolean(input.replay?.isReplay && input.replay.isPlaying);
     if (!isPlayingReplay && !input.timelapseActive) {
-      input.motion.step(dtSecs, input.snapshot, theme, input.customDeskPositions);
-      this.weather.step(dtSecs, weatherKind, theme.designSize);
+      const drag = this.dragCandidate?.isDragging ? {id:this.dragCandidate.botId,position:this.dragCandidate.currentPos} : undefined;
+      input.motion.step(dtSecs, input.snapshot, theme, input.customDeskPositions,
+        this.allowsOfficeBreaks(input, Boolean(theme.officeInteractions)),drag);
+      if (!petal) this.weather.step(dtSecs, weatherKind, theme.designSize);
       if (input.bossRaid && !input.bossRaidSuppressed) {
         input.bossRaid.stepVisuals(dtSecs);
       }
@@ -824,7 +931,24 @@ export class StageRenderer {
       !isPlayingReplay &&
       !this.hasActiveOrWorkingAnimation(input) &&
       this.hasAmbientIdleAnimation(input);
-    if (!isIdleOnlyAmbient || nowMs - this.lastIdleAnimRenderMs >= 80) {
+    const visibleStudioScreens = this.studioScreenVisible && this.allowsStudioScreens(input);
+    const studioCrewAtWork = petal && !this.reduceStudioMotion?.matches && input.motion.studioAssistants.hasWorkingMembers;
+    const quietStudio = (visibleStudioScreens || studioCrewAtWork) && !camStillAnimating &&
+      weatherKind === 'clear' && !input.motion.hasActiveAnimations() && !this.dragCandidate?.isDragging &&
+      !(input.ownerAvatar?.roaming && (input.ownerAvatar.isMoving || input.ownerAvatar.ripple)) &&
+      !(input.showCollabNetwork && input.collabEdges?.length) &&
+      !(input.bossRaid && !input.bossRaidSuppressed && input.bossRaid.hasActiveVisuals());
+    const crewMoving = this.allowsStudioDeskProps(input) &&
+      studioCrewEffects(input.motion.studioAssistants.actors(),input.locale ?? 'en',Boolean(this.reduceStudioMotion?.matches))
+        .some(a => a.gesture || a.sticker);
+    const quietPetalWeather = petal && this.petalWeatherVisible && !camStillAnimating &&
+      !input.motion.hasActiveAnimations() && !this.dragCandidate?.isDragging &&
+      !(input.ownerAvatar?.roaming && (input.ownerAvatar.isMoving || input.ownerAvatar.ripple)) &&
+      !(input.showCollabNetwork && input.collabEdges?.length) &&
+      !(input.bossRaid && !input.bossRaidSuppressed && input.bossRaid.hasActiveVisuals());
+    const minimumInterval = quietPetalWeather ? crewMoving ? 45 : PETAL_WEATHER_MS
+      : quietStudio ? crewMoving ? 45 : STUDIO_SCREEN_TICK_MS : isIdleOnlyAmbient ? crewMoving ? 45 : 80 : 0;
+    if (nowMs - this.lastIdleAnimRenderMs >= minimumInterval) {
       this.lastIdleAnimRenderMs = nowMs;
       this.renderNow();
     }
@@ -880,6 +1004,15 @@ export class StageRenderer {
       this.suppressNextClick = false;
       return;
     }
+    const live = this.lastInput;
+    if(this.onDoubleClickFloor&&live?.ownerAvatar?.roaming&&this.allowsStudioDeskProps(live)){
+      const norm=this.screenClientToNormalized(ev.clientX,ev.clientY);
+      const size=getThemeConfig(live.themeId,live.locale).designSize;
+      if(norm&&petalFacilityAt(norm[0]*size[0],norm[1]*size[1])){
+        this.onDoubleClickFloor(...norm);
+        return;
+      }
+    }
     if (ev.altKey && this.onDoubleClickFloor && this.lastInput?.ownerAvatar?.roaming) {
       const norm = this.screenClientToNormalized(ev.clientX, ev.clientY);
       if (norm) {
@@ -904,6 +1037,7 @@ export class StageRenderer {
     }
     const botId = this.findHitBotId(ev.clientX, ev.clientY);
     if (botId && this.onMoveBot) {
+      if (this.lastInput.themeId === 'startup_office' && (this.lastInput.replay?.isReplay || this.lastInput.timelapseActive || this.lastInput.gitTheater?.isActive())) return;
       const desk = this.lastInput.motion.layout.botDesks.get(botId);
       if (!desk) return;
       this.dragCandidate = {
@@ -949,6 +1083,11 @@ export class StageRenderer {
       );
       if (!this.dragCandidate.isDragging && dist >= 6) {
         this.dragCandidate.isDragging = true;
+        this.dragCandidate.pickedUpMs = performance.now();
+        if (this.lastInput?.themeId === 'startup_office') {
+          this.lastInput.motion.cancelOfficeBreakFor(this.dragCandidate.botId);
+          this.ensureAnimationLoopIfNeeded();
+        }
         this.canvas.style.cursor = 'grabbing';
       }
       if (this.dragCandidate.isDragging && this.lastViewport) {
@@ -1030,7 +1169,12 @@ export class StageRenderer {
         this.suppressNextClick = false;
       }, 0);
       this.canvas.style.cursor = this.onMoveBot ? 'grab' : 'pointer';
-      this.onMoveBot?.(cand.botId, cand.currentPos);
+      this.deskDropIntent = { id: cand.botId, at: cand.currentPos };
+      try {
+        this.onMoveBot?.(cand.botId, cand.currentPos);
+      } finally {
+        this.deskDropIntent = undefined;
+      }
       this.renderNow();
     } else {
       this.canvas.style.cursor = this.onMoveBot ? 'grab' : 'pointer';
@@ -1172,13 +1316,19 @@ export class StageRenderer {
     this.lastViewport = vt;
     const bgW = vt.designW * vt.scale;
     const bgH = vt.designH * vt.scale;
+    const displayTimestampMs = this.resolveDisplayTimestampMs(input);
+    const {phase:atmospherePhase,weatherKind}=this.resolveWeatherForInput(input);
+    const petalScene=this.allowsStudioDeskProps(input);
+    const petalNight=petalScene && atmospherePhase==='night';
+    const chosenBg=petalScene?petalBackground(atmospherePhase):resolveThemeAssetPath(input.themeId);
     const customBgUrl = input.customBackground
       ? validateCustomAssetDataUrl(input.customBackground, 'background')
       : null;
     const customBgImg = customBgUrl ? this.loadImage(customBgUrl) : null;
-    const bgImg = customBgImg ?? this.loadImage(resolveThemeAssetPath(input.themeId));
+    const chosenImg=customBgImg??this.loadImage(chosenBg);
+    const bgImg=chosenImg??this.loadImage(resolveThemeAssetPath(input.themeId));
     const bgImgDim = bgImg ? `${bgImg.naturalWidth}x${bgImg.naturalHeight}` : 'none';
-    const bgKey = `${this.canvas.width}x${this.canvas.height}:${dpr}:${input.themeId}:${customBgUrl ?? ''}:${bgImgDim}:${vt.originX.toFixed(2)},${vt.originY.toFixed(2)},${vt.scale.toFixed(4)}`;
+    const bgKey = `${this.canvas.width}x${this.canvas.height}:${dpr}:${input.themeId}:${chosenImg ? chosenBg : 'fallback'}:${customBgUrl ?? ''}:${bgImgDim}:${vt.originX.toFixed(2)},${vt.originY.toFixed(2)},${vt.scale.toFixed(4)}`;
     const bgCtx = this.getBgCache(this.canvas.width, this.canvas.height);
     if (bgCtx && this.bgCacheCanvas) {
       if (this.bgCacheKey !== bgKey) {
@@ -1206,14 +1356,42 @@ export class StageRenderer {
       this.paintBackgroundDirect(ctx, cssW, cssH, vt, bgW, bgH, bgImg, Boolean(customBgImg));
     }
 
+    this.petalWeatherVisible=false;
+    if(petalScene && weatherKind!=='clear' && showsPetalWindows(vt,cssW,cssH)){
+      const glass=this.loadImage(PETAL_GLASS_PATH);
+      if(glass) this.petalWeatherVisible=this.petalWeather.paint(ctx,glass,weatherKind,atmospherePhase,
+        input.motion.elapsedSecs,Boolean(this.reduceStudioMotion?.matches),vt);
+    }
+
     const { snapshot, motion, redactMode, selectedBotId, botAppearances } = input;
     const layout = motion.layout;
+    const officeBreak = this.allowsOfficeBreaks(input, Boolean(theme.officeInteractions)) ? motion.officeBreak : null;
+    const ownerVisit = petalScene ? input.ownerAvatar?.recreation : undefined;
+    const reducedPetal=Boolean(this.reduceStudioMotion?.matches);
+    const paintBreak = (layer: 'below' | 'above') => {
+      const geometry=theme.officeInteractions;
+      if(!geometry)return;
+      const visits=[...(officeBreak?[officeBreak]:[]),...(ownerVisit?[ownerVisit]:[])];
+      ctx.save();
+      ctx.translate(vt.originX, vt.originY);
+      ctx.scale(vt.scale, vt.scale);
+      if(layer==='below'&&petalScene)paintPetalFacilities(ctx,geometry,visits,petalNight,reducedPetal);
+      for(const visit of visits){
+        if(this.dragCandidate?.isDragging&&this.dragCandidate.botId===visit.botId)continue;
+        ctx.save();
+        if(input.filterMatchedBotIds&&visit!==ownerVisit&&!input.filterMatchedBotIds.has(visit.botId))ctx.globalAlpha*=.24;
+        paintOfficeBreakProps(ctx,visit,geometry,layer);
+        if(petalScene)paintPetalFacilityAction(ctx,visit,geometry,layer,reducedPetal);
+        ctx.restore();
+      }
+      if(petalScene&&layer==='above'&&input.ownerAvatar?.roaming){
+        if(motion.ownerSocial)paintPetalSocial(ctx,motion.ownerSocial,reducedPetal);
+        paintPetalFacilityHints(ctx,geometry,locale,officeBreak?.kind,input.ownerAvatar.facility);
+      }
+      ctx.restore();
+    };
     const elapsedSecs = motion.elapsedSecs;
-    const displayTimestampMs = this.resolveDisplayTimestampMs(input);
-    const atmosphereMode = input.atmosphereMode ?? 'auto';
-    const atmospherePhase = resolveAtmospherePhase(atmosphereMode, displayTimestampMs);
-    const weatherKind = resolveWeatherKind(input.weatherMode ?? 'auto', atmospherePhase, input.themeId);
-    this.weather.syncKind(weatherKind, theme.designSize);
+    this.weather.syncKind(petalScene?'clear':weatherKind, theme.designSize);
     const pulseHigh = this.animTick % 2 === 0;
     const runtimeDimmed = !snapshot.runtime.connected && Object.keys(snapshot.bots).length > 0;
     const uiScale = Math.max(0.76, Math.min(1.18, vt.scale));
@@ -1235,6 +1413,11 @@ export class StageRenderer {
       zBias: number;
       spritePath: string;
       fallbackSpritePath: string | null;
+      idleFallbackSpritePath?: string;
+      officeMotion?: ReturnType<typeof officeBreakActorMotion>;
+      restingOnSofa?: boolean;
+      studioTurn?: number;
+      alpha?: number;
       seatOffsetX: number;
       seatOffsetY: number;
       isCustomAvatar?: boolean;
@@ -1267,6 +1450,9 @@ export class StageRenderer {
       screenY: number;
       spriteTopY: number;
       spriteRect: Rect;
+      monitorSeat?: boolean;
+      monitorTag?: { screenX: number; designWidth: number };
+      sofaTag?: boolean;
       selected: boolean;
       activeWorkerCount: number;
       dimmed: boolean;
@@ -1300,6 +1486,39 @@ export class StageRenderer {
     const botOverlays: BotOverlay[] = [];
     const workerOverlays: WorkerOverlay[] = [];
     const deskProps: DeskMiniProp[] = [];
+    const studioPresentation = this.allowsStudioDeskProps(input);
+    const studioActors = studioPresentation ? motion.studioAssistants.actors() : [];
+    const crewEffects = studioPresentation
+      ? studioCrewEffects(studioActors,locale,Boolean(this.reduceStudioMotion?.matches)) : [];
+    const crewEffectById = new Map(crewEffects.map(e=>[e.id,e]));
+    const crewInk = new Map<string,Rect>();
+    const studioItems = studioPresentation ? input.deskKeepsakes : undefined;
+    const relocatingRpgProps = new Map<string, DeskCoordinate>();
+    const keepsakes: Array<{ item: DeskKeepsake; x: number; y: number; carried: boolean; tray: boolean; dimmed: boolean }> = [];
+    let petalFilms: readonly StudioScreenPlayback[] = [];
+    const bouncedLight = (x:number,y:number):number => {
+      let glow=0;
+      for(const p of petalFilms){
+        const [sx,sy,sw,sh]=p.screen;
+        const d=Math.hypot(x-(sx+sw/2),y-(sy+sh+7));
+        if(d<67) glow=Math.max(glow,(1-d/67)*petalScreenSpillStrength(p));
+      }
+      return glow;
+    };
+    const drawKeepsakes = (carried: boolean) => {
+      for (const k of keepsakes) {
+        if (k.carried !== carried) continue;
+        const [px,py] = designToScreen(vt,k.x,k.y);
+        ctx.save();
+        if (k.dimmed) ctx.globalAlpha *= .24;
+        if(petalNight){
+          const light=.76+petalLocalWarmth(k.x,k.y)*.26+bouncedLight(k.x,k.y);
+          ctx.filter=`brightness(${light.toFixed(2)}) saturate(.93)`;
+        }
+        paintDeskKeepsake(ctx,k.item,px,py,vt.scale,k.carried,k.tray);
+        ctx.restore();
+      }
+    };
 
     orderedBots.forEach((bot, idx) => {
       const desk = layout.botDesks.get(bot.id);
@@ -1309,6 +1528,7 @@ export class StageRenderer {
         this.dragCandidate?.isDragging && this.dragCandidate.botId === bot.id
       );
       const rawPose = motion.actorPose(`bot:${bot.id}`, [desk.x, desk.y]);
+      const studioMove = studioItems && !isDraggingBot ? motion.deskMoves.frame(bot.id) : null;
       const pose = isDraggingBot
         ? {
             ...rawPose,
@@ -1316,23 +1536,34 @@ export class StageRenderer {
             footY: this.dragCandidate!.currentPos.y,
             isWalking: false,
           }
+        : studioMove ? { ...rawPose, footX: studioMove.position.x, footY: studioMove.position.y, isWalking: true }
         : rawPose;
       const charId = resolveCharacterIdWithPrefs(botAppearances, bot.id, bot.name);
       const spec = CHARACTER_SPECS[charId];
+      const visit = !isDraggingBot && officeBreak?.botId === bot.id ? officeBreak : null;
+      const officeMotion = visit ? officeBreakActorMotion(visit) : undefined;
+      const sofa = visit?.kind === 'sofa' && visit.phase === 'action';
+      const monitorSeat = Boolean(desk.screen && !input.customBackground && !pose.isWalking && !isDraggingBot);
 
       let yBobPx = 0;
       let xShakePx = 0;
       if (isDraggingBot) {
         yBobPx = -8 * vt.scale;
+      } else if (studioMove) {
+        yBobPx = -studioMove.lift * vt.scale;
       } else if (pose.isWalking) {
         yBobPx = pose.yBobPx;
-      } else if (bot.status.kind === 'Working') {
-        yBobPx = (this.animTick + idx) % 2 === 0 ? -1.5 : 1.5;
-      } else if (bot.status.kind === 'NeedsOwner') {
-        yBobPx = -Math.abs(Math.sin(elapsedSecs * 6 + idx)) * 3.5;
-      } else if (bot.status.kind === 'Blocked') {
-        yBobPx = -Math.abs(Math.sin(elapsedSecs * 7.5 + idx * 0.9)) * 3.8;
-        xShakePx = Math.sin(elapsedSecs * 14 + idx) * 1.8;
+      } else if (!studioPresentation) {
+        // Petal's seated body/chair never bobs for a status change. Screens, badges and
+        // separate effects communicate work/warnings; preserve legacy maps and playback.
+        if (bot.status.kind === 'Working') {
+          yBobPx = (this.animTick + idx) % 2 === 0 ? -1.5 : 1.5;
+        } else if (bot.status.kind === 'NeedsOwner') {
+          yBobPx = -Math.abs(Math.sin(elapsedSecs * 6 + idx)) * 3.5;
+        } else if (bot.status.kind === 'Blocked') {
+          yBobPx = -Math.abs(Math.sin(elapsedSecs * 7.5 + idx * 0.9)) * 3.8;
+          xShakePx = Math.sin(elapsedSecs * 14 + idx) * 1.8;
+        }
       }
 
       const selected = selectedBotId === bot.id;
@@ -1352,21 +1583,46 @@ export class StageRenderer {
         input.ownerAvatar?.roaming && input.ownerAvatar.nearbyBotId === bot.id
       );
 
+      if (input.themeId === 'startup_office' && (isDraggingBot || studioMove)) {
+        relocatingRpgProps.set(bot.id,{x:pose.footX,y:pose.footY+yBobPx/vt.scale});
+      }
+      if (studioItems && Object.hasOwn(studioItems,bot.id)) {
+        const picked = this.dragCandidate?.pickedUpMs;
+        const pickup = isDraggingBot ? Math.max(.40, Math.min(1, (performance.now() - (picked ?? 0)) / 115)) : studioMove?.carry ?? 0;
+        const baseX = desk.keepsakePoint?.[0] ?? Math.min(theme.designSize[0]-16,desk.x+36);
+        const baseY = desk.keepsakePoint?.[1] ?? desk.y-34;
+        const fromX = studioMove ? pose.footX + baseX - desk.x : isDraggingBot && pickup < 1
+          ? baseX + (pose.footX - desk.x) * pickup : baseX;
+        const fromY = studioMove ? pose.footY + baseY - desk.y : isDraggingBot && pickup < 1
+          ? baseY + (pose.footY - desk.y) * pickup : baseY;
+        const handX = pose.footX + (pose.facing === 'Left' ? -18 : 23);
+        const handY = pose.footY - 36 + yBobPx / vt.scale;
+        keepsakes.push({
+          item: studioItems[bot.id], x: fromX + (handX-fromX)*pickup, y: fromY + (handY-fromY)*pickup,
+          dimmed, carried: pickup > 0, tray: !desk.keepsakePoint && pickup <= 0,
+        });
+      }
+
       const customAvatarUrl =
         input.customAvatars && isSafeKey(bot.id) && Object.hasOwn(input.customAvatars, bot.id)
           ? validateCustomAssetDataUrl(input.customAvatars[bot.id], 'avatar')
           : null;
 
-      // 静止坐姿读 sit.png；行走、拖拽、自定义头像保持 idle
+      // 联排屏幕用面向显示器的背视坐姿；其余主题与手动移动过的工位用原始坐姿。
       const isSeated = !pose.isWalking && !isDraggingBot && !customAvatarUrl;
+      const towardMonitor = isSeated && monitorSeat;
       const sprite = customAvatarUrl
         ? { spritePath: customAvatarUrl, fallbackSpritePath: null }
-        : resolveActorSprite(charId, isSeated);
+        : resolveActorSprite(charId, isSeated, towardMonitor);
+      const scale = studioPresentation ? OFFICE_MONITOR_SEAT_SCALE * (customAvatarUrl ? .92 : spec.scale)
+        : monitorSeat ? OFFICE_MONITOR_SEAT_SCALE * spec.scale
+        : visit ? .82 * spec.scale : customAvatarUrl ? .92 : spec.scale;
+      const natural = isSeated && studioPresentation ? studioSeatedPose(bot.id) : undefined;
       const seatOffset: SeatedSeatOffset = isSeated
         ? resolveSeatedSeatOffset(input.themeId, idx)
         : [0, 0];
-      const seatOffsetX = seatOffset[0];
-      const seatOffsetY = seatOffset[1];
+      const seatOffsetX = seatOffset[0] + (officeMotion?.slide ?? 0) + (natural?.x ?? 0);
+      const seatOffsetY = seatOffset[1] - (officeMotion?.rise ?? 0) + (natural?.y ?? 0);
 
       actors.push({
         botId: bot.id,
@@ -1375,15 +1631,19 @@ export class StageRenderer {
         zBias: isDraggingBot ? 10 : 0,
         spritePath: sprite.spritePath,
         fallbackSpritePath: sprite.fallbackSpritePath,
+        idleFallbackSpritePath: towardMonitor ? resolveCharacterSpritePath(charId) : undefined,
+        officeMotion,
+        restingOnSofa: sofa,
+        studioTurn: natural?.turn,
         seatOffsetX,
         seatOffsetY,
         isCustomAvatar: Boolean(customAvatarUrl),
-        scale: customAvatarUrl ? 0.92 : spec.scale,
+        scale,
         anchor: spec.anchor,
         basePx: BOT_SPRITE_DESIGN_PX,
         yBobPx,
         facing: pose.facing,
-        spriteFlip: pose.facing === 'Left' ? 'horizontal' : 'none',
+        spriteFlip: pose.facing === 'Left' && !towardMonitor ? 'horizontal' : 'none',
         carryProp: pose.carryProp,
         grayscale,
         dimmed,
@@ -1402,7 +1662,7 @@ export class StageRenderer {
         pose.footX + xShakePx + seatOffsetX,
         pose.footY + seatOffsetY,
         BOT_SPRITE_DESIGN_PX,
-        spec.scale,
+        scale,
         spec.anchor,
         yBobPx
       );
@@ -1414,6 +1674,9 @@ export class StageRenderer {
           : null;
 
       const stuckAlert = stuckByBot.get(bot.id);
+      const fittedTag = !studioPresentation && monitorSeat && theme.officeInteractions
+        ? officeSeatTag(theme.officeInteractions.screens,idx)
+        : undefined;
       botOverlays.push({
         botId: bot.id,
         name: cleanName,
@@ -1423,18 +1686,29 @@ export class StageRenderer {
         screenY: sy,
         spriteTopY: sb[1],
         spriteRect: sb,
+        monitorSeat,
+        monitorTag: fittedTag ? {
+          screenX: designToScreen(vt, fittedTag.x, 0)[0], designWidth: fittedTag.width,
+        } : undefined,
+        sofaTag: sofa,
         selected,
-        activeWorkerCount: bot.activeWorkerCount,
+        activeWorkerCount: studioPresentation
+          ? studioActors.filter(a => a.parentBotId === bot.id && a.phase !== 'leaving' && a.phase !== 'threshold').length
+          : bot.activeWorkerCount,
         dimmed,
         isMvp: mvpBotId === bot.id,
         rpgLevel: rpgProf ? rpgProf.level : null,
         stuckMinutes: stuckAlert ? stuckAlert.elapsedMinutes : null,
       });
 
-      const hasVisibleWorker =
-        Array.from(layout.workerSeats.values()).some((s) => s.parentBotId === bot.id) ||
-        motion.activeWorkerMotions().some((m) => m.meta.parentBotId === bot.id);
+      const hasVisibleWorker = studioPresentation
+        ? studioActors.some((a) => a.parentBotId === bot.id)
+        : Array.from(layout.workerSeats.values()).some((s) => s.parentBotId === bot.id) ||
+          motion.activeWorkerMotions().some((m) => m.meta.parentBotId === bot.id);
 
+      // A physical monitor is the new working cue; don't add a duplicate box beside every live avatar.
+      if (desk.screen && !input.customBackground &&
+          (bot.status.kind === 'Idle' || (bot.status.kind === 'Working' && this.allowsStudioScreens(input)))) return;
       const deskPt = designToScreen(vt, desk.x, desk.y);
       const prop = this.buildDeskMiniProp(
         bot.status,
@@ -1452,131 +1726,172 @@ export class StageRenderer {
     });
 
     const workerSpec = CHARACTER_SPECS.worker_helper;
-    const renderedWorkerIds = new Set<string>();
-    let redactedWorkerBadgeIdx = 1;
-    for (const worker of Object.values(snapshot.workers)) {
-      if (!isWorkerVisibleOnStage(worker)) continue;
-      const seat = layout.workerSeats.get(worker.dispatchId);
-      if (!seat) continue;
-      renderedWorkerIds.add(worker.dispatchId);
+    if (studioPresentation) {
+      for (const a of studioActors) {
+        const seated = a.phase === 'working';
+        const natural = seated ? studioSeatedPose(a.id, true) : undefined;
+        const flourish=crewEffectById.get(a.id);
+        const towardMonitor = seated && Boolean(layout.botDesks.get(a.parentBotId)?.screen);
+        const sprite = resolveActorSprite('worker_helper', seated, towardMonitor);
+        const dimmed = filterActive && !filterSet.has(a.parentBotId);
+        actors.push({
+          botId: null, footX: a.x, footY: a.y, zBias: 1,
+          spritePath: sprite.spritePath, fallbackSpritePath: sprite.fallbackSpritePath,
+          idleFallbackSpritePath: towardMonitor ? resolveCharacterSpritePath('worker_helper') : undefined,
+          studioTurn: (natural?.turn ?? 0)+(flourish?.tilt ?? 0), alpha: a.alpha,
+          seatOffsetX: (natural?.x ?? 0)+(flourish?.slide ?? 0), seatOffsetY: natural?.y ?? 0,
+          scale: OFFICE_ADJACENT_HELPER_SCALE, anchor: workerSpec.anchor,
+          basePx: WORKER_SPRITE_DESIGN_PX, yBobPx: (a.bob-(flourish?.lift??0))*vt.scale,
+          facing: a.facing, spriteFlip: a.facing === 'Left' ? 'horizontal' : 'none',
+          carryProp: null, grayscale: false, dimmed, filterHighlighted: false, spotlighted: false,
+          selected: false, needsOwner: false, isWorker: true,
+        });
+        const bubbleBody = spriteBounds(vt,a.x+(natural?.x??0)+(flourish?.slide??0),a.y+(natural?.y??0),
+          WORKER_SPRITE_DESIGN_PX,OFFICE_ADJACENT_HELPER_SCALE,workerSpec.anchor,(a.bob-(flourish?.lift??0))*vt.scale);
+        // Standing artwork is narrower than its transparent image box, so a nearby queue does not hide the pet's name.
+        crewInk.set(a.id,seated ? bubbleBody : [
+          bubbleBody[0]+bubbleBody[2]*.28,bubbleBody[1]+bubbleBody[3]*.025,bubbleBody[2]*.44,bubbleBody[3]*.915,
+        ]);
+        // Only exceptional warnings in studio; the parent's count badge identifies the cluster.
+        // Keep transient wait/exit labels out of the narrow gaps between monitors.
+        if (a.warning && seated) {
+          const [x,y] = designToScreen(vt,a.x,a.y);
+          const wb = spriteBounds(vt,a.x,a.y,WORKER_SPRITE_DESIGN_PX,OFFICE_ADJACENT_HELPER_SCALE,workerSpec.anchor,0);
+          workerOverlays.push({provider: redactMode ? s.workerNumbered(1) : shortProvider(scrubAll(a.provider)),
+            activity: scrubAll(a.activity), unverifiableWarning: true, screenX: x, screenY: y, spriteRect: wb, dimmed});
+        }
+      }
+    } else {
+      const renderedWorkerIds = new Set<string>();
+      let redactedWorkerBadgeIdx = 1;
+      for (const worker of Object.values(snapshot.workers)) {
+        if (!isWorkerVisibleOnStage(worker)) continue;
+        const seat = layout.workerSeats.get(worker.dispatchId);
+        if (!seat) continue;
+        renderedWorkerIds.add(worker.dispatchId);
 
-      const pose = motion.actorPose(`worker:${worker.dispatchId}`, [seat.x, seat.y]);
-      const yBobPx = pose.isWalking
-        ? pose.yBobPx
-        : worker.activity === 'working' && this.animTick % 2 === 0
-          ? -1.2
-          : 0;
+        const pose = motion.actorPose(`worker:${worker.dispatchId}`, [seat.x, seat.y]);
+        const yBobPx = pose.isWalking
+          ? pose.yBobPx
+          : worker.activity === 'working' && this.animTick % 2 === 0
+            ? -1.2
+            : 0;
 
-      const workerDimmed = filterActive && !filterSet.has(seat.parentBotId);
-      // 在座且未行走的 worker 读 worker_helper/sit.png，座位偏移跟所属 bot 的 slot 走
-      const workerSeated = !pose.isWalking;
-      const workerSprite = resolveActorSprite('worker_helper', workerSeated);
-      const parentSlot = orderedBots.findIndex((b) => b.id === seat.parentBotId);
-      const workerSeatOffset: SeatedSeatOffset = workerSeated
-        ? resolveSeatedSeatOffset(input.themeId, parentSlot)
-        : [0, 0];
-      const workerSeatOffsetX = workerSeatOffset[0];
-      const workerSeatOffsetY = workerSeatOffset[1];
-      actors.push({
-        botId: null,
-        footX: pose.footX,
-        footY: pose.footY,
-        zBias: 1,
-        spritePath: workerSprite.spritePath,
-        fallbackSpritePath: workerSprite.fallbackSpritePath,
-        seatOffsetX: workerSeatOffsetX,
-        seatOffsetY: workerSeatOffsetY,
-        scale: workerSpec.scale,
-        anchor: workerSpec.anchor,
-        basePx: WORKER_SPRITE_DESIGN_PX,
-        yBobPx,
-        facing: pose.facing,
-        spriteFlip: pose.facing === 'Left' ? 'horizontal' : 'none',
-        carryProp: pose.carryProp,
-        grayscale: worker.liveness === 'Exited',
-        dimmed: workerDimmed,
-        filterHighlighted: false,
-        spotlighted: false,
-        selected: false,
-        needsOwner: false,
-        isWorker: true,
-      });
+        const workerDimmed = filterActive && !filterSet.has(seat.parentBotId);
+        // 在座且未行走的 worker 读 worker_helper/sit.png，座位偏移跟所属 bot 的 slot 走
+        const workerSeated = !pose.isWalking;
+        const workerScale = workerSeated && !input.customBackground && layout.botDesks.get(seat.parentBotId)?.screen
+          ? .56 // Existing replay presentation, not the live studio scale.
+          : workerSpec.scale;
+        const workerSprite = resolveActorSprite('worker_helper', workerSeated);
+        const parentSlot = orderedBots.findIndex((b) => b.id === seat.parentBotId);
+        const workerSeatOffset: SeatedSeatOffset = workerSeated
+          ? resolveSeatedSeatOffset(input.themeId, parentSlot)
+          : [0, 0];
+        const workerSeatOffsetX = workerSeatOffset[0];
+        const workerSeatOffsetY = workerSeatOffset[1];
+        actors.push({
+          botId: null,
+          footX: pose.footX,
+          footY: pose.footY,
+          zBias: 1,
+          spritePath: workerSprite.spritePath,
+          fallbackSpritePath: workerSprite.fallbackSpritePath,
+          seatOffsetX: workerSeatOffsetX,
+          seatOffsetY: workerSeatOffsetY,
+          scale: workerScale,
+          anchor: workerSpec.anchor,
+          basePx: WORKER_SPRITE_DESIGN_PX,
+          yBobPx,
+          facing: pose.facing,
+          spriteFlip: pose.facing === 'Left' ? 'horizontal' : 'none',
+          carryProp: pose.carryProp,
+          grayscale: worker.liveness === 'Exited',
+          dimmed: workerDimmed,
+          filterHighlighted: false,
+          spotlighted: false,
+          selected: false,
+          needsOwner: false,
+          isWorker: true,
+        });
 
-      const [wx, wy] = designToScreen(vt, pose.footX + workerSeatOffsetX, pose.footY + workerSeatOffsetY);
-      const wb = spriteBounds(
-        vt,
-        pose.footX + workerSeatOffsetX,
-        pose.footY + workerSeatOffsetY,
-        WORKER_SPRITE_DESIGN_PX,
-        workerSpec.scale,
-        workerSpec.anchor,
-        yBobPx
-      );
-      const badgeProvider = redactMode
-        ? s.workerNumbered(redactedWorkerBadgeIdx++)
-        : shortProvider(scrubAll(worker.provider));
-      workerOverlays.push({
-        provider: badgeProvider,
-        activity: scrubAll(worker.activity),
-        unverifiableWarning: isWorkerUnverifiableWarning(worker),
-        screenX: wx,
-        screenY: wy,
-        spriteRect: wb,
-        dimmed: workerDimmed,
-      });
-    }
+        const [wx, wy] = designToScreen(vt, pose.footX + workerSeatOffsetX, pose.footY + workerSeatOffsetY);
+        const wb = spriteBounds(
+          vt,
+          pose.footX + workerSeatOffsetX,
+          pose.footY + workerSeatOffsetY,
+          WORKER_SPRITE_DESIGN_PX,
+          workerScale,
+          workerSpec.anchor,
+          yBobPx
+        );
+        const badgeProvider = redactMode
+          ? s.workerNumbered(redactedWorkerBadgeIdx++)
+          : shortProvider(scrubAll(worker.provider));
+        workerOverlays.push({
+          provider: badgeProvider,
+          activity: scrubAll(worker.activity),
+          unverifiableWarning: isWorkerUnverifiableWarning(worker),
+          screenX: wx,
+          screenY: wy,
+          spriteRect: wb,
+          dimmed: workerDimmed,
+        });
+      }
 
-    for (const { meta, pose } of motion.activeWorkerMotions()) {
-      if (renderedWorkerIds.has(meta.dispatchId)) continue;
-      const motionDimmed =
-        filterActive && (!meta.parentBotId || !filterSet.has(meta.parentBotId));
-      actors.push({
-        botId: null,
-        footX: pose.footX,
-        footY: pose.footY,
-        zBias: 1,
-        // 入场 / 递送 / 离场中的 worker 不坐椅子，保持 idle
-        spritePath: resolveCharacterSpritePath('worker_helper'),
-        fallbackSpritePath: null,
-        seatOffsetX: 0,
-        seatOffsetY: 0,
-        scale: workerSpec.scale,
-        anchor: workerSpec.anchor,
-        basePx: WORKER_SPRITE_DESIGN_PX,
-        yBobPx: pose.yBobPx,
-        facing: pose.facing,
-        spriteFlip: pose.facing === 'Left' ? 'horizontal' : 'none',
-        carryProp: pose.carryProp,
-        grayscale: meta.kind === 'Leaving' && meta.liveness === 'Exited',
-        dimmed: motionDimmed,
-        filterHighlighted: false,
-        spotlighted: false,
-        selected: false,
-        needsOwner: false,
-        isWorker: true,
-      });
-      const [wx, wy] = designToScreen(vt, pose.footX, pose.footY);
-      const wb = spriteBounds(
-        vt,
-        pose.footX,
-        pose.footY,
-        WORKER_SPRITE_DESIGN_PX,
-        workerSpec.scale,
-        workerSpec.anchor,
-        pose.yBobPx
-      );
-      const badgeProvider = redactMode
-        ? s.workerNumbered(redactedWorkerBadgeIdx++)
-        : shortProvider(scrubAll(meta.provider));
-      workerOverlays.push({
-        provider: badgeProvider,
-        activity: scrubAll(meta.activity),
-        unverifiableWarning: meta.liveness === 'Unverifiable' && meta.kind === 'Entering',
-        screenX: wx,
-        screenY: wy,
-        spriteRect: wb,
-        dimmed: motionDimmed,
-      });
+      for (const { meta, pose } of motion.activeWorkerMotions()) {
+        if (renderedWorkerIds.has(meta.dispatchId)) continue;
+        const motionDimmed =
+          filterActive && (!meta.parentBotId || !filterSet.has(meta.parentBotId));
+        actors.push({
+          botId: null,
+          footX: pose.footX,
+          footY: pose.footY,
+          zBias: 1,
+          // 入场 / 递送 / 离场中的 worker 不坐椅子，保持 idle
+          spritePath: resolveCharacterSpritePath('worker_helper'),
+          fallbackSpritePath: null,
+          seatOffsetX: 0,
+          seatOffsetY: 0,
+          scale: workerSpec.scale,
+          anchor: workerSpec.anchor,
+          basePx: WORKER_SPRITE_DESIGN_PX,
+          yBobPx: pose.yBobPx,
+          facing: pose.facing,
+          spriteFlip: pose.facing === 'Left' ? 'horizontal' : 'none',
+          carryProp: pose.carryProp,
+          grayscale: meta.kind === 'Leaving' && meta.liveness === 'Exited',
+          dimmed: motionDimmed,
+          filterHighlighted: false,
+          spotlighted: false,
+          selected: false,
+          needsOwner: false,
+          isWorker: true,
+        });
+        const [wx, wy] = designToScreen(vt, pose.footX, pose.footY);
+        const wb = spriteBounds(
+          vt,
+          pose.footX,
+          pose.footY,
+          WORKER_SPRITE_DESIGN_PX,
+          workerSpec.scale,
+          workerSpec.anchor,
+          pose.yBobPx
+        );
+        const badgeProvider = redactMode
+          ? s.workerNumbered(redactedWorkerBadgeIdx++)
+          : shortProvider(scrubAll(meta.provider));
+        workerOverlays.push({
+          provider: badgeProvider,
+          activity: scrubAll(meta.activity),
+          unverifiableWarning: meta.liveness === 'Unverifiable' && meta.kind === 'Entering',
+          screenX: wx,
+          screenY: wy,
+          spriteRect: wb,
+          dimmed: motionDimmed,
+        });
+      }
+
     }
 
     if (input.ownerAvatar?.roaming) {
@@ -1584,7 +1899,8 @@ export class StageRenderer {
       const ownerFootY = input.ownerAvatar.y * theme.designSize[1];
       const bob = input.ownerAvatar.isMoving
         ? -Math.abs(Math.sin(input.ownerAvatar.walkPhase)) * 4.5 * vt.scale
-        : Math.sin(elapsedSecs * 2.5) * 0.9 * vt.scale;
+        : petalScene ? 0 : Math.sin(elapsedSecs * 2.5) * 0.9 * vt.scale;
+      const leisure=ownerVisit ? officeBreakActorMotion(ownerVisit) : undefined;
       actors.push({
         botId: null,
         footX: ownerFootX,
@@ -1592,8 +1908,10 @@ export class StageRenderer {
         zBias: 2,
         spritePath: resolveCharacterSpritePath('ddochi'),
         fallbackSpritePath: null,
-        seatOffsetX: 0,
-        seatOffsetY: 0,
+        seatOffsetX: leisure?.slide??0,
+        seatOffsetY: -(leisure?.rise??0),
+        officeMotion: leisure,
+        restingOnSofa:ownerVisit?.kind==='sofa',
         scale: 1,
         anchor: [0.5, 0.9],
         basePx: BOT_SPRITE_DESIGN_PX,
@@ -1664,6 +1982,25 @@ export class StageRenderer {
       ctx.restore();
     }
 
+    this.studioScreenVisible = false;
+    if (this.allowsStudioScreens(input)) {
+      const animations = this.studioScreens.playback(layout, studioActors, officeBreak, performance.now(),
+        Boolean(this.reduceStudioMotion?.matches));
+      const atlas = animations.length ? this.loadImage(STUDIO_SCREEN_ATLAS) : null;
+      if (atlas) {
+        if(petalNight) {
+          petalFilms=animations;
+          paintPetalScreenSpill(ctx,animations,vt,filterSet);
+        }
+        this.studioScreenVisible = animations.some(({screen:[x,y,w,h]}) =>
+          vt.originX+x*vt.scale<cssW && vt.originY+y*vt.scale<cssH &&
+          vt.originX+(x+w)*vt.scale>0 && vt.originY+(y+h)*vt.scale>0 && w*vt.scale>=3 && h*vt.scale>=2);
+        paintStudioScreens(ctx,atlas,animations,vt,cssW,cssH,filterSet);
+      }
+    }
+    paintBreak('below');
+    drawKeepsakes(false);
+
     // Paint actors
     for (const actor of actors) {
       const [fx, fy] = designToScreen(
@@ -1671,6 +2008,7 @@ export class StageRenderer {
         actor.footX + actor.seatOffsetX,
         actor.footY + actor.seatOffsetY
       );
+      if (actor.alpha !== undefined) ctx.globalAlpha *= actor.alpha;
       const shadowW = (actor.isWorker ? 40 : 56) * vt.scale;
       const shadowH = (actor.isWorker ? 12 : 16) * vt.scale;
       const sx = fx - shadowW * 0.5;
@@ -1740,9 +2078,11 @@ export class StageRenderer {
         ctx.stroke();
       }
 
-      drawRoundedRect(ctx, sx, sy, shadowW, shadowH, 12);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
-      ctx.fill();
+      if (!actor.restingOnSofa) {
+        drawRoundedRect(ctx, sx, sy, shadowW, shadowH, 12);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+        ctx.fill();
+      }
 
       if (actor.isOwner) {
         this.paintOwnerAvatar(
@@ -1752,7 +2092,9 @@ export class StageRenderer {
           vt.scale,
           actor.facing,
           actor.ownerTag ?? 'YOU',
-          uiScale
+          uiScale,
+          reducedPetal ? 0 : (actor.officeMotion?.turn??0)*.65,
+          petalNight ? .81+.20*petalLocalWarmth(actor.footX,actor.footY) : 1,
         );
         ctx.restore();
         continue;
@@ -1770,11 +2112,16 @@ export class StageRenderer {
       // sit.png 缺失或加载失败时回退 idle.png，不画占位灰块
       const spriteImg =
         this.loadImage(actor.spritePath) ??
-        (actor.fallbackSpritePath ? this.loadImage(actor.fallbackSpritePath) : null);
+        (actor.fallbackSpritePath ? this.loadImage(actor.fallbackSpritePath) : null) ??
+        (actor.idleFallbackSpritePath ? this.loadImage(actor.idleFallbackSpritePath) : null);
       ctx.save();
-      if (actor.grayscale || runtimeDimmed) {
-        ctx.filter = 'grayscale(90%) opacity(75%)';
-      }
+      const visualDim = actor.grayscale || runtimeDimmed ? ' grayscale(90%) opacity(75%)' : '';
+      if(petalNight){
+        const bounce=bouncedLight(actor.footX,actor.footY-28);
+        const warm=petalLocalWarmth(actor.footX,actor.footY);
+        const light=Math.min(1.12,.84+.20*warm+.63*bounce);
+        ctx.filter=`brightness(${light.toFixed(2)}) saturate(${(.90+warm*.1).toFixed(2)})${visualDim}`;
+      } else if(visualDim) ctx.filter=visualDim.trim();
       if (spriteImg) {
         if (actor.isCustomAvatar) {
           const pad = Math.min(sb[2], sb[3]) * 0.08;
@@ -1801,11 +2148,20 @@ export class StageRenderer {
           ctx.strokeStyle = actor.selected ? '#38bdf8' : 'rgba(248, 250, 252, 0.85)';
           ctx.stroke();
         } else {
-          if (actor.spriteFlip === 'horizontal') {
+          const naturalTurn = actor.studioTurn ?? 0;
+          if (actor.spriteFlip === 'horizontal' || naturalTurn || actor.officeMotion?.turn || (actor.officeMotion?.squash ?? 1) !== 1) {
             ctx.save();
-            ctx.translate(sb[0] + sb[2] / 2, sb[1] + sb[3] / 2);
-            ctx.scale(-1, 1);
-            ctx.drawImage(spriteImg, -sb[2] / 2, -sb[3] / 2, sb[2], sb[3]);
+            const pivot = actor.officeMotion ? actor.anchor[1] : .5;
+            ctx.translate(sb[0] + sb[2] / 2, sb[1] + sb[3] * pivot);
+            if (actor.officeMotion?.turn) ctx.rotate(actor.officeMotion.turn);
+            if (naturalTurn) {
+              // A tilted square stays inside the same square, so hit boxes and packing stay stable.
+              ctx.rotate(naturalTurn);
+              const fit = 1 / (Math.abs(Math.cos(naturalTurn)) + Math.abs(Math.sin(naturalTurn)));
+              ctx.scale(fit, fit);
+            }
+            ctx.scale(actor.spriteFlip === 'horizontal' ? -1 : 1, actor.officeMotion?.squash ?? 1);
+            ctx.drawImage(spriteImg, -sb[2] / 2, -sb[3] * pivot, sb[2], sb[3]);
             ctx.restore();
           } else {
             ctx.drawImage(spriteImg, sb[0], sb[1], sb[2], sb[3]);
@@ -1819,12 +2175,16 @@ export class StageRenderer {
       ctx.restore();
 
       if (actor.carryProp) {
+        if(petalNight) ctx.filter=`brightness(${(.77+.22*petalLocalWarmth(actor.footX,actor.footY)).toFixed(2)})`;
         const dir = actor.facing === 'Left' ? -1 : 1;
         const [cx, cy] = designToScreen(vt, actor.footX + dir * 24, actor.footY - 30);
         this.paintCarryProp(ctx, actor.carryProp, cx, cy + actor.yBobPx, vt.scale);
       }
       ctx.restore();
     }
+
+    paintBreak('above');
+    drawKeepsakes(true);
 
     // Flying props, curved couriers & particles
     for (const fp of motion.flyingProps) {
@@ -1837,20 +2197,12 @@ export class StageRenderer {
       this.paintParticle(ctx, vt, p);
     }
 
-    // Atmosphere lighting glaze & desk lamps (before UI nameplates/bubbles so text stays 100% crisp)
-    this.paintAtmosphereOverlay(
-      ctx,
-      vt,
-      bgW,
-      bgH,
-      atmospherePhase,
-      orderedBots,
-      layout.botDesks,
-      layout.bossDesk
-    );
-
-    // Ambient Weather Layer (rain, snow, starlight)
-    this.paintWeatherOverlay(ctx, vt, bgW, bgH, weatherKind, atmospherePhase, elapsedSecs);
+    // Legacy maps and replay retain their existing overlays. The Petal map uses registered
+    // baked lighting and a window layer behind the actors, not a foreground weather veil.
+    if(!petalScene) {
+      this.paintAtmosphereOverlay(ctx,vt,bgW,bgH,atmospherePhase,orderedBots,layout.botDesks,layout.bossDesk);
+      this.paintWeatherOverlay(ctx,vt,bgW,bgH,weatherKind,atmospherePhase,elapsedSecs);
+    }
 
     // Cozy ambient details: coffee mug steam, long-idle Zzz floaters & error desk beacon/smoke
     this.paintCozyAmbientDetails(
@@ -1862,7 +2214,8 @@ export class StageRenderer {
       atmospherePhase,
       displayTimestampMs,
       elapsedSecs,
-      filterSet
+      filterSet,
+      petalScene
     );
 
     // RPG unlockable pixel desk props on each bot's desk surface
@@ -1873,7 +2226,8 @@ export class StageRenderer {
       layout.botDesks,
       input.rpgProfiles,
       elapsedSecs,
-      filterSet
+      filterSet,
+      relocatingRpgProps
     );
 
     // Huddle / Mini Standup golden collaboration sparkle rings (visible even with Collab Overlay OFF)
@@ -1922,6 +2276,24 @@ export class StageRenderer {
     // Worker mini badges
     for (const w of workerOverlays) {
       obstacles.push(w.spriteRect);
+      if (studioPresentation) {
+        // The live studio only sends exceptional worker overlays here. Mark on the body, not with a pill.
+        ctx.save();
+        if (w.dimmed) ctx.globalAlpha = .24;
+        ctx.fillStyle = '#ffe6a9';
+        ctx.font = `700 ${Math.max(8,Math.round(9*uiScale))}px ${CANVAS_FONT_FAMILY}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.strokeStyle = 'rgba(25, 20, 19, .84)';
+        ctx.lineWidth = 1.5;
+        ctx.lineJoin = 'round';
+        const wx = w.spriteRect[0] + w.spriteRect[2]*.5;
+        const wy = w.spriteRect[1] + w.spriteRect[3]*.75;
+        ctx.strokeText('?', wx, wy);
+        ctx.fillText('?', wx, wy);
+        ctx.restore();
+        continue;
+      }
       const label = w.unverifiableWarning ? `${w.provider} ?` : w.provider;
       const badgeBg = w.unverifiableWarning
         ? 'rgba(100, 116, 139, 0.94)'
@@ -1954,10 +2326,82 @@ export class StageRenderer {
     const npScale = isCrowdedStage ? uiScale * 0.9 : uiScale;
     const boxWScale = isCrowdedStage ? 0.9 : 1;
     const nextHitBoxes: HitBox[] = [];
-    for (const overlay of botOverlays) {
+    if (studioPresentation) {
+      // Keep the click target on the character, never on an invisible remnant of the old nameplate.
+      // Names are part of the avatar layer, so they inherit every animation, camera and drag transform.
+      for (const overlay of botOverlays) {
+        nextHitBoxes.push({ botId: overlay.botId, rect: overlay.spriteRect });
+        obstacles.push(overlay.spriteRect);
+      }
+      const screenRects: Rect[] = theme.officeInteractions ? [
+        ...theme.officeInteractions.screens, theme.officeInteractions.bossScreen,
+      ].map(([x,y,w,h]) => {
+        const [sx,sy] = designToScreen(vt,x,y);
+        return [sx,sy,w*vt.scale,h*vt.scale];
+      }) : [];
+      const workerRects = [...crewInk.values()];
+      const placed: Rect[] = [];
+      const urgent = (overlay: BotOverlay) => overlay.status.kind === 'NeedsOwner' ||
+        overlay.status.kind === 'Blocked' || overlay.status.kind === 'Error' || Boolean(overlay.stuckMinutes);
+      const priority = (o: BotOverlay) => (o.selected ? 4 : 0) + (urgent(o) ? 2 : 0) + (o.dimmed ? -1 : 0);
+      for (const overlay of [...botOverlays].sort((a,b) => priority(b)-priority(a))) {
+        const [x,y,w,h] = overlay.spriteRect;
+        const fontPx = Math.max(8, Math.min(16, Math.round(11.5*npScale)));
+        const limit = Math.floor(w*.81);
+        if (limit < 14) continue;
+        ctx.save();
+        ctx.font = `700 ${fontPx}px ${CANVAS_FONT_FAMILY}`;
+        const prefix = urgent(overlay) ? '! ' : overlay.isMvp ? '★ ' : '';
+        const suffix = overlay.selected && overlay.activeWorkerCount > 0
+          ? ` +${Math.min(99, overlay.activeWorkerCount)}` : '';
+        const name = overlay.name;
+        // Preserve short names plus the open detail affordance; don't squeeze the name to make room for a count.
+        const text = suffix && ctx.measureText(prefix+name+suffix).width <= limit
+          ? prefix+name+suffix : truncateTextToWidth(ctx, prefix+name, limit);
+        if (!text) { ctx.restore(); continue; }
+        const textW = ctx.measureText(text).width;
+        const pad = 1.8;
+        const blockers = [...screenRects, ...workerRects, ...placed,
+          ...botOverlays.filter(other=> other!==overlay).map(other=>other.spriteRect)];
+        let label: Rect | undefined;
+        for (const fraction of [.79,.69,.86,.60]) {
+          for (const dx of [0,-.065,.065]) {
+            const cx = x+w*(.5+dx), cy = y+h*fraction;
+            const area: Rect = [cx-textW/2-pad, cy-fontPx/2-pad, textW+2*pad, fontPx+2*pad];
+            if (area[0]<x || area[1]<y || area[0]+area[2]>x+w || area[1]+area[3]>y+h ||
+                area[0]<bgLeft || area[1]<bgTop || area[0]+area[2]>bgRight || area[1]+area[3]>bgBottom ||
+                blockers.some(r => rectOverlapArea(r,area)>.01)) continue;
+            label=area;
+            break;
+          }
+          if (label) break;
+        }
+        if (label) {
+          if (overlay.dimmed) ctx.globalAlpha *= .3;
+          ctx.fillStyle = urgent(overlay) ? '#ffdfa0' : overlay.selected ? '#e0f7ff' : petalNight ? '#fff3d7' : '#fbf8ed';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          // A thin glyph outline preserves contrast without a filled background or per-frame shadow blur.
+          ctx.strokeStyle = 'rgba(14, 12, 13, .86)';
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = 1.7;
+          const cx = label[0] + label[2]/2, cy = label[1] + label[3]/2;
+          ctx.strokeText(text,cx,cy);
+          ctx.fillText(text,cx,cy);
+          placed.push(label);
+          obstacles.push(label);
+        }
+        ctx.restore();
+      }
+      this.paintStudioCrewStickers(ctx,crewEffects,crewInk,screenRects,obstacles,studioActors,filterSet,
+        bgLeft,bgTop,bgRight,bgBottom,uiScale,petalNight);
+    }
+    for (const overlay of studioPresentation ? [] : botOverlays) {
       obstacles.push(overlay.spriteRect);
-      const boxW = Math.max(96 * boxWScale, Math.min(148 * boxWScale, 138 * vt.scale * boxWScale));
-      const left = Math.max(bgLeft + 4, Math.min(bgRight - boxW - 4, overlay.screenX - boxW * 0.5));
+      const regularBoxW = Math.max(96 * boxWScale, Math.min(148 * boxWScale, 138 * vt.scale * boxWScale));
+      const boxW = overlay.monitorTag ? Math.min(regularBoxW, overlay.monitorTag.designWidth * vt.scale) : regularBoxW;
+      const tagX = overlay.monitorTag?.screenX ?? overlay.screenX + (overlay.sofaTag ? -89 : 0) * vt.scale;
+      const left = Math.max(bgLeft + 4, Math.min(bgRight - boxW - 4, tagX - boxW * 0.5));
       const spriteSpan = Math.max(26 * uiScale, overlay.screenY - overlay.spriteTopY);
       const spacerH = spriteSpan + 2 * npScale;
       const hasCallout = overlay.status.kind === 'NeedsOwner';
@@ -1975,7 +2419,7 @@ export class StageRenderer {
         const crownH = 16 * npScale;
         const crownX = hasCallout
           ? Math.min(bgRight - crownW - 4, overlay.spriteRect[0] + overlay.spriteRect[2] - 4 * npScale)
-          : overlay.screenX - crownW * 0.5;
+          : tagX - crownW * 0.5;
         const crownY = Math.max(bgTop + 3, overlay.spriteTopY - crownH - (hasCallout ? 2 : 3) * npScale);
         drawRoundedRect(ctx, crownX, crownY, crownW, crownH, 6 * npScale);
         ctx.fillStyle = 'rgba(250, 204, 21, 0.96)';
@@ -2030,12 +2474,13 @@ export class StageRenderer {
       const badge = statusBadgeStyle(overlay.status, redactMode, locale);
       const workerTag = overlay.activeWorkerCount > 0 ? `+${overlay.activeWorkerCount}` : null;
       ctx.font = `600 ${Math.round(9 * npScale)}px ${CANVAS_FONT_FAMILY}`;
-      const badgeW = Math.min(boxW * 0.45, ctx.measureText(badge.text).width + 10 * npScale);
+      const useStatusDot = Boolean(overlay.monitorTag);
+      const badgeW = useStatusDot ? 8 * npScale : Math.min(boxW * 0.45, ctx.measureText(badge.text).width + 10 * npScale);
       const workerW = workerTag ? ctx.measureText(workerTag).width + 8 * npScale : 0;
       const rowY = pillTop + (overlay.taskTitle ? 11 * npScale : pillH * 0.5);
 
       const rightUsed = badgeW + (workerW > 0 ? workerW + 3 : 0) + 6 * npScale;
-      const nameMaxW = Math.max(24, boxW - rightUsed - 8 * npScale);
+      const nameMaxW = Math.max(useStatusDot ? 12 : 24, boxW - rightUsed - 8 * npScale);
       ctx.font = `600 ${Math.round(10.5 * npScale)}px ${CANVAS_FONT_FAMILY}`;
       ctx.fillStyle = '#f8fafc';
       ctx.textAlign = 'left';
@@ -2056,13 +2501,22 @@ export class StageRenderer {
       }
 
       const bx = cursorRight - badgeW;
-      drawRoundedRect(ctx, bx, rowY - 7 * npScale, badgeW, 14 * npScale, 4 * npScale);
-      ctx.fillStyle = badge.bg;
-      ctx.fill();
-      ctx.font = `600 ${Math.round(8.5 * npScale)}px ${CANVAS_FONT_FAMILY}`;
-      ctx.fillStyle = badge.fg;
-      ctx.textAlign = 'center';
-      ctx.fillText(truncateTextToWidth(ctx, badge.text, badgeW - 4), bx + badgeW * 0.5, rowY);
+      if (useStatusDot) {
+        // A small status dot leaves just the bot name (and helper count) visible in a narrow aisle.
+        const color = overlay.status.kind === 'Idle' ? '#8ce9ab' : overlay.status.kind === 'Working' ? '#7dd3fc' : badge.fg;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(bx + badgeW *.5,rowY,3.1*npScale,0,Math.PI*2);
+        ctx.fill();
+      } else {
+        drawRoundedRect(ctx, bx, rowY - 7 * npScale, badgeW, 14 * npScale, 4 * npScale);
+        ctx.fillStyle = badge.bg;
+        ctx.fill();
+        ctx.font = `600 ${Math.round(8.5 * npScale)}px ${CANVAS_FONT_FAMILY}`;
+        ctx.fillStyle = badge.fg;
+        ctx.textAlign = 'center';
+        ctx.fillText(truncateTextToWidth(ctx, badge.text, badgeW - 4), bx + badgeW * 0.5, rowY);
+      }
 
       if (overlay.taskTitle) {
         ctx.font = `400 ${Math.round(9 * npScale)}px ${CANVAS_FONT_FAMILY}`;
@@ -2369,7 +2823,8 @@ export class StageRenderer {
     phase: AtmospherePhase,
     displayTimestampMs: number,
     elapsedSecs: number,
-    filterSet: ReadonlySet<string> | null
+    filterSet: ReadonlySet<string> | null,
+    petalScene = false
   ): void {
     const s = Math.max(0.55, vt.scale);
     orderedBots.forEach((bot, idx) => {
@@ -2381,7 +2836,7 @@ export class StageRenderer {
       const dimmedAlpha = filterSet !== null && !filterSet.has(bot.id) ? 0.24 : 1;
 
       // Steaming coffee mug for Working bots during sunset or night
-      if (bot.status.kind === 'Working' && (phase === 'sunset' || phase === 'night')) {
+      if (!petalScene && bot.status.kind === 'Working' && (phase === 'sunset' || phase === 'night')) {
         const sideSign = desk.workerOffset[0] > 0 ? -1 : 1;
         const mx = sx + sideSign * 30 * s;
         const my = sy - 10 * s;
@@ -2418,7 +2873,7 @@ export class StageRenderer {
       }
 
       // Gentle floating Zzz letters for long-idle bots (Idle >= 5m or Idle at night)
-      if (isBotLongIdle(bot, phase, displayTimestampMs)) {
+      if (!petalScene && isBotLongIdle(bot, phase, displayTimestampMs)) {
         const letters = ['Z', 'z', 'z'] as const;
         ctx.save();
         ctx.textAlign = 'center';
@@ -2788,14 +3243,9 @@ export class StageRenderer {
           screenY: deskScreen[1] - 36 * vt.scale,
         };
       case 'Idle':
-        return {
-          glyph: '☕',
-          bg: 'rgba(81, 56, 31, 0.88)',
-          border: 'rgba(209, 152, 71, 0.85)',
-          fg: '#fef3c7',
-          screenX: deskScreen[0] + xShift,
-          screenY: deskScreen[1] - 32 * vt.scale,
-        };
+        // The old floating coffee badge is decorative. The real coffee machine
+        // and owner hand-off remain available; no idle status icon is needed.
+        return null;
       case 'WaitingAnswer':
         return {
           glyph: '⏳',
@@ -2849,6 +3299,80 @@ export class StageRenderer {
           screenY: deskScreen[1] - 40 * vt.scale,
         };
     }
+  }
+
+  private paintStudioCrewStickers(
+    ctx:CanvasRenderingContext2D, effects:ReturnType<typeof studioCrewEffects>, helpers:ReadonlyMap<string,Rect>,
+    screens:readonly Rect[], obstacles:Rect[],
+    assistants:ReturnType<MotionDirector['studioAssistants']['actors']>, filter:ReadonlySet<string>|null,
+    left:number, top:number, right:number, bottom:number, scale:number, night:boolean,
+  ):void {
+    const byId=new Map(assistants.map(a=>[a.id,a]));
+    const occupied=[...screens,...helpers.values(),...obstacles];
+    for (const effect of effects) {
+      const a=byId.get(effect.id), b=helpers.get(effect.id);
+      if (!effect.sticker || effect.alpha<=0 || !a || !b || filter && !filter.has(a.parentBotId)) continue;
+      const [x,y,w]=b;
+      const cx=x+w/2;
+      ctx.save();
+      const fontPx=Math.max(8,Math.round(9*scale));
+      ctx.font=`650 ${fontPx}px ${CANVAS_FONT_FAMILY}`;
+      const options=[effect.chatter,undefined];
+      let found:{rect:Rect;text?:string}|undefined;
+      for(const text of options) {
+        const ww=text ? ctx.measureText(text).width+10*scale : 16*scale, hh=15*scale;
+        for(const [dx,dy] of [[0,-10],[15,-11],[-15,-11],[0,-17],[25,-4],[-25,-4],[27,-17],[-27,-17]]) {
+          const r:Rect=[cx+dx*scale-ww/2,y+dy*scale-hh/2,ww,hh];
+          if(r[0]<left+2 || r[1]<top+2 || r[0]+ww>right-2 || r[1]+hh>bottom-2 ||
+              occupied.some(o=>rectOverlapArea(o,r)>.03)) continue;
+          found={rect:r,text};break;
+        }
+        if(found) break;
+      }
+      if(found) {
+        const [sx,sy,ww,hh]=found.rect, cxx=sx+ww/2, cy=sy+hh/2;
+        ctx.globalAlpha*=effect.alpha*.9*a.alpha;
+        drawRoundedRect(ctx,sx,sy,ww,hh,Math.min(5*scale,hh/2));
+        ctx.fillStyle=effect.sticker==='check'?'#244538':effect.sticker==='warning'?'#694431':'#302d36';
+        ctx.fill();
+        ctx.strokeStyle=effect.sticker==='check'?'#97c79a':night?'#e0b97e':'#a98e6d';
+        ctx.lineWidth=night ? 1 : .75; ctx.stroke();
+        if(found.text) {
+          ctx.fillStyle='#f7e5ce';
+          ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(found.text,cxx,cy+.25);
+        } else this.paintCrewGlyph(ctx,effect.sticker,cxx,cy,scale);
+        obstacles.push(found.rect);occupied.push(found.rect);
+      }
+      ctx.restore();
+    }
+  }
+
+  private paintCrewGlyph(ctx:CanvasRenderingContext2D, glyph:CrewSticker,x:number,y:number,scale:number):void {
+    ctx.save();
+    ctx.translate(x,y);ctx.scale(scale,scale);
+    ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=1.5;
+    ctx.strokeStyle=glyph==='check'?'#b5eed1':'#f5d7a6';
+    ctx.fillStyle=glyph==='heart'?'#f0a3ad':'#f5d7a6';
+    ctx.beginPath();
+    if(glyph==='typing'||glyph==='wait'){
+      for(const p of [-3.1,0,3.1]){ctx.moveTo(p+.75,.3);ctx.arc(p,.3,.75,0,Math.PI*2);}
+      ctx.fill();
+    } else if(glyph==='check'){
+      ctx.moveTo(-3,.0);ctx.lineTo(-.7,2.1);ctx.lineTo(3.8,-2.4);ctx.stroke();
+    } else if(glyph==='sparkle'){
+      ctx.moveTo(0,-4);ctx.lineTo(1.05,-1);ctx.lineTo(4,0);ctx.lineTo(1,1);
+      ctx.lineTo(0,4);ctx.lineTo(-1,1);ctx.lineTo(-4,0);ctx.lineTo(-1,-1);ctx.closePath();ctx.fill();
+    } else if(glyph==='heart'){
+      ctx.moveTo(0,3.6);ctx.bezierCurveTo(-9,-2.3,-2.9,-6.1,0,-2.2);
+      ctx.bezierCurveTo(2.9,-6.1,9,-2.3,0,3.6);ctx.fill();
+    } else if(glyph==='think'){
+      ctx.arc(-.7,-1,2.2,0,Math.PI*2);ctx.stroke();
+      ctx.beginPath();ctx.arc(2.3,2.8,.8,0,Math.PI*2);ctx.fill();
+    } else {
+      ctx.moveTo(0,-3.3);ctx.lineTo(0,.9);ctx.stroke();
+      ctx.beginPath();ctx.arc(0,3.2,.65,0,Math.PI*2);ctx.fill();
+    }
+    ctx.restore();
   }
 
   private paintLandmark(
@@ -3237,11 +3761,16 @@ export class StageRenderer {
     scale: number,
     facing: Facing,
     ownerTag: string,
-    uiScale: number
+    uiScale: number,
+    turn=0,
+    light=1,
   ): void {
     const s = Math.max(0.55, scale);
     const dir = facing === 'Left' ? -1 : 1;
     ctx.save();
+    ctx.save();
+    if(light!==1)ctx.filter=`brightness(${light.toFixed(2)})`;
+    if(turn){ctx.translate(fx,fy);ctx.rotate(turn);ctx.translate(-fx,-fy);}
     // Crisp pixel-style Owner Avatar (navy coat, warm face, headset/crown badge)
     // Legs / shoes
     ctx.fillStyle = '#1e293b';
@@ -3288,6 +3817,7 @@ export class StageRenderer {
     ctx.lineWidth = 1 * s;
     ctx.stroke();
 
+    ctx.restore();
     // YOU / 나 micro-tag
     ctx.font = `700 ${Math.round(9.5 * uiScale)}px ${CANVAS_FONT_FAMILY}`;
     const tagW = Math.max(28 * uiScale, ctx.measureText(ownerTag).width + 10 * uiScale);
@@ -3314,7 +3844,8 @@ export class StageRenderer {
     botDesks: ReadonlyMap<string, { x: number; y: number; workerOffset: [number, number] }>,
     rpgProfiles: Readonly<Record<string, BotRpgProfile>> | undefined,
     elapsedSecs: number,
-    filterSet: ReadonlySet<string> | null
+    filterSet: ReadonlySet<string> | null,
+    traveling: ReadonlyMap<string, DeskCoordinate>
   ): void {
     if (!rpgProfiles) return;
     const s = Math.max(0.55, vt.scale);
@@ -3324,11 +3855,12 @@ export class StageRenderer {
       if (propId === 'none') return;
       const desk = botDesks.get(bot.id);
       if (!desk) return;
-      const [sx, sy] = designToScreen(vt, desk.x, desk.y);
+      const carry = traveling.get(bot.id);
+      const [sx, sy] = designToScreen(vt, carry?.x ?? desk.x, carry?.y ?? desk.y);
       // Place prop on opposite side of the desk from workerOffset & coffee mug
       const sideSign = desk.workerOffset[0] > 0 ? 1 : -1;
       const px = sx + sideSign * 31 * s;
-      const py = sy - 11 * s;
+      const py = sy - (carry ? 31 : 11) * s;
       const dimmedAlpha = filterSet !== null && !filterSet.has(bot.id) ? 0.24 : 1;
 
       ctx.save();
@@ -3505,6 +4037,9 @@ export class StageRenderer {
 
   dispose(): void {
     this.destroyed = true;
+    this.cancelScreenWake();
+    this.petalWeather.dispose();
+    this.reduceStudioMotion?.removeEventListener?.('change',this.handleScreenMotionPreference);
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
