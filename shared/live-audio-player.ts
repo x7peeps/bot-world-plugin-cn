@@ -1,4 +1,4 @@
-import {REPLY_LINES} from './i18n-live-office.ts';
+import {REPLY_LINES,approvedLivePreset} from './i18n-live-office.ts';
 import type {LiveLocale,LiveVoiceBridge,ReplyKind} from './live-office-model.ts';
 import {isDaluWav} from './live-wav.ts';
 
@@ -6,7 +6,7 @@ export type ApprovedVoiceTemplate=Readonly<{locale:LiveLocale;kind:ReplyKind}>;
 export type LocalWaveSource=(approved:ApprovedVoiceTemplate,signal:AbortSignal)=>Promise<Uint8Array|null>;
 export function matchApprovedVoice(body:string):ApprovedVoiceTemplate|null{
   for(const [locale,rows] of Object.entries(REPLY_LINES)){
-    for(const [kind,text] of Object.entries(rows))if(text===body)return {locale:locale as LiveLocale,kind:kind as ReplyKind};
+    for(const [kind,text] of Object.entries(rows))if(text===body&&approvedLivePreset(locale,kind)===body)return {locale:locale as LiveLocale,kind:kind as ReplyKind};
   }
   return null;
 }

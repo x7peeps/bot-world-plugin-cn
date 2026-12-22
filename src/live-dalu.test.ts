@@ -15,7 +15,7 @@ const signal=()=>new AbortController().signal;
 const template={locale:'zh-CN',kind:'thanks'} as const;
 
 test('Dalu uses only fixed loopback and static acknowledged template, WAV PCM 24kHz and ephemeral memoization',async()=>{
-  for(const values of Object.values(REPLY_LINES))for(const text of Object.values(values))assert.ok(Array.from(text).length<=60);
+  for(const values of Object.values(REPLY_LINES))for(const text of Object.values(values))assert.ok(text.length<=40);
   const trace:unknown[]=[];
   const mock:LocalFetch=async(url,init)=>{trace.push([url,init.method,init.redirect,init.body]);return init.method==='GET'?health():voice();};
   const dalu=new DaluSpeech(mock);
@@ -89,4 +89,12 @@ test('playback accepts only approved local WAV, and revokes it when the owner cl
   c.abort();
   assert.equal(await first,false);
   assert.deepEqual(trace,['read fixture','local URL','play','pause','load','revoked']);
+});
+
+test('the speech adapter rejects requests smuggling arbitrary reply text in a template token',async()=>{
+  let calls=0;
+  const speech=new DaluSpeech(async()=>{calls++;return new Response(null,{status:400});});
+  const smuggled={locale:'zh-CN',kind:'feedback',text:'字'.repeat(50)} as const;
+  assert.equal(await speech.speakApproved(smuggled,signal()),null);
+  assert.equal(calls,0);
 });

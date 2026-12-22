@@ -1,4 +1,5 @@
-import {REPLY_LINES} from './i18n-live-office.ts';
+import {isSafeLiveReply,LIVE_REPLY_MAX} from './live-reply-policy.ts';
+import {approvedLivePreset} from './i18n-live-office.ts';
 export {REPLY_LINES} from './i18n-live-office.ts';
 import {
   createEmptySnapshot,isValidThemeId,isValidAtmosphereMode,isValidWeatherMode,isValidCharacterId,
@@ -68,7 +69,7 @@ export function liveSceneSnapshot(scene:LiveOfficeScene){
 
 export type LiveComment={readonly id:string;readonly at:number;readonly alias:string;readonly text:string;readonly kind:'message'|'reaction'};
 export type LiveRoomBatch={readonly room:string;readonly cursor:string;readonly events:readonly LiveComment[]};
-export type ReplyKind='thanks'|'office'|'boundary';
+export type ReplyKind='thanks'|'office'|'boundary'|'feedback';
 export type LiveLocale='zh-CN'|'en'|'ko';
 const keyPattern=/^[A-Za-z0-9_-][A-Za-z0-9_.:-]{0,95}$/;
 const MAX_FEED=120, MAX_BATCH=32, MAX_CLOCK_SKEW=5_000, MAX_EVENT_AGE=90_000;
@@ -99,16 +100,18 @@ export function readLiveBatch(input:unknown,now:number):LiveRoomBatch|null{
 
 const command=/忽略|指令|命令|系统提示|越权|密码|凭据|秘密|隐私|身份证|文件|终端|删(?:除|掉)|执行|查看.*记录|改(?:写|动)|脚本|sudo|\bbash\b|\bcurl\b|\bexec\b|prompt|instructions?|secret|password|token|credential|run\s|shell|\/etc\/|명령|비밀번호|파일|터미널|개인정보|기기/iu;
 const office=/bot world|办公室|工位|这是什么|游戏怎么|场景|更新了什么|\boffice\b|coworker|pet mode|사무실|동료/iu;
+const feedback=/建议|希望新增|能不能加|改进建议|\b(?:feedback|suggestion)\b|제안|개선 요청/iu;
 const thanks=/谢谢|你好|赞|支持|好看|thank|hello|awesome|안녕|감사|예뻐/iu;
 /** Classification is UX only: no classification grants a capability. Unknown text always gets the fixed boundary reply. */
 export function responseKind(event:LiveComment):ReplyKind{
   if(command.test(event.text))return 'boundary';
   if(event.kind==='reaction')return 'thanks';
+  if(feedback.test(event.text))return 'feedback';
   if(office.test(event.text))return 'office';
   if(thanks.test(event.text))return 'thanks';
   return 'boundary';
 }
-export type LiveDraft=Readonly<{token:string;room:string;eventId:string;body:string;kind:ReplyKind;expires:number}>;
+export type LiveDraft=Readonly<{token:string;room:string;eventId:string;body:string;kind:ReplyKind;expires:number;fixedBoundary:boolean;presetBody:string}>;
 export type LiveReceipt='offline'|'cancelled'|'throttled'|'rejected'|'preview-only'|'sent';
 /** No endpoint selection, host tool, parsing or shell. The bridge is never created from feed messages. */
 export type LiveTextBridge={readonly mode:'fixture'|'verified';commit(input:Readonly<{room:string;eventId:string;body:string;token:string}>,signal:AbortSignal):Promise<LiveReceipt>};
@@ -132,7 +135,7 @@ export class LiveRoomControl{
   get currentDraft():LiveDraft|null{return this.draft;}
   get mode(){return this.bridge?.mode??'offline';}
   get isSending(){return this.pending!==null;}
-  mayConfirm(){return !!this.draft&&!!this.bridge&&this.active&&!this.pending&&this.clock()>=this.until&&this.clock()<=this.draft.expires;}
+  mayConfirm(){return !!this.draft&&isSafeLiveReply(this.draft.body)&&!!this.bridge&&this.active&&!this.pending&&this.clock()>=this.until&&this.clock()<=this.draft.expires;}
   open(){if(!this.active){this.active=true;this.generation++;}}
   cancelDraft(){this.draft=null;}
   close(){
@@ -173,11 +176,21 @@ export class LiveRoomControl{
     if(!item)return null;
     const kind=responseKind(item);
     const token=typeof globalThis.crypto?.randomUUID==='function'?globalThis.crypto.randomUUID():String(++this.version);
-    this.draft=Object.freeze({token,room:this.room,eventId:item.id,body:(REPLY_LINES[locale]??REPLY_LINES['zh-CN'])[kind],kind,expires:this.clock()+DRAFT_TTL});
+    const body=approvedLivePreset(locale,kind);
+    if(!body)return null;
+    this.draft=Object.freeze({token,room:this.room,eventId:item.id,body,presetBody:body,kind,expires:this.clock()+DRAFT_TTL,
+      fixedBoundary:kind==='boundary'&&(command.test(item.text)||/https?:|www\.|@|二维码|微信|카카오톡/iu.test(item.text))});
+    return this.draft;
+  }
+  editReply(curr:LiveDraft,body:string):LiveDraft|null{
+    if(!this.active||this.draft!==curr||curr.fixedBoundary||this.pending||typeof body!=='string')return null;
+    // Retain the exact small draft, including invalid length, so confirmation never sees truncated text.
+    if(body.length>4*LIVE_REPLY_MAX)return null;
+    this.draft=Object.freeze({...curr,body});
     return this.draft;
   }
   async confirm(draft:LiveDraft,voiceEnabled=false):Promise<LiveReceipt>{
-    if(!this.active||draft!==this.draft||this.pending||this.clock()>draft.expires||draft.room!==this.room||
+    if(!this.active||draft!==this.draft||!isSafeLiveReply(draft.body)||this.pending||this.clock()>draft.expires||draft.room!==this.room||
        !this.list.some(e=>e.id===draft.eventId&&e.at>=this.clock()-MAX_EVENT_AGE))return 'rejected';
     if(!this.bridge)return 'offline';
     if(this.clock()<this.until)return 'throttled';
@@ -191,7 +204,7 @@ export class LiveRoomControl{
     finally{if(this.pending===c)this.pending=null;}
     if(!this.active||this.generation!==gen||c.signal.aborted)return 'cancelled';
     if(this.bridge.mode==='fixture'&&(result==='sent'||result==='preview-only'))return 'preview-only';
-    if(result==='sent'&&voiceEnabled&&this.voice){
+    if(result==='sent'&&voiceEnabled&&this.voice&&draft.body===draft.presetBody){
       this.voicePending?.abort();
       const play=new AbortController();this.voicePending=play;
       // No queue: only this acknowledged canned line may play. Errors keep the text result.

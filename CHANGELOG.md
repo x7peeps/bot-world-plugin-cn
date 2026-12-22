@@ -16,6 +16,10 @@
 - After an hour of genuine idle time, coworkers sleep indefinitely with powered-off monitors until called back by real work.
 - 한 시간 동안 실제 작업이 없으면 화면을 끄고 잠들며 작업이 오면 자리로 돌아옵니다.
 
+- 直播回复、精选问答与语音硬限 49，三语预设最多 40；实时计数，过长或不安全不能确认，绝不自动发送。
+- Live replies are capped at 49 UTF-16 units, with presets capped at 40 and a private live counter. No trimming to fit and no automatic sends.
+- 라이브 답변은 최대 49자, 정형 답변은 40자입니다. 길이를 바로 표시하며 초과 답변을 잘라 보내거나 자동 전송하지 않습니다.
+
 ## 1.5.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
 
 - OBS 旁新增纯办公室直播画面，隐藏名字、任务、气泡和产物；退出先遮黑。保留原 OBS/B。弹幕控台独立、未接入时不读不发。

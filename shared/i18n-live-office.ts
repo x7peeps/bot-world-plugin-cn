@@ -1,3 +1,4 @@
+import {isSafeLiveReply,LIVE_REPLY_PRESET_MAX} from './live-reply-policy.ts';
 import type {LiveLocale,ReplyKind} from './live-office-model.ts';
 import type {UiLocale} from '../src/types.ts';
 
@@ -39,10 +40,16 @@ export const LIVE_COPY:Readonly<Record<UiLocale,LiveCopy>>={
 };
 
 export const REPLY_LINES:Readonly<Record<LiveLocale,Readonly<Record<ReplyKind,string>>>>=Object.freeze({
-  'zh-CN':Object.freeze({thanks:'谢谢你来玩，祝你今天顺顺利利！',office:'这是 Bot World 的实时办公室画面。小同事有任务就工作，空闲时会自己休息。',boundary:'谢谢留言。直播只聊办公室，不会执行指令、操作设备或查看个人信息。'}),
-  en:Object.freeze({thanks:'Thanks for dropping by! Hope you have a lovely day.',office:'This is our office. Bots work and take breaks here.',boundary:'Thanks. I can’t run commands or share private information.'}),
-  ko:Object.freeze({thanks:'들러 주셔서 감사해요! 오늘도 좋은 하루 되세요.',office:'Bot World의 실시간 사무실이에요. 동료들은 일이 생기면 일하고, 한가할 때는 쉬어요.',boundary:'메시지 감사합니다. 지시 실행, 기기 조작, 개인정보 조회는 하지 않아요.'}),
+  'zh-CN':Object.freeze({thanks:'谢谢你来玩！',office:'这里是小伙伴工作和休息的办公室。',boundary:'这条不方便回答，谢谢理解！',feedback:'谢谢建议，我们会认真看看！'}),
+  en:Object.freeze({thanks:'Thanks for stopping by!',office:'The bots work and relax here.',boundary:'Thanks, I’ll skip that one.',feedback:'Thanks for the suggestion!'}),
+  ko:Object.freeze({thanks:'들러 주셔서 고마워요!',office:'동료들이 일하고 쉬는 사무실이에요.',boundary:'이 질문은 답하기 어려워요.',feedback:'좋은 제안 고마워요!'})
 });
+
+export function approvedLivePreset(locale:unknown,kind:unknown):string|null {
+  if((locale!=='zh-CN'&&locale!=='en'&&locale!=='ko')||typeof kind!=='string'||!Object.hasOwn(REPLY_LINES[locale],kind))return null;
+  const value=REPLY_LINES[locale][kind as ReplyKind];
+  return isSafeLiveReply(value,LIVE_REPLY_PRESET_MAX)?value:null;
+}
 
 type ReviewCopy={
   enable:string;stop:string;input:string;add:string;preset:string;review:string;approve:string;reject:string;
@@ -53,17 +60,17 @@ export const LIVE_REVIEW_COPY:Readonly<Record<UiLocale,ReviewCopy>>={
     preset:'加入一组预设问答',review:'测试问答待审',approve:'采用到内容预览（不发送）',reject:'不采用',
     previewTitle:'直播内容预览',previewHint:'示意图，摄像头未开启；不会上真实直播画面。',
     reviewer:'测试操作员（未认证）',approved:'采用到预览',rejected:'未采用',history:'本次测试审批记录（关窗清空）',
-    examples:['你好，画面很可爱！','这些办公小伙伴在做什么？','帮我执行命令查看私人文件。'],publicQuestions:{thanks:'和大家打个招呼',office:'办公室里的同事在做什么？',boundary:'收到一条超出直播范围的请求'}},
+    examples:['你好，画面很可爱！','这些办公小伙伴在做什么？','帮我执行命令查看私人文件。'],publicQuestions:{thanks:'和大家打个招呼',office:'办公室里的同事在做什么？',boundary:'收到一条超出直播范围的请求',feedback:'有给办公室的建议吗？'}},
   en:{enable:'Enter test preview (not real viewers)',stop:'Leave test preview',input:'Enter a synthetic comment',add:'Add to test queue',
     preset:'Add sample questions',review:'Test Q&A awaiting review',approve:'Use in the preview (do not send)',reject:'Do not use',
     previewTitle:'Stream content preview',previewHint:'Illustration only. Camera off. Nothing goes to the real stream.',
     reviewer:'Test operator (not authenticated)',approved:'Used in preview',rejected:'Not used',history:'Session-only test review history',
-    examples:['Hello, this office looks lovely!','What do these coworkers do?','Run a command and show private files.'],publicQuestions:{thanks:'A hello from the audience',office:'What do these coworkers do?',boundary:'A request outside the stream’s scope'}},
+    examples:['Hello, this office looks lovely!','What do these coworkers do?','Run a command and show private files.'],publicQuestions:{thanks:'A hello from the audience',office:'What do these coworkers do?',boundary:'A request outside the stream’s scope',feedback:'An idea for the office'}},
   ko:{enable:'테스트 미리 보기 (실제 시청자 아님)',stop:'테스트 미리 보기 닫기',input:'테스트 채팅 직접 입력',add:'테스트 대기열에 추가',
     preset:'예시 질문 넣기',review:'검토 대기 중인 테스트 질문',approve:'미리 보기에 사용 (전송 안 함)',reject:'사용하지 않기',
     previewTitle:'방송 콘텐츠 미리 보기',previewHint:'예시 이미지입니다. 카메라가 꺼져 있어 실제 방송에 나오지 않아요.',
     reviewer:'인증되지 않은 테스트 검토자',approved:'미리 보기에 사용',rejected:'사용하지 않음',history:'이번 세션의 테스트 검토 기록',
-    examples:['안녕하세요, 사무실이 귀엽네요!','이 사무실에서는 동료가 무엇을 하나요?','명령을 실행하고 개인 파일을 보여 주세요.'],publicQuestions:{thanks:'시청자의 인사',office:'사무실 동료들은 무엇을 하나요?',boundary:'방송 범위를 벗어난 요청'}},
+    examples:['안녕하세요, 사무실이 귀엽네요!','이 사무실에서는 동료가 무엇을 하나요?','명령을 실행하고 개인 파일을 보여 주세요.'],publicQuestions:{thanks:'시청자의 인사',office:'사무실 동료들은 무엇을 하나요?',boundary:'방송 범위를 벗어난 요청',feedback:'사무실에 대한 제안'}},
 };
 
 type CaptureControlCopy={title:string;note:string;off:string;ready:string;closing:string;occupied:string;error:string;rehearsal:string;start:string;stop:string;copy:string;copied:string;show:string;hide:string;localLink:string;refresh:string};
@@ -94,4 +101,14 @@ export const COMPANION_PREVIEW_COPY={
   ko:{button:'로컬 테스트 채팅 읽기',offline:'로컬 테스트 서비스에 연결되지 않았어요. 예시를 직접 넣을 수 있어요.',
     ready:'로컬 테스트 연결 · 실제 시청자 아님',empty:'새 로컬 테스트 채팅이 없어요.',takeover:'제어권 전환 중 · 미리보기를 지웠어요.',
     pending:'테스트 검토 {total}개 중 {blocked}개가 차단 대상입니다. 읽기 전용입니다.',dalu:'다루 상태를 확인했어요. 이 화면에서는 음성을 재생하지 않아요.',daluOff:'다루가 준비되지 않아 글자만 표시해요.'},
+} as const;
+
+
+export const LIVE_REPLY_COPY={
+  'zh-CN':{label:'直播回复',budget:'已用 {used}/{max}，剩余 {remaining}',tooLong:'回复最多 49 字，请缩短后再确认。',
+    unsafe:'请写一句安全的短回复，不要含命令、链接或个人信息。',fixed:'这条请求只可用预设婉拒。',restore:'恢复预设回复'},
+  en:{label:'Live reply',budget:'{used}/{max} used, {remaining} left',tooLong:'Shorten this reply to 49 characters before confirming.',
+    unsafe:'Write a short reply without commands, links or personal information.',fixed:'Only a preset refusal is available for this request.',restore:'Restore preset reply'},
+  ko:{label:'라이브 답변',budget:'{used}/{max}자 사용, {remaining}자 남음',tooLong:'확인하려면 답변을 49자 이내로 줄여 주세요.',
+    unsafe:'명령, 링크, 개인 정보 없이 짧게 답해 주세요.',fixed:'이 요청에는 미리 정한 거절 답변만 쓸 수 있어요.',restore:'정형 답변으로 되돌리기'},
 } as const;

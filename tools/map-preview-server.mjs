@@ -8,12 +8,14 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(process.env.BOT_WORLD_QA_ROOT ?? fileURLToPath(new URL('../', import.meta.url)));
 const html = '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Bot World 地图验证</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/tools/map-preview.css"><canvas></canvas><script type="module" src="/tools/map-preview.ts"></script></html>';
+const replyHtml='<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Bot World Reply QA (mock only)</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/shared/styles.css"><script type="module" src="/tools/live-reply-fixture.ts"></script><body></body></html>';
 const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src blob:; worker-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';";
 const server = createServer(async (req, res) => {
   try {
     const path = decodeURIComponent(new URL(req.url ?? '/', 'http://127.0.0.1').pathname);
+    if (path === '/reply-check/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp }); return res.end(replyHtml); }
     if (path === '/preview/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp }); return res.end(html); }
-    if (!/^\/(assets\/[\w./-]+\.(png|jpg|webp)|(?:shared|src|editor)\/[\w./-]+\.ts|tools\/map-preview\.(?:ts|css)|shared\/vendor\/pdfjs\/pdf(?:\.worker)?\.min\.mjs|shared\/styles\.css|editor\/index\.html)$/.test(path)) {
+    if (!/^\/(assets\/[\w./-]+\.(png|jpg|webp)|(?:shared|src|editor)\/[\w./-]+\.ts|tools\/(?:map-preview\.(?:ts|css)|live-reply-fixture\.ts)|shared\/vendor\/pdfjs\/pdf(?:\.worker)?\.min\.mjs|shared\/styles\.css|editor\/index\.html)$/.test(path)) {
       res.writeHead(404); return res.end('not found');
     }
     const file = resolve(root, '.' + path);

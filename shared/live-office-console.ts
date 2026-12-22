@@ -1,6 +1,7 @@
+import {isSafeLiveReply,LIVE_REPLY_MAX,liveReplyLength} from './live-reply-policy.ts';
 import type {CompanionPreview} from '../src/live-companion-preview.ts';
 import {LiveCaptureControls,type CaptureControlsApi} from './live-capture-controls.ts';
-import {LIVE_COPY,LIVE_REVIEW_COPY,COMPANION_PREVIEW_COPY} from './i18n-live-office.ts';
+import {LIVE_COPY,LIVE_REVIEW_COPY,COMPANION_PREVIEW_COPY,LIVE_REPLY_COPY,approvedLivePreset} from './i18n-live-office.ts';
 import {displayText,LiveRoomControl,type LiveDraft,type LiveReceipt} from './live-office-model.ts';
 import type {UiLocale} from '../src/types.ts';
 
@@ -119,15 +120,19 @@ export class OfficeLiveConsole{
     if(events.length&&this.room.ingest({version:1,room:'local-preview',cursor:'batch-'+(++this.sequence),events}))this.render();
   }
   private reviewLocal(draft:LiveDraft,accepted:boolean){
-    if(!this.testing)return;
+    if(!this.testing||!isSafeLiveReply(draft.body))return;
     const item=this.room.feed.find(e=>e.id===draft.eventId);
     if(!item)return;
     this.reviews.unshift({at:Date.now(),original:item.text,reply:draft.body,accepted});
     this.reviews=this.reviews.slice(0,20);
-    if(accepted){this.lastApproved={kind:draft.kind,reply:draft.body};this.options.onRehearsalCue?.(draft.kind);}
+    if(accepted){
+      this.lastApproved={kind:draft.kind,reply:draft.body};
+      // The independent test HUD accepts reviewed presets only, never a freeform private answer.
+      this.options.onRehearsalCue?.(approvedLivePreset(this.locale,draft.kind)===draft.body?draft.kind:null);
+    }
   }
   private async approve(draft:LiveDraft,event:MouseEvent){
-    if(!event.isTrusted||document.hidden||!this.dialog.open||this.companion?.takeover||!this.room.mayConfirm())return;
+    if(!event.isTrusted||document.hidden||!this.dialog.open||this.companion?.takeover||!isSafeLiveReply(draft.body)||!this.room.mayConfirm())return;
     const gen=this.generation;const request=this.room.confirm(draft,this.voice);
     this.render();
     const result=await request;
@@ -182,7 +187,7 @@ export class OfficeLiveConsole{
     for(const entry of this.room.feed){
       const row=node('li'),alias=node('strong',entry.alias||s.anonymous),text=node('p',entry.text||s.reaction);
       // Deliberately never emit anchors or markup for user-controlled strings.
-      const preview=button(s.preview,()=>{this.status=null;const draft=this.room.preview(entry.id,this.locale);this.render();if(draft)this.dialog.querySelector<HTMLElement>('[data-live-draft] button')?.focus();});
+      const preview=button(s.preview,()=>{this.status=null;const draft=this.room.preview(entry.id,this.locale);this.render();if(draft)this.dialog.querySelector<HTMLElement>(draft.fixedBoundary?'[data-live-confirm]':'[data-live-reply]')?.focus();});
       row.append(alias,text,preview);feed.append(row);
     }
     if(!this.room.feed.length)feed.append(node('li',s.empty));
@@ -190,12 +195,64 @@ export class OfficeLiveConsole{
     const draft=this.room.currentDraft;
     if(draft){
       const review=node('section');review.dataset.liveDraft='1';
-      const intro=node('h3',s.preview),answer=node('p',draft.body);answer.className='bw-live-answer';
+      const copy=LIVE_REPLY_COPY[this.locale];
+      const intro=node('h3',s.preview);
+      const editor=node('input');editor.type='text';editor.value=draft.body;editor.maxLength=LIVE_REPLY_MAX;
+      editor.autocomplete='off';editor.spellcheck=false;editor.id='bw-live-reply-editor';
+      editor.dataset.liveReply='1';editor.className='bw-live-answer';editor.readOnly=draft.fixedBoundary;
+      editor.setAttribute('aria-describedby','bw-live-reply-counter bw-live-reply-notice');
+      const label=node('label',copy.label);label.htmlFor=editor.id;
+      const budget=node('p');budget.id='bw-live-reply-counter';budget.dataset.liveReplyBudget='1';budget.setAttribute('role','status');
+      const notice=node('p');notice.id='bw-live-reply-notice';notice.dataset.liveReplyNotice='1';notice.setAttribute('role','status');
       const cancel=button(s.cancel,()=>{this.room.cancelDraft();this.render();});
-      const confirm=node('button',this.testing?q.approve:s.confirm);confirm.type='button';confirm.disabled=!this.room.mayConfirm();
-      confirm.addEventListener('click',e=>void this.approve(draft,e));
-      review.append(intro,answer,cancel,confirm);
-      if(this.testing)review.append(button(q.reject,()=>{this.reviewLocal(draft,false);this.room.cancelDraft();this.render();}));
+      const confirm=node('button',this.testing?q.approve:s.confirm);
+      confirm.type='button';confirm.dataset.liveConfirm='1';
+      let attempted=0;
+      const refresh=()=>{
+        const count=Math.max(attempted,liveReplyLength(editor.value)), over=count>LIVE_REPLY_MAX;
+        const safe=!over&&isSafeLiveReply(editor.value);
+        budget.textContent=copy.budget.replace('{used}',String(count)).replace('{max}',String(LIVE_REPLY_MAX))
+          .replace('{remaining}',String(Math.max(0,LIVE_REPLY_MAX-count)));
+        notice.textContent=over?copy.tooLong:!safe?copy.unsafe:editor.readOnly?copy.fixed:'';
+        notice.hidden=!notice.textContent;
+        editor.setAttribute('aria-invalid',String(!safe));
+        confirm.disabled=!safe||!this.room.mayConfirm()||this.room.currentDraft?.body!==editor.value||this.companion?.takeover===true;
+      };
+      const update=()=>{
+        attempted=0;
+        const active=this.room.currentDraft;
+        if(active&&!active.fixedBoundary)this.room.editReply(active,editor.value);
+        refresh();
+      };
+      const preventClipping=(event:Event,insert:string|null|undefined)=>{
+        if(editor.readOnly||!insert)return;
+        const a=editor.selectionStart??editor.value.length,b=editor.selectionEnd??a;
+        const intended=editor.value.slice(0,a)+insert+editor.value.slice(b);
+        if(liveReplyLength(intended)>LIVE_REPLY_MAX){
+          event.preventDefault();attempted=liveReplyLength(intended);refresh();
+        }
+      };
+      editor.addEventListener('beforeinput',e=>preventClipping(e,e.data??e.dataTransfer?.getData('text/plain')));
+      editor.addEventListener('paste',e=>preventClipping(e,e.clipboardData?.getData('text/plain')));
+      editor.addEventListener('drop',e=>preventClipping(e,e.dataTransfer?.getData('text/plain')));
+      editor.addEventListener('input',update);
+      confirm.addEventListener('click',e=>{
+        refresh();
+        const exact=this.room.currentDraft;
+        if(!confirm.disabled&&exact&&exact.body===editor.value)void this.approve(exact,e);
+      });
+      const restore=button(copy.restore,()=>{
+        const preset=approvedLivePreset(this.locale,draft.kind);
+        if(!preset||editor.readOnly)return;
+        editor.value=preset;update();editor.focus();
+      });
+      restore.hidden=draft.fixedBoundary;
+      refresh();
+      review.append(intro,label,editor,budget,notice,cancel,confirm,restore);
+      if(this.testing)review.append(button(q.reject,()=>{
+        const active=this.room.currentDraft;if(active)this.reviewLocal(active,false);
+        this.room.cancelDraft();this.render();
+      }));
       layout.append(review);
     }
     if(this.options.voiceAvailable&&this.room.mode==='verified'){

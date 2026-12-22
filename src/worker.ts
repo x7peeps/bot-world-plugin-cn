@@ -1,3 +1,4 @@
+import {approvedLivePreset} from '../shared/i18n-live-office.ts';
 import {privateRecordCatalog,privateRecordClip} from './record-local-library.ts';
 import {CompanionPreviewReader} from './live-companion-preview.ts';
 import {fileURLToPath} from 'node:url';
@@ -1876,7 +1877,7 @@ export class BotWorldWorkerController {
         if(!canControlCapture(ctx?.panel)||ctx.panel.id!==this.capturePanelId||!this.captureRehearsal||
           this.captureOutput?.status().phase!=='ready'||!input||Object.keys(input).length!==1)return false;
         if(input.kind===null){this.captureCue=null;return true;}
-        if(input.kind!=='thanks'&&input.kind!=='office'&&input.kind!=='boundary')return false;
+        if(!approvedLivePreset(this.currentLiveProjection().locale,input.kind))return false;
         // The only local writable HUD is explicitly marked rehearsal and uses preset safe IDs.
         this.captureCue={kind:input.kind,expiresAt:Date.now()+18_000,scope:'rehearsal'};
         return true;

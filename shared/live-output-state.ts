@@ -1,4 +1,4 @@
-import {LIVE_REVIEW_COPY,REPLY_LINES} from './i18n-live-office.ts';
+import {LIVE_REVIEW_COPY,approvedLivePreset} from './i18n-live-office.ts';
 import {safeOfficeScene,type LiveOfficeScene,type ReplyKind} from './live-office-model.ts';
 import type {UiLocale} from '../src/types.ts';
 
@@ -12,7 +12,6 @@ export type CaptureCue={readonly kind:ReplyKind;readonly expiresAt:number;readon
 export type CaptureState={readonly version:1;readonly locale:UiLocale;readonly scene:LiveOfficeScene;
   readonly feed:CaptureLink;readonly cue:CaptureCue|null;readonly rehearsal:boolean};
 const isObj=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
-const allowed=new Set<ReplyKind>(['thanks','office','boundary']);
 export const CAPTURE_TOKEN_PATTERN=/^[a-f0-9]{48}$/;
 export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false):CaptureState{
   const v=isObj(raw)?raw:{},c=isObj(v.cue)?v.cue:null;
@@ -21,14 +20,14 @@ export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false):
   const rehearsal=rehearsalAllowed&&v.rehearsal===true;
   let cue:CaptureCue|null=null;
   if(c&&(c.scope==='verified'&&feed==='connected'||rehearsal&&c.scope==='rehearsal')&&
-    typeof c.kind==='string'&&allowed.has(c.kind as ReplyKind)&&typeof c.expiresAt==='number'&&
+    approvedLivePreset(locale,c.kind)!==null&&typeof c.expiresAt==='number'&&
     Number.isSafeInteger(c.expiresAt)&&c.expiresAt>now&&c.expiresAt<=now+CAPTURE_HUD_MS){
     cue={kind:c.kind as ReplyKind,expiresAt:c.expiresAt,scope:c.scope as CaptureCue['scope']};
   }
   return {version:1,locale,scene:safeOfficeScene(v.scene),feed,cue,rehearsal};
 }
 export function publicHud(cue:CaptureCue,locale:UiLocale){
-  return {question:LIVE_REVIEW_COPY[locale].publicQuestions[cue.kind],answer:REPLY_LINES[locale][cue.kind]};
+  return {question:LIVE_REVIEW_COPY[locale].publicQuestions[cue.kind],answer:approvedLivePreset(locale,cue.kind)??''};
 }
 /** Transport loss is never an excuse to show stale work or send again. */
 export function idleOfflineScene(previous:LiveOfficeScene):LiveOfficeScene{

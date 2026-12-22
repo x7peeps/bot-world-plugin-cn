@@ -1,7 +1,8 @@
 import {createHash} from 'node:crypto';
 import {DALU_WAV_MAX,isDaluWav} from '../shared/live-wav.ts';
 export {isDaluWav} from '../shared/live-wav.ts';
-import {REPLY_LINES,type LiveLocale,type ReplyKind} from '../shared/live-office-model.ts';
+import type {LiveLocale,ReplyKind} from '../shared/live-office-model.ts';
+import {approvedLivePreset} from '../shared/i18n-live-office.ts';
 
 const HEALTH='http://127.0.0.1:8771/health';
 const SPEECH='http://127.0.0.1:8771/tts';
@@ -55,10 +56,10 @@ export class DaluSpeech{
     }catch{return false;}
   }
   async speakApproved(template:ApprovedTemplate,signal:AbortSignal):Promise<Uint8Array|null>{
-    if(signal.aborted||this.active||this.clock()<this.holdUntil||
-       !Object.hasOwn(REPLY_LINES,template?.locale)||!Object.hasOwn(REPLY_LINES[template.locale],template?.kind))return null;
-    const text=REPLY_LINES[template.locale][template.kind];
-    if(Array.from(text).length>60)return null;
+    if(signal.aborted||this.active||this.clock()<this.holdUntil||!template||typeof template!=='object'||
+      Array.isArray(template)||Object.keys(template).length!==2)return null;
+    const text=approvedLivePreset(template?.locale,template?.kind);
+    if(!text)return null;
     const key=createHash('sha256').update(text).digest('hex');
     const hit=this.cache.get(key);
     if(hit){this.cache.delete(key);this.cache.set(key,hit);return hit.slice();}

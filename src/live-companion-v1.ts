@@ -1,3 +1,4 @@
+import {isSafeLiveReply} from '../shared/live-reply-policy.ts';
 import {displayText,type LiveRoomBatch} from '../shared/live-office-model.ts';
 import {scrubAll} from './redact.ts';
 
@@ -129,8 +130,10 @@ export function decodePendingQa(raw:unknown,preview:boolean):readonly PrivateQaR
     const row=obj(value);
     if(!row||typeof row.id!=='string'||!ID.test(row.id)||row.status!=='pending'||row.isPreview!==preview||
       (preview?row.source!=='preview_test'&&row.source!=='manual_input':row.source!=='douyin_ax')||!Array.isArray(row.riskTags))return [];
-    const question=privateText(row.rawQuestion,160),suggestedAnswer=privateText(row.suggestedAnswer,120);
+    const question=privateText(row.rawQuestion,160);
     if(!question)return [];
-    return [{id:row.id,question,suggestedAnswer,isPreview:preview,shouldReject:row.riskTags.length>0||BLOCK.test(question)||BLOCK.test(suggestedAnswer)}];
+    const suggestedAnswer=isSafeLiveReply(row.suggestedAnswer)?row.suggestedAnswer:'';
+    return [{id:row.id,question,suggestedAnswer,isPreview:preview,
+      shouldReject:row.riskTags.length>0||!suggestedAnswer||BLOCK.test(question)||BLOCK.test(suggestedAnswer)}];
   });
 }

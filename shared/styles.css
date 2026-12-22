@@ -2917,3 +2917,8 @@ html.light .bw-rpg-level-pill {
 .bw-record-preview ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));padding:0;gap:6px;list-style:none}
 .bw-record-preview button{background:#41372b;border:1px solid #766147;border-radius:8px;padding:6px 9px;color:inherit;cursor:pointer;text-align:left;width:100%}
 .bw-record-preview button:focus-visible{outline:2px solid #ffdaa0;outline-offset:2px}
+
+.bw-live-console [data-live-reply] { box-sizing:border-box;display:block;width:100%;min-height:36px;margin:6px 0;color:#eafaef; }
+.bw-live-console [data-live-reply-budget],.bw-live-console [data-live-reply-notice] { margin:4px 0 9px;font-size:.86em; }
+.bw-live-console [data-live-reply-notice] { color:#f4d09e; }
+.bw-live-console [data-live-reply][aria-invalid="true"] { border-color:#ffb887; }

@@ -31,6 +31,8 @@ The gym supports two independently animated seats per exercise; your avatar can 
 
 Coworkers without work for one hour sleep with the monitor off until real work returns.
 
+Live replies are at most 49 UTF-16 units; presets are at most 40. Confirmation remains manual.
+
 
 ## 1.5.0 · Live Mode
 
