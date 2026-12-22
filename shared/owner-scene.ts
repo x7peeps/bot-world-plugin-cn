@@ -5,9 +5,12 @@ export const OWNER_DESK_FOOT = [700, 108] as const;
 export type OwnerDeskAction = 'sit' | 'smoke' | 'drink' | 'phone';
 
 const ink = '#172039', brass = '#edaa46', gold = '#ffe485', skin = '#ffd595';
-function pixels(ctx: CanvasRenderingContext2D) {
+// Colour the small pixel primitives directly. A canvas filter per pixel box
+// forces a separate compositing pass on software-rendered WebViews.
+function pixels(ctx: CanvasRenderingContext2D, light=1) {
   return (color: string, x: number, y: number, w: number, h: number) => {
-    ctx.fillStyle = color;
+    ctx.fillStyle = light===1 || color[0]!=='#' ? color : color.replace(/[0-9a-f]{2}/gi,
+      channel=>Math.min(255,Math.round(parseInt(channel,16)*light)).toString(16).padStart(2,'0'));
     ctx.fillRect(Math.round(x), Math.round(y), w, h);
   };
 }
@@ -18,8 +21,7 @@ export function paintOwnerDesk(ctx: CanvasRenderingContext2D, fx: number, fy: nu
   ctx.save();
   ctx.translate(fx, fy);
   ctx.scale(scale, scale);
-  if (light !== 1) ctx.filter = 'brightness(' + light + ')';
-  const box = pixels(ctx);
+  const box = pixels(ctx, light);
   const t = Math.floor(elapsedMs / 100) / 10;
   const lift = Math.min(1, Math.max(0, .5 + Math.cos(t * 1.4) * .95));
   const bob = Math.round(Math.sin(t * 2));

@@ -1620,7 +1620,8 @@ export class StageRenderer {
       if(dimmed)ctx.globalAlpha*=.24;
       if(petalNight){
         const light=.76+petalLocalWarmth(x,y)*.26+bouncedLight(x,y);
-        ctx.filter=`brightness(${light.toFixed(2)}) saturate(.93)`;
+        // Avoid a separate filter pass for every key, line and highlight.
+        ctx.globalAlpha*=Math.min(1,light);
       }
     };
     const drawOrnaments=(carried:boolean)=>{
@@ -3968,7 +3969,7 @@ export class StageRenderer {
     const dir = facing === 'Left' ? -1 : 1;
     ctx.save();
     ctx.save();
-    if(light!==1)ctx.filter=`brightness(${light.toFixed(2)})`;
+    if(light!==1)ctx.globalAlpha*=Math.min(1,light);
     if(turn){ctx.translate(fx,fy);ctx.rotate(turn);ctx.translate(-fx,-fy);}
     // Crisp pixel-style Owner Avatar (navy coat, warm face, headset/crown badge)
     // Legs / shoes
