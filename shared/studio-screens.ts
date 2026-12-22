@@ -211,6 +211,7 @@ export function petalMonitorStates(
   reduced: boolean,
   playback: readonly StudioScreenPlayback[] = [],
   locked?: ReadonlySet<string>,
+  sleepOff?: ReadonlySet<string>,
 ): PetalMonitorState[] {
   if (!layout.officeInteractions) return [];
   const tick = Math.floor(Math.max(0, Number.isFinite(clockMs) ? clockMs : 0) / STUDIO_SCREEN_TICK_MS);
@@ -221,7 +222,8 @@ export function petalMonitorStates(
   return layout.officeInteractions.screens.map(screen => {
     const seat = seats.get(screen) ?? null;
     let state: WorkMonitorState = seat && snapshot.runtime.connected ? monitorStateForBot(snapshot.bots[seat]) : 'off';
-    if (seat && state!=='off' && locked?.has(seat)) state='locked';
+    if(seat&&sleepOff?.has(seat))state='off';
+    else if (seat && state!=='off' && locked?.has(seat)) state='locked';
     if (state === 'idle' && playback.some(p => p.seat === seat && p.film !== 'game' && p.film !== 'lock')) {
       state = 'working';
     }

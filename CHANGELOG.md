@@ -12,6 +12,10 @@
 - Two independent places for cycling, yoga, stretching and dumbbells, with private occupancy hints and work preemption.
 - 자전거, 요가, 스트레칭, 아령 운동에 두 자리를 배치했습니다. 시설 목록에서 이용 인원을 확인할 수 있고 업무가 우선입니다.
 
+- 连续空闲一小时进入长睡，沙发分位或工位趴睡、电脑熄屏；真实任务即醒来回座。
+- After an hour of genuine idle time, coworkers sleep indefinitely with powered-off monitors until called back by real work.
+- 한 시간 동안 실제 작업이 없으면 화면을 끄고 잠들며 작업이 오면 자리로 돌아옵니다.
+
 ## 1.5.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
 
 - OBS 旁新增纯办公室直播画面，隐藏名字、任务、气泡和产物；退出先遮黑。保留原 OBS/B。弹幕控台独立、未接入时不读不发。

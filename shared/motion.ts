@@ -1,9 +1,10 @@
+import {LongOfficeSleepClock,LONG_OFFICE_IDLE_MS} from './long-office-sleep.ts';
 import { walkFacing, type WalkFacing } from './walk-facing.ts';
 import { OfficeEncounters, encounterText, type EncounterKey, type Visitor } from './office-encounters.ts';
 import { bindPetalDesks } from './petal-seats.ts';
 import type { PetalFacility, PetalSocial } from './petal-recreation.ts';
 import { DeskMoveDirector } from './desk-moves.ts';
-import { isStudioWorkerLifecycle, StudioAssistants, type StudioParentFrame } from './studio-assistants.ts';
+import { isStudioWorkerLifecycle, studioAssistantIntent, StudioAssistants, type StudioParentFrame } from './studio-assistants.ts';
 import { formatEventSummaries } from '../src/events.ts';
 import { scrubAll } from '../src/redact.ts';
 import {
@@ -23,7 +24,7 @@ import {
 import { type OfficePoint, type OfficeScreen, type ThemeConfig, deskPosition } from './assets-catalog.ts';
 import { tStrings } from './i18n.ts';
 import { officeWalkRoute } from './map-navigation.ts';
-import { OfficeBreaks, deskActivity, idleForOfficeBreak, officeWorkItemOwners, type OfficeBreakSeat } from './office-breaks.ts';
+import { OfficeBreaks, deskActivity, isOfficeVisitAway, idleForOfficeBreak, officeWorkItemOwners, type OfficeBreakSeat } from './office-breaks.ts';
 
 export const MAX_CONCURRENT_WALKERS = 8;
 export const MAX_BUBBLES = 5;
@@ -644,12 +645,18 @@ export class MotionDirector {
   private layoutFingerprint = '';
   private activeWalks: ActiveWalk[] = [];
   private readonly officeBreaks = new OfficeBreaks();
+  private readonly longSleepClock:LongOfficeSleepClock;
+  private dueForSleep:ReadonlySet<string>=new Set();
+  constructor({now=Date.now,sleepAfterMs=LONG_OFFICE_IDLE_MS}:{now?:()=>number;sleepAfterMs?:number}={}){
+    this.longSleepClock=new LongOfficeSleepClock(now,sleepAfterMs);
+  }
   private prioritizeDeskWork = false;
   readonly deskMoves = new DeskMoveDirector();
   readonly studioAssistants = new StudioAssistants();
 
   get officeBreak() { return this.officeBreaks.visual; }
   get officeVisits() { return this.officeBreaks.visuals; }
+  get longSleepingBots(){return this.officeBreaks.sleepingIds;}
   setOfficeAutoActivity(enabled:boolean){this.officeBreaks.setAutomatic(enabled);}
   private breakExclusions = new Set<string>();
   excludeOfficeBreaks(ids: Iterable<string>): void {
@@ -772,6 +779,7 @@ export class MotionDirector {
       const next = StageLayout.fromSnapshot(snapshot, theme, customDeskPositions);
       if (!this.layoutFingerprint.startsWith(room)) {
         this.officeBreaks.reset();
+        this.dueForSleep=new Set();
         this.encounters.reset();
         this.bubbles=this.bubbles.filter(b=>!b.encounter);
       } else {
@@ -810,7 +818,7 @@ export class MotionDirector {
     this.encounters.reset();
     this.nextEncounterScan=0;
     this.ownerSocial=null;
-    this.officeBreaks.reset();
+    this.officeBreaks.reset();this.longSleepClock.reset();this.dueForSleep=new Set();
     this.prioritizeDeskWork = false;
     this.deskMoves.reset();
     this.studioAssistants.reset();
@@ -1136,12 +1144,19 @@ export class MotionDirector {
       for (const key of this.actorQueues.keys()) if (!canWalk(key)) this.actorQueues.delete(key);
       this.actorQueueOrder=this.actorQueueOrder.filter(key=>this.actorQueues.has(key));
     }
-    this.officeBreaks.reconcile(allow, id=>this.canTakeOfficeBreak(snapshot,id,busyItems));
+    this.officeBreaks.reconcile(allow,id=>this.canTakeOfficeBreak(snapshot,id,busyItems,true));
+    const {officeInteractions,botDesks,officeNavigation}=this.layout;
+    if(!allow||!snapshot.runtime.connected||!officeNavigation?.storageDivider||!officeInteractions){this.dueForSleep=new Set();return;}
+    const workers=new Set(Object.values(snapshot.workers).filter(w=>w.parentBotId&&studioAssistantIntent(w)!==null).map(w=>w.parentBotId!));
+    const roster=Array.from(botDesks,([id,d])=>({id,foot:[d.x,d.y] as OfficePoint,screen:d.screen}));
+    this.dueForSleep=this.longSleepClock.reconcile(roster.map(({id})=>({id,lastActivityAt:snapshot.bots[id]?.lastActivityAt??null,
+      eligible:!workers.has(id)&&this.canTakeOfficeBreak(snapshot,id,busyItems,true)})));
+    this.officeBreaks.syncLongSleep(this.dueForSleep,roster,officeInteractions);
   }
 
-  private canTakeOfficeBreak(snapshot: WorldSnapshot, id: string, busyItems?:ReadonlySet<string>): boolean {
+  private canTakeOfficeBreak(snapshot: WorldSnapshot, id: string, busyItems?:ReadonlySet<string>, allowSleeper=false): boolean {
     const actorKey = `bot:${id}`;
-    return Object.hasOwn(snapshot.bots, id) && !this.breakExclusions.has(id) && idleForOfficeBreak(snapshot.bots[id], snapshot,busyItems) &&
+    return (allowSleeper||!this.dueForSleep.has(id)) && Object.hasOwn(snapshot.bots, id) && !this.breakExclusions.has(id) && idleForOfficeBreak(snapshot.bots[id], snapshot,busyItems) &&
       !this.actorQueues.has(actorKey) && !this.activeWalks.some((w) => w.actorKey === actorKey);
   }
 
@@ -1164,7 +1179,7 @@ export class MotionDirector {
     const visitors:Visitor[]=[];
     const eligible=(id:string)=>!this.deskMoves.frame(id) && idleForOfficeBreak(snapshot.bots[id],snapshot,busyItems);
     for (const v of this.officeVisits) {
-      if (!eligible(v.botId) || deskActivity(v.kind)) continue;
+      if (!eligible(v.botId) || v.longSleep || v.waking || deskActivity(v.kind)) continue;
       if (v.phase==='action' ? v.time<.3 || v.progress>.9 : v.time<.4 || v.progress>.95) continue;
       visitors.push({id:v.botId,at:v.position,activity:v.phase==='action'&&v.kind!=='window'&&v.kind!=='records'?v.kind:'walk'});
     }
@@ -1281,7 +1296,7 @@ export class MotionDirector {
       };
     }
     const visit = actorKey.startsWith('bot:') ? this.officeBreaks.visualFor(actorKey.slice(4)) : null;
-    if (visit && !deskActivity(visit.kind)) {
+    if(visit&&isOfficeVisitAway(visit)){
       return {
         footX: visit.position[0], footY: visit.position[1],
         yBobPx: visit.phase === 'action' ? 0 : -Math.abs(Math.sin(visit.time * 19)) * 3,

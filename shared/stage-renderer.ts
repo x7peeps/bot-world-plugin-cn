@@ -18,7 +18,7 @@ import { petalFacilityDrop, resolvePetalDrop,type DeskPlacement } from './petal-
 import { petalFacilityAt, type PetalFacility } from './petal-recreation.ts';
 import {paintPetalFacilities,paintPetalFacilityAction,paintPetalFacilityHints,paintPetalSocial} from './petal-recreation-paint.ts';
 import { fitnessPose, paintFitness, maskIdleGrip } from './fitness-motion.ts';
-import {deskActivity,type OfficeBreakVisual} from './office-breaks.ts';
+import {deskActivity,isOfficeVisitAway,type OfficeBreakVisual} from './office-breaks.ts';
 import { paintPetalScreenSpill, PETAL_GLASS_PATH, PETAL_WEATHER_MS, PetalWindowWeather,
   petalBackground, petalLocalWarmth, petalScreenSpillStrength, showsPetalWindows } from './petal-atmosphere.ts';
 import type { StudioScreenPlayback } from './studio-screens.ts';
@@ -629,8 +629,8 @@ export class StageRenderer {
     input.motion.studioAssistants.sync(input.snapshot, input.motion.layout, this.allowsStudioDeskProps(input));
     input.motion.deskMoves.reconcile(input.motion.layout.botDesks, input.customDeskPositions,
       this.desktopDisplays(input,theme), this.allowsDesktopMotion(input), this.deskDropIntent, petal);
-    input.motion.syncOfficeBreak(input.snapshot, this.allowsOfficeBreaks(input, Boolean(theme.officeInteractions)));
     input.motion.reserveStudioFacility(petal?(input.officeLife?.party?.kind==='game'?'arcade':input.ownerAvatar?.facility):undefined, petal?input.ownerAvatar?.facilitySlot:undefined);
+    input.motion.syncOfficeBreak(input.snapshot, this.allowsOfficeBreaks(input, Boolean(theme.officeInteractions)));
     if(!petal||!input.ownerAvatar?.roaming)input.motion.ownerSocial=null;
     const screensEnabled = this.allowsStudioScreens(input);
     this.studioScreens.sync(input.snapshot, screensEnabled);
@@ -1409,7 +1409,8 @@ export class StageRenderer {
     const { snapshot, motion, redactMode, selectedBotId, botAppearances } = input;
     const layout = motion.layout;
     const officeVisits = this.allowsOfficeBreaks(input, Boolean(theme.officeInteractions)) ? motion.officeVisits.filter(v=>!this.dragCandidate?.isDragging||this.dragCandidate.botId!==v.botId) : [];
-    const officeBreak = officeVisits.filter(v=>deskActivity(v.kind));
+    const officeBreak=officeVisits.filter(v=>deskActivity(v.kind)&&!v.longSleep&&!v.waking);
+    const longSleep=motion.longSleepingBots;
     const life=petalScene?input.officeLife:undefined;
     const social=life?.frame;
     const host=social?.owner;
@@ -1652,7 +1653,7 @@ export class StageRenderer {
       // Use the displayed pose, including a held drag, social activities,
       // handoffs and desk moves. Custom avatar images still occupy their seat.
       if (desk.screen && (isDraggingBot || pose.isWalking || guest ||
-          (visit && !deskActivity(visit.kind)) ||
+          (visit && isOfficeVisitAway(visit)) ||
           Math.hypot(pose.footX-desk.x, pose.footY-desk.y)>2)) awaySeats.add(bot.id);
       const monitorSeat = Boolean(desk.screen && !input.customBackground && !pose.isWalking && !isDraggingBot);
 
@@ -2142,8 +2143,9 @@ export class StageRenderer {
     if (this.allowsStudioScreens(input)) {
       const screenClock = performance.now();
       const reducedScreens = Boolean(this.reduceStudioMotion?.matches);
+      const quietScreens=new Set([...awaySeats,...longSleep]);
       const animations = this.studioScreens.playback(layout, studioActors, officeBreak, screenClock,
-        reducedScreens,awaySeats).filter(p=>!petalScene || p.seat!==null);
+        reducedScreens,quietScreens).filter(p=>!petalScene || p.seat!==null);
       const atlas = animations.length ? this.loadImage(STUDIO_SCREEN_ATLAS) : null;
       if (atlas) {
         if (petalNight) petalFilms = animations;
@@ -2155,7 +2157,7 @@ export class StageRenderer {
       }
       if (petalScene) {
         const locked = this.studioScreens.lockedSeats(layout,snapshot,awaySeats,animations,screenClock);
-        const monitors = petalMonitorStates(layout, snapshot, screenClock, reducedScreens, animations, locked)
+        const monitors = petalMonitorStates(layout, snapshot, screenClock, reducedScreens, animations, locked,longSleep)
           .filter(m => !atlas || !animations.some(p => p.seat !== null && p.seat === m.seat && (p.film === 'game' || (!holiday && p.film === 'lock'))));
         paintPetalMonitors(ctx, monitors, vt, cssW, cssH, filterSet, {
           holiday,
@@ -2166,7 +2168,7 @@ export class StageRenderer {
           vt.originX+(x+w)*vt.scale>0 && vt.originY+(y+h)*vt.scale>0 && w*vt.scale>=3 && h*vt.scale>=2);
       }
     } else if (petalScene) {
-      paintPetalMonitors(ctx, petalMonitorStates(layout, snapshot, 0, true), vt, cssW, cssH);
+      paintPetalMonitors(ctx, petalMonitorStates(layout, snapshot, 0, true,[],undefined,longSleep), vt, cssW, cssH);
     }
     paintBreak('below');
     drawDisplayShelves();

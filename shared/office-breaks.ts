@@ -41,6 +41,8 @@ export type OfficeBreakSeat = { id: string; foot: OfficePoint; screen?: OfficeSc
 type RunningBreak = {
   // One companion can warm up on nearby equipment while waiting for the bike.
   nextBike?: boolean;
+  longSleep?:boolean;
+  waking?:boolean;
   automatic?:boolean;
   departureDelay?:number;
   speed: number;
@@ -67,6 +69,8 @@ export type OfficeBreakVisual = {
   time: number;
   progress: number;
   manual?: boolean;
+  longSleep?:boolean;
+  waking?:boolean;
   /** 0 when carried, 1 when the keepsake is resting beside the facility. */
   cargoProgress?: number;
   position: OfficePoint;
@@ -74,6 +78,9 @@ export type OfficeBreakVisual = {
   screen?: OfficeScreen;
 };
 
+export function isOfficeVisitAway(visit:OfficeBreakVisual):boolean {
+  return !deskActivity(visit.kind)||(visit.longSleep===true||visit.waking===true)&&visit.phase!=='action';
+}
 export function officeWorkItemOwners(snapshot:WorldSnapshot):ReadonlySet<string>{
   const owners=new Set<string>();
   for(const item of Object.values(snapshot.items))if(item.ownerBotId&&(item.status==='in_progress'||item.status==='needs_you'))owners.add(item.ownerBotId);
@@ -152,7 +159,15 @@ export class OfficeBreaks {
   /** Keep a visitor on its current leg. Replan only the remaining trip to the replacement desk. */
   redirectHome(seat: OfficeBreakSeat): boolean {
     const visit = this.running.get(seat.id);
-    if (!visit || deskActivity(visit.kind)) return false;
+    if(!visit)return false;
+    if(visit.longSleep&&visit.kind==='nap'){
+      visit.desk=seat.foot;visit.screen=seat.screen;
+      if(visit.phase==='action'){visit.path=[seat.foot];visit.distance=0;return true;}
+      const path=petalWalkRoute(this.frame(visit).position,seat.foot);
+      if(!path)return false;
+      visit.path=path;visit.distance=pathLength(path);visit.time=0;return true;
+    }
+    if(deskActivity(visit.kind)&&!visit.waking)return false;
     const inbound = visit.phase==='inbound';
     const origin = inbound ? this.frame(visit).position : visit.path.at(-1)!;
     const route = petalWalkRoute(origin,seat.foot);
@@ -176,7 +191,9 @@ export class OfficeBreaks {
       return;
     }
     this.enabled = true;
-    for (const id of this.running.keys()) if (!canAct(id)) this.cancelFor(id);
+    for(const [id,visit] of this.running)if(!canAct(id)&&!visit.waking){
+      if(!visit.longSleep||!this.wakeSleeper(visit))this.cancelFor(id);
+    }
   }
 
   private freeSlot(kind: PetalFacility|'window'|'records', g: OfficeInteractions, id: string) {
@@ -184,12 +201,60 @@ export class OfficeBreaks {
     const busy = new Set<number>();
     if(this.reservedByOwner===kind&&isSharedFitness(kind))busy.add(this.ownerSlot??0);
     for (const v of this.running.values()) {
-      if (v.botId === id) continue;
+      if(v.botId===id||v.waking)continue;
       if (kind === 'cycle' && v.nextBike) return -1;
       // Hold the landing until the departing bot has cleared its first steps.
       if (v.kind === kind && (v.phase !== 'inbound' || v.time < .35)) busy.add(v.slot ?? 0);
     }
     return (kind==='window'?PETAL_WINDOW_PAUSES:kind==='records'?[RECORD_VISIT_POSITION]:facilitySeats(kind,g)).findIndex((_,i)=>!busy.has(i));
+  }
+
+  isLongSleeper(id:string){return this.running.get(id)?.longSleep===true;}
+  get sleepingIds(){return new Set([...this.running.values()].filter(x=>x.longSleep).map(x=>x.botId));}
+
+  private wakeSleeper(a:RunningBreak){
+    const origin=this.frame(a).position;
+    const route=petalWalkRoute(origin,a.desk);
+    if(!route||route.length<2)return false;
+    a.path=[...route].reverse();a.distance=pathLength(route);a.inboundOffset=0;
+    a.phase='inbound';a.time=0;a.longSleep=false;a.waking=true;
+    a.nextBike=false;a.returnPath=undefined;a.departureDelay=0;
+    return true;
+  }
+
+  syncLongSleep(wanted:ReadonlySet<string>,seats:readonly OfficeBreakSeat[],decor:OfficeInteractions){
+    if(!this.enabled)return;
+    if(!wanted.size&&![...this.running.values()].some(x=>x.longSleep||x.waking))return;
+    const live=new Set(seats.map(s=>s.id));
+    for(const [id,r] of this.running){
+      if(!live.has(id)){this.running.delete(id);continue;}
+      if(r.longSleep&&!wanted.has(id)&&!this.wakeSleeper(r))this.running.delete(id);
+    }
+    for(const seat of seats){
+      if(!wanted.has(seat.id)||this.isLongSleeper(seat.id))continue;
+      const origin=this.visualFor(seat.id)?.position??seat.foot;
+      const couch=facilitySeats('sofa',decor);
+      const busy=new Set([...this.running.values()].filter(v=>v.botId!==seat.id&&v.kind==='sofa'&&!v.waking&&
+        (v.phase!=='inbound'||v.time<.35)).map(v=>v.slot??0));
+      // Reserve the original host cushion for the owner. Nearby bots go to the
+      // other two cushions; everybody else powers down at their own desk.
+      let slot=-1;
+      if(this.reservedByOwner!=='sofa')for(const i of [0,2]){
+        const p=couch[i];
+        if(p&&!busy.has(i)&&Math.hypot(origin[0]-p[0],origin[1]-p[1])<=850){slot=i;break;}
+      }
+      let kind:'sofa'|'nap'=slot<0?'nap':'sofa';
+      let target=slot<0?seat.foot:couch[slot];
+      let path=petalWalkRoute(origin,target);
+      if(!path||!petalWalkRoute(target,seat.foot)){
+        kind='nap';slot=-1;target=seat.foot;path=petalWalkRoute(origin,target);
+      }
+      if(!path)continue;
+      const distance=pathLength(path);
+      this.running.set(seat.id,{botId:seat.id,kind,slot:Math.max(0,slot),longSleep:true,
+        time:0,distance,path,speed:WALK_SPEED,desk:seat.foot,screen:seat.screen,
+        phase:distance>EPS?'outbound':'action'});
+    }
   }
 
   dropAt(kind: PetalFacility, seat: OfficeBreakSeat, decor: OfficeInteractions, bot: BotState, snapshot?: WorldSnapshot): boolean {
@@ -293,7 +358,7 @@ export class OfficeBreaks {
   }
 
   get visual(): OfficeBreakVisual | null {
-    const first = this.at('arcade') ?? this.running.values().next().value;
+    const first=this.at('arcade')??[...this.running.values()].find(v=>!v.longSleep&&!v.waking)??this.running.values().next().value;
     return first ? this.frame(first) : null;
   }
 
@@ -313,8 +378,8 @@ export class OfficeBreaks {
       ? { position: a.path.at(-1) ?? a.desk, heading: a.kind==='window'?'Up' as const:a.kind==='records'?'Right' as const:'Left' as const }
       : pathPosition(a.phase === 'outbound' ? a.path : [...a.path].reverse(), a.time * a.speed - (a.inboundOffset ?? 0));
     return {
-      botId: a.botId, slot: a.slot, kind: a.kind, phase: a.phase, time, manual, cargoProgress,
-      progress: duration > EPS ? Math.min(1, time / duration) : 1,
+      botId: a.botId, slot: a.slot, kind: a.kind, phase: a.phase, time, manual, cargoProgress,longSleep:a.longSleep,waking:a.waking,
+      progress: a.longSleep&&action ? .55 : duration > EPS ? Math.min(1, time / duration) : 1,
       ...p, screen: a.screen,
     };
   }
@@ -331,6 +396,7 @@ export class OfficeBreaks {
       else this.settling.set(id, remaining-dt);
     }
     for (const a of this.running.values()) {
+      if(a.longSleep&&a.phase==='action'){a.time=(a.time+dt)%12;continue;}
       if(a.departureDelay){
         const waiting=Math.min(dt,a.departureDelay);
         a.departureDelay-=waiting;
@@ -348,7 +414,7 @@ export class OfficeBreaks {
         const limit = a.phase === 'action' ? OFFICE_BREAK_DURATION[a.kind] + (a.manualStatus ? 2 * CARGO_SECONDS : 0) : a.distance / a.speed;
         if (a.time + EPS < limit) break;
         a.time = Math.max(0, a.time - limit);
-        if (a.phase === 'outbound') a.phase = 'action';
+        if (a.phase === 'outbound') {a.phase='action';if(a.longSleep)break;}
         else if (a.phase === 'action' && (a.distance > EPS || a.returnPath)) {
           if (a.nextBike && this.switchToBike(a,interactions)) continue;
           a.phase = 'inbound';
@@ -365,11 +431,12 @@ export class OfficeBreaks {
     }
 
     this.untilNext = Math.max(0, this.untilNext - dt);
-    if (!this.auto || this.untilNext > EPS || this.running.size >= MAX_OFFICE_BREAKS) return;
+    const regular=Array.from(this.running.values()).filter(a=>!a.longSleep&&!a.waking).length;
+    if (!this.auto || this.untilNext > EPS || regular >= MAX_OFFICE_BREAKS) return;
     this.untilNext = .6; // Retry empty or occupied rooms at a bounded rate.
     const seats = eligibleSeats().filter(s=>!this.settling.has(s.id));
     const available = seats.filter(s=>!this.running.has(s.id));
-    const count = Math.min(WAVE_SIZE, MAX_OFFICE_BREAKS-this.running.size, available.length);
+    const count = Math.min(WAVE_SIZE, MAX_OFFICE_BREAKS-regular, available.length);
     if (!count) return;
     let started = 0;
     // Launch together. On a group outing use adjacent seats for the first

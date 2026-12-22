@@ -132,7 +132,9 @@ if (crewEnabled) {
 }
 snapshot.capturedAt = query.has('hour') ? new Date(2026,11,21,Number(query.get('hour'))||0,0).getTime() : Date.now();
 snapshot.runtime.connected = true;
-const motion = new MotionDirector();
+const clockOrigin=Date.now();
+let fakeOfficeClock=clockOrigin;
+const motion=new MotionDirector(showcase==='long-sleep'?{now:()=>fakeOfficeClock}:undefined);
 motion.syncLayout(snapshot, theme);
 motion.banterEnabled = false;
 const requestedScene = query.get('scene');
@@ -595,6 +597,40 @@ async function cueShowcase(kind:string) {
       }
       throw Error('Not all members of the first wave reached their destinations');
     }});
+    return;
+  }
+  if(kind==='long-sleep'){
+    for(const [i,id] of snapshot.botOrder.entries()){
+      snapshot.bots[id].lastActivityAt=clockOrigin-(i%3===0?3_600_000:300);
+      if(i%3===0)qaStatus(id,false);
+      else if(i%4===0)qaStatus(id,true);
+    }
+    motion.setOfficeAutoActivity(false);
+    const step=motion.step.bind(motion);
+    for(let n=0;n<100;n++)step(.10,snapshot,theme,undefined,true);
+    if(motion.longSleepingBots.size<5||!(motion.officeVisits.some(v=>v.kind==='sofa'&&v.longSleep)))throw Error('Expected sofa and desk sleepers');
+    motion.step=()=>{};
+    const screenFilm=(id:string)=>{
+      const coords=motion.layout.botDesks.get(id)?.screen;
+      if(!coords)return null;
+      const ratio=Math.min(canvas.clientWidth/1376,canvas.clientHeight/768);
+      const ox=(canvas.clientWidth-1376*ratio)/2,oy=(canvas.clientHeight-768*ratio)/2;
+      return displayTiles.find(x=>Math.abs(x.x-(ox+coords[0]*ratio))<3&&Math.abs(x.y-(oy+coords[1]*ratio))<3)?.film??null;
+    };
+    Object.assign(window,{
+      qaLongSleep:()=>({asleep:[...motion.longSleepingBots],sofa:motion.officeVisits.filter(v=>v.kind==='sofa'&&v.longSleep).map(v=>({id:v.botId,slot:v.slot})),
+        desk:motion.officeVisits.filter(v=>v.kind==='nap'&&v.longSleep).map(v=>v.botId),
+        screenWork:displayTiles.map(v=>v.film),sleepFilms:[...motion.longSleepingBots].map(screenFilm)}),
+      qaWake:()=>{
+        const visit=motion.officeVisits.find(v=>v.longSleep&&v.kind==='sofa')!;
+        const id=visit.botId;
+        qaStatus(id,true);motion.syncOfficeBreak(snapshot,true);
+        const waking=motion.officeVisits.find(v=>v.botId===id)?.waking===true;
+        for(let n=0;n<100;n++)step(.10,snapshot,theme,undefined,true);
+        renderer.update(input);
+        return {id,waking,atDesk:!motion.officeVisits.some(v=>v.botId===id),workScreen:screenFilm(id)??null};
+      },
+    });
     return;
   }
   if(kind==='record-idle'){

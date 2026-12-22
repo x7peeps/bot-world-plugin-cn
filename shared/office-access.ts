@@ -164,7 +164,8 @@ export class OfficeMapAccess {
    this.heading.textContent=t.title;this.close.setAttribute('aria-label',t.close);this.close.textContent='×';
    this.chosenBot.n.textContent=t.bot;this.chosenSeat.n.textContent=t.seat;this.chosenFacility.n.textContent=t.facility;
    this.view.textContent=t.openBot;this.go.textContent=t.go;this.stop.textContent=t.stop;
-   this.note.hidden=state.writable;this.note.textContent=t.readOnly;
+   const sleeping=state.visits?.some(v=>v.botId===state.selected&&v.longSleep);
+   this.note.hidden=state.writable&&!sleeping;this.note.textContent=sleeping?t.sleeping:t.readOnly;
    const bots=state.botOptions.map(o=>({value:o.id,label:o.label}));
    choiceOptions(this.bot,bots.length?bots:[{value:'',label:t.none}],state.selected??'');
    this.botPicker.sync();
@@ -174,9 +175,10 @@ export class OfficeMapAccess {
    ].join(' · ')})),String(seats.find(c=>c.state==='current')?.slot??0));
    const geometry=state.theme.officeInteractions;
    const facilities=officeFacilityChoices(state.ownerFacility,state.botFacilities??state.botFacility).map(c=>{
-     if(!geometry||!isSharedFitness(c.id))return {...c,label:t[c.state]};
+     const sleepingSofa=c.id==='sofa'&&state.visits?.some(v=>v.kind==='sofa'&&v.longSleep);
+     if(!geometry||!isSharedFitness(c.id)&&!sleepingSofa)return {...c,label:t[c.state]};
      const seats=facilitySeats(c.id,geometry);
-     const used=new Set((state.visits??[]).filter(v=>v.kind===c.id&&(v.phase!=='inbound'||v.time<.35)).map(v=>v.slot??0)).size;
+     const used=new Set((state.visits??[]).filter(v=>v.kind===c.id&&!v.waking&&(v.phase!=='inbound'||v.time<.35)).map(v=>v.slot??0)).size;
      const self=state.ownerFacility===c.id;
      const occupied=Math.min(seats.length,used+Number(self));
      const status=self?'current':occupied>=seats.length?'occupied':'available';

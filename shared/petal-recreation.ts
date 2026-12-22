@@ -50,6 +50,14 @@ export function requestOfficeFacility(
     motion.reserveStudioFacility(kind,slot);
     return 'started';
   }
+  if(kind==='sofa'&&motion.officeVisits.some(v=>v.kind==='sofa'&&v.longSleep)){
+    const slots=facilitySeats(kind,g);
+    const busy=new Set(motion.officeVisits.filter(v=>v.kind===kind&&!v.waking&&(v.phase!=='inbound'||v.time<.35)).map(v=>v.slot??0));
+    const slot=[1,0,2].find(i=>slots[i]&&!busy.has(i));
+    if(slot===undefined)return 'occupied';
+    if(!owner.visitFacility(kind,slots[slot],slot,()=>motion.reserveStudioFacility()))return 'unavailable';
+    motion.reserveStudioFacility(kind,slot);return 'started';
+  }
   if(petalFacilityBusy(owner.facility,motion.officeVisits.map(v=>v.kind),kind))return 'occupied';
   if(kind==='arcade' && motion.officeVisits.some(v=>v.kind==='arcade' && v.slot===1 && v.phase!=='inbound'))return 'occupied';
   if(!owner.visitFacility(kind,petalOwnerFoot(g,kind)))return 'unavailable';

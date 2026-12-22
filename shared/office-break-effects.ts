@@ -22,6 +22,8 @@ export function officeBreakActorMotion(a: OfficeBreakVisual, sharing=false): Act
     const sip = Math.sin(Math.PI * clamp((p - .49) / .32));
     return { slide: -3 * blend, rise: 3 * sip, turn: -.08 * sip, squash: 1 };
   }
+  if(a.longSleep&&a.kind==='nap')return {slide:2,rise:-1,turn:-.23,squash:.83+.018*breath};
+  if(a.longSleep&&a.kind==='sofa')return {slide:0,rise:23,turn:(a.slot===2?.28:-.34)+.016*breath,squash:.86};
   if (a.kind === 'sofa' && sharing) {
     const lean = a.slot===1 ? 1 : a.slot===2 ? -1 : 0;
     return { slide: 0, rise: 25*blend, turn: (.22*lean+.035*breath)*blend, squash: 1-(.14-.03*breath)*blend };
@@ -139,14 +141,14 @@ export function paintOfficeBreakProps(
     const n=2+Math.sin(t*1.4);
     ctx.fillRect(wx-n,wy-.65,n*2,1.3);ctx.fillRect(wx-.65,wy-n,1.3,n*2);
     ctx.fillRect(wx-9,wy+12,2,2);ctx.fillRect(wx+11,wy-7,1.6,1.6);
-  } else if (a.kind === 'nap' && layer === 'above') {
+  } else if ((a.kind==='nap'||a.longSleep&&a.kind==='sofa') && layer==='above') {
     if (p > .25 && p < .84) {
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (let n = 0; n < 3; n++) {
         const climb = (t * .98 + n / 3) % 1;
         ctx.font = `700 ${8 + climb * 8}px system-ui,sans-serif`;
         ctx.fillStyle = `rgba(218,236,255,${Math.sin(climb * Math.PI) * .9 * blend})`;
-        ctx.fillText('z', x + 17 + climb * 16, y - 43 - climb * 20);
+        ctx.fillText('z', x + 17 + climb * 16, y - (a.kind==='sofa'?61:43) - climb * 20);
       }
     } else if (p >= .84) {
       ellipse(ctx, x + 17, y - 56, 2.5, 2.5, `rgba(255,224,149,${blend})`);
