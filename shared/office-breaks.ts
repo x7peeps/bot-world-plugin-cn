@@ -89,8 +89,11 @@ export function officeWorkItemOwners(snapshot:WorldSnapshot):ReadonlySet<string>
 export function idleForOfficeBreak(bot: BotState | undefined, snapshot?: WorldSnapshot, busyItems?:ReadonlySet<string>): boolean {
   if (!bot || bot.paused || bot.status.kind !== 'Idle' || bot.currentTool ||
       bot.activeWorkerCount || bot.needsYouCount) return false;
-  // Orca can retain the last chat title as a display fallback when no task is running.
-  if (bot.currentTaskTitle && !(snapshot && bot.homeChatId)) return false;
+  // Normalization can keep the title of a previous chat, and the privacy view
+  // adds a display label even for Idle bots. Once Orca has synced the actual
+  // statuses and work items, those signals decide eligibility, not this label.
+  // Keep the conservative fallback for partial or standalone data.
+  if (bot.currentTaskTitle && !(snapshot && (snapshot.initialSyncComplete || bot.homeChatId))) return false;
   if(busyItems)return !busyItems.has(bot.id);
   return !snapshot || !Object.values(snapshot.items).some(item =>
     item.ownerBotId === bot.id && (item.status === 'in_progress' || item.status === 'needs_you'));

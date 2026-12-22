@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.6.6",
-  "description": "像素办公室展示 Orca 同事、工作屏、活动与节日。1.6.6 区分 QQ 音乐桥未配置、离线、待机、暂停和播放。只有本机操作界面会显示设置提示；独立采集保持干净。所有本机桥接默认关闭。支持中文、英语和韩语。 / A pixel office for Orca, animated desks, activities and holidays. 1.6.6 gives QQ Music separate setup, offline, idle, paused and playing states. Setup help stays private; capture stays clean. Local bridges are off by default. English, Simplified Chinese and Korean. / Orca 동료의 일과 휴식, 기념일을 담은 픽셀 사무실입니다. 1.6.6은 QQ 뮤직의 설정 및 연결, 대기, 일시 정지와 재생을 구분합니다. 설정 도움말은 조작 창에만 표시되며 브리지는 기본 꺼짐입니다. 영어, 중국어 간체, 한국어를 지원합니다.",
+  "version": "1.6.7",
+  "description": "像素办公室展示 Orca 同事、工作屏、活动与节日。1.6.7 修复普通办公室动画停滞和空闲同事不离座；独立采集保持干净，可选本机桥接默认关闭。支持中文、英语和韩语。 / A pixel office for Orca with working desks, activities and holidays. 1.6.7 restores regular office motion and idle facility visits. Separate capture stays clean; local bridges are off by default. English, Simplified Chinese and Korean. / Orca 동료의 일과 휴식, 기념일을 담은 픽셀 사무실입니다. 1.6.7은 일반 사무실의 느려진 움직임과 유휴 동료의 시설 이용을 개선합니다. 선택형 로컬 브리지는 기본 꺼짐입니다. 영어, 중국어 간체, 한국어를 지원합니다.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",

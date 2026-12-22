@@ -16,7 +16,8 @@ const browser:Driver={
  timer:(callback,delay)=>setTimeout(callback,delay),cancelTimer:handle=>clearTimeout(handle),
 };
 /** One outstanding animation frame and at most one low-rate fallback. Only a
- * live office enables the timer. Whichever arrives first cancels the other;
+ * stage with background rendering enabled requests the timer. Whichever
+ * arrives first cancels the other;
  * late callbacks cannot revive a stopped or revoked source. */
 export class OfficeFrameClock{
  private display:number|null=null;
@@ -34,7 +35,9 @@ export class OfficeFrameClock{
    if(serial!==this.generation)return;
    this.cancel();frame(stamp);
   };
-  this.display=this.d.raf(run);
+  // Use the same monotonic clock for RAF and fallback; an Orca WebView may
+  // deliver an older compositor timestamp after occlusion or a tab switch.
+  this.display=this.d.raf(()=>run(this.d.now()));
   if(keep){
    const clock=useWorker?this.workerClock():null;
    if(clock){

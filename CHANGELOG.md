@@ -2,6 +2,11 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.6.7 — 普通办公室动画 · Regular office motion · 일반 사무실 움직임
+
+- 普通办公室在绘制变慢、窗口切焦后仍按正确时钟推进。不追赶长时间暂停，独立采集的停止与隐私设置不变。 / Regular office motion keeps time through slow frames and focus changes, without jumping after long pauses. Capture Stop and privacy are unchanged. / 일반 사무실에서 화면이 느려지거나 포커스가 바뀌어도 애니메이션 시간이 유지되며, 장시간 중단 뒤 동작이 뛰지 않습니다. 캡처 중지와 개인정보 설정은 그대로입니다.
+- 已同步的空闲同事不再被残留的对话标题困在工位；真任务、工具、助手、待审批和错误仍阻止自动离座。 / A leftover chat title no longer blocks visits by synchronized idle coworkers. Actual tasks, tools, helpers, approvals and errors still prevent automatic breaks. / 이전 대화 제목이 남아 있어도 동기화된 유휴 동료는 시설을 이용합니다. 실제 작업, 도구, 보조 봇, 승인 대기와 오류는 자동 휴식을 계속 막습니다.
+
 ## 1.6.6 — QQ 音乐状态 · QQ Music status · QQ 뮤직 상태
 
 - 唱片机区分未配置、桥离线、待机、暂停和播放；可用鼠标、键盘或触摸查看简短设置提示。独立采集不显示提示、配置或地址；可选桥接仍须主动启用。 / The turntable distinguishes setup, offline, idle, paused and playback. Help is reachable by mouse, keyboard and touch, stays out of capture, and never enables a bridge. / 턴테이블이 미설정, 오프라인, 대기, 일시 정지, 재생을 구분합니다. 마우스, 키보드, 터치로 도움말을 열 수 있으며 캡처에는 나오지 않습니다.

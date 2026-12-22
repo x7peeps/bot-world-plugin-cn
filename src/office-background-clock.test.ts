@@ -30,7 +30,7 @@ test('when display RAF stalls the capture renders without it, one bounded frame 
  assert.deepEqual(frames,[CAPTURE_FALLBACK_MS]);assert.equal(f.raf.size+f.timers.size,0);
  c.schedule(x=>frames.push(x));const deferred=[...f.timers.values()][0];
  c.cancel();deferred();assert.equal(frames.length,1);assert.equal(f.raf.size+f.timers.size,0);
- c.schedule(x=>frames.push(x));[...f.raf.values()][0](215);
+ c.schedule(x=>frames.push(x));f.n(215);[...f.raf.values()][0](13);
  assert.deepEqual(frames,[CAPTURE_FALLBACK_MS,215]);assert.equal(f.timers.size,0);
 });
 test('normal visible office never adds a fallback timer and can cancel the one pending frame',()=>{

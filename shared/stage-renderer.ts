@@ -32,7 +32,7 @@ import { petalFacilityDrop, resolvePetalDrop,type DeskPlacement } from './petal-
 import { petalFacilityAt, type PetalFacility } from './petal-recreation.ts';
 import {paintPetalFacilities,paintPetalFacilityAction,paintPetalFacilityHints,paintPetalSocial} from './petal-recreation-paint.ts';
 import { fitnessPose, paintFitness, maskIdleGrip } from './fitness-motion.ts';
-import {deskActivity,isOfficeVisitAway,type OfficeBreakVisual} from './office-breaks.ts';
+import {deskActivity,idleForOfficeBreak,isOfficeVisitAway,officeWorkItemOwners,type OfficeBreakVisual} from './office-breaks.ts';
 import { paintPetalScreenSpill, PETAL_GLASS_PATH, PETAL_WEATHER_MS, PetalWindowWeather,
   petalBackground, petalLocalWarmth, petalScreenSpillStrength, showsPetalWindows } from './petal-atmosphere.ts';
 import type { StudioScreenPlayback } from './studio-screens.ts';
@@ -422,7 +422,7 @@ export class StageRenderer {
   private reduceStudioMotion: MediaQueryList | null = null;
   private screenWake: ReturnType<typeof setTimeout> | null = null;
   private studioScreenVisible = false;
-  private lastFrameMs = 0;
+  private lastFrameMs: number | null = null;
   private lastIdleAnimRenderMs = 0;
   private animTick = 0;
   private tickAccumulatorMs = 0;
@@ -541,7 +541,7 @@ export class StageRenderer {
   private failOfficeFrame(reason:OfficeFault){
     if(this.destroyed||!this.active||!this.pageVisible)return;
     this.cancelScreenWake();
-    this.frameClock.cancel();
+    this.stopFrameLoop();
     this.recovery.fail(reason,this.lastInput?.locale??'zh-CN');
   }
   private watchBackdrop(loaded:boolean){
@@ -621,7 +621,7 @@ export class StageRenderer {
       this.cancelChristmas();
       this.abortGesture();
       this.cancelScreenWake();
-      this.frameClock.cancel();
+      this.stopFrameLoop();
       return;
     }
     this.resizeCanvas();
@@ -651,7 +651,7 @@ export class StageRenderer {
       this.cancelChristmas();
       this.abortGesture();
       this.cancelScreenWake();
-      this.frameClock.cancel();
+      this.stopFrameLoop();
       return;
     }
     if (!this.destroyed && this.active && this.lastInput) {
@@ -981,12 +981,14 @@ export class StageRenderer {
     if (this.shouldAnimate(this.lastInput)) {
       this.cancelScreenWake();
       if (!this.frameClock.scheduled) {
-        this.lastFrameMs = performance.now();
+        // A draw or IPC update may schedule a new RAF before this call; only
+        // initialize the clock when the simulation really starts or resumes.
+        this.lastFrameMs ??= performance.now();
         this.scheduleOfficeFrame();
       }
       return;
     }
-    this.frameClock.cancel();
+    this.stopFrameLoop();
     // Most screens share the existing stage cadence. A quiet studio with only an active assistant
     // wakes once per film tick while a display is actually visible, never starting a new RAF loop.
     if (!this.active || !this.pageVisible || !this.studioScreenVisible ||
@@ -1005,6 +1007,11 @@ export class StageRenderer {
     }
   }
 
+  private stopFrameLoop(){
+    this.frameClock.cancel();
+    this.lastFrameMs=null;
+  }
+
   private scheduleOfficeFrame(){
     const hidden=!this.windowVisible;
     const timer=this.keepOfficeLive||this.ordinaryBackground;
@@ -1019,14 +1026,14 @@ export class StageRenderer {
   private advanceFrame(nowMs:number):void{
     if (this.destroyed || !this.active || !this.pageVisible || !this.lastInput) return;
     const frameMs=this.captureOutput?.frameMs??(!this.windowVisible&&this.ordinaryBackground&&!this.keepOfficeLive?OFFICE_TAB_FALLBACK_MS-15:0);
-    if(frameMs&&nowMs-this.lastFrameMs<frameMs-2){
-      // Keep the prior simulation timestamp across skipped display refreshes. Calling
-      // ensureAnimationLoopIfNeeded() here would reset it, starving every paced frame.
+    const elapsedMs=nowMs-(this.lastFrameMs??nowMs);
+    if(frameMs&&elapsedMs<frameMs-2){
+      // Preserve the clock across display refreshes skipped by the frame cap.
       if(this.shouldAnimate(this.lastInput))this.scheduleOfficeFrame();
       return;
     }
 
-    const dtMs = Math.max(0, Math.min(this.windowVisible?250:350, nowMs - this.lastFrameMs));
+    const dtMs = Math.max(0, Math.min(this.windowVisible?250:350,elapsedMs));
     this.lastFrameMs = nowMs;
     const dtSecs = dtMs / 1000;
     // Low frame-rate hosts fall back to static resting hands instead of adding
@@ -1706,10 +1713,10 @@ export class StageRenderer {
           [input.ownerAvatar!.x*theme.designSize[0],input.ownerAvatar!.y*theme.designSize[1]];
         out.push({key:'owner',foot:ownerFoot,mayReact:!life?.party&&!input.ownerAvatar?.isMoving,visit:true});
       }
+      const busyItems=officeWorkItemOwners(snapshot);
       for(const id of snapshot.botOrder.slice(0,20)){
         const bot=snapshot.bots[id],desk=layout.botDesks.get(id);
-        if(!bot||!desk||bot.status.kind!=='Idle'||bot.paused||bot.activeWorkerCount>0||bot.needsYouCount>0||
-          bot.currentTaskTitle||bot.currentTool||longSleep.has(id)||life?.party||social?.bots.has(id)||
+        if(!desk||!idleForOfficeBreak(bot,snapshot,busyItems)||longSleep.has(id)||life?.party||social?.bots.has(id)||
           this.dragCandidate?.isDragging&&this.dragCandidate.botId===id)continue;
         const visit=officeVisits.find(v=>v.botId===id);
         if(visit&&(visit.longSleep||visit.waking||visit.kind==='nap'||visit.phase!=='action'))continue;
