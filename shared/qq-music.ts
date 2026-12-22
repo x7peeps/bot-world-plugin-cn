@@ -1,12 +1,13 @@
 import {QQ_MUSIC_COPY} from './i18n-qq-music.ts';
 import {recordText,type RecordPresentation} from './record-player.ts';
-import {isSafeLiveReply} from './live-reply-policy.ts';
+import {isSafeLiveDisplayText,isSafeLiveReply} from './live-reply-policy.ts';
 import type {UiLocale} from '../src/types.ts';
 
 export const QQ_MUSIC_INTERVAL=2000;
 export const QQ_MUSIC_TTL=10_000;
 export const QQ_LYRIC_MAX=40;
 export const QQ_LYRIC_REPEAT_MS=4200;
+const QQ_LYRIC_INPUT_MAX=192;
 const FUTURE_CLOCK=1000, LINE_VISIBLE=3250, TRAIL_MS=2350, LINE_HISTORY=7*24*60*60_000;
 const isoStamp=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/u;
 type LyricTrail=Readonly<{text:string;at:number;opacity:number;rise:number}>;
@@ -20,6 +21,18 @@ const idle=Object.freeze({state:'idle'} as const);
 const paused:QqMusicDisplay=Object.freeze({state:'paused'});
 const row=(v:unknown):Record<string,unknown>|null=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
 const field=(v:unknown,max:number)=>{const t=recordText(v,max);return isSafeLiveReply(t,max)?t:'';};
+/** Scan the complete line first; never keep the prefix of an unsafe line. */
+export function qqLyricText(value:unknown):string {
+ const raw=recordText(value,QQ_LYRIC_INPUT_MAX);
+ if(!isSafeLiveDisplayText(raw,QQ_LYRIC_INPUT_MAX))return '';
+ if(raw.length<=QQ_LYRIC_MAX)return raw;
+ let short='';
+ for(const char of raw){
+  if(short.length+char.length>QQ_LYRIC_MAX-1)break;
+  short+=char;
+ }
+ return short.trimEnd()+'…';
+}
 
 /** Input from one named, trusted transport, never from scene/audience text. A
  * false playing flag without a positive pause marker is not a paused song. */
@@ -38,7 +51,7 @@ export function parseQqMusic(raw:unknown,now:number,expectedSource:string,fixtur
   if(x.ok!==true||x.reason!==null)return offline;
   const title=field(x.title,48);
   if(!title)return offline;
-  const line=field(x.lyricsCurrentLine,QQ_LYRIC_MAX)||null;
+  const line=qqLyricText(x.lyricsCurrentLine)||null;
   return {state:'playing',title,artist:field(x.artist,30),line,lineAt:line?Math.min(now,stamp):null,
     until:Math.min(now,stamp)+QQ_MUSIC_TTL,fixture};
 }
@@ -58,8 +71,8 @@ export function safeQqMusic(raw:unknown,now:number,allowFixture=false):QqMusicDi
   // Freshness belongs to the whole report. Keeping the original line time
   // across heartbeats lets a genuinely unchanged current line drift again.
   const lineAt=typeof x.lineAt==='number'&&Number.isSafeInteger(x.lineAt)&&x.lineAt<=now&&x.lineAt>now-LINE_HISTORY?x.lineAt:null;
-  const line=lineAt===null?null:field(x.line,QQ_LYRIC_MAX)||null;
-  const prior=row(x.trail),text=field(prior?.text,QQ_LYRIC_MAX);
+  const line=lineAt===null?null:qqLyricText(x.line)||null;
+  const prior=row(x.trail),text=qqLyricText(prior?.text);
   const trail=line&&text&&text!==line&&typeof prior?.at==='number'&&Number.isSafeInteger(prior.at)&&
     prior.at<=now&&prior.at>now-TRAIL_MS&&typeof prior.opacity==='number'&&prior.opacity>0&&prior.opacity<=1&&
     typeof prior.rise==='number'&&prior.rise>=0&&prior.rise<=24

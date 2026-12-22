@@ -9,11 +9,10 @@ const blockedEn=/(?:\b(?:https?|ftp|file|mailto)\s*:|\bwww\s*\.|\b(?:sudo|bash|p
 const compactRisk=/(?:https?:\/\/|file:\/\/|www\.|@|\b1[3-9]\d{9}\b)/iu;
 const phoneLike=/(?:\+?\d[ ()+.-]*){7,}/u;
 
-/** Never normalize, trim or truncate a reply to make it eligible.
- * NFKC is used only to inspect obfuscated risk; the confirmed text is unmodified.
- */
-export function isSafeLiveReply(value:unknown,max=LIVE_REPLY_MAX):value is string {
-  if(typeof value!=='string'||liveReplyLength(value)>Math.min(LIVE_REPLY_MAX,max)||!value.trim()||
+/** Scan the whole input against the same lexical policy, before applying
+ * any separate display-only truncation. A live reply still has the strict cap. */
+export function isSafeLiveDisplayText(value:unknown,max:number):value is string {
+  if(typeof value!=='string'||!Number.isSafeInteger(max)||max<1||max>256||liveReplyLength(value)>max||!value.trim()||
     blockedCharacters.test(value)||value.includes('<')||value.includes('>'))return false;
   const normal=value.normalize('NFKC');
   if(blockedCharacters.test(normal))return false;
@@ -22,4 +21,9 @@ export function isSafeLiveReply(value:unknown,max=LIVE_REPLY_MAX):value is strin
   // A joiner counts in the quota, but is only useful inside an emoji sequence.
   if(value.includes('\u200D')&&value.replace(/\p{Extended_Pictographic}[\uFE0E\uFE0F\u{1F3FB}-\u{1F3FF}]*(?:\u200D\p{Extended_Pictographic}[\uFE0E\uFE0F\u{1F3FB}-\u{1F3FF}]*)+/gu,'').includes('\u200D'))return false;
   return true;
+}
+
+/** Replies are never trimmed or truncated to bypass review. */
+export function isSafeLiveReply(value:unknown,max=LIVE_REPLY_MAX):value is string {
+ return isSafeLiveDisplayText(value,Math.min(LIVE_REPLY_MAX,max));
 }

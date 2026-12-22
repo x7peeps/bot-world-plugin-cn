@@ -786,6 +786,8 @@ export type BotState = {
 export type WorkerLiveness = 'Live' | 'Exited' | 'Unverifiable';
 
 export type WorkerState = {
+  /** A current native child session is not an orchestration dispatch. */
+  source?:'native_child';
   dispatchId: string;
   taskId: string | null;
   runId: string | null;

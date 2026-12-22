@@ -8,7 +8,8 @@ const ellipse=(c:CanvasRenderingContext2D,x:number,y:number,rx:number,ry:number,
 };
 function downsize(c:CanvasRenderingContext2D,s:string,max:number){
   if(c.measureText(s).width<=max)return s;
-  for(let n=s.length-1;n>3;n--){const t=s.slice(0,n)+'…';if(c.measureText(t).width<=max)return t;}
+  const whole=Array.from(s);
+  for(let n=whole.length-1;n>3;n--){const t=whole.slice(0,n).join('')+'…';if(c.measureText(t).width<=max)return t;}
   return '…';
 }
 function capsule(c:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,fill:string,stroke?:string){

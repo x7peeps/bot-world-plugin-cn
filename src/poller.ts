@@ -371,17 +371,6 @@ async function pollFastTier(cli: OrcaClient, snapshot: WorldSnapshot): Promise<v
     cli.worktreePs('24h'),
   ]);
 
-  applyInbox(snapshot, inbox);
-  if (snapshot.inboxCursor.needsBackfill) {
-    if (cli.isStopped()) throw new OrcaCliError('stopped', 'Poller stopped');
-    try {
-      const fullInbox = await cli.orchestrationInbox(100);
-      applyInboxBackfill(snapshot, fullInbox);
-    } catch (err) {
-      if (err instanceof OrcaCliError && err.code === 'stopped') throw err;
-    }
-  }
-
   const pages=[firstWorkers], seenCursors=new Set<string>();
   let latest=firstWorkers;
   for(let page=1;page<5;page++){
@@ -398,9 +387,20 @@ async function pollFastTier(cli: OrcaClient, snapshot: WorldSnapshot): Promise<v
   }
   const latestPage=latest.result&&typeof latest.result==='object'?(latest.result as {page?:{hasMore?:unknown}}).page:null;
   const declaredComplete=!latestPage||latestPage.hasMore===false;
-  reconcileWorkerRoster(snapshot,pages,declaredComplete,Date.now());
+  const observedAt=Date.now(),rosterHandles=reconcileWorkerRoster(snapshot,pages,declaredComplete,observedAt);
 
-  applyWorktreePs(snapshot, worktrees);
+  applyInbox(snapshot, inbox);
+  if (snapshot.inboxCursor.needsBackfill) {
+    if (cli.isStopped()) throw new OrcaCliError('stopped', 'Poller stopped');
+    try {
+      const fullInbox = await cli.orchestrationInbox(100);
+      applyInboxBackfill(snapshot, fullInbox);
+    } catch (err) {
+      if (err instanceof OrcaCliError && err.code === 'stopped') throw err;
+    }
+  }
+
+  applyWorktreePs(snapshot,worktrees,observedAt,rosterHandles);
   snapshot.runtime.connected = true;
   snapshot.runtime.reachable = true;
   snapshot.runtime.retryAfterSecs = null;

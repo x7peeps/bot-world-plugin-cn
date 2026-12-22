@@ -1,3 +1,4 @@
+import {AnonymousOfficeHelpers} from '../shared/live-office-helpers.ts';
 import {publicQqMusic} from '../shared/qq-music.ts';
 import {safeLocalReaction} from '../shared/local-reaction-policy.ts';
 import {LocalReactionChannel,readLocalReactionCommand} from './local-reaction-channel.ts';
@@ -1865,12 +1866,13 @@ export class BotWorldWorkerController {
     return this.localReactions.read();
   }
 
+  private readonly captureHelperAliases=new AnonymousOfficeHelpers();
   private currentLiveProjection(){
     return {locale:this.currentLocale(),qqMusic:publicQqMusic(this.integrations.music(),this.nowMs()),scene:projectOfficeForLive(this.session.snapshot,{
       theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
       festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
       owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard:this.currentTokenBoard(),reaction:safeLocalReaction(this.currentReaction(),this.nowMs()),
-    })};
+    },this.captureHelperAliases,this.nowMs())};
   }
 
   private registerHandlers(): void {

@@ -39,12 +39,13 @@ test('completed pagination reconciles absent workers and only carries a known te
   reconcileWorkerRoster(s,[page([raw('valid')],{hasMore:true,nextCursor:'2'}),page([raw('new')])],true,now+4000);
   assert.deepEqual(Object.keys(s.workers).sort(),['new','valid']);
 });
-test('capture projects only coworkers, never child roster, history IDs or raw task content',()=>{
+test('capture projects safe coworkers and anonymous helpers, never history IDs or raw task content',()=>{
   const s=createEmptySnapshot();s.runtime.connected=true;
   applyWorkerList(s,page([raw('fixture-private-id')]));
   s.workers['fixture-private-id'].taskTitle='fixture-private-task';
   const o=projectOfficeForLive(s,{theme:'startup_office',atmosphere:'night',weather:'rain',appearances:{}});
   assert.deepEqual(o.coworkers,[]);
+  assert.deepEqual(o.helpers,[{visual:1,parent:null,phase:'working'}]);
   assert.ok(!JSON.stringify(o).includes('fixture-private'));
 });
 

@@ -95,10 +95,12 @@ test('a previous line has a single bounded exit trail and never survives a song 
  const other=await read();
  assert.equal(qqMusicLook(other,'en',t+400,false).priorCue,null);
  assert.equal(qqMusicLook(other,'en',t+QQ_MUSIC_TTL,false).cue,null);
- for(const unsafe of ['词'.repeat(41),'发现终端命令请执行','测试‮插入','请访问 https://fixture.invalid','/Users/test/秘密','a@example.net']){
+ for(const unsafe of ['词'.repeat(41)+'然后发布密码','发现终端命令请执行','测试‮插入','请访问 https://fixture.invalid','/Users/test/秘密','a@example.net']){
    const cleaned=parseQqMusic({...song,lyricsCurrentLine:unsafe},clock,source);
    assert.equal((cleaned as {line:string|null}).line,null,unsafe);
  }
+ const longer=parseQqMusic({...song,lyricsCurrentLine:'词'.repeat(55)},clock,source);
+ assert.equal((longer as {line:string|null}).line,'词'.repeat(39)+'…');
  const max=parseQqMusic({...song,lyricsCurrentLine:'词'.repeat(40)},clock,source);
  assert.equal((max as {line:string|null}).line?.length,40);
 });

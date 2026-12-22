@@ -503,8 +503,6 @@ function resolveChildParentBot(
   paneToBot: Map<string, string>,
   sessionToBot: Map<string, string>
 ): string | null {
-  const wtBot = asStr(wt.bot);
-  if (wtBot) return wtBot;
   const parentPane = asStr(agent.parentPaneKey);
   if (parentPane && parentPane.length > 0) {
     const found = resolveBotByLink(parentPane, paneToBot, sessionToBot);
@@ -516,13 +514,31 @@ function resolveChildParentBot(
     const found = resolveBotByLink(childOf, paneToBot, sessionToBot);
     if (found) return found;
   }
-  return null;
+  return asBool(wt.botHome) ? asStr(wt.bot) : null;
 }
 
-export function applyWorktreePs(snapshot: WorldSnapshot, env: CliEnvelope<unknown>): void {
+const nativeWorking = new Set(['working','running','active','in_progress','processing','thinking','tool_running','started']);
+const nativeWaiting = new Set(['waiting','queued','pending','starting','blocked','paused','waiting_for_input','waiting_for_approval','needs_you']);
+function childVisualId(value:string):string {
+  // Presentation key only, not a task/terminal identifier. No raw session handle in snapshots.
+  let a=2166136261,b=0x9e3779b9;
+  for(let i=0;i<value.length;i++){const v=value.charCodeAt(i);a=Math.imul(a^v,16777619);b=Math.imul(b^v,1597334677);}
+  return 'native-child-'+(a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0');
+}
+
+export function applyWorktreePs(snapshot: WorldSnapshot, env: CliEnvelope<unknown>,nowMs=Date.now(),rosterHandles:ReadonlySet<string>=new Set()): void {
   applyRuntimeMeta(snapshot, env._meta?.runtimeId ?? null);
   const res = asObj(env.result);
-  if (!res) return;
+  if (!env.ok||!res||!Array.isArray(res.worktrees)){
+    let expired=false;
+    for(const child of Object.values(snapshot.workers)){
+      if(child.source==='native_child'&&isWorkerVisibleOnStage(child)&&!workerStagePresence(child,nowMs)){
+        child.stageExpired=true;expired=true;
+      }
+    }
+    if(expired)recomputeBotStatuses(snapshot,null);
+    return;
+  }
 
   const otherBots = asArray(res.otherBots);
   if (otherBots.length > 0) {
@@ -542,6 +558,7 @@ export function applyWorktreePs(snapshot: WorldSnapshot, env: CliEnvelope<unknow
 
   const parentAgentsByBot = new Map<string, RawObj[]>();
   const childAgentsByTerm = new Map<string, { wt: RawObj; agent: RawObj }>();
+  const explicitChildren:Array<{wt:RawObj;agent:RawObj}>=[];
 
   for (const rawWt of asArray(res.worktrees)) {
     const wt = asObj(rawWt);
@@ -565,6 +582,8 @@ export function applyWorktreePs(snapshot: WorldSnapshot, env: CliEnvelope<unknow
           registerParentAgentLinks(agent, wtBot, paneToBot, sessionToBot);
         }
       } else if (isChildWorkerAgent(agent)) {
+        // A terminal address alone is not a native subagent. Require real lineage.
+        if(asStr(agent.parentPaneKey)||asStr(asObj(agent.activity)?.childOf))explicitChildren.push({wt,agent});
         const addr = asStr(agent.address);
         if (addr) {
           childAgentsByTerm.set(addr, { wt, agent });
@@ -578,7 +597,10 @@ export function applyWorktreePs(snapshot: WorldSnapshot, env: CliEnvelope<unknow
     }
   }
 
+  const supervised=new Set(rosterHandles);
   for (const worker of Object.values(snapshot.workers)) {
+    if(worker.source==='native_child')continue;
+    if(worker.terminalHandle)supervised.add(worker.terminalHandle);
     if (worker.parentBotName === null && worker.worktreeId !== null) {
       const bName = worktreeBot.get(worker.worktreeId);
       if (bName) worker.parentBotName = bName;
@@ -604,7 +626,9 @@ export function applyWorktreePs(snapshot: WorldSnapshot, env: CliEnvelope<unknow
           worker.taskTitle = scrubAll(title);
         }
         const agentState = asStr(agent.state);
-        if (agentState && agentState.length > 0) {
+        // A worktree agent is not allowed to revive a terminal worker whose
+        // authoritative dispatch already completed, exited or expired.
+        if (agentState && agentState.length > 0 && isWorkerVisibleOnStage(worker)) {
           worker.activity = scrubAll(agentState);
         }
         const updatedAt = asNum(agent.updatedAt);
@@ -613,6 +637,49 @@ export function applyWorktreePs(snapshot: WorldSnapshot, env: CliEnvelope<unknow
         }
       }
     }
+  }
+
+  // worktree.ps also lists native child conversations without a dispatch row.
+  // Join only explicit, unambiguous local lineage, not a guessed desk by name.
+  const botByName=new Map<string,BotState|null>();
+  for(const bot of Object.values(snapshot.bots))botByName.set(bot.name,botByName.has(bot.name)?null:bot);
+  const seenNative=new Set<string>();
+  const ordered=explicitChildren.sort((a,b)=>(asNum(b.agent.updatedAt)??0)-(asNum(a.agent.updatedAt)??0));
+  for(const {wt,agent} of ordered){
+    const addr=asStr(agent.address)??'',session=asStr(agent.orcaSessionId)??extractSessionIdFromRef(addr);
+    if(addr.startsWith('term_')||!session||session.length>190||supervised.has(addr)||supervised.has('orca_session_id:'+session))continue;
+    const id=childVisualId(session);
+    if(seenNative.has(id))continue;
+    const parentName=resolveChildParentBot(wt,agent,paneToBot,sessionToBot);
+    const parent=parentName?botByName.get(parentName):null;
+    if(!parent)continue;
+    const previous=safeGet(snapshot.workers,id);
+    if(previous&&previous.source!=='native_child')continue;
+    const state=(asStr(agent.state)??'').trim().toLowerCase().replace(/[ -]+/g,'_');
+    const updatedAt=asNum(agent.updatedAt);
+    const current:WorkerState={
+      source:'native_child',dispatchId:id,taskId:null,runId:null,parentBotId:parent.id,parentBotName:parent.name,
+      provider:'orca',model:null,workerState:state,dispatchStatus:'dispatched',terminalState:'active',
+      terminalHandle:null,worktreeId:null,liveness:'Unverifiable',activity:state,
+      toolName:null,taskTitle:null,updatedAt,
+      stageUnverifiedSince:previous?.stageUnverifiedSince??nowMs,
+    };
+    if(nativeWorking.has(state)||nativeWaiting.has(state)){
+      if(workerStagePresence(current,nowMs)){
+        safeSet(snapshot.workers,id,current);seenNative.add(id);
+      }else if(previous){
+        // Keep a bounded lease tombstone while the same row is advertised.
+        // Repeated reports with no timestamp cannot re-enter every hour.
+        current.stageExpired=true;safeSet(snapshot.workers,id,current);seenNative.add(id);
+      }
+    }else if(previous&&isWorkerVisibleOnStage(previous)&&/^(?:done|finished|completed|succeeded|failed|error|exited|closed|terminated)$/.test(state)){
+      // Preserve a witnessed completion for the normal diff, never cold history.
+      if(state==='exited'||state==='closed'||state==='terminated')current.liveness='Exited';
+      safeSet(snapshot.workers,id,current);seenNative.add(id);
+    }
+  }
+  for(const [id,worker] of Object.entries(snapshot.workers)){
+    if(worker.source==='native_child'&&!seenNative.has(id))safeDelete(snapshot.workers,id);
   }
 
   resolveWorkerParents(snapshot);
@@ -661,6 +728,7 @@ export function applyWorkerList(snapshot: WorldSnapshot, env: CliEnvelope<unknow
       (livenessObj ? asNum(livenessObj.observedAt) : null);
 
     const existing=safeGet(snapshot.workers,dispatchId);
+    if(existing?.source==='native_child')continue;
     const runId=asStr(raw.runId);
     const previous=existing&&(!runId||!existing.runId||runId===existing.runId)?existing:undefined;
     const nowMs=batch?.nowMs??Date.now();
@@ -700,14 +768,22 @@ export function applyWorkerList(snapshot: WorldSnapshot, env: CliEnvelope<unknow
 
 /** Reconcile only complete and valid pages. Network/backfill gaps do not
  * manufacture job completions or remove genuinely active waiting workers. */
-export function reconcileWorkerRoster(snapshot:WorldSnapshot,pages:readonly CliEnvelope<unknown>[],complete:boolean,nowMs:number):void{
-  const seen=new Set<string>();
-  for(const env of pages)applyWorkerList(snapshot,env,{seen,nowMs});
+export function reconcileWorkerRoster(snapshot:WorldSnapshot,pages:readonly CliEnvelope<unknown>[],complete:boolean,nowMs:number):ReadonlySet<string>{
+  const seen=new Set<string>(),handles=new Set<string>();
+  for(const env of pages){
+    for(const raw of asArray(asObj(env.result)?.workers)){
+      const w=asObj(raw);
+      const handle=asStr(w?.agentTerminalHandle)??asStr(asObj(w?.resource)?.terminalHandle);
+      if(env.ok&&handle)handles.add(handle);
+    }
+    applyWorkerList(snapshot,env,{seen,nowMs});
+  }
   if(complete&&pages.length&&pages.every(env=>env.ok&&Array.isArray(asObj(env.result)?.workers))){
-    for(const id of Object.keys(snapshot.workers))if(!seen.has(id))safeDelete(snapshot.workers,id);
+    for(const [id,w] of Object.entries(snapshot.workers))if(w.source!=='native_child'&&!seen.has(id))safeDelete(snapshot.workers,id);
   }
   resolveWorkerParents(snapshot);
   recomputeBotStatuses(snapshot,null);
+  return handles;
 }
 
 export function applyRunList(snapshot: WorldSnapshot, env: CliEnvelope<unknown>): void {

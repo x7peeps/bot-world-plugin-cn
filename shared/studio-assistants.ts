@@ -88,6 +88,9 @@ const VISUAL_EXIT_DEADLINE=48;
 const STUCK_EXIT_SECONDS=6;
 const ENTRY_INTERVAL=.26;
 const TOMBSTONE_SECONDS=60*60;
+/** Confirmed but unlinked helpers wait beside the automation board, not in
+ * the cabinet/doorway or on another Bot's desk. At most two visible actors. */
+export const UNASSIGNED_ASSISTANT_BAYS:readonly Point[]=[[155,207],[208,213],[245,205]];
 export function studioAssistantIntent(w:WorkerState,nowMs=0):Intent|null{return workerStagePresence(w,nowMs);}
 
 function hash(s: string): number {
@@ -400,6 +403,7 @@ export class StudioAssistants {
     this.syncedKeys = keys;
     const desired = new Set<string>();
     const workersByParent = new Map<string, { w: WorkerState; intent: Intent }[]>();
+    const unassigned:WorkerState[]=[];
     for(const [id,entry] of this.finished){
       const w=Object.hasOwn(snapshot.workers,id)?snapshot.workers[id]:null;
       if(this.crewTime>=entry.until||w?.runId&&entry.runId&&w.runId!==entry.runId)this.finished.delete(id);
@@ -411,9 +415,13 @@ export class StudioAssistants {
     for (const w of workers) {
       if(this.finished.has(w.dispatchId)||this.expiredUnverified.has(w.dispatchId))continue;
       const pid = w.parentBotId ?? (w.parentBotName ? layout.botNameToId.get(w.parentBotName) : null);
-      if (!pid || !layout.botDesks.has(pid)) continue;
       const intent=studioAssistantIntent(w,candidateAt);
-      if (!intent) continue;
+      if(!intent)continue;
+      if(!pid){
+        if(w.liveness==='Live'&&layout.officeNavigation?.storageDivider)unassigned.push(w);
+        continue;
+      }
+      if(!layout.botDesks.has(pid))continue;
       const items = workersByParent.get(pid) ?? [];
       items.push({w,intent});
       workersByParent.set(pid, items);
@@ -490,31 +498,25 @@ export class StudioAssistants {
         }
         target = [Math.max(24, Math.min(layout.designSize[0]-24,target[0])), Math.max(60, Math.min(layout.designSize[1]-15,target[1]))];
         if (navigation?.storageDivider) target = petalClosestFloor(target);
-        let t = this.tracks.get(w.dispatchId);
-        if (!t) {
-          const entering = !initializing || startIds.has(w.dispatchId);
-          t = this.make(w, pid, intent, entering ? layout.officeDoor : target, facing);
-          if(entering){
-            t.entryPending=true;t.actor.alpha=0;
-            this.move(t,layout,target,'entering');
-            if(!t.path.length)this.remove(t);
-          }
-          continue;
-        }
-        if (t.exit) continue;
-        t.actor.parentBotId = pid;
-        t.actor.provider = w.provider;
-        t.actor.activity = w.activity;
-        t.actor.warning=w.liveness==='Unverifiable';
-        t.verified=w.liveness==='Live';
-        if(t.verified)t.unverifiedAge=0;
-        if (t.intent !== intent || t.target[0] !== target[0] || t.target[1] !== target[1]) {
-          const close = Math.hypot(t.actor.x-target[0],t.actor.y-target[1]) < 42;
-          t.intent = intent;
-          this.move(t,layout,target,t.actor.phase === 'entering' ? 'entering' : 'moving',close);
-        }
-        if (t.path.length === 0) t.actor.facing = facing;
+        this.place(w,pid,intent,target,facing,layout,initializing,startIds);
       }
+    }
+    const waitingBays=new Set<number>();
+    unassigned.sort((a,b)=>Number(this.tracks.has(b.dispatchId))-Number(this.tracks.has(a.dispatchId))||
+      a.dispatchId.localeCompare(b.dispatchId));
+    for(const w of unassigned){
+      if(waitingBays.size>=2){budgeted.add(w.dispatchId);continue;}
+      const t=this.tracks.get(w.dispatchId);
+      const old=UNASSIGNED_ASSISTANT_BAYS.findIndex(p=>p[0]===t?.target[0]&&p[1]===t?.target[1]);
+      const candidates=[old,...UNASSIGNED_ASSISTANT_BAYS.map((_p,i)=>i)].filter(i=>i>=0&&!waitingBays.has(i));
+      const bay=candidates.find(i=>{
+        const p=UNASSIGNED_ASSISTANT_BAYS[i],box=studioQueueInkBounds(p);
+        return petalFloorSegmentClear(p,p)&&
+          ![...queueBodies,...queueMasks].some(mask=>overlaps(box,mask));
+      });
+      if(bay===undefined)continue;
+      waitingBays.add(bay);desired.add(w.dispatchId);
+      this.place(w,'','waiting',UNASSIGNED_ASSISTANT_BAYS[bay],'Right',layout,initializing,startIds);
     }
     // When a batch completes together, reserve passage downstream-first;
     // otherwise workers beside the aisle can step in front of already routed queues.
@@ -526,6 +528,31 @@ export class StudioAssistants {
       t.actor.activity='left';
       this.exit(t,layout);
     }
+  }
+
+  private place(w:WorkerState,pid:string,intent:Intent,target:Point,facing:'Left'|'Right',layout:StageLayout,
+    initializing:boolean,startIds:ReadonlySet<string>):void{
+    let t=this.tracks.get(w.dispatchId);
+    if(!t){
+      const entering=!initializing||startIds.has(w.dispatchId);
+      t=this.make(w,pid,intent,entering?layout.officeDoor:target,facing);
+      if(entering){
+        t.entryPending=true;t.actor.alpha=0;
+        this.move(t,layout,target,'entering');
+        if(!t.path.length)this.remove(t);
+      }
+      return;
+    }
+    if(t.exit)return;
+    t.actor.parentBotId=pid;t.actor.provider=w.provider;t.actor.activity=w.activity;
+    t.actor.warning=w.liveness==='Unverifiable';t.verified=w.liveness==='Live';
+    if(t.verified)t.unverifiedAge=0;
+    if(t.intent!==intent||t.target[0]!==target[0]||t.target[1]!==target[1]){
+      const close=Math.hypot(t.actor.x-target[0],t.actor.y-target[1])<42;
+      t.intent=intent;
+      this.move(t,layout,target,t.actor.phase==='entering'?'entering':'moving',close);
+    }
+    if(t.path.length===0)t.actor.facing=facing;
   }
 
   private exitOrder(tracks: Track[]): Track[] {

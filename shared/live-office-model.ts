@@ -1,3 +1,4 @@
+import {AnonymousOfficeHelpers,MAX_UNASSIGNED_LIVE_HELPERS,type AnonymousOfficeHelper} from './live-office-helpers.ts';
 import {safeLocalReaction,type LocalReaction} from './local-reaction-policy.ts';
 import {tokenBoardDisplay,type TokenBoardDisplay} from './token-board.ts';
 import {safeLiveOwnerPose,type LiveOwnerPose} from './live-owner-pose.ts';
@@ -5,7 +6,7 @@ import {isSafeLiveReply,LIVE_REPLY_MAX} from './live-reply-policy.ts';
 import {approvedLivePreset} from './i18n-live-office.ts';
 export {REPLY_LINES} from './i18n-live-office.ts';
 import {
-  createEmptySnapshot,isValidThemeId,isValidAtmosphereMode,isValidWeatherMode,isValidCharacterId,
+  createEmptySnapshot,isValidThemeId,isValidAtmosphereMode,isValidWeatherMode,isValidCharacterId,STAGE_HELPERS_PER_BOT,
   type AtmosphereMode,type BotActivityStatus,type CharacterId,type ThemeId,type WeatherMode,type WorldSnapshot,
 } from '../src/types.ts';
 
@@ -20,6 +21,7 @@ export type LiveOfficeScene = {
   readonly owner?:LiveOwnerPose;
   readonly tokenBoard?:TokenBoardDisplay;
   readonly reaction?:LocalReaction;
+  readonly helpers?:readonly AnonymousOfficeHelper[];
   readonly coworkers:readonly {status:BotActivityStatus['kind'];character:CharacterId|null}[];
 };
 const statuses=new Set<BotActivityStatus['kind']>(['Idle','Working','Paused','NeedsOwner','WaitingAnswer','Blocked','Error']);
@@ -30,33 +32,49 @@ export function safeOfficeScene(value:unknown,now=Date.now()):LiveOfficeScene{
   const owner=safeLiveOwnerPose(row?.owner,theme);
   const reaction=theme==='startup_office'?safeLocalReaction(row?.reaction,now):null;
   const tokenBoard=theme==='startup_office'?tokenBoardDisplay(row?.tokenBoard,now):null;
-  const coworkers=Array.isArray(row?.coworkers)?row.coworkers.slice(0,LIVE_MAX_COWORKERS):[];
+  const connected=row?.connected===true;
+  const rawCoworkers=Array.isArray(row?.coworkers)?row.coworkers.slice(0,LIVE_MAX_COWORKERS):[];
+  const visibleIndexes=new Map<number,number>();
+  const coworkers:LiveOfficeScene['coworkers'][number][]=[];
+  for(const [i,value] of rawCoworkers.entries()){
+    const c=record(value),status=c?.status;
+    if(!c||typeof status!=='string'||!statuses.has(status as BotActivityStatus['kind']))continue;
+    visibleIndexes.set(i,coworkers.length);
+    coworkers.push({status:status as BotActivityStatus['kind'],character:isValidCharacterId(c.character)?c.character:null});
+  }
+  const helpers:AnonymousOfficeHelper[]=[],seen=new Set<number>(),counts=new Map<number|null,number>();
+  if(connected&&Array.isArray(row?.helpers)){
+    for(const raw of row.helpers.slice(0,LIVE_MAX_COWORKERS*STAGE_HELPERS_PER_BOT+MAX_UNASSIGNED_LIVE_HELPERS)){
+      const h=record(raw);
+      if(!h||typeof h.visual!=='number'||!Number.isSafeInteger(h.visual)||h.visual<=0||seen.has(h.visual)||
+        h.parent!==null&&typeof h.parent!=='number'||h.phase!=='working'&&h.phase!=='waiting')continue;
+      const parent=h.parent===null?null:visibleIndexes.get(h.parent);
+      if(parent===undefined||parent===null&&theme!=='startup_office')continue;
+      const count=counts.get(parent)??0,cap=parent===null?MAX_UNASSIGNED_LIVE_HELPERS:STAGE_HELPERS_PER_BOT;
+      if(count>=cap)continue;
+      seen.add(h.visual);counts.set(parent,count+1);helpers.push({visual:h.visual,parent,phase:h.phase});
+    }
+  }
   return {
     theme,
     atmosphere:isValidAtmosphereMode(row?.atmosphere)?row.atmosphere:'auto',
     weather:isValidWeatherMode(row?.weather)?row.weather:'auto',
-    connected:row?.connected===true,
+    connected,
     ...(row?.festivePaused===true?{festivePaused:true as const}:{}),
     ...(row?.theme==='startup_office'&&row.ownerSofaRest===true?{ownerSofaRest:true as const}:{}),
     ...(owner?{owner}:{}),
     ...(tokenBoard?{tokenBoard}:{}),...(reaction?{reaction}:{}),
-    coworkers:coworkers.flatMap(candidate=>{
-      const c=record(candidate);if(!c)return [];
-      const status=c.status;
-      if(typeof status!=='string'||!statuses.has(status as BotActivityStatus['kind']))return [];
-      return [{status:status as BotActivityStatus['kind'],character:isValidCharacterId(c.character)?c.character:null}];
-    }),
+    coworkers,...(helpers.length?{helpers}:{}),
   };
 }
 export function projectOfficeForLive(
   snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;reaction?:LocalReaction|null},
+  helperAliases=new AnonymousOfficeHelpers(),now=Date.now(),
 ):LiveOfficeScene{
-  return safeOfficeScene({...preferences,connected:snapshot.runtime.connected,
-    coworkers:snapshot.runtime.connected?snapshot.botOrder.slice(0,LIVE_MAX_COWORKERS).flatMap(id=>{
-      const bot=Object.hasOwn(snapshot.bots,id)?snapshot.bots[id]:undefined;
-      return bot?[{status:bot.status.kind,character:Object.hasOwn(preferences.appearances,id)?preferences.appearances[id]:null}]:[];
-    }):[],
-  });
+  const ids=snapshot.runtime.connected?snapshot.botOrder.filter(id=>Object.hasOwn(snapshot.bots,id)).slice(0,LIVE_MAX_COWORKERS):[];
+  return safeOfficeScene({...preferences,connected:snapshot.runtime.connected,helpers:helperAliases.project(snapshot,ids,now),
+    coworkers:ids.map(id=>({status:snapshot.bots[id].status.kind,character:Object.hasOwn(preferences.appearances,id)?preferences.appearances[id]:null})),
+  },now);
 }
 function statusWithoutDetails(kind:BotActivityStatus['kind']):BotActivityStatus{
   if(kind==='Working')return {kind,tool:null};
@@ -80,6 +98,14 @@ export function liveSceneSnapshot(scene:LiveOfficeScene){
     };
     if(bot.character)appearances[id]=bot.character;
   });
+  for(const child of source.helpers??[]){
+    const dispatchId='visual-assistant-'+child.visual,parentBotId=child.parent===null?null:snapshot.botOrder[child.parent];
+    if(parentBotId===undefined)continue;
+    snapshot.workers[dispatchId]={dispatchId,parentBotId,parentBotName:null,provider:'orca',model:null,
+      taskId:null,runId:null,workerState:child.phase,dispatchStatus:'dispatched',terminalState:'active',
+      terminalHandle:null,worktreeId:null,liveness:'Live',activity:child.phase,toolName:null,taskTitle:null,updatedAt:null};
+    if(parentBotId!==null)snapshot.bots[parentBotId].activeWorkerCount++;
+  }
   return {snapshot,appearances};
 }
 

@@ -1,3 +1,4 @@
+import {AnonymousOfficeHelpers} from '../shared/live-office-helpers.ts';
 import type {OperatorReaction} from '../shared/local-reaction-policy.ts';
 import {liveOwnerControls} from '../shared/live-owner-controls.ts';
 import {LiveOwnerPublisher,projectLiveOwner} from '../shared/live-owner-pose.ts';
@@ -432,10 +433,11 @@ const captureMenu=new LiveCaptureMenu({
   },
 },(locale,anchor)=>liveConsole.open(locale,anchor,false),open=>liveScene.setCaptureMenuOpen(open),
 input=>orca.plugin.request('botWorld.localRoomReaction',input),paintOperatorReaction,()=>quickSendBar.root);
+const liveHelperAliases=new AnonymousOfficeHelpers();
 const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),scene:projectOfficeForLive(state.payload.snapshot,{
   theme:state.payload.activeTheme,atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
   festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:state.payload.tokenBoard,
-})}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),visible:()=>{captureMenu.reactions?.setOperator(false);queueMicrotask(syncReactionOperator);},operator:{...liveOwnerInput,moveTokenBoard:moveTeamTokenBoard}});
+},liveHelperAliases)}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),visible:()=>{captureMenu.reactions?.setOperator(false);queueMicrotask(syncReactionOperator);},operator:{...liveOwnerInput,moveTokenBoard:moveTeamTokenBoard}});
 function syncReactionOperator(){
   captureMenu.reactions?.setOperator(!document.hidden&&document.hasFocus()&&!isDemoMode()&&!isPetMode()&&
     !replay.isReplay&&!timelapse.active&&!theaterEngine.isActive()&&!companionFestivePaused&&!state.payload.redactMode&&state.payload.activeTheme==='startup_office');

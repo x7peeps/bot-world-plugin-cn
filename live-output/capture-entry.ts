@@ -82,14 +82,16 @@ function schedule(ms:number){
 }
 function unavailable(){
   const now=Date.now(),old=previous;
-  main.dataset.transport='retrying';
+  main.dataset.transport='retrying';etag='';
   health.textContent=OFFICE_RECOVERY_COPY[currentLocale()].connection;health.hidden=false;
   if(old){
     // Keep the room quietly alive, but never imply work is still running after loss.
-    const {reaction:_stale,...clean}=old.scene;
+    const {reaction:_stale,helpers:_expiredHelpers,...clean}=old.scene;
     const scene=now-lastSeen<12_000?clean:idleOfflineScene(clean);
     if(old.publicAnswer)discardedPublishedAt=Math.max(discardedPublishedAt,old.publicAnswer.publishedAt);
-    paint({...old,scene,feed:'retrying',cue:null,qqMusic:{state:'idle'},publicAnswer:undefined});
+    // A reconnect needs a fresh state, not the old lyric or active helpers.
+    previous={...old,scene,feed:'retrying',cue:null,qqMusic:{state:'idle'},publicAnswer:undefined};
+    paint(previous);
   }else paint(safeCaptureState(null,now));
 }
 async function poll(){

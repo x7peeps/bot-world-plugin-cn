@@ -40,7 +40,7 @@ export function publicHud(cue:CaptureCue,locale:UiLocale){
 /** Transport loss is never an excuse to show stale work or send again. */
 export function idleOfflineScene(previous:LiveOfficeScene):LiveOfficeScene{
   const owner=previous.owner?.kind==='roam'&&previous.owner.moving?{...previous.owner,moving:false}:previous.owner;
-  const {reaction:_stale,...quiet}=previous;
+  const {reaction:_stale,helpers:_expiredHelpers,...quiet}=previous;
   return {...quiet,...(owner?{owner}:{}),coworkers:previous.coworkers.map(p=>({character:p.character,status:'Idle'}))};
 }
 export class RetryCadence{
