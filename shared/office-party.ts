@@ -2,7 +2,7 @@ import { walkFacing, type WalkFacing } from './walk-facing.ts';
 import type { BotState, WorldSnapshot } from '../src/types.ts';
 import type { OfficePoint } from './assets-catalog.ts';
 import { petalClosestFloor, petalFloorSegmentClear, petalWalkRoute } from './map-navigation.ts';
-import { idleForOfficeBreak } from './office-breaks.ts';
+import { idleForOfficeBreak,officeWorkItemOwners } from './office-breaks.ts';
 
 export { idleForOfficeBreak as isPartyIdle };
 export type PartyKind = 'game' | 'meeting' | 'talk' | 'dispatch' | 'security';
@@ -32,6 +32,7 @@ export type OfficeParty = {
   leaderId?:string;
   holdAtMs:number;
   finish(nowMs:number):void;
+  removeBot(id:string):void;
   sample(nowMs:number):PartyFrame|null;
 };
 
@@ -121,10 +122,11 @@ export function createParty(input:Request):OfficeParty|null {
   const {kind, bots, snapshot, origins, homes, nowMs, owner, targetId} = input;
   const briefing=kind==='dispatch'||kind==='security';
   const leaderId=briefing?input.leaderId:undefined;
-  if(briefing && (!leaderId || !bots.some(b=>b.id===leaderId)))return null;
+  const blocked=snapshot?officeWorkItemOwners(snapshot):undefined;
+  const available=bots.filter(b=>idleForOfficeBreak(b,snapshot,blocked));
+  if(briefing && (!leaderId || !available.some(b=>b.id===leaderId)))return null;
 
-  let guests=bots.filter(b=>briefing ? b.id!==leaderId :
-    kind==='talk' ? b.id===targetId : idleForOfficeBreak(b,snapshot));
+  let guests=available.filter(b=>briefing ? b.id!==leaderId : kind!=='talk' || b.id===targetId);
   if(kind==='game' && guests.length){
     guests=targetId?guests.filter(b=>b.id===targetId):[guests[Math.floor(Math.random()*guests.length)]];
   }
@@ -158,7 +160,11 @@ export function createParty(input:Request):OfficeParty|null {
   let returnAt=holdAtMs+HOLD[kind];
   let duration=Math.max(1,...members.map(m=>m.back.ms+m.delay));
   return {
-    kind,leaderId,holdAtMs,ids:members.flatMap(m=>m.id===undefined?[]:[m.id]),
+    kind,leaderId,holdAtMs,get ids(){return members.flatMap(m=>m.id===undefined?[]:[m.id]);},
+    removeBot(id){
+      const i=members.findIndex(m=>m.id===id);
+      if(i>=0)members.splice(i,1);
+    },
     finish(t){
       if(t>=returnAt)return;
       if(t<holdAtMs){

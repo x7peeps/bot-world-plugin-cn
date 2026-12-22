@@ -1,5 +1,5 @@
 import {assert,describe,test} from 'orca/testing';
-import {cargoPosition,cargoText,paintPetalCargo,petalCargoKind,type PetalCargo} from '../shared/petal-cargo.ts';
+import {cargoPosition,cargoSpeech,cargoText,paintPetalCargo,petalCargoKind,type PetalCargo} from '../shared/petal-cargo.ts';
 import {PETAL_FACILITIES} from '../shared/petal-recreation.ts';
 
 describe('Carrying desk items',()=>{
@@ -19,17 +19,20 @@ describe('Carrying desk items',()=>{
       measureText(){return {width:48}},fillText(s:string){labels.push(s)},globalAlpha:1} as unknown as CanvasRenderingContext2D;
     for(const facility of PETAL_FACILITIES) {
       const cargo:PetalCargo={kind:'gamepad',placed:.5,mood:'happy',time:0,facility};
-      const start=labels.length;
+      const settled={...cargo,placed:1};
+      assert.equal(cargoSpeech(cargo,'zh-CN'),'');
+      assert.equal(cargoSpeech({...settled,mood:'return'},'zh-CN'),'');
+      assert.equal(cargoSpeech({...settled,quiet:true},'zh-CN'),'');
+      assert.equal(cargoSpeech({...settled,time:6},'zh-CN'),'');
+      assert.equal(cargoSpeech(settled,'zh-CN'),cargoText(cargo,'zh-CN'));
+      assert.notEqual(cargoSpeech(settled,'zh-CN'),cargoSpeech(settled,'en'));
       paintPetalCargo(c,cargo,false,'zh-CN');
-      assert.equal(labels.length,start);
-      paintPetalCargo(c,{...cargo,placed:1},true,'zh-CN');
-      assert.equal(labels.length,start+1);
-      assert.equal(labels.at(-1),cargoText(cargo,'zh-CN'));
-      assert.notEqual(labels.at(-1),cargoText(cargo,'en'));
+      paintPetalCargo(c,settled,true,'zh-CN');
+      assert.equal(labels.length,0,'the prop must not draw a side caption');
       assert.equal(saves,0);
     }
-    assert.equal(new Set(labels).size,PETAL_FACILITIES.length);
-    paintPetalCargo(c,{kind:'folder',mood:'lift',time:0,placed:0},false,'zh-CN');
-    assert.equal(labels.at(-1),'出发啦！');
+    assert.equal(cargoSpeech({kind:'folder',mood:'lift',time:0,placed:0},'zh-CN'),'出发啦！');
+    for(const facility of ['window','phone'] as const)
+      assert.equal(cargoSpeech({kind:'folder',mood:'happy',time:0,placed:1,facility},'zh-CN'),'');
   });
 });

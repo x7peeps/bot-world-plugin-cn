@@ -1,3 +1,4 @@
+import {BotDeliverableStore,defaultDeliveryRoot,type DeliverableAccess,type LocalBotIdentity} from './bot-deliverables.ts';
 import { localOwnerHistory, ownerContacts } from './owner-contacts.ts';
 import { DESK_KEEPSAKE_STORAGE_KEY, awardDeskKeepsakes, sanitizeDeskKeepsakes, visibleDeskKeepsakes, type DeskKeepsake } from './desk-keepsakes.ts';
 import type { JsonValue, OrcaWorkerApi } from 'orca/worker';
@@ -698,6 +699,10 @@ export class BotWorldWorkerController {
   private readonly desktopNotifier = new DesktopNotificationManager();
   private readonly watchdogTracker = new StuckWatchdogTracker();
   private readonly gitRepoRegistry: GitRepoRegistry;
+  private readonly deliverables: BotDeliverableStore;
+  private localDeliverableRoster:{scope:DeliverableAccess;until:number}|null=null;
+  private localRosterInFlight:Promise<void>|null=null;
+
   private readonly injectedRepoRoots: LocalRepoCandidate[];
   private lastStuckAlerts: StuckAlert[] = [];
   private lastStuckSig = '';
@@ -773,6 +778,7 @@ export class BotWorldWorkerController {
       nowMs?: () => number;
       gitExec?: GitExecRunner;
       localRepoRoots?: readonly LocalRepoCandidate[];
+      testDeliveryRoot?:string;
     }
   ) {
     this.orca = orca;
@@ -785,6 +791,7 @@ export class BotWorldWorkerController {
     this.openBotChatFn =
       options?.openBotChat ?? ((chatId, botName) => openBotChat(chatId, botName));
     this.nowMs = options?.nowMs ?? (() => Date.now());
+    this.deliverables=new BotDeliverableStore(options?.testDeliveryRoot??defaultDeliveryRoot(),()=>this.deliveryAccess(),this.nowMs);
     this.gitRepoRegistry = new GitRepoRegistry({ execRunner: options?.gitExec });
     this.injectedRepoRoots = options?.localRepoRoots ? [...options.localRepoRoots] : [];
     try {
@@ -1765,8 +1772,53 @@ export class BotWorldWorkerController {
     }, clamped);
   }
 
+  private deliveryAccess():DeliverableAccess|null {
+    const snap=this.session.snapshot,cached=this.localDeliverableRoster;
+    if(this.disposed||this.prefs.redactMode||!snap.runtime.connected||!snap.initialSyncComplete||
+      !cached||cached.until<=this.nowMs()||!snap.runtime.runtimeId||cached.scope.runtimeId!==snap.runtime.runtimeId)return null;
+    return {runtimeId:cached.scope.runtimeId,roster:cached.scope.roster.filter(b=>
+      Object.hasOwn(snap.bots,b.id)&&snap.bots[b.id].name===scrubAll(b.name))};
+  }
+
+  private async refreshDeliveryAccess():Promise<boolean>{
+    const snap=this.session.snapshot;
+    if(this.disposed||this.prefs.redactMode||!snap.runtime.connected||!snap.initialSyncComplete||
+      !snap.runtime.runtimeId||!this.cli.botListLocal)return false;
+    if(this.deliveryAccess())return true;
+    const job=this.localRosterInFlight??(async()=>{
+      try{
+        const env=await this.cli.botListLocal!(),runtimeId=env._meta?.runtimeId;
+        const result=env.result as {bots?:unknown}|undefined;
+        if(!env.ok||!runtimeId||runtimeId!==this.session.snapshot.runtime.runtimeId||this.prefs.redactMode||
+          !result||!Array.isArray(result.bots)||result.bots.length>300)return;
+        const roster:LocalBotIdentity[]=[];
+        for(const bot of result.bots){
+          if(!bot||typeof bot.id!=='string'||typeof bot.name!=='string')return;
+          roster.push({id:bot.id,name:bot.name});
+        }
+        this.localDeliverableRoster={scope:{runtimeId,roster},until:this.nowMs()+45_000};
+      }catch{
+        // Refuse instead of probing another host or opening an arbitrary workspace.
+      }
+    })();
+    this.localRosterInFlight=job;
+    try{await job;return !!this.deliveryAccess();}
+    finally{if(this.localRosterInFlight===job)this.localRosterInFlight=null;}
+  }
+
   private registerHandlers(): void {
     this.disposables.push(
+      this.orca.panels.handle('botWorld.deliveryCatalog',async()=>(
+        await this.refreshDeliveryAccess()?this.deliverables.catalog():[])),
+      this.orca.panels.handle('botWorld.deliveryList',async(input)=>(
+        input&&typeof input.botId==='string'&&await this.refreshDeliveryAccess()?this.deliverables.list(input.botId):[])),
+      this.orca.panels.handle('botWorld.deliveryPart',async(input)=>(
+        input&&typeof input.botId==='string'&&typeof input.token==='string'&&await this.refreshDeliveryAccess()
+          ?this.deliverables.part(input.botId,input.token,input.offset):null)),
+      this.orca.panels.handle('botWorld.deliveryValid',async(input)=>(
+        !!input&&typeof input.botId==='string'&&typeof input.token==='string'&&await this.refreshDeliveryAccess()&&
+          await this.deliverables.valid(input.botId,input.token))),
+
       this.orca.panels.handle('botWorld.getState', async (input) => {
         if (input !== undefined && input !== null) {
           if (typeof input !== 'object' || Array.isArray(input)) {
@@ -2243,6 +2295,7 @@ export class BotWorldWorkerController {
           throw makeHostError('invalid_params', 'redactMode must be a boolean');
         }
         this.prefs.redactMode = clean.redactMode;
+        if(this.prefs.redactMode){this.deliverables.clear();this.localDeliverableRoster=null;}
         this.prefs.hasRedactOverride = true;
         await this.persistPrefs();
         await this.updateStatusBar();
@@ -2607,6 +2660,7 @@ export class BotWorldWorkerController {
           }
           if (next.redactMode !== prev.redactMode || !this.prefs.hasRedactOverride) {
             this.prefs.redactMode = next.redactMode;
+            if(this.prefs.redactMode){this.deliverables.clear();this.localDeliverableRoster=null;}
             if (next.redactMode !== prev.redactMode) {
               this.prefs.hasRedactOverride = false;
             }
@@ -2644,6 +2698,8 @@ export class BotWorldWorkerController {
 
   dispose(): void {
     this.disposed = true;
+    this.deliverables.clear();
+    this.localDeliverableRoster=null;
     if (this.pollTimer) {
       clearTimeout(this.pollTimer);
       this.pollTimer = null;

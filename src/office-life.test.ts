@@ -58,3 +58,25 @@ test('the owner cannot occupy a third arcade place, and can join after one contr
   assert.ok(life.start('game',snapshot,motion));
   assert.deepEqual(life.party!.ids,['b']);
 });
+
+test('every gathering keeps busy coworkers at their desk, including new work during a briefing',()=>{
+  for(const kind of ['game','meeting','talk','security','dispatch'] as const){
+    const {life,motion,snapshot}=setup();
+    snapshot.bots.b.status={kind:'Working',tool:'code'};
+    const b=motion.layout.botDesks.get('b')!;
+    if(kind==='talk'){
+      assert.equal(life.start(kind,snapshot,motion,undefined,'b'),false);
+      continue;
+    }
+    if(kind==='game') assert.equal(life.start(kind,snapshot,motion,undefined,'b'),false);
+    assert.ok(life.start(kind,snapshot,motion,kind==='dispatch'||kind==='security'?'a':undefined,kind==='game'?'c':undefined));
+    assert.equal(life.frame?.bots.has('b'),false);
+    assert.deepEqual(motion.actorPose('bot:b',[b.x,b.y]).footY,b.y);
+    snapshot.bots.c.status={kind:'Working',tool:'write'};
+    life.step(0,snapshot,motion);
+    assert.equal(life.frame?.bots.has('c')??false,false);
+    snapshot.bots.c.status={kind:'Idle'};
+    life.step(1,snapshot,motion);
+    assert.equal(life.frame?.bots.has('c')??false,false);
+  }
+});

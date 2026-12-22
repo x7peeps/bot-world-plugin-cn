@@ -39,7 +39,9 @@ test('social activities only invite available colleagues, and a conversation nee
 
 test('both all-hands modes route every attendee around desks, keep the selected speaker central and go home',()=>{
   for(const kind of ['security','dispatch'] as const){
-    const req=fixture(kind),before=JSON.stringify(req.bots);
+    const req=fixture(kind);
+    for(const bot of req.bots){bot.status={kind:'Idle'};bot.activeWorkerCount=0;}
+    const before=JSON.stringify(req.bots);
     assert.equal(createParty(req),null);
     const leaderId='bot-9';
     const party=createParty({...req,leaderId})!;
@@ -94,6 +96,7 @@ test('briefing fans face inward and fit the same floor strip at small and overfl
     for(const count of [2,3,4,14,20,48]){
       const req=fixture(kind);
       req.bots=req.bots.slice(0,count);
+      for(const bot of req.bots){bot.status={kind:'Idle'};bot.activeWorkerCount=0;}
       while(req.bots.length<count){
         const id='extra-'+req.bots.length;
         req.bots.push({...req.bots[0],id});
@@ -133,6 +136,7 @@ test('briefings recall resting bots and return to desks on completion or early d
   for(const kind of ['security','dispatch'] as const)for(const interrupt of [false,true]){
     const req=fixture(kind);
     req.bots=req.bots.slice(0,3);
+    for(const bot of req.bots){bot.status={kind:'Idle'};bot.activeWorkerCount=0;}
     req.origins.set('bot-2',[800,110]); // legal custom ground behind the owner's desk
     const homes=new Map(req.origins);
     req.origins.set('bot-0',[1124,718]); // sofa

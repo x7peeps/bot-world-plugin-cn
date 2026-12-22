@@ -23,7 +23,7 @@ import {
 import { type OfficePoint, type OfficeScreen, type ThemeConfig, deskPosition } from './assets-catalog.ts';
 import { tStrings } from './i18n.ts';
 import { officeWalkRoute } from './map-navigation.ts';
-import { OfficeBreaks, idleForOfficeBreak, type OfficeBreakSeat } from './office-breaks.ts';
+import { OfficeBreaks, deskActivity, idleForOfficeBreak, officeWorkItemOwners, type OfficeBreakSeat } from './office-breaks.ts';
 
 export const MAX_CONCURRENT_WALKERS = 8;
 export const MAX_BUBBLES = 5;
@@ -644,11 +644,13 @@ export class MotionDirector {
   private layoutFingerprint = '';
   private activeWalks: ActiveWalk[] = [];
   private readonly officeBreaks = new OfficeBreaks();
+  private prioritizeDeskWork = false;
   readonly deskMoves = new DeskMoveDirector();
   readonly studioAssistants = new StudioAssistants();
 
   get officeBreak() { return this.officeBreaks.visual; }
   get officeVisits() { return this.officeBreaks.visuals; }
+  setOfficeAutoActivity(enabled:boolean){this.officeBreaks.setAutomatic(enabled);}
   private breakExclusions = new Set<string>();
   excludeOfficeBreaks(ids: Iterable<string>): void {
     this.breakExclusions = new Set(ids);
@@ -659,20 +661,17 @@ export class MotionDirector {
   reserveStudioFacility(kind?:PetalFacility):void { this.officeBreaks.reserveForOwner(kind); }
   invitePetalArcade(snapshot:WorldSnapshot):boolean {
     const {officeNavigation:nav,officeInteractions:interactions,botDesks}=this.layout;
-    if(!nav?.storageDivider||!interactions)return false;
+    if(!snapshot.runtime.connected||!nav?.storageDivider||!interactions)return false;
+    const busyItems=officeWorkItemOwners(snapshot);
     return this.officeBreaks.inviteArcade(nav,interactions,[...botDesks].flatMap(([id,d])=>
-      this.canTakeOfficeBreak(snapshot,id)?[{id,foot:[d.x,d.y] as [number,number],screen:d.screen}]:[]));
+      this.canTakeOfficeBreak(snapshot,id,busyItems)?[{id,foot:[d.x,d.y] as [number,number],screen:d.screen}]:[]));
   }
   dropOfficeBot(snapshot: WorldSnapshot, botId: string, facility: PetalFacility): boolean {
     const {officeNavigation,officeInteractions,botDesks} = this.layout;
     const desk = botDesks.get(botId);
     if (!snapshot.runtime.connected || !desk || !officeNavigation?.storageDivider || !officeInteractions ||
-        !Object.hasOwn(snapshot.bots,botId) || this.breakExclusions.has(botId)) return false;
-    const bot = snapshot.bots[botId];
-    // Explicit drops animate any status. The real status and outstanding work stay intact.
-    const key = 'bot:' + botId;
-    if (this.actorQueues.has(key) || this.activeWalks.some(w=>w.actorKey===key)) return false;
-    const dropped = this.officeBreaks.dropAt(facility, { id: botId, foot: [desk.x,desk.y], screen: desk.screen }, officeInteractions, bot);
+        !this.canTakeOfficeBreak(snapshot,botId)) return false;
+    const dropped = this.officeBreaks.dropAt(facility, { id: botId, foot: [desk.x,desk.y], screen: desk.screen }, officeInteractions, snapshot.bots[botId], snapshot);
     if (dropped) this.deskMoves.cancelFor(botId);
     return dropped;
   }
@@ -812,6 +811,7 @@ export class MotionDirector {
     this.nextEncounterScan=0;
     this.ownerSocial=null;
     this.officeBreaks.reset();
+    this.prioritizeDeskWork = false;
     this.deskMoves.reset();
     this.studioAssistants.reset();
   }
@@ -967,10 +967,11 @@ export class MotionDirector {
       events.length > 0 ? new Map(this.layout.workerSeats) : new Map<string, { x: number; y: number; parentBotId: string }>();
     this.syncLayout(snapshot, theme, customDeskPositions);
     const liveStudio = theme.id === 'startup_office' && this.studioAssistants.enabled;
+    const seatWork = theme.id === 'startup_office' && (this.prioritizeDeskWork || liveStudio);
     if (liveStudio) this.studioAssistants.events(events, snapshot, this.layout);
     for (const ev of events) {
       if (liveStudio && isStudioWorkerLifecycle(ev)) continue;
-      this.enqueueSingleEvent(ev, snapshot, prevWorkerSeats);
+      this.enqueueSingleEvent(ev, snapshot, prevWorkerSeats, seatWork);
     }
     this.drainActorQueues();
   }
@@ -999,6 +1000,8 @@ export class MotionDirector {
       }
     }
     this.syncLayout(snapshot, theme, customDeskPositions);
+    const busyItems=allowBreakWalks?officeWorkItemOwners(snapshot):undefined;
+    this.syncOfficeBreak(snapshot, allowBreakWalks,busyItems);
     if (this.studioAssistants.enabled && theme.id === 'startup_office') {
       this.studioAssistants.sync(snapshot, this.layout, true);
       const parentFrames = new Map<string,StudioParentFrame>();
@@ -1100,13 +1103,12 @@ export class MotionDirector {
       }
     }
 
-    this.syncOfficeBreak(snapshot, allowBreakWalks);
     if (allowBreakWalks && theme.officeInteractions && theme.officeNavigation) {
       this.officeBreaks.step(dt, theme.officeNavigation, theme.officeInteractions, () => {
         if (this.activeWalks.length >= MAX_CONCURRENT_WALKERS - 1) return [];
         const seats: OfficeBreakSeat[] = [];
         for (const [id, desk] of this.layout.botDesks) {
-          if (studioDrag?.id !== id && !this.deskMoves.frame(id) && this.canTakeOfficeBreak(snapshot, id)) seats.push({ id, foot: [desk.x, desk.y], screen: desk.screen });
+          if (studioDrag?.id !== id && !this.deskMoves.frame(id) && this.canTakeOfficeBreak(snapshot, id,busyItems)) seats.push({ id, foot: [desk.x, desk.y], screen: desk.screen });
         }
         return seats;
       });
@@ -1114,28 +1116,32 @@ export class MotionDirector {
     if (!this.banterEnabled || this.conversationPaused || studioDrag || this.breakExclusions.size) {
       this.silenceConversation();
     } else if (allowBreakWalks && theme.officeNavigation?.storageDivider) {
-      this.stepEncounters(snapshot);
+      this.stepEncounters(snapshot,busyItems);
     } else {
       this.stepBanter(dt, snapshot);
     }
   }
 
   /** Render updates also call this, so Working, replay and timelapse win before the next frame. */
-  syncOfficeBreak(snapshot: WorldSnapshot, allow: boolean): void {
+  syncOfficeBreak(snapshot: WorldSnapshot, allow: boolean, busyItems=allow?officeWorkItemOwners(snapshot):undefined): void {
     if (!allow) this.encounters.cancel();
-    if (this.bubbles.some(b=>b.encounter && (!allow || !b.anchorActorKey || !idleForOfficeBreak(snapshot.bots[b.anchorActorKey.slice(4)],snapshot)))) {
+    if (this.bubbles.some(b=>b.encounter && (!allow || !b.anchorActorKey || !idleForOfficeBreak(snapshot.bots[b.anchorActorKey.slice(4)],snapshot,busyItems)))) {
       this.silenceConversation();
     }
-    this.officeBreaks.reconcile(allow, (id, manualStatus) => {
-      if (manualStatus === undefined) return this.canTakeOfficeBreak(snapshot, id);
-      const bot = snapshot.bots[id];
-      return !!bot && bot.status.kind === manualStatus && !this.breakExclusions.has(id);
-    });
+    this.prioritizeDeskWork = allow && Boolean(this.layout.officeNavigation?.storageDivider);
+    if (this.prioritizeDeskWork) {
+      // Keep real message effects; cancel only the decorative trip for that actor.
+      const canWalk = (key:string)=>!key.startsWith('bot:') || idleForOfficeBreak(snapshot.bots[key.slice(4)],snapshot,busyItems);
+      if (this.activeWalks.some(w=>!canWalk(w.actorKey))) this.activeWalks=this.activeWalks.filter(w=>canWalk(w.actorKey));
+      for (const key of this.actorQueues.keys()) if (!canWalk(key)) this.actorQueues.delete(key);
+      this.actorQueueOrder=this.actorQueueOrder.filter(key=>this.actorQueues.has(key));
+    }
+    this.officeBreaks.reconcile(allow, id=>this.canTakeOfficeBreak(snapshot,id,busyItems));
   }
 
-  private canTakeOfficeBreak(snapshot: WorldSnapshot, id: string): boolean {
+  private canTakeOfficeBreak(snapshot: WorldSnapshot, id: string, busyItems?:ReadonlySet<string>): boolean {
     const actorKey = `bot:${id}`;
-    return Object.hasOwn(snapshot.bots, id) && !this.breakExclusions.has(id) && idleForOfficeBreak(snapshot.bots[id], snapshot) &&
+    return Object.hasOwn(snapshot.bots, id) && !this.breakExclusions.has(id) && idleForOfficeBreak(snapshot.bots[id], snapshot,busyItems) &&
       !this.actorQueues.has(actorKey) && !this.activeWalks.some((w) => w.actorKey === actorKey);
   }
 
@@ -1148,7 +1154,7 @@ export class MotionDirector {
     });
   }
 
-  private stepEncounters(snapshot:WorldSnapshot) {
+  private stepEncounters(snapshot:WorldSnapshot,busyItems?:ReadonlySet<string>) {
     if (this.elapsedSecs<this.nextEncounterScan) return;
     this.nextEncounterScan=this.elapsedSecs+.1;
     if (this.bubbles.some(b=>!b.encounter)) {
@@ -1156,11 +1162,11 @@ export class MotionDirector {
       return;
     }
     const visitors:Visitor[]=[];
-    const eligible=(id:string)=>!this.deskMoves.frame(id) && idleForOfficeBreak(snapshot.bots[id],snapshot);
+    const eligible=(id:string)=>!this.deskMoves.frame(id) && idleForOfficeBreak(snapshot.bots[id],snapshot,busyItems);
     for (const v of this.officeVisits) {
-      if (!eligible(v.botId) || v.kind==='slack' || v.kind==='nap') continue;
+      if (!eligible(v.botId) || deskActivity(v.kind)) continue;
       if (v.phase==='action' ? v.time<.3 || v.progress>.9 : v.time<.4 || v.progress>.95) continue;
-      visitors.push({id:v.botId,at:v.position,activity:v.phase==='action'?v.kind:'walk'});
+      visitors.push({id:v.botId,at:v.position,activity:v.phase==='action'&&v.kind!=='window'?v.kind:'walk'});
     }
     for (const walk of this.activeWalks) {
       if (!walk.actorKey.startsWith('bot:')) continue;
@@ -1275,7 +1281,7 @@ export class MotionDirector {
       };
     }
     const visit = actorKey.startsWith('bot:') ? this.officeBreaks.visualFor(actorKey.slice(4)) : null;
-    if (visit && visit.kind !== 'slack' && visit.kind !== 'nap') {
+    if (visit && !deskActivity(visit.kind)) {
       return {
         footX: visit.position[0], footY: visit.position[1],
         yBobPx: visit.phase === 'action' ? 0 : -Math.abs(Math.sin(visit.time * 19)) * 3,
@@ -1343,7 +1349,8 @@ export class MotionDirector {
   private enqueueSingleEvent(
     event: WorldEvent,
     snapshot: WorldSnapshot,
-    prevWorkerSeats: Map<string, { x: number; y: number; parentBotId: string }>
+    prevWorkerSeats: Map<string, { x: number; y: number; parentBotId: string }>,
+    seatWork: boolean,
   ): void {
     const seqHint = event.kind === 'WorkerStart' ? this.assignWorkerSeq(event.dispatchId) : 1;
     const [normalText, redactedText] = formatEventSummaries(event, seqHint, this.locale);
@@ -1368,7 +1375,7 @@ export class MotionDirector {
               ? 'QuestionMark'
               : 'ReportBox';
         const dur = event.kind === 'Handoff' ? 1.25 : 1.0;
-        if (aKey) {
+        if (aKey && (!seatWork || event.from.kind!=='Bot' || idleForOfficeBreak(snapshot.bots[event.from.botId],snapshot))) {
           const waypoints = this.resolveWalkWaypoints(aKey, start, visitEnd, end);
           this.scheduleWalkOrFlood(aKey, {
             segments: roundTripPathSegments(waypoints, dur, carry, 'None'),
@@ -1681,7 +1688,7 @@ export class MotionDirector {
         const desk: [number, number] = d ? [d.x, d.y] : this.layout.bossDesk;
         const door = this.layout.officeDoor;
         const aKey = `bot:${event.botId}`;
-        this.scheduleWalkOrFlood(aKey, {
+        if (!seatWork || idleForOfficeBreak(snapshot.bots[event.botId],snapshot)) this.scheduleWalkOrFlood(aKey, {
           segments: this.routeSegments([{ from: door, to: desk, duration: 2.4, carry: null, onDoneBurst: 'None' }]),
           workerMotion: null,
           flyingFallback: null,

@@ -1,3 +1,4 @@
+import type { DeliverableEntry, DeliverableChunk } from '../shared/deliverable-types.ts';
 import type {
   AtmosphereMode,
   BossRaidStats,
@@ -29,6 +30,11 @@ export type { DeliveryMode, ItemReplyResponse, QuickSendResponse };
 
 declare module 'orca' {
   interface PluginRequests {
+    'botWorld.deliveryCatalog': {input?:undefined;output:string[]};
+    'botWorld.deliveryList': {input:{botId:string};output:DeliverableEntry[]};
+    'botWorld.deliveryPart': {input:{botId:string;token:string;offset:number};output:DeliverableChunk|null};
+    'botWorld.deliveryValid': {input:{botId:string;token:string};output:boolean};
+
     'botWorld.getState': {
       input?: { sinceMs?: number; locale?: string };
       output: BotWorldStatePayload;

@@ -1,3 +1,4 @@
+import {DeliverablesView} from '../shared/deliverables-view.ts';
 import { HolidayMenu, currentHoliday } from '../shared/holiday-menu.ts';
 import {OfficeMenu} from '../shared/office-menu.ts';
 import { OfficeMapAccess, requestOfficeFacility, requestOfficeSeat } from '../shared/office-access.ts';
@@ -741,7 +742,25 @@ root.appendChild(creatorBackdrop);
 root.appendChild(raidBackdrop);
 root.appendChild(theaterBackdrop);
 
+const deliverables=new DeliverablesView(stageWrap,{
+  catalog:()=>orca.plugin.request('botWorld.deliveryCatalog'),
+  list:(botId)=>orca.plugin.request('botWorld.deliveryList',{botId}),
+  part:(botId,token,offset)=>orca.plugin.request('botWorld.deliveryPart',{botId,token,offset}),
+  valid:(botId,token)=>orca.plugin.request('botWorld.deliveryValid',{botId,token}),
+},()=>renderer.refreshCameraLoop());
+
+function syncDeliverables(locale:UiLocale,redact:boolean,replaying:boolean,office:boolean){
+  const snap=state.payload.snapshot;
+  deliverables.sync(!redact&&!state.payload.redactMode&&!replaying&&office&&!isDemoMode()&&
+    !document.hidden&&snap.initialSyncComplete&&snap.runtime.connected&&snap.runtime.runtimeId
+    ?{key:snap.runtime.runtimeId+'|'+locale+'|'+JSON.stringify(Object.values(snap.bots).map(b=>[b.id,b.name])),locale}
+    :null);
+}
+
 const renderer = new StageRenderer(canvasEl, {
+  deliveryIds:()=>deliverables.ids,
+  onDeliveryAnchors:(anchors)=>deliverables.anchors(anchors),
+
   onSelectBot: (botId) => {
     state.selectionCleared = false;
     state.selectedBotId = botId;
@@ -2718,6 +2737,7 @@ function renderUi(): void {
   const broadcastActive = isBroadcastMode();
   const petActive = isPetMode();
   const creatorAssets = activeCreatorAssets();
+  syncDeliverables(locale,redactMode,replay.isReplay||timelapse.active||theaterEngine.isActive(),!petActive&&!broadcastActive);
   root.classList.toggle('bw-broadcast-active', broadcastActive);
   canvasEl.classList.toggle('bw-hidden', petActive);
   petCanvasEl.classList.toggle('bw-hidden', !petActive);
@@ -3692,6 +3712,7 @@ const handleWindowBlur = (): void => {
 
 const visibilityWatcher = watchDocumentVisibility((visible) => {
   reportUiActive(visible);
+  if(!visible)deliverables.sync(null);
   renderer.setPageVisible(visible);
   petRenderer.setPageVisible(visible);
   syncOwnerRoamLoop();
@@ -3699,6 +3720,7 @@ const visibilityWatcher = watchDocumentVisibility((visible) => {
   syncDemoInterval();
   syncRaidLoop();
   syncTheaterLoop();
+  if(visible&&!isDemoMode())renderUi();
   if (visible && isDemoMode() && !replay.isReplay) {
     syncDemoTick(false);
   }
@@ -3766,6 +3788,8 @@ function cleanup(): void {
   broadcastBar.dispose();
   petRenderer.dispose();
   holidayMenu.destroy();
+  officeMenu.destroy();
+  deliverables.sync(null);
   renderer.dispose();
 }
 

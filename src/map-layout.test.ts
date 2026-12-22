@@ -175,6 +175,7 @@ test('entrance routes reach all studio desks and break spots without crossing a 
     [929, 373, 1295, 471], // cafe counter
     [949, 476, 1007, 546], [1221, 476, 1283, 546], // cafe tables
     [1047, 635, 1183, 708], // lounge couch
+    [933, 151, 980, 194], // planter in the window alcove
   ];
   const destinations = [...work, ...nav.activity, ...nav.living, [theme.bossDesk.x, theme.bossDesk.y] as const];
   for (const dest of destinations) {

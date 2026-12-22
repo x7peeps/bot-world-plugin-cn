@@ -1,3 +1,4 @@
+import type {HolidayTheme} from './holiday-art.ts';
 import type { OfficeInteractions } from './assets-catalog.ts';
 import type { OfficeBreakVisual } from './office-breaks.ts';
 
@@ -30,10 +31,11 @@ export function officeBreakActorMotion(a: OfficeBreakVisual, sharing=false): Act
     const flex = Math.sin(a.time * 1.55) * (a.kind==='stretch'?1:-1);
     return { slide: flex * 9, rise: Math.abs(flex) * 7, turn: flex * .23, squash: 1 + Math.abs(flex) * .11 };
   }
-  if (a.kind === 'slack') return { slide: 4 * blend, rise: -2 * blend, turn: -.11 * blend + .035 * breath * blend, squash: 1 };
+  if (a.kind === 'phone'||a.kind==='slack') return { slide: 4 * blend, rise: -2 * blend, turn: -.11 * blend + .035 * breath * blend, squash: 1 };
   if (a.kind === 'books') return {slide:-2*blend,rise:0,turn:.035*blend*Math.sin(a.time*2.5+(a.slot??0)),squash:1};
   if (a.kind === 'cycle') return {slide:-8,rise:16,turn:0,squash:1};
   if (a.kind === 'dumbbell') return still;
+  if (a.kind === 'window') return {slide:0,rise:0,turn:.034*breath*blend,squash:1};
   if (a.kind === 'arcade') return {slide:.9*blend*Math.sin(a.time*6+(a.slot??0)*2),rise:0,turn:.05*blend,squash:1};
   const doze = smooth((p - .11) / .26) * smooth((.85 - p) / .13);
   const wake = Math.sin(Math.PI * clamp((p - .76) / .24));
@@ -71,11 +73,12 @@ export function paintOfficeBreakProps(
   a: OfficeBreakVisual,
   geometry: OfficeInteractions,
   layer: 'below' | 'above',
+  holiday?:HolidayTheme, reduced=false,
 ): void {
   if (a.manual && (a.cargoProgress ?? 0) < 1) return;
   const [x, y] = a.position;
   const p = activityProgress(a);
-  const t = a.time+.47*(a.slot??0);
+  const t = reduced?1.5:a.time+.47*(a.slot??0);
   if (a.phase === 'inbound' && a.kind === 'tea' && layer === 'above') {
     cup(ctx, x + (a.heading === 'Left' ? -18 : 18), y - 33);
     steam(ctx, x + (a.heading === 'Left' ? -18 : 18), y - 39, t, .5);
@@ -108,7 +111,7 @@ export function paintOfficeBreakProps(
     pillow.addColorStop(0, `rgba(255,228,163,${blend * (.28 + breathe * .19)})`);
     pillow.addColorStop(1, 'rgba(255,228,163,0)');
     ellipse(ctx, px, py + breathe * 2, 15, 10, pillow);
-  } else if (a.kind === 'slack' && layer === 'above') {
+  } else if (a.kind === 'phone' && layer === 'above') {
     const py = y - 38 - 2 * Math.sin(t * 7);
     const px = x + 20;
     ctx.globalAlpha *= blend;
@@ -116,6 +119,22 @@ export function paintOfficeBreakProps(
     ctx.fillStyle = '#17263d'; ctx.fillRect(-4.5, -7, 9, 14);
     ctx.fillStyle = '#77d8c5'; ctx.fillRect(-2.8, -5.5, 5.6, 9);
     ctx.fillStyle = '#cbe9e6'; ctx.fillRect(-1.4, 5, 2.8, 1); ctx.restore();
+  } else if (a.kind === 'slack' && layer === 'above') {
+    const px=x+20,py=y-33;
+    ctx.globalAlpha*=blend;
+    ctx.fillStyle='#3d2a49';ctx.fillRect(px-8,py-4,16,8);
+    ctx.fillStyle='#231f36';ctx.fillRect(px-6,py+2,12,3);
+    ctx.fillStyle='#ecd9ec';ctx.fillRect(px-5,py-1,4,1);ctx.fillRect(px-3.5,py-2.5,1,4);
+    ctx.fillStyle='#a9efd2';ctx.fillRect(px+3,py-2,2,2);
+    ctx.fillStyle='#f4aebe';ctx.fillRect(px+5,py,2,2);
+  } else if (a.kind === 'window' && layer === 'above') {
+    const breath=.4+.6*Math.sin(Math.PI*p);
+    ctx.globalAlpha*=blend*breath*.75;
+    const wx=x+3,wy=y-72;
+    ctx.fillStyle=holiday?.light??'#f4d8a8';
+    const n=2+Math.sin(t*1.4);
+    ctx.fillRect(wx-n,wy-.65,n*2,1.3);ctx.fillRect(wx-.65,wy-n,1.3,n*2);
+    ctx.fillRect(wx-9,wy+12,2,2);ctx.fillRect(wx+11,wy-7,1.6,1.6);
   } else if (a.kind === 'nap' && layer === 'above') {
     if (p > .25 && p < .84) {
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

@@ -692,15 +692,14 @@ describe('Sit sprites (item 245)', () => {
       const s=makeSnapshot(2);
       s.bots.b0.name='甲';
       s.bots.b1.name='乙';
-      s.bots.b0.status={kind:'NeedsOwner',count:1};
       const m=new MotionDirector();
       stage.render(s,{motion:m});
-      const initial=stage.texts.find(t=>t.text==='! 甲')!;
+      const initial=stage.texts.find(t=>t.text==='甲')!;
       assert.ok(initial);
       stage.texts.length=0;
       startWalk(m,'bot:b0',[809,495],[984,495]);
       stage.render(s,{motion:m});
-      const moving=stage.texts.find(t=>t.text==='! 甲')!;
+      const moving=stage.texts.find(t=>t.text==='甲')!;
       assert.ok(moving);
       assert.ok(Math.abs(moving.x-809)<3 && Math.abs(moving.y-495)<18);
       assert.notEqual(moving.x,initial.x);
@@ -709,7 +708,7 @@ describe('Sit sprites (item 245)', () => {
       stage.texts.length=0;
       startWalk(m,'bot:b1',[809,495],[984,495]);
       stage.render(s,{motion:m});
-      const pair=stage.texts.filter(t=>['! 甲','乙'].includes(t.text));
+      const pair=stage.texts.filter(t=>['甲','乙'].includes(t.text));
       assert.equal(pair.length,2);
       assert.ok(Math.abs(pair[0].y-pair[1].y)>=12 || Math.abs(pair[0].x-pair[1].x)>=16,
         'both names remain visible at a complete overlap');
@@ -873,7 +872,7 @@ describe('Office canvas gesture ownership and pose tracking',()=>{
       // The recorder transforms sprite pixels, but records fillText in CSS units.
       const [l,t,r,b]=findDraw(stage,'ddochi').bounds.map(v=>v/window.devicePixelRatio);
       const text=stage.texts.find(row=>row.text==='Hello')!;
-      assert.ok(text && Math.abs(text.x-(l+r)/2)<(r-l)/2+28 && Math.abs(text.y-t)<24);
+      assert.ok(text && Math.abs(text.x-(l+r)/2)<2 && text.y<t && Math.abs(text.y-t)<40,JSON.stringify({scale,text,box:[l,t,r,b],rows:stage.texts}));
       stage.emit('click',1,(l+r)/2,(t+b)/2);
       assert.equal(stage.selected.at(-1),'b0');
       stage.selected.length=0;

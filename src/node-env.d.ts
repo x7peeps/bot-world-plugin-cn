@@ -12,10 +12,15 @@ declare namespace NodeJS {
 declare var process: {
   readonly env: NodeJS.ProcessEnv;
   cwd(): string;
+  readonly platform:string;
+  getuid?():number;
 };
 
 declare var Buffer: {
   byteLength(value: string, encoding?: string): number;
+  alloc(size:number):Uint8Array & {toString(encoding?:string):string};
+  from(value:string,encoding?:string):Uint8Array & {toString(encoding?:string):string};
+  concat(chunks:readonly Uint8Array[]):Uint8Array;
 };
 
 declare module 'node:child_process' {
@@ -38,10 +43,21 @@ declare module 'node:child_process' {
 declare module 'node:fs' {
   export type Stats = {
     readonly mode: number;
+    readonly dev:number;
+    readonly ino:number;
+    readonly nlink:number;
+    readonly uid:number;
+    readonly gid:number;
+    readonly size:number;
+    readonly mtimeMs:number;
+    readonly ctimeMs:number;
     isFile(): boolean;
     isDirectory(): boolean;
     isSymbolicLink(): boolean;
   };
+  export const constants:{O_RDONLY:number;O_NOFOLLOW:number;O_NONBLOCK:number};
+  export function renameSync(from:string,to:string):void;
+  export function truncateSync(path:string,len?:number):void;
   export function lstatSync(path: string): Stats;
   export function statSync(path: string): Stats;
   export function realpathSync(path: string): string;
@@ -60,6 +76,8 @@ declare module 'node:fs' {
 }
 
 declare module 'node:path' {
+  export const delimiter:string;
+  export function extname(p:string):string;
   export function dirname(p: string): string;
   export function join(...paths: string[]): string;
   export function resolve(...paths: string[]): string;
@@ -77,4 +95,24 @@ declare module 'node:sqlite' {
     prepare(sql: string): { all(...args: (number | string)[]): Record<string, unknown>[] };
     close(): void;
   }
+}
+
+
+declare module 'node:crypto' {
+  export function randomUUID():string;
+  export function createHash(name:string):{update(data:string|Uint8Array):{digest(encoding:string):string}};
+}
+declare module 'node:fs/promises' {
+  import type {Stats} from 'node:fs';
+  export function lstat(path:string):Promise<Stats>;
+  export function realpath(path:string):Promise<string>;
+  export function open(path:string,flags:number):Promise<{
+    stat():Promise<Stats>;
+    read(buffer:Uint8Array,offset:number,length:number,position:number):Promise<{bytesRead:number}>;
+    close():Promise<void>;
+  }>;
+  export function opendir(path:string):Promise<{
+    read():Promise<{name:string;isDirectory():boolean;isFile():boolean}|null>;
+    close():Promise<void>;
+  }>;
 }

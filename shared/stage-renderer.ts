@@ -1,3 +1,4 @@
+import {placeDeliverablePin,type DeliverableAnchor} from './deliverables-view.ts';
 import { HOLIDAY_ART, type HolidayTheme } from './holiday-art.ts';
 import type { HolidayId } from './holiday-calendar.ts';
 import { paintHolidayRoom } from './holiday-room.ts';
@@ -10,12 +11,12 @@ import type {OfficeLife} from './office-life.ts';
 import {OWNER_DESK_FOOT,OWNER_DESK_LABEL,paintOwnerFurniture,paintOwnerDesk,paintPartyActivity} from './owner-scene.ts';
 import { actorAt, type ActorHit } from './actor-hit.ts';
 import { clipPetalFurniture } from './petal-depth.ts';
-import { paintPetalCargo, petalCargoKind, type PetalCargo } from './petal-cargo.ts';
+import { cargoSpeech, paintPetalCargo, petalCargoKind, type PetalCargo } from './petal-cargo.ts';
 import { petalFacilityDrop, resolvePetalDrop,type DeskPlacement } from './petal-seats.ts';
 import { petalFacilityAt, type PetalFacility } from './petal-recreation.ts';
 import {paintPetalFacilities,paintPetalFacilityAction,paintPetalFacilityHints,paintPetalSocial} from './petal-recreation-paint.ts';
 import { fitnessPose, paintFitness, maskIdleGrip } from './fitness-motion.ts';
-import type { OfficeBreakVisual } from './office-breaks.ts';
+import {deskActivity,type OfficeBreakVisual} from './office-breaks.ts';
 import { paintPetalScreenSpill, PETAL_GLASS_PATH, PETAL_WEATHER_MS, PetalWindowWeather,
   petalBackground, petalLocalWarmth, petalScreenSpillStrength, showsPetalWindows } from './petal-atmosphere.ts';
 import type { StudioScreenPlayback } from './studio-screens.ts';
@@ -100,6 +101,7 @@ import {
   type Particle,
   type Rect,
   type ReplayController,
+  type SpeechBubble,
   hasErrorDeskBeacon,
 } from './motion.ts';
 import { officeBreakActorMotion, paintOfficeBreakProps } from './office-break-effects.ts';
@@ -340,6 +342,8 @@ export class StageRenderer {
   private readonly onCameraChange?: () => void;
   private readonly onDoubleClickFloor?: (normX: number, normY: number) => void;
   private readonly onStrikeBoss?: () => void;
+  private readonly deliveryIds?:()=>ReadonlySet<string>;
+  private readonly onDeliveryAnchors?:(anchors:readonly DeliverableAnchor[])=>void;
   readonly camera: CameraController;
   readonly weather = new WeatherSystem();
   private readonly petalWeather = new PetalWindowWeather();
@@ -396,6 +400,8 @@ export class StageRenderer {
       onCameraChange?: () => void;
       onDoubleClickFloor?: (normX: number, normY: number) => void;
       onStrikeBoss?: () => void;
+      deliveryIds?:()=>ReadonlySet<string>;
+      onDeliveryAnchors?:(anchors:readonly DeliverableAnchor[])=>void;
       camera?: CameraController;
     }
   ) {
@@ -411,6 +417,8 @@ export class StageRenderer {
     this.onCameraChange = options.onCameraChange;
     this.onDoubleClickFloor = options.onDoubleClickFloor;
     this.onStrikeBoss = options.onStrikeBoss;
+    this.deliveryIds=options.deliveryIds;
+    this.onDeliveryAnchors=options.onDeliveryAnchors;
     this.camera = options.camera ?? new CameraController();
 
     this.previousTouchAction = canvas.style.touchAction;
@@ -586,6 +594,7 @@ export class StageRenderer {
   update(input: StageRenderInput): void {
     const previous = this.lastInput;
     this.lastInput = input;
+    if (this.allowsStudioDeskProps(input)) input.officeLife?.syncWork(input.snapshot,input.motion);
     if (previous && previous.motion !== input.motion) {
       previous.motion.deskMoves.reset();
       previous.motion.studioAssistants.reset();
@@ -1372,7 +1381,7 @@ export class StageRenderer {
     const { snapshot, motion, redactMode, selectedBotId, botAppearances } = input;
     const layout = motion.layout;
     const officeVisits = this.allowsOfficeBreaks(input, Boolean(theme.officeInteractions)) ? motion.officeVisits.filter(v=>!this.dragCandidate?.isDragging||this.dragCandidate.botId!==v.botId) : [];
-    const officeBreak = officeVisits.find(v=>v.kind==='slack'||v.kind==='nap')??null;
+    const officeBreak = officeVisits.filter(v=>deskActivity(v.kind));
     const life=petalScene?input.officeLife:undefined;
     const social=life?.frame;
     const host=social?.owner;
@@ -1404,7 +1413,7 @@ export class StageRenderer {
         if(visit.manual && (visit.cargoProgress??0)<1)continue;
         ctx.save();
         if(input.filterMatchedBotIds&&visit!==ownerVisit&&!input.filterMatchedBotIds.has(visit.botId))ctx.globalAlpha*=.24;
-        paintOfficeBreakProps(ctx,visit,geometry,layer);
+        paintOfficeBreakProps(ctx,visit,geometry,layer,holiday,reducedPetal);
         if(petalScene)paintPetalFacilityAction(ctx,visit,geometry,layer,reducedPetal);
         ctx.restore();
       }
@@ -1472,6 +1481,7 @@ export class StageRenderer {
 
     type BotOverlay = {
       speechRect: Rect;
+      cargoLine: string;
       exercising: boolean;
       botId: string;
       name: string;
@@ -1608,7 +1618,7 @@ export class StageRenderer {
       // Use the displayed pose, including a held drag, social activities,
       // handoffs and desk moves. Custom avatar images still occupy their seat.
       if (desk.screen && (isDraggingBot || pose.isWalking || guest ||
-          (visit && visit.kind!=='slack' && visit.kind!=='nap') ||
+          (visit && !deskActivity(visit.kind)) ||
           Math.hypot(pose.footX-desk.x, pose.footY-desk.y)>2)) awaySeats.add(bot.id);
       const monitorSeat = Boolean(desk.screen && !input.customBackground && !pose.isWalking && !isDraggingBot);
 
@@ -1783,6 +1793,7 @@ export class StageRenderer {
         spriteTopY: sb[1],
         spriteRect: sb,
         speechRect: speechBody(sb,Boolean(customAvatarUrl)),
+        cargoLine: cargo && !dimmed ? cargoSpeech(cargo,locale) : '',
         monitorSeat,
         monitorTag: fittedTag ? {
           screenX: designToScreen(vt, fittedTag.x, 0)[0], designWidth: fittedTag.width,
@@ -2448,6 +2459,22 @@ export class StageRenderer {
       this.paintHuddleSparkles(ctx, vt, motion.huddles, uiScale);
     }
 
+    // Route preset facility lines through the same collision and head anchor as real dialogue.
+    const rankedBubbles = motion.bubbles.slice(0,MAX_BUBBLES).sort((a,b) =>
+      Number(a.encounter===true)-Number(b.encounter===true) ||
+      Number(b.kind==='Alert'||b.kind==='Boss')-Number(a.kind==='Alert'||a.kind==='Boss') ||
+      a.id-b.id);
+    if(rankedBubbles.length<MAX_BUBBLES){
+      const speaking=new Set(rankedBubbles.map(b=>b.anchorActorKey));
+      for(const o of botOverlays){
+        if(!o.cargoLine||speaking.has('bot:'+o.botId))continue;
+        rankedBubbles.push({
+          id: -1, anchorActorKey:'bot:'+o.botId, fallbackPos:[0,0], kind:'Normal',
+          ttl:1, maxTtl:1, normalText:o.cargoLine, redactedText:o.cargoLine,
+        } satisfies SpeechBubble);
+        if(rankedBubbles.length>=MAX_BUBBLES)break;
+      }
+    }
     // Overlays & obstacles for speech bubbles
     const obstacles: Rect[] = [];
     const bgLeft = vt.originX;
@@ -2538,6 +2565,7 @@ export class StageRenderer {
     const isCrowdedStage = orderedBots.length > 14;
     const npScale = isCrowdedStage ? uiScale * 0.9 : uiScale;
     const boxWScale = isCrowdedStage ? 0.9 : 1;
+    let speechScreens:Rect[]=[];
 
     if (studioPresentation) {
       // The sprite and its visible name both select the same bot.
@@ -2550,6 +2578,7 @@ export class StageRenderer {
         const [sx,sy] = designToScreen(vt,x,y);
         return [sx,sy,w*vt.scale,h*vt.scale];
       }) : [];
+      speechScreens=screenRects;
       const workerRects = [...crewInk.values()];
       const placed: Rect[] = [];
       const urgent = (overlay: BotOverlay) => overlay.status.kind === 'NeedsOwner' ||
@@ -2606,7 +2635,7 @@ export class StageRenderer {
       }
       this.paintStudioCrewStickers(ctx,crewEffects,crewInk,screenRects,obstacles,studioActors,filterSet,
         bgLeft,bgTop,bgRight,bgBottom,uiScale,petalNight);
-      if (motion.bubbles.length) obstacles.push(...screenRects, ...workerRects);
+      if (rankedBubbles.length || this.deliveryIds?.().size) obstacles.push(...screenRects, ...workerRects);
     }
     for (const overlay of studioPresentation ? [] : botOverlays) {
       obstacles.push(overlay.spriteRect);
@@ -2833,9 +2862,23 @@ export class StageRenderer {
     // Anchor to the rendered pose, including drag, breaks and social overrides.
     const viewport: Rect = [Math.max(0, bgLeft), Math.max(0, bgTop),
       Math.min(cssW, bgRight) - Math.max(0, bgLeft), Math.min(cssH, bgBottom) - Math.max(0, bgTop)];
-    const bodies = motion.bubbles.length
+    if(this.onDeliveryAnchors){
+      const ready=this.deliveryIds?.();
+      const pins:DeliverableAnchor[]=[];
+      if(ready?.size&&!redactMode&&!input.replay?.isReplay&&!input.timelapseActive&&!input.gitTheater?.isActive()&&!this.dragCandidate?.isDragging){
+        for(const o of botOverlays){
+          if(o.dimmed||!ready.has(o.botId)||!speechHeadVisible(o.speechRect,viewport))continue;
+          const box=placeDeliverablePin(o.spriteRect,viewport,obstacles);
+          if(!box)continue;
+          obstacles.push(box);
+          pins.push({id:o.botId,name:o.name,left:box[0],top:box[1],size:box[2]});
+        }
+      }
+      this.onDeliveryAnchors(pins);
+    }
+    const bodies = rankedBubbles.length
       ? [...botOverlays.map(o=>o.speechRect), ...crewInk.values(), ...workerBodies.values()] : [];
-    for (const bubble of motion.bubbles.slice(0, MAX_BUBBLES)) {
+    for (const bubble of rankedBubbles) {
       const key = bubble.anchorActorKey;
       let body = key?.startsWith('bot:')
         ? botOverlays.find(o => o.botId === key.slice(4))?.speechRect
@@ -2851,21 +2894,45 @@ export class StageRenderer {
       const text = redactMode ? bubble.redactedText : bubble.normalText;
       const fontPx = speechFont(uiScale);
       ctx.font = `600 ${fontPx}px ${CANVAS_FONT_FAMILY}`;
-      const { lines, lineHeight, width, height } =
-        speechLayout(text, fontPx, viewport[2], line => ctx.measureText(line).width);
-      const rect = placeSpeechBubble(body, width, height, viewport, obstacles, bodies);
-      obstacles.push(rect);
+      const measure = (line:string)=>ctx.measureText(line).width;
+      let {lines,lineHeight,width,height}=speechLayout(text,fontPx,viewport[2],measure);
+      const head=body[0]+body[2]/2;
+      const locate=(width:number,height:number)=>{
+        // For a seat or a walker passing a row, lift straight up over the
+        // monitor if necessary. That is different from avoiding a neighbor
+        // by moving the caption to (and implying) a different speaker.
+        let monitorGap=0;
+        const near=Math.max(21,body![3]*.6);
+        for(const [x,y,w,h] of speechScreens){
+          const lift=body![1]-y+3;
+          if(x+w>head-width/2&&x<head+width/2&&y+h<=body![1]+7&&lift>16&&lift<=near)monitorGap=Math.max(monitorGap,lift);
+        }
+        return placeSpeechBubble(body!,width,height,viewport,obstacles,bodies,monitorGap);
+      };
+      let rect=locate(width,height);
+      if(!rect && lines.length>1){
+        const first=lines[0].trimEnd()+'…';
+        lines=[first];
+        width=Math.ceil(measure(first))+10;
+        height=lineHeight+4;
+        rect=locate(width,height);
+      }
+      if(!rect)continue;
       const [left, top] = rect;
       const col = bubbleColors(bubble.kind);
       const [tx,ty,hx,hy] = speechTail(body,rect);
-      if (Math.hypot(hx-tx,hy-ty)<=9) {
-        ctx.beginPath();
-        ctx.moveTo(tx,ty);
-        ctx.lineTo(hx,hy);
-        ctx.strokeStyle = col.border;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
+      obstacles.push([Math.min(left,hx),top,Math.max(left+width,hx)-Math.min(left,hx),hy-top]);
+      ctx.beginPath();
+      ctx.moveTo(tx-4,ty-1);
+      const tailFraction=Math.min(1,9/Math.max(1,hy-ty));
+      ctx.lineTo(tx+(hx-tx)*tailFraction,ty+(hy-ty)*tailFraction);
+      ctx.lineTo(tx+4,ty-1);
+      ctx.closePath();
+      ctx.fillStyle=col.bg;
+      ctx.fill();
+      ctx.strokeStyle=col.border;
+      ctx.lineWidth=1;
+      ctx.stroke();
       drawRoundedRect(ctx, left, top, width, height, 5);
       ctx.fillStyle = col.bg;
       ctx.fill();

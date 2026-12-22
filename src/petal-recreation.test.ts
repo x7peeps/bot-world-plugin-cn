@@ -99,6 +99,7 @@ test('transient real coffee / high-five frames do not write to world history or 
 
 test('gym taps and drops use the painted mats, dumbbell rack and bike independently',()=>{
   const {motion,snapshot,owner}=fixture();
+  motion.setOfficeAutoActivity(false);
   // Sample painted pixels rather than deriving hits from the same configuration.
   const stations=[
     ['yoga',1000,254,[1000,269]], ['stretch',1098,254,[1098,269]],

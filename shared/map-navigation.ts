@@ -10,7 +10,18 @@ export function officeWalkRoute(nav: OfficeNavigation, from: OfficePoint, to: Of
     const start = petalClosestFloor(from), end = petalClosestFloor(to);
     const route = dividedOfficeRoute(nav, nav.storageDivider, start, end);
     if (route.every((p, i) => i === 0 || petalFloorSegmentClear(route[i - 1], p))) return route;
-    return petalWalkRoute(start, end) ?? [start];
+    // A planter or a cabinet can block just one segment. Keep the intended
+    // main aisle and route around that object instead of discarding the whole route.
+    const detour:Point[]=[start];
+    let connected=true;
+    for(const p of route.slice(1)){
+      const previous=detour[detour.length-1];
+      if(petalFloorSegmentClear(previous,p)){detour.push(p);continue;}
+      const leg=petalWalkRoute(previous,p);
+      if(!leg){connected=false;break;}
+      detour.push(...leg.slice(1));
+    }
+    return connected ? detour : petalWalkRoute(start, end) ?? [start];
   }
   const approach = ([x, y]: OfficePoint): Point => {
     if (x >= nav.spineX) return [x, y];
@@ -90,6 +101,7 @@ export const PETAL_FLOOR_OBSTACLES = [
   // Leave shoulder room on the approach from the shelves to the coffee counter.
   [910,373,1295,471], [949,476,1007,546], [1221,476,1283,546], [1047,635,1183,708],
   [1200,666,1244,711], [1167,126,1233,187], [1232,265,1282,305],
+  [933,151,980,194], // Northwest planter in the window alcove.
   [1163,226,1215,260], [1155,549,1211,587],
 ] as const;
 export type PetalExitLane = 'north' | 'middle' | 'south';

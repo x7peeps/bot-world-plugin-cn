@@ -4,7 +4,7 @@ import { assert, test } from 'orca/testing';
 import { getThemeConfig } from '../shared/assets-catalog.ts';
 import { PETAL_FACILITIES } from '../shared/petal-recreation.ts';
 import { MotionDirector } from '../shared/motion.ts';
-import { MAX_OFFICE_BREAKS, OFFICE_BREAKS, type OfficeBreakKind, type OfficeBreakVisual } from '../shared/office-breaks.ts';
+import { MAX_OFFICE_BREAKS, OFFICE_BREAKS, deskActivity, type OfficeBreakKind, type OfficeBreakVisual } from '../shared/office-breaks.ts';
 import { officeBreakActorMotion } from '../shared/office-break-effects.ts';
 import { createEmptySnapshot, type BotState, type WorldSnapshot } from './types.ts';
 
@@ -27,7 +27,7 @@ function fixture(count = 1) {
 }
 
 function waitFor(motion: MotionDirector, snap: WorldSnapshot, kind: OfficeBreakKind) {
-  for (let frame = 0; frame < 1100; ++frame) {
+  for (let frame = 0; frame < 1420; ++frame) {
     motion.step(.25, snap, theme, undefined, true);
     const a = motion.officeBreak;
     if (a?.kind === kind && a.phase === 'action' && a.progress > .42) return a;
@@ -50,23 +50,23 @@ test('production idle scheduler runs all facilities and desk breaks in bounded o
     const reserved = visits.filter(v=>v.phase!=='inbound');
     assert.equal(new Set(reserved.map(v => v.kind+'-'+v.slot)).size, reserved.length);
     assert.equal(new Set(visits.map(v => v.botId)).size, visits.length);
-    if (i === 45) assert.ok(visits.filter(v=>v.phase==='action' && v.kind!=='slack' && v.kind!=='nap').length >= 3);
-    assert.deepEqual(walking.sort(), visits.filter(v=>v.kind!=='slack' && v.kind!=='nap').map(v=>v.botId).sort());
+    if (i === 45) assert.ok(visits.filter(v=>v.phase==='action' && !deskActivity(v.kind)).length >= 3);
+    assert.deepEqual(walking.sort(), visits.filter(v=>!deskActivity(v.kind)).map(v=>v.botId).sort());
     for (const fx of visits) {
       const p = phases.get(fx.kind) ?? new Set();
       p.add(fx.phase);
       phases.set(fx.kind, p);
       const d = motion.layout.botDesks.get(fx.botId)!;
-      if (fx.kind === 'slack' || fx.kind === 'nap') {
+      if (deskActivity(fx.kind)) {
         assert.deepEqual(fx.screen, d.screen);
         assert.deepEqual(fx.position, [d.x, d.y]);
-      } else if (fx.phase === 'action') {
+      } else if (fx.phase === 'action' && fx.kind!=='window') {
         assert.deepEqual(fx.position, facilitySeats(fx.kind,theme.officeInteractions!)[fx.slot!]);
       }
     }
   }
   for (const kind of OFFICE_BREAKS) {
-    assert.deepEqual([...phases.get(kind)!], kind === 'slack' || kind === 'nap'
+    assert.deepEqual([...phases.get(kind)!], deskActivity(kind)
       ? ['action'] : ['outbound', 'action', 'inbound']);
   }
   assert.equal(JSON.stringify(snap), initial);
@@ -120,12 +120,12 @@ test('a dragged desk has no physical monitor; desk easter eggs cannot mis-paint 
   const { snap, motion } = fixture();
   const moved = { b0: { x: 327, y: 320 } };
   const visited = new Set<OfficeBreakKind>();
-  for (let i = 0; i < 1100; i++) {
+  for (let i = 0; i < 1420; i++) {
     motion.step(.25, snap, theme, moved, true);
     if (motion.officeBreak) visited.add(motion.officeBreak.kind);
   }
   assert.equal(motion.layout.botDesks.get('b0')?.screen, undefined);
-  assert.deepEqual([...visited], ['tea','sofa','stretch','books','cycle','arcade','dumbbell','yoga']);
+  assert.deepEqual([...visited].sort(),OFFICE_BREAKS.filter(k=>!deskActivity(k)).sort());
 });
 
 test('physical actor effects include left-right stretches, settling into a sofa and doze-to-wake', () => {
@@ -161,13 +161,14 @@ test('old chat titles allow a break but open work and owner invitations preempt 
 test('manual facility drops set down a keepsake before acting, retrieve it and walk back without task writes', () => {
   for (const kind of PETAL_FACILITIES) {
     const { snap, motion } = fixture(2);
-    for (const id of snap.botOrder) snap.bots[id].status = {kind:'Working', tool:'read_file'};
+    for (const id of snap.botOrder) snap.bots[id].status = {kind:'Idle'};
     const before = JSON.stringify(snap);
     motion.step(.1,snap,theme,undefined,true);
     assert.equal(motion.dropOfficeBot(snap,'b0',kind),true);
     assert.ok(motion.dropOfficeBot(snap,'b1',kind));
     assert.notDeepEqual(motion.officeVisits[0].position,motion.officeVisits[1].position);
     motion.cancelOfficeBreakFor('b1');
+    motion.excludeOfficeBreaks(['b1']);
     const desk = motion.layout.botDesks.get('b0')!;
     let last = theme.officeInteractions!.spots[kind].foot;
     let placed=false, pickedUp=false, returning=false;
@@ -205,6 +206,8 @@ test('manual activities release on status changes, owner reservations and replay
   snap.bots.b0.status = {kind:'Working', tool:null};
   motion.syncOfficeBreak(snap,true);
   assert.equal(motion.officeBreak,null);
+  assert.equal(motion.dropOfficeBot(snap,'b0','sofa'),false);
+  snap.bots.b0.status = {kind:'Idle'};
   assert.equal(motion.dropOfficeBot(snap,'b0','sofa'),true);
   snap.bots.b0.status = {kind:'Error', message:null};
   motion.syncOfficeBreak(snap,true);
@@ -214,18 +217,18 @@ test('manual activities release on status changes, owner reservations and replay
   assert.equal(motion.dropOfficeBot(snap,'b0','books'),false);
 });
 
-test('explicit facility drops allow every status without clearing alerts or resuming paused bots',()=>{
+test('explicit facility drops accept only available coworkers without changing any status',()=>{
   for(const kind of ['Paused','NeedsOwner','WaitingAnswer','Error','Blocked','Idle','Working'] as const){
     const {snap,motion}=fixture();
     const bot=snap.bots.b0;
     bot.status={kind} as typeof bot.status;
     bot.paused=kind==='Paused';
-    bot.needsYouCount=1;
+    bot.needsYouCount=kind==='NeedsOwner'?1:0;
     const before=JSON.stringify(bot);
     motion.step(.1,snap,theme,undefined,true);
-    assert.equal(motion.dropOfficeBot(snap,bot.id,'tea'),true);
+    assert.equal(motion.dropOfficeBot(snap,bot.id,'tea'),kind==='Idle');
     motion.step(.1,snap,theme,undefined,true);
-    assert.equal(motion.officeBreak?.manual,true);
+    assert.equal(motion.officeBreak?.manual??false,kind==='Idle');
     assert.equal(JSON.stringify(bot),before);
   }
 });
@@ -252,7 +255,7 @@ test('three idle bots leave in one tick and walk independently to two staggered 
 
 test('sixteen simultaneous interactions stay distinct, regain their own desk and never block a neighbour',()=>{
   const {snap,motion}=fixture(20);
-  for(const bot of Object.values(snap.bots))bot.status={kind:'Working',tool:null};
+  for(const bot of Object.values(snap.bots))bot.status={kind:'Idle'};
   motion.step(.05,snap,theme,undefined,true);
   const before=JSON.stringify(snap);
   const previous=new Map<string,readonly [number,number]>();
@@ -268,7 +271,7 @@ test('sixteen simultaneous interactions stay distinct, regain their own desk and
   let maxReturning=0;
   for(let i=0;i<650;i++){
     motion.step(.05,snap,theme,undefined,true);
-    const visits=motion.officeVisits;
+    const visits=motion.officeVisits.filter(v=>v.manual);
     if(i===30){
       assert.equal(visits.length,16);
       assert.ok(visits.every(v=>v.phase==='action' && v.progress>0 && v.cargoProgress===1));
@@ -284,17 +287,17 @@ test('sixteen simultaneous interactions stay distinct, regain their own desk and
     }
   }
   assert.ok(maxReturning>=3);
-  assert.equal(motion.officeVisits.length,0);
+  assert.equal(motion.officeVisits.filter(v=>v.manual).length,0);
   assert.equal(JSON.stringify(snap),before);
 });
 
 test('bike companion exercises nearby, carries the item to the freed bike and rides before going home',()=>{
   const {snap,motion}=fixture(3);
-  for(const bot of Object.values(snap.bots))bot.status={kind:'Working',tool:null};
   motion.step(.05,snap,theme,undefined,true);
   assert.ok(motion.dropOfficeBot(snap,'b0','cycle'));
   assert.ok(motion.dropOfficeBot(snap,'b1','cycle'));
   assert.equal(motion.dropOfficeBot(snap,'b2','cycle'),false);
+  motion.excludeOfficeBreaks(['b2']);
   const states=new Set<string>();
   for(let i=0;i<500;i++){
     motion.step(.1,snap,theme,undefined,true);
@@ -306,5 +309,45 @@ test('bike companion exercises nearby, carries the item to the freed bike and ri
     states.add(companion.kind+'-'+companion.phase);
   }
   assert.deepEqual([...states],['dumbbell-action','cycle-outbound','cycle-action','cycle-inbound']);
-  assert.equal(motion.officeVisits.length,0);
+  assert.equal(motion.officeVisits.filter(v=>v.manual && v.botId==='b1').length,0);
+});
+
+test('real task signals close every leisure entry and interrupt a manual visit before a frame',()=>{
+  for(const change of [
+    (b:BotState)=>{ b.status={kind:'Working',tool:'code'}; },
+    (b:BotState)=>{ b.currentTool='code'; },
+    (b:BotState)=>{ b.activeWorkerCount=1; },
+    (b:BotState)=>{ b.needsYouCount=1; },
+  ]){
+    const {snap,motion}=fixture();
+    motion.step(.1,snap,theme,undefined,true);
+    assert.ok(motion.dropOfficeBot(snap,'b0','books'));
+    change(snap.bots.b0);
+    const before=JSON.stringify(snap);
+    motion.syncOfficeBreak(snap,true);
+    const d=motion.layout.botDesks.get('b0')!;
+    assert.equal(motion.officeVisits.some(v=>v.botId==='b0'),false);
+    assert.equal(motion.dropOfficeBot(snap,'b0','sofa'),false);
+    assert.equal(motion.invitePetalArcade(snap),false);
+    assert.equal(motion.actorPose('bot:b0',[d.x,d.y]).isWalking,false);
+    assert.equal(JSON.stringify(snap),before);
+  }
+});
+
+test('live Petal delivery is still visible, but the working sender is seated and old walks are cancelled',()=>{
+  const {snap,motion}=fixture(2);
+  motion.step(.1,snap,theme,undefined,true);
+  const event={kind:'Handoff',messageId:'m',subject:'synthetic',
+    from:{kind:'Bot',botId:'b0',botName:'A'},to:{kind:'Bot',botId:'b1',botName:'B'}} as const;
+  const d=motion.layout.botDesks.get('b0')!;
+  const location:[number,number]=[d.x,d.y];
+  motion.enqueueEvents([event],snap,theme);
+  assert.equal(motion.actorPose('bot:b0',location).isWalking,true);
+  snap.bots.b0.status={kind:'Working',tool:'code'};
+  motion.syncOfficeBreak(snap,true);
+  assert.equal(motion.actorPose('bot:b0',location).isWalking,false);
+  motion.enqueueEvents([event],snap,theme);
+  assert.equal(motion.actorPose('bot:b0',location).isWalking,false);
+  assert.equal(motion.couriers.length,2);
+  assert.ok(motion.bubbles.some(b=>b.anchorActorKey==='bot:b0'));
 });

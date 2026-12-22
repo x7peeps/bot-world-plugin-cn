@@ -1,7 +1,7 @@
 import type {UiLocale} from '../src/types.ts';
 
 type OfficeMenuKey =
-  | 'title' | 'sit' | 'smoke' | 'drink' | 'phone'
+  | 'title' | 'sit' | 'smoke' | 'drink' | 'phone' | 'autoActivity' | 'autoActivityHint'
   | 'game' | 'meeting' | 'talk' | 'dispatch' | 'security'
   | 'end' | 'preview' | 'review' | 'confirm' | 'edit'
   | 'contacts' | 'noIdle' | 'noContacts' | 'chooseHost' | 'placeholder'
@@ -12,6 +12,8 @@ type OfficeMenuKey =
 export const OFFICE_MENU_STRINGS={
  'zh-CN':{
    title: '主人活动',
+   autoActivity: '空闲自动活动',
+   autoActivityHint: '空闲同事会轮流休息、玩游戏或到窗边，有工作立即回座。关闭后仍可手动邀请空闲同事。',
    sit: '回座',
    smoke: '抽烟',
    drink: '喝酒',
@@ -47,6 +49,8 @@ export const OFFICE_MENU_STRINGS={
  },
  en:{
    title: 'Owner activities',
+   autoActivity: 'Automatic downtime',
+   autoActivityHint: 'Idle coworkers take turns resting, playing or visiting the window. New work brings them back to their desk. Manual invitations still work when this is off.',
    sit: 'Sit down',
    smoke: 'Smoke',
    drink: 'Drink',
@@ -82,6 +86,8 @@ export const OFFICE_MENU_STRINGS={
  },
  ko:{
    title: '주인 활동',
+   autoActivity: '자동 휴식',
+   autoActivityHint: '한가한 동료는 돌아가며 쉬거나 게임을 하고 창가에 갑니다. 일이 생기면 바로 자리로 돌아옵니다. 이 옵션을 꺼도 직접 초대할 수 있습니다.',
    sit: '착석',
    smoke: '흡연',
    drink: '음주',

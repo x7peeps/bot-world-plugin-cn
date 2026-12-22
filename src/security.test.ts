@@ -121,7 +121,9 @@ describe('Prototype pollution, document validation, and static XSS checks', () =
             content.includes('Content-Security-Policy') &&
               content.includes("connect-src 'none'") &&
               content.includes("style-src 'self';") &&
-              content.includes("img-src 'self' data:;"),
+              /img-src 'self' data:(?: blob:)?;/.test(content) &&
+              !/(?:unsafe-eval|unsafe-inline|https?:|file:)/.test(content.match(/content="default-src[^"]+/)?.[0]??'') &&
+              content.includes("media-src blob:; worker-src 'self';"),
             `Strict CSP missing in ${file}`
           );
         }

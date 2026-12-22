@@ -117,7 +117,7 @@ export class StudioScreens {
     return locked;
   }
 
-  playback(layout: StageLayout, assistants: readonly StudioAssistantActor[], activity: OfficeBreakVisual | null,
+  playback(layout: StageLayout, assistants: readonly StudioAssistantActor[], activity: OfficeBreakVisual | readonly OfficeBreakVisual[] | null,
     clockMs: number, reduced: boolean, away?: ReadonlySet<string>): StudioScreenPlayback[] {
     if (!this.enabled || !layout.officeInteractions) return [];
     const results: StudioScreenPlayback[] = [];
@@ -142,16 +142,17 @@ export class StudioScreens {
       results.push({seat:null,screen:layout.officeInteractions.bossScreen,film:'dashboard',
         frame:reduced ? 4 : (Math.floor(tick/2)+2)%STUDIO_SCREEN_FRAMES,opacity:.92});
     }
-    if (activity?.phase==='action' && !away?.has(activity.botId) && !this.reserved.has(activity.botId) && !active.has(activity.botId) && (activity.kind==='slack' || activity.kind==='nap')) {
-      const screen=layout.botDesks.get(activity.botId)?.screen;
-      if (screen && screen.every((v,i)=>v===activity.screen?.[i])) {
-        const p=activity.progress, t=activity.time;
-        const isGame=activity.kind==='slack';
-        const frame=reduced ? 5 : isGame ? Math.floor(t*7)%STUDIO_SCREEN_FRAMES
-          : p<.31 ? Math.min(6,Math.floor(p*21)) : p<.82 ? 8 : Math.min(11,10+Math.floor((p-.82)*12));
-        results.push({seat:activity.botId,screen,film:isGame ? 'game' : 'lock',
-          frame,opacity:reduced ? .94 : Math.min(.96,.78+p*3,Math.max(0,(1-p)*7))});
-      }
+    const visits=(Array.isArray(activity)?activity:(activity?[activity]:[])) as readonly OfficeBreakVisual[];
+    for(const v of visits){
+      if(v.phase!=='action'||away?.has(v.botId)||this.reserved.has(v.botId)||active.has(v.botId)||
+        (v.kind!=='slack'&&v.kind!=='nap'))continue;
+      const screen=layout.botDesks.get(v.botId)?.screen;
+      if(!screen||!screen.every((value,i)=>value===v.screen?.[i]))continue;
+      const p=v.progress, t=v.time, isGame=v.kind==='slack';
+      const frame=reduced ? 5 : isGame ? Math.floor(t*7)%STUDIO_SCREEN_FRAMES
+        : p<.31 ? Math.min(6,Math.floor(p*21)) : p<.82 ? 8 : Math.min(11,10+Math.floor((p-.82)*12));
+      results.push({seat:v.botId,screen,film:isGame?'game':'lock',frame,
+        opacity:reduced?.94:Math.min(.96,.78+p*3,Math.max(0,(1-p)*7))});
     }
     return results;
   }
@@ -316,8 +317,9 @@ function paintPanel(ctx: CanvasRenderingContext2D, x: number, y: number, w: numb
     box('#4788ca', 0,0,40,18);
     box('#76c8ee', 0,8,40,7);
     box('#afe8fc', 0,12,40,3);
-    box('#eaffff', 21,5,11,2);
-    box('#eaffff', 24,3,5,2);
+    const drift=Math.floor(frame/3);
+    box('#eaffff', 21+drift,5,11,2);
+    box('#eaffff', 24+drift,3,5,2);
     box('#bceeff', 13,9,7,2);
     box('#fff1ae', 2,2,4,3);
     box('#eaffff', 2,7,4,3);

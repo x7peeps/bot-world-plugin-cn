@@ -1,3 +1,4 @@
+import {deskActivity} from './office-breaks.ts';
 import { clampDeskCoordinate,isSafeKey,type DeskCoordinate } from '../src/types.ts';
 import type { OfficeBreakVisual } from './office-breaks.ts';
 import { deskPosition,type ThemeConfig } from './assets-catalog.ts';
@@ -109,7 +110,7 @@ export function resolvePetalDrop(theme:ThemeConfig,desks:ReadonlyMap<string,{slo
   let swap:SeatExchange|undefined;
   const occupant=seat && occupied.get(seat.slot);
   if (occupant && current?.screen && seats[current.slot] &&
-      visits.some(v=>v.botId===occupant && v.kind!=='nap' && v.kind!=='slack')) {
+      visits.some(v=>v.botId===occupant && !deskActivity(v.kind))) {
     const {x,y}=seats[current.slot];
     swap={id:occupant,at:{x,y},clearOverride:desks.get(occupant)?.homeSlot===current.slot};
   } else if (occupant) {

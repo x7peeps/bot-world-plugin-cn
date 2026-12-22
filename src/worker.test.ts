@@ -1,3 +1,6 @@
+import {mkdtempSync,mkdirSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import { applyBotList } from './normalize.ts';
 import { formatEventSummaries } from './events.ts';
 import { compactKeyframeSnapshot } from './timeline.ts';
@@ -685,4 +688,45 @@ test('owner contacts exclude generic orca:items status mail and include only dir
     await assert.rejects(() => worker.request(rpc, brief));
     assert.deepEqual(calls, ['orca_session_id:chat-1=draft']);
   } finally { await worker.deactivate(); }
+});
+
+
+test('delivery RPC requires the pinned local runtime, active roster and privacy off; restart invalidates file handles',async()=>{
+  const root=realpathSync(mkdtempSync(join(tmpdir(),'bw-worker-delivery-')));
+  try{
+    const home=join(root,'bot-1'),dir=join(home,'deliveries');
+    mkdirSync(dir,{recursive:true,mode:0o700});
+    writeFileSync(join(home,'bot.json'),JSON.stringify({id:'bot-sec',name:'보안'}));
+    writeFileSync(join(dir,'synth.txt'),'Synthetic output');
+    const {client}=createMockClient();
+    let now=Date.now(),hostRuntime='not-local';
+    client.botListLocal=async()=>({ok:true,_meta:{runtimeId:hostRuntime},result:{bots:[{id:'bot-sec',name:'보안'}]}});
+    const host=mockHost({settings:{redactMode:false}});
+    let ctrl:BotWorldWorkerController;
+    const launch=()=>mountWorker({
+      default:async orca=>{
+        ctrl=new BotWorldWorkerController(orca,client,{testDeliveryRoot:root,nowMs:()=>now});
+        await ctrl.init({disableAutoLoop:true});
+        await ctrl.runPollTick(true);
+      },
+      deactivate:()=>ctrl.dispose(),
+    },{host});
+    let worker=await launch();
+    assert.deepEqual(await worker.request('botWorld.deliveryCatalog'),[]);
+    hostRuntime='rt-test';now+=50_000;
+    assert.deepEqual(await worker.request('botWorld.deliveryCatalog'),['bot-sec']);
+    const [entry]=await worker.request('botWorld.deliveryList',{botId:'bot-sec'});
+    assert.ok(entry);
+    const token=entry.token;
+    assert.equal((await worker.request('botWorld.deliveryPart',{botId:'bot-sec',token,offset:0}))?.done,true);
+    await worker.request('botWorld.setRedactMode',{redactMode:true});
+    assert.deepEqual(await worker.request('botWorld.deliveryCatalog'),[]);
+    assert.equal(await worker.request('botWorld.deliveryPart',{botId:'bot-sec',token,offset:0}),null);
+    await worker.request('botWorld.setRedactMode',{redactMode:false});
+    const [reopened]=await worker.request('botWorld.deliveryList',{botId:'bot-sec'});
+    await worker.deactivate();
+    worker=await launch();
+    assert.equal(await worker.request('botWorld.deliveryPart',{botId:'bot-sec',token:reopened.token,offset:0}),null);
+    await worker.deactivate();
+  }finally{rmSync(root,{recursive:true,force:true});}
 });

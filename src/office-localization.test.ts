@@ -1,3 +1,4 @@
+import { DELIVERABLES_STRINGS } from '../shared/i18n-deliverables.ts';
 import { HOLIDAY_STRINGS } from '../shared/i18n-holiday.ts';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,7 +14,7 @@ import type { UiLocale } from './types.ts';
 
 const root = decodeURIComponent(new URL('../',import.meta.url).pathname);
 const tables: Record<string,Record<UiLocale,unknown>> = {
-  HOLIDAY_STRINGS, BOT_STATUS_STRINGS, KEEPSAKE_STRINGS, OFFICE_CANVAS, OFFICE_MENU_STRINGS, OFFICE_ACTIVITIES, OFFICE_DETAIL_STRINGS,
+  DELIVERABLES_STRINGS, HOLIDAY_STRINGS, BOT_STATUS_STRINGS, KEEPSAKE_STRINGS, OFFICE_CANVAS, OFFICE_MENU_STRINGS, OFFICE_ACTIVITIES, OFFICE_DETAIL_STRINGS,
 };
 
 // Compare leaf paths, including array indices. A missing answer or a missing
@@ -68,6 +69,7 @@ test('new office translation modules must register their language tables in the 
 const legacy: Record<string,number> = {
   'src/git-history.ts':7, 'src/events.ts':55, 'src/worker.ts':26,
   'shared/demo-office.ts':114, 'shared/git-theater.ts':31, 'shared/office-report.ts':7,
+  'src/bot-deliverables.ts':1, // fixed delivery-folder names, never UI text
   'shared/assets-catalog.ts':17, // language-specific role matching, never a UI label
 };
 test('new runtime files keep translated text in tested resources, including accessibility labels',()=>{

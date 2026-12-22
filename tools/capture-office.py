@@ -1,5 +1,6 @@
 """Run python3 tools/capture-office.py DESTINATION [scene ...] with Node 22.13+ and Playwright Chromium."""
 import argparse
+from base64 import b64encode
 from collections import Counter
 from itertools import combinations
 from math import dist
@@ -12,7 +13,7 @@ from playwright.sync_api import sync_playwright
 
 HOLIDAY_SCENES = {'christmas':'mixed', 'newYear':'mixed', 'lunarNewYear':'mixed', 'seollal':'mixed',
                   'holiday-hits':'baseline', 'holiday-brief':'dispatch', 'holiday-break':'concurrent'}
-SCENES = [*HOLIDAY_SCENES, 'i18n', 'heading', 'coffee-chat', 'walk-chat', 'mixed', 'breaks', 'sit', 'smoke', 'drink', 'phone', 'game', 'meeting', 'talk', 'dispatch', 'security', 'walking', 'drag', 'menu', 'names', 'monitors', 'fitness', 'concurrent', 'wave', 'lock', 'drag-mouse', 'drag-touch', 'drag-swap']
+SCENES = [*HOLIDAY_SCENES, 'i18n', 'heading', 'coffee-chat', 'walk-chat', 'mixed', 'breaks', 'sit', 'smoke', 'drink', 'phone', 'game', 'meeting', 'talk', 'dispatch', 'security', 'walking', 'drag', 'menu', 'names', 'monitors', 'fitness', 'concurrent', 'wave', 'lock', 'drag-mouse', 'drag-touch', 'drag-swap', 'deliverables', 'downtime']
 
 
 def exercise_menu(page, destination):
@@ -78,6 +79,12 @@ def exercise_languages(page, destination):
     locales = ('zh-CN', 'en', 'ko', 'zh-CN')
     draft = 'QA 31415'
     entry.click(timeout=3000)
+    automatic = dialog.get_by_role('button',name='空闲自动活动')
+    assert automatic.get_attribute('aria-pressed')=='true'
+    automatic.click()
+    assert automatic.get_attribute('aria-pressed')=='false'
+    automatic.click()
+    assert automatic.get_attribute('aria-pressed')=='true'
 
     def switch(locale):
         frame = page.evaluate('locale=>qaI18n(locale)', locale)
@@ -105,7 +112,7 @@ def exercise_languages(page, destination):
         dialog.locator('textarea').fill(draft)
         for i, locale in enumerate(locales):
             words = switch(locale)
-            for key in ('sit','smoke','drink','phone','game','meeting','talk','dispatch','security','preview','review'):
+            for key in ('sit','smoke','drink','phone','autoActivity','game','meeting','talk','dispatch','security','preview','review'):
                 assert dialog.get_by_role('button', name=words[key], exact=True).count() == 1, (locale, key)
             picker = dialog.locator('select')
             assert picker.input_value() == expected_id
@@ -161,7 +168,7 @@ def exercise_swap(page, destination):
         if visit['botId'] != 'qa-4':
             assert visit in after['visits'], after
     seated = page.evaluate('qaDrag(1200)')
-    assert seated['desk']['slot'] == b['slot'] and seated['screen'] == 'design', seated
+    assert seated['desk']['slot'] == b['slot'] and seated['neighbourFilm'] == 'ops', seated
     for actor, desk in [(seated['actor'], b), (seated['neighbour'], a)]:
         left, _, right, bottom = actor['box']
         assert actor['src'].endswith('/sit-back.png') and left < desk['x'] < right, actor
@@ -268,9 +275,117 @@ def exercise_drag(page, destination, scene):
     page.locator('canvas').screenshot(path=destination / f'{scene}-seated.png')
 
 
+def synthetic_pdf():
+    bodies = [
+        b'<< /Type /Catalog /Pages 2 0 R >>',
+        b'<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 240 160] /Contents 5 0 R >>',
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 240 160] /Contents 6 0 R >>',
+    ]
+    for ink in (b'.15 .62 .72', b'.75 .42 .19'):
+        stream=ink+b' rg 20 50 200 66 re f\n'
+        bodies.append(f'<< /Length {len(stream)} >>\nstream\n'.encode()+stream+b'endstream')
+    buf=b'%PDF-1.4\n'
+    xs=[0]
+    for i, body in enumerate(bodies,1):
+        xs.append(len(buf))
+        buf+=f'{i} 0 obj\n'.encode()+body+b'\nendobj\n'
+    header=len(buf)
+    buf+=f'xref\n0 {len(xs)}\n0000000000 65535 f \n'.encode()
+    buf+=b''.join(f'{off:010d} 00000 n \n'.encode() for off in xs[1:])
+    return buf+f'trailer\n<< /Root 1 0 R /Size {len(xs)} >>\nstartxref\n{header}\n%%EOF\n'.encode()
+
+
+def exercise_deliverables(page, destination):
+    def file(name, kind, mime, content):
+        return dict(token=name, name=name, kind=kind, mime=mime, size=len(content),modifiedMs=1797948000000,
+                    base64=b64encode(content).decode())
+    image=(Path(__file__).parents[1]/'assets'/'characters'/'ddochi'/'idle.png').read_bytes()
+    video=subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=0x23889f:s=192x108:r=12:d=0.6',
+        '-c:v','libvpx','-an','-f','webm','pipe:1'],check=True,capture_output=True).stdout
+    files=[file('交付记录.md','markdown','text/markdown','# 可验收样稿\n- 安全本地预览\n普通 <img src="https://example.invalid/test"> 字样，不加载外链。'.encode()),
+           file('样片.png','image','image/png',image),file('样片.webm','video','video/webm',video),
+           file('两页示例.pdf','pdf','application/pdf',synthetic_pdf()),
+           file('记录.txt','text','text/plain',b'A'*122880+b'last-chunk'),
+           dict(token='large',name='不支持的大文件.zip',kind='info',mime='application/octet-stream',size=35000000,modifiedMs=1797948000000,base64='')]
+    page.evaluate('files=>qaDeliver.files(files)',files)
+    pin=page.get_by_role('button',name='小助理 · 产物')
+    pin.wait_for(timeout=5000)
+    assert page.evaluate('qaDeliver.trace()') == dict(list=0,parts=0,valid=0)
+    page.evaluate('qaDeliver.speech()')
+    page.wait_for_function('() => qaDeliver.geometry() !== null')
+    def speech_geometry():
+        p=page.evaluate('qaDeliver.geometry()')
+        assert p and abs(p['dpr']-2)<.01 and abs(p['text'][0]-p['head'][0])<4 and p['text'][1]<p['head'][1],p
+        return p
+    first=speech_geometry()
+    page.screenshot(path=destination/'产物按钮与头顶气泡.png')
+    page.mouse.move(275,380)
+    page.mouse.wheel(0,-130)
+    page.wait_for_function('x=>{const g=qaDeliver.geometry(); return g && Math.abs(g.head[0]-x)>4}', arg=first['head'][0])
+    speech_geometry()
+    page.screenshot(path=destination/'头顶气泡-双倍率滚轮缩放.png')
+    pin.press('Enter')
+    dial=page.get_by_role('dialog')
+    dial.get_by_role('button',name='交付记录.md').click()
+    dial.get_by_role('heading',name='可验收样稿').wait_for(timeout=5000)
+    assert dial.locator('img').count()==0
+    page.screenshot(path=destination/'产物-页面内Markdown.png')
+    dial.get_by_role('button',name='样片.png').click()
+    page.wait_for_function("()=>document.querySelector('.bw-delivery-content img')?.naturalWidth===192")
+    dial.get_by_role('button',name='样片.webm').click()
+    page.wait_for_function("()=>document.querySelector('.bw-delivery-content video')?.videoWidth===192")
+    page.screenshot(path=destination/'产物-页面内视频.png')
+    dial.get_by_role('button',name='两页示例.pdf').click()
+    page.wait_for_function("""()=>{const c=document.querySelector('.bw-delivery-content canvas');
+      return c && c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data[1]>80
+        && c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data[1]<220}""",timeout=7000)
+    dial.get_by_role('button',name='下一页').click()
+    page.wait_for_function("""()=>{const c=document.querySelector('.bw-delivery-content canvas');
+      const p=c?.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data;
+      return p && p[0]>145 && p[0]>p[1]+50}""",timeout=7000)
+    page.screenshot(path=destination/'产物-页面内PDF.png')
+    dial.get_by_role('button',name='记录.txt').click()
+    page.wait_for_function("()=>document.querySelector('.bw-delivery-content pre')?.textContent.endsWith('last-chunk')")
+    no_read=page.evaluate('qaDeliver.trace().parts')
+    dial.get_by_role('button',name='不支持的大文件.zip').click()
+    assert dial.get_by_text('这份文件暂不支持页面内预览。').is_visible()
+    assert page.evaluate('qaDeliver.trace().parts')==no_read
+    page.evaluate('qaDeliver.lag(400)')
+    dial.get_by_role('button',name='记录.txt').click()
+    page.evaluate('qaDeliver.privacy(true)')
+    assert dial.count()==0 and not pin.is_visible()
+    page.wait_for_timeout(450)
+    assert page.locator('.bw-delivery-content pre').count()==0
+    page.evaluate('qaDeliver.privacy(false)')
+    page.evaluate("qaDeliver.locale('en')")
+    page.get_by_role('button',name='小助理 · Deliverables').wait_for()
+    page.evaluate("qaDeliver.locale('ko')")
+    page.get_by_role('button',name='小助理 · 산출물').wait_for()
+    page.evaluate("qaDeliver.locale('zh-CN')")
+    page.set_viewport_size({'width':420,'height':360})
+    pin.wait_for()
+    pin.click()
+    assert dial.get_by_role('button',name='关闭').is_visible()
+    page.screenshot(path=destination/'产物-窄窗.png')
+    page.keyboard.press('Escape')
+    print('synthetic viewer',page.evaluate('qaDeliver.trace()'),flush=True)
+
+
+def exercise_downtime(page, destination):
+    for kind in ['tea','arcade','window','phone','nap','sofa','slack']:
+        status=page.evaluate('kind=>qaDowntime(kind)',kind)
+        assert status['working'] and any(v['kind']==kind and v['phase']=='action' for v in status['visits'])
+        assert len(status['visits'])<=6
+        assert all(int(v['botId'][3:])%4!=0 for v in status['visits'])
+        page.locator('canvas').screenshot(path=destination/f'空闲行为-{kind}.png')
+
+
 def capture(page, url, destination, scene):
     query = dict(count={'heading': 1, 'coffee-chat': 10, 'walk-chat': 10, 'monitors': 8, 'wave': 11, 'concurrent': 13}.get(scene, 14), screens=1)
     scenario = HOLIDAY_SCENES.get(scene, scene)
+    if scene=='downtime':
+        query.update(count=20,holiday='christmas',light='night',weather='rain')
     if scenario != 'baseline':
         query['showcase'] = scenario
     if scene in HOLIDAY_SCENES:
@@ -294,6 +409,10 @@ def capture(page, url, destination, scene):
         if scene == 'christmas':
             detail(page, destination / 'christmas-desk.png', 570, 0, 350, 208, 3)
             detail(page, destination / 'christmas-bots.png', 100, 204, 450, 192, 3)
+    if scene=='deliverables':
+        exercise_deliverables(page,destination)
+    if scene=='downtime':
+        exercise_downtime(page,destination)
     if scene == 'sit':
         detail(page, destination / 'owner-desk.png', 560, 40, 255, 180, 4)
     if scene in ('coffee-chat', 'walk-chat'):
@@ -383,40 +502,38 @@ def capture(page, url, destination, scene):
     if scene in ('drag-mouse', 'drag-touch'):
         exercise_drag(page, destination, scene)
     if scene == 'lock':
-        # Capture the same physical monitor in all three states. Check actual
-        # pixels as well as the drawn atlas so an opaque cover cannot mask a leak.
-        def sample(ticks):
-            proof = page.evaluate('ticks => qaLock(ticks)', ticks)
-            assert proof['status'] == 'Working' and proof.get('neighbour') and not proof['leak'], proof
+        def sample(ticks=0):
+            proof=page.evaluate('ticks=>qaLock(ticks)',ticks)
+            assert proof.get('neighbour') and not proof['leak'],proof
             return proof
-
-        def locked(proof):
-            assert not proof.get('film') and proof['dark'] > .4 and proof['bright'] >= 5, proof
-
-        desk = page.evaluate("qaDesk.state('qa-4').desk")
-        before = sample(0)
-        assert before.get('film') and before['dark'] < .4, before
-        detail(page, destination / 'lock-before.png', 112, 310, 221, 91, 6)
-        page.mouse.move(desk['x'], desk['y'] - 35)
-        page.mouse.down()
-        page.mouse.move(912, 521, steps=8)
-        page.wait_for_function("() => document.querySelector('canvas').style.cursor==='grabbing'")
-        locked(sample(0))
-        page.mouse.move(1124, 663, steps=6)
-        page.mouse.up()
-        away = sample(150)
-        assert away.get('phase') == 'action' and page.evaluate("qaDesk.state('qa-4').visit.kind==='sofa'")
-        locked(away)
-        detail(page, destination / 'lock-away.png', 112, 310, 221, 91, 6)
-        page.locator('canvas').screenshot(path=destination / 'lock.png')
-        inbound = sample(820)
-        assert inbound.get('phase') == 'inbound', inbound
-        locked(inbound)
-        back = sample(360)
-        assert not back.get('phase') and back.get('film') == before['film'] and back['dark'] < .4, back
+        desk=page.evaluate("qaDesk.state('qa-4').desk")
+        def drag_to_sofa():
+            page.mouse.move(desk['x'],desk['y']-35)
+            page.mouse.down()
+            page.mouse.move(912,521,steps=8)
+            page.wait_for_function("()=>document.querySelector('canvas').style.cursor==='grabbing'")
+            page.mouse.move(1124,663,steps=6)
+            page.mouse.up()
+        before=sample()
+        assert before['status']=='Working' and before.get('film')=='design'
+        drag_to_sofa()
+        refused=sample(20)
+        assert refused['status']=='Working' and not refused.get('phase') and refused.get('film')=='design'
+        assert refused['pose'].endswith('sit-back.png')
+        page.locator('canvas').screenshot(path=destination/'工作拒绝活动.png')
+        page.evaluate('qaLockWork(false)')
+        drag_to_sofa()
+        away=sample(140)
+        assert away['status']=='Idle' and away['phase']=='action' and away['dark']>.4
+        assert page.evaluate("qaDesk.state('qa-4').visit.kind==='sofa'")
+        page.locator('canvas').screenshot(path=destination/'空闲沙发锁屏.png')
+        page.evaluate('qaLockWork(true)')
+        back=sample()
+        assert back['status']=='Working' and not back.get('phase') and back.get('film')=='design'
+        assert back['pose'].endswith('sit-back.png') and back['dark']<.4
         assert page.evaluate("qaDesk.state('qa-4').released.length===0")
-        detail(page, destination / 'lock-back.png', 112, 310, 221, 91, 6)
-        print('lock samples', before, away, inbound, back, flush=True)
+        page.locator('canvas').screenshot(path=destination/'有任务同帧回座.png')
+        print('work preempts rest',before,refused,away,back,flush=True)
     if scene == 'drag':
         desk = page.evaluate("qaDesk.state('qa-13').desk")
         page.mouse.move(desk['x'], desk['y']-35)
@@ -462,7 +579,7 @@ def main():
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             for scene in cfg.scenes or SCENES:
-                page = browser.new_page(viewport={'width': 1376, 'height': 768}, device_scale_factor=1, has_touch=scene == 'drag-touch')
+                page = browser.new_page(viewport={'width': 1376, 'height': 768}, device_scale_factor=2 if scene == 'deliverables' else 1, has_touch=scene == 'drag-touch')
                 capture(page, url, cfg.destination, scene)
                 page.close()
             browser.close()

@@ -4,6 +4,11 @@
 
 ## 1.4.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
 
+- 工作优先，空闲轮换活动；气泡固定头顶，同事斜上方可查看已核实的本机产物。
+- Work preempts rotating downtime. Head-centered speech and an in-office viewer for verified local deliverables.
+- 일이 생기면 자동 휴식을 멈춥니다. 머리 위 말풍선과 확인된 로컬 산출물 미리 보기를 제공합니다.
+
+
 ### English
 
 The office now celebrates 23 occasions across China, Korea, the US and the international calendar. Holiday outfits and decorations appear three calendar days before each occasion and come down at midnight after it ends. Open **Holiday decor** in the office to switch decorations on or off, choose regions, change the time zone or preview a theme. Select **Automatic** to resume the calendar. Try Christmas for red hats, snowflakes and gift boxes. All artwork ships with the plugin.

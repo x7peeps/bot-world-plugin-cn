@@ -1,6 +1,6 @@
 import { OFFICE_ACTIVITIES } from './i18n-office-activities.ts';
 import type { UiLocale } from '../src/types.ts';
-import type { OfficeBreakKind } from './office-breaks.ts';
+import { deskActivity, type OfficeBreakKind } from './office-breaks.ts';
 import type { DeskOrnament } from './desk-display.ts';
 import { paintDeskOrnament } from './desk-keepsake-paint.ts';
 
@@ -24,11 +24,20 @@ export function cargoText(cargo:PetalCargo, locale:UiLocale):string {
   const {lift,remarks,replies}=OFFICE_ACTIVITIES[locale].cargo;
   const key=cargo.facility;
   if(cargo.mood==='lift')return lift;
-  if(!key || key==='nap' || key==='slack')return '';
+  if(!key || key==='window' || deskActivity(key))return '';
   if(cargo.sharing && cargo.slot && key!=='cycle' && key!=='stretch' && key!=='yoga') {
     return replies[key][cargo.slot-1] ?? remarks[key];
   }
   return remarks[key];
+}
+
+/** Only expose canned lines after other actions have cleared the hands.
+ * The stage positions this speech above the live actor, never next to the bag. */
+export function cargoSpeech(cargo:PetalCargo, locale:UiLocale):string {
+  if(cargo.quiet || cargo.mood==='return')return '';
+  if(cargo.mood==='happy' && cargoPosition(cargo.placed).grip>.05)return '';
+  if(cargo.mood!=='lift' && cargo.time>=4 && cargo.time%9>=3)return '';
+  return cargoText(cargo,locale);
 }
 
 export function paintPetalCargo(c:CanvasRenderingContext2D, cargo:PetalCargo, reduced:boolean,locale:UiLocale):void {
@@ -80,11 +89,6 @@ export function paintPetalCargo(c:CanvasRenderingContext2D, cargo:PetalCargo, re
   const dx=outward<0?-w+2:outward>0?16:5-w/2;
   const recline=cargo.facility==='sofa'?(cargo.rise??0):0;
   c.translate(shared?dx:mat?-39:19,-height-recline-(shared?7:0)+(reduced?0:Math.sin(cargo.time*4+slot)));
-  if(label && (cargo.mood==='lift'||cargo.time<4||cargo.time%9<3)){
-    c.textAlign='left';c.textBaseline='middle';
-    box(0,-8,w,16,ink);box(0,-7,w-1,14,'#fff5dc');
-    c.fillStyle=ink;c.fillText(label,12,0);
-  }
   dot(-7,8,2,2,ink);dot(0,0,10,9,ink);dot(0,0,9,8,'#fff5dc');
   if(cargo.mood==='lift'){
     box(-1.5,-5,3,6,'#c66522');box(-1.5,3,3,2,'#c66522');

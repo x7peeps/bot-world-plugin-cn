@@ -1,3 +1,4 @@
+import {officeWorkItemOwners} from './office-breaks.ts';
 import type {BotState, WorldEvent, WorldSnapshot} from '../src/types.ts';
 import type {MotionDirector} from './motion.ts';
 import type {OfficePoint} from './assets-catalog.ts';
@@ -22,6 +23,7 @@ export class OfficeLife {
   private clock=0;
   get active(){return !!this.party||this.action!=='sit';}
   start(kind:PartyKind,snapshot:WorldSnapshot,motion:MotionDirector,leaderId?:string,targetId?:string){
+    if(!snapshot.runtime.connected)return false;
     const homes=new Map<string,OfficePoint>(),origins=new Map<string,OfficePoint>();
     for(const [id,d] of motion.layout.botDesks){
       const current=this.frame?.bots.get(id)??motion.actorPose('bot:'+id,[d.x,d.y]);
@@ -59,12 +61,27 @@ export class OfficeLife {
   }
   step(dt:number,snapshot:WorldSnapshot,motion:MotionDirector){
     this.clock+=dt*1000;
-    if(!this.party)return;
-    const idleOnly=this.party.kind==='game'||this.party.kind==='meeting';
-    if(this.party.ids.some(id=>!Object.hasOwn(snapshot.bots,id)||idleOnly&&!isPartyIdle(snapshot.bots[id],snapshot)))this.finish();
-    this.frame=this.party.sample(this.clock);
+    this.syncWork(snapshot,motion,true);
+  }
+  syncWork(snapshot:WorldSnapshot,motion:MotionDirector,advance=false){
+    const party=this.party;
+    if(!party)return;
+    if(!snapshot.runtime.connected){this.reset(motion);return;}
+    let changed=false;
+    const blocked=officeWorkItemOwners(snapshot);
+    for(const id of party.ids){
+      if(isPartyIdle(snapshot.bots[id],snapshot,blocked))continue;
+      party.removeBot(id);
+      changed=true;
+      if(id===party.leaderId || party.kind==='game' || party.kind==='talk')this.finish();
+    }
+    if(changed){
+      if(!party.ids.length)this.finish();
+      motion.excludeOfficeBreaks(party.ids);
+    }
+    if(advance||changed)this.frame=party.sample(this.clock);
     if(!this.frame){
-      if(this.party.kind==='game')motion.reserveStudioFacility();
+      if(party.kind==='game')motion.reserveStudioFacility();
       this.party=null;
       motion.excludeOfficeBreaks([]);
     }

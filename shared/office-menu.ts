@@ -16,6 +16,7 @@ function node<K extends keyof HTMLElementTagNameMap>(tag:K,text=''){
 function button(label:string,click:()=>void){
  const b=node('button',label);b.type='button';b.title=label;b.onclick=click;return b;
 }
+const AUTO_KEY='bw-office-auto-downtime';
 const modes:PartyKind[]=['game','meeting','talk','dispatch','security'];
 export function canBrief(c:Context){
  return !c.demo&&!c.redact&&!c.payload.redactMode&&c.payload.allowQuickSend&&c.snapshot.runtime.connected&&c.snapshot.initialSyncComplete;
@@ -35,6 +36,19 @@ export class OfficeMenu {
  // the consent snapshot or start a new dispatch.
  private renderReview?: (locale:UiLocale)=>void;
  private contextKey='';
+ private auto=true;
+ private readonly onAutoStorage=(e:StorageEvent)=>{
+   if(e.key!==AUTO_KEY&&e.key!==null)return;
+   this.readAutomatic();
+   if(this.dialog.open&&!this.renderReview)this.populate();
+   this.options.render();
+ };
+ private readAutomatic(){
+   try{this.auto=localStorage.getItem(AUTO_KEY)!=='off';}catch{/* Session preference if storage is unavailable. */}
+   this.options.motion.setOfficeAutoActivity(this.auto);
+ }
+ destroy(){if(typeof window!=='undefined')window.removeEventListener('storage',this.onAutoStorage);}
+
  constructor(private options:Options){
    this.root.className='bw-office-access bw-life';
    this.entry.className='bw-office-entry';
@@ -43,6 +57,8 @@ export class OfficeMenu {
    this.dialog.onkeydown=e=>e.stopPropagation();
    this.root.append(this.entry,this.dialog);
    this.root.hidden=true;
+   this.readAutomatic();
+   if(typeof window!=='undefined')window.addEventListener('storage',this.onAutoStorage);
  }
  get open(){return this.dialog.open;}
  refresh(){
@@ -92,6 +108,16 @@ export class OfficeMenu {
      b.setAttribute('aria-pressed',String(life.action===a&&!life.party));
      desk.append(b);
    }
+   const automatic=button(s.autoActivity,()=>{
+     this.auto=!this.auto;
+     try{localStorage.setItem(AUTO_KEY,this.auto?'on':'off');}catch{/* Keep the choice for this panel. */}
+     this.options.motion.setOfficeAutoActivity(this.auto);
+     automatic.setAttribute('aria-pressed',String(this.auto));
+     this.options.render();
+   });
+   automatic.setAttribute('aria-pressed',String(this.auto));
+   automatic.setAttribute('aria-description',s.autoActivityHint);
+   desk.append(automatic);
    for(const k of modes){
      const b=button(s[k],()=>{this.mode=k;this.selected=this.draft='';this.result=undefined;this.populate();});
      b.setAttribute('aria-pressed',String(kind===k));tabs.append(b);

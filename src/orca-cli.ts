@@ -348,6 +348,8 @@ export function assertAllowedSubcommand(args: readonly string[]): void {
   if (a0 === 'status' && args.length === 2 && a1 === '--json') return;
 
   if (a0 === 'bot' && a1 === 'list' && args.length === 3 && args[2] === '--json') return;
+  if (a0 === 'bot' && a1 === 'list' && args.length === 5 &&
+      args[2] === '--environment' && args[3] === 'local' && args[4] === '--json') return;
 
   if (
     a0 === 'bot' &&
@@ -504,6 +506,7 @@ export interface OrcaClient {
   isStopped(): boolean;
   status(): Promise<CliEnvelope<unknown>>;
   botList(): Promise<CliEnvelope<unknown>>;
+  botListLocal?(): Promise<CliEnvelope<unknown>>;
   botChats(botName: string): Promise<CliEnvelope<unknown>>;
   botItemList(botName: string, all: boolean): Promise<CliEnvelope<unknown>>;
   worktreePs(since?: string): Promise<CliEnvelope<unknown>>;
@@ -662,6 +665,11 @@ export class OrcaCli implements OrcaClient {
 
   async botList(): Promise<CliEnvelope<unknown>> {
     return this.runEnvelope(['bot', 'list', '--json']);
+  }
+
+  // Force this host even when the app selects a paired remote environment.
+  async botListLocal(): Promise<CliEnvelope<unknown>> {
+    return this.runEnvelope(['bot','list','--environment','local','--json']);
   }
 
   async botChats(botName: string): Promise<CliEnvelope<unknown>> {

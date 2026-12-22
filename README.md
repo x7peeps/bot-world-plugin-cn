@@ -36,6 +36,10 @@ Speech bubbles follow each speaker just above their head. Drop a coworker at a f
 
 In the `.botworld` editor, drag a coworker to an unassigned desk to move them, or to the desk of a colleague away on break to swap seats. The returning colleague takes the first coworker’s former seat. Each person keeps their own desk items. The panel leaves seating assignments unchanged.
 
+**Work takes priority.** Idle coworkers take turns at the sofa, coffee bar, bookshelf, arcade and window, or play a game, check their phone or nap. New work immediately restores the assigned seat, work screen and mouse or typing animation. Idle monitors show a calm screensaver or a lock screen. Turn automatic downtime off in **Owner activities** without disabling manual invitations. Speech stays centered above the speaker; crowded or clipped bubbles wait rather than jumping sideways.
+
+**Local deliverables.** Click the folder above and beside a coworker to browse up to 12 recent files inside the office. The viewer supports images, video, PDF and inert Markdown/text; unsupported files show details. It reads only verified local delivery folders and is unavailable in privacy mode, on remote hosts, or in replay.
+
 [Calendar and artwork](docs/holidays.md) · [Release notes](docs/releases/1.4.0.md)
 
 ## 1.3.1 · One office in three languages

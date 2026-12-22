@@ -1,3 +1,5 @@
+import {DeliverablesView} from '../shared/deliverables-view.ts';
+import type {DeliverableEntry} from '../shared/deliverable-types.ts';
 import { HOLIDAYS } from '../shared/holiday-calendar.ts';
 import { computeBotRpgProfile } from '../shared/bot-rpg.ts';
 import { buildDeskDisplays } from '../shared/desk-display.ts';
@@ -11,7 +13,7 @@ import { diffSnapshots } from '../src/events.ts';
 import { STUDIO_SCREEN_ATLAS, STUDIO_SCREEN_FILMS, STUDIO_SCREEN_H, STUDIO_SCREEN_W } from '../shared/studio-screens.ts';
 import { awardDeskKeepsakes } from '../src/desk-keepsakes.ts';
 import { getThemeConfig } from '../shared/assets-catalog.ts';
-import { OFFICE_BREAKS, type OfficeBreakKind } from '../shared/office-breaks.ts';
+import { OFFICE_BREAKS, deskActivity, type OfficeBreakKind } from '../shared/office-breaks.ts';
 import { MotionDirector, ReplayController } from '../shared/motion.ts';
 import { StageRenderer, type StageRenderInput } from '../shared/stage-renderer.ts';
 import { createEmptySnapshot, isValidThemeId, type AtmosphereMode, type WeatherMode, type BotState, type DeskCoordinate, type WorkerState, type UiLocale } from '../src/types.ts';
@@ -92,6 +94,19 @@ for (let i = 0; i < count; i++) {
   snapshot.botOrder.push(id);
   botAppearances[id] = looks[i % looks.length];
 }
+function qaStatus(id:string,working:boolean){
+  const bot=snapshot.bots[id];
+  if(!bot)return;
+  bot.currentTool=working?workTools[Number(id.slice(3))%workTools.length]:null;
+  bot.currentTaskTitle=null;
+  bot.needsYouCount=0;bot.activeWorkerCount=0;
+  bot.status=working?{kind:'Working',tool:bot.currentTool}:{kind:'Idle'};
+}
+if(showcase==='drag-swap')qaStatus('qa-4',false);
+if(showcase==='drag')qaStatus('qa-13',false);
+if(showcase && ['concurrent','fitness','breaks','dispatch','security','walking'].includes(showcase)){
+  for(const id of snapshot.botOrder)qaStatus(id,false);
+}
 if(groupProof) {
   for(const i of [0,5,10,17]) for(let n=0;n<5;n++) {
     const parent='qa-'+i,id='petal-'+i+'-'+n;
@@ -161,6 +176,7 @@ let framePaints = 0;
 let litActors = 0;
 const displayTiles: Array<{film:string;frame:number;x:number;y:number;w:number;h:number;alpha:number}> = [];
 const visibleStrings: string[] = [];
+let deliverySpeechAt:readonly [number,number]|null=null;
 const paintedNames: Array<{name:string;x:number;y:number}> = [];
 const calmStart=performance.now();
 const calmFrames: Array<{t:number;dt:number;dy:number;dw:number;dturn:number;screens:number;stickers:number;
@@ -191,7 +207,7 @@ function sampleSeatedFrame() {
 }
 ctx.clearRect = (...args) => {
   if(calmProof&&!calmQueued){calmQueued=true;queueMicrotask(sampleSeatedFrame);}
-  idleCoffeeBadges=0; metrics.length=0; paintedNames.length=0; displayTiles.length=0; visibleStrings.length=0; darkPlates=0; crewStickers=0; glassLayers=0; glassOrder=-1; framePaints=0; litActors=0; return nativeClear(...args);};
+  idleCoffeeBadges=0; metrics.length=0; paintedNames.length=0; displayTiles.length=0; visibleStrings.length=0; deliverySpeechAt=null; darkPlates=0; crewStickers=0; glassLayers=0; glassOrder=-1; framePaints=0; litActors=0; return nativeClear(...args);};
 if (labelProbe || screensEnabled || crewEnabled || crewFxEnabled || leisureProof || groupProof) {
   const paintFill = ctx.fill.bind(ctx);
   ctx.fill = ((...args: unknown[]) => {
@@ -204,6 +220,7 @@ if (labelProbe || screensEnabled || crewEnabled || crewFxEnabled || leisureProof
     if(name==='☕')idleCoffeeBadges++;
     if (labels.includes(name)) paintedNames.push({name,x,y});
     if (screensEnabled) visibleStrings.push(name);
+    if (showcase==='deliverables' && name==='交付已整理')deliverySpeechAt=[x,y];
     if (maxWidth === undefined) paintText(name,x,y);
     else paintText(name,x,y,maxWidth);
   };
@@ -241,7 +258,11 @@ const countDraw = (...args: unknown[]) => {
 ctx.drawImage = countDraw as typeof ctx.drawImage;
 let clicked: string | null = null;
 const releases: Array<{ id: string; where: DeskCoordinate; clearOverride?: boolean }> = [];
+let qaDelivery:DeliverablesView|undefined;
 const renderer = new StageRenderer(canvas, {
+  deliveryIds:()=>qaDelivery?.ids??new Set(),
+  onDeliveryAnchors:(anchors)=>qaDelivery?.anchors(anchors),
+
   ...(leisureProof && {onDoubleClickFloor(nx:number,ny:number){
     const g=theme.officeInteractions!;
     if(!handlePetalFacilityTap(owner,motion,snapshot,g,nx*1376,ny*768))owner.walkToNormalized(nx,ny);
@@ -316,6 +337,65 @@ async function cueShowcase(kind:string) {
   }
   const {OfficeLife}=await import('../shared/office-life.ts');
   const life=input.officeLife=new OfficeLife();
+  if(kind==='deliverables'){
+    const css=document.createElement('link');css.rel='stylesheet';css.href='../shared/styles.css';
+    await new Promise<void>((ok,fail)=>{css.onload=()=>ok();css.onerror=fail;document.head.append(css);});
+    let files: Array<DeliverableEntry&{base64:string}>=[];
+    let delay=0, allowed=true;
+    const trace:{list:number;parts:number;valid:number}={list:0,parts:0,valid:0};
+    let locale:UiLocale='zh-CN';
+    qaDelivery=new DeliverablesView(document.body,{
+      catalog:async()=>allowed?['qa-0','qa-4','qa-7']:[],
+      list:async()=>{trace.list++;return allowed?files:[];},
+      part:async(_bot,token,offset)=>{
+        trace.parts++;
+        if(delay)await new Promise(r=>setTimeout(r,delay));
+        const file=files.find(f=>f.token===token);
+        if(!file)return null;
+        const data=atob(file.base64);
+        const segment=data.slice(offset,offset+120*1024);
+        return {base64:btoa(segment),offset,size:segment.length,done:offset+segment.length===data.length};
+      },
+      valid:async()=>{trace.valid++;return allowed;},
+    },()=>renderer.refreshCameraLoop());
+    const view=qaDelivery;
+    const refresh=()=>{view.sync(allowed?{key:'qa-'+locale,locale}:null);renderer.update(input);};
+    Object.assign(window,{qaDeliver:{
+      files:(found:typeof files)=>{files=found;},
+      privacy:(on:boolean)=>{allowed=!on;input.redactMode=on;refresh();},
+      locale:(next:UiLocale)=>{locale=next;input.locale=next;refresh();},
+      lag:(ms:number)=>{delay=ms;},
+      trace:()=>({...trace}),
+      resize:()=>{renderer.refreshCameraLoop();},
+      geometry:()=>{
+        const sprite=metrics.find(m=>m.src==='ddochi/sit-back.png');
+        if(!sprite||!deliverySpeechAt)return null;
+        const dpr=canvas.width/canvas.getBoundingClientRect().width;
+        return {text:deliverySpeechAt,dpr,head:[(sprite.box[0]+sprite.box[2])/(2*dpr),sprite.box[1]/dpr]};
+      },
+      speech:()=>{motion.bubbles=[{id:88,anchorActorKey:'bot:qa-0',fallbackPos:[0,0],normalText:'交付已整理',redactedText:'准备好了',kind:'Normal',ttl:200,maxTtl:200}];renderer.update(input);},
+    }});
+    refresh();
+    return;
+  }
+  if(kind==='downtime'){
+    for(const id of snapshot.botOrder)qaStatus(id,Number(id.slice(3))%4===0);
+    const step=motion.step.bind(motion);
+    motion.step=()=>{};
+    const visited=new Set<string>();
+    Object.assign(window,{qaDowntime:(kind?:OfficeBreakKind)=>{
+      for(let i=0;i<2560;i++){
+        step(.125,snapshot,theme,undefined,true);
+        if(motion.officeVisits.some(v=>v.phase==='action'&&v.time>1.5&&(!kind||v.kind===kind))){
+          for(const v of motion.officeVisits)visited.add(v.kind);
+          renderer.update(input);
+          return {kinds:[...visited],visits:motion.officeVisits,working:displayTiles.some(t=>!['game','lock'].includes(t.film))};
+        }
+      }
+      throw Error('Nobody reached the requested activity');
+    }});
+    return;
+  }
   if(kind==='mixed'||kind==='drag')return;
   if(kind==='drag-mouse'||kind==='drag-touch'||kind==='drag-swap') {
     motion.syncOfficeBreak(snapshot,true);
@@ -339,17 +419,20 @@ async function cueShowcase(kind:string) {
       return {visibility,dragging,desk,visits:motion.officeVisits,
         actor:metrics.find(m=>m.src.startsWith('cost/')),
         neighbour:metrics.find(m=>m.src.startsWith('internal_tools/')),
-        screen:displayTiles.find(m=>m.x===desk.screen?.[0] && m.y===desk.screen[1])?.film};
+        screen:displayTiles.find(m=>m.x===desk.screen?.[0] && m.y===desk.screen[1])?.film,
+        neighbourFilm:displayTiles.find(m=>m.x===motion.layout.botDesks.get('qa-5')?.screen?.[0]&&m.y===motion.layout.botDesks.get('qa-5')?.screen?.[1])?.film};
     }});
     return;
   }
   if (kind === 'lock') {
     // Playwright performs a real pointer drag. Freeze only the simulation clock
-    // between observations and keep the work status unchanged for the whole trip.
+    // between observations. Real input exercises rejected drop and task-start preemption.
     const step = motion.step.bind(motion);
     motion.syncOfficeBreak(snapshot,true);
     motion.step = () => {};
-    Object.assign(window,{qaLock:(ticks:number)=>{
+    motion.setOfficeAutoActivity(false);
+    Object.assign(window,{qaLockWork:(working:boolean)=>{qaStatus('qa-4',working);renderer.update(input);},
+      qaLock:(ticks:number)=>{
       for(let i=0;i<ticks;i++)step(.025,snapshot,theme,undefined,true);
       renderer.update(input);
       const id='qa-4';
@@ -364,7 +447,7 @@ async function cueShowcase(kind:string) {
         dark:dark/(w*h),bright,film:displayTiles.find(tile=>tile.x===x && tile.y===y)?.film,
         neighbour:displayTiles.find(tile=>tile.x===motion.layout.botDesks.get('qa-5')!.screen![0] && tile.y===y)?.film,
         phase:motion.officeVisits.find(v=>v.botId===id)?.phase,
-        status:snapshot.bots[id].status.kind, leak:visibleStrings.some(t=>t.includes('PRIVATE_FIXTURE')),
+        pose:metrics.find(m=>m.src.startsWith('cost/'))?.src, status:snapshot.bots[id].status.kind, leak:visibleStrings.some(t=>t.includes('PRIVATE_FIXTURE')),
       };
     }});
     return;
@@ -441,14 +524,24 @@ async function cueShowcase(kind:string) {
         advance(previous);
         renderer.update(input);
       }
-      const [bubble]=current();
+      let [bubble]=current();
+      // A walkway under another desk can briefly hide a turn. Capture a real
+      // visible frame as soon as there is space directly above the moving speaker.
+      const speaker=bubble.anchorActorKey;
+      for(let i=0;i<64&&bubble&&!visibleStrings.includes(bubble.normalText);i++){
+        tick(.025,snapshot,theme,undefined,true);
+        renderer.update(input);
+        [bubble]=current();
+        if(bubble?.anchorActorKey!==speaker)break;
+      }
+      if(!bubble||bubble.anchorActorKey!==speaker)throw Error('Conversational turn never cleared the crowded row');
       return {speaker:bubble.anchorActorKey,text:bubble.normalText,drawn:[...visibleStrings],
         visits:motion.officeVisits.map(v=>({kind:v.kind,phase:v.phase,position:v.position}))};
     }});
     return;
   }
   if (kind === 'names') {
-    for (const [index, normalText] of [[0, '大家早，准备好了吗？'], [7, '已完成检查！']] as const) {
+    for (const [index, normalText] of [[0, '大家早，准备好了吗？'], [3, '已完成检查！']] as const) {
       const desk = motion.layout.botDesks.get('qa-'+index)!;
       motion.bubbles.push({
         id:index+1, anchorActorKey:'bot:qa-'+index, fallbackPos:[desk.x,desk.y],
@@ -601,7 +694,7 @@ async function capture() {
     || (!waitingHelpers&&!groupProof&&overlapPairs.length>0))) {
     throw new Error(`Adjacent helper boxes collide or were missing: ${JSON.stringify({proof, collisions:overlapPairs.map(pair=>pair.map(i=>metrics[i]))})}`);
   }
-  const away = motion.officeVisits.filter(v=>v.kind!=='slack'&&v.kind!=='nap').length;
+  const away = motion.officeVisits.filter(v=>!deskActivity(v.kind)).length;
   if (showcase && (drawn.seats+drawn.standing < count || visibleStrings.some(text=>text.includes('PRIVATE_FIXTURE')))) {
     throw new Error('Missing actors or private fixture data painted');
   }
