@@ -115,10 +115,16 @@ export function compactTokens(value:number,locale:UiLocale):string{
  const bands:readonly [number,string][]=locale==='zh-CN'
   ? [[1e12,units.t],[1e8,units.hundredMillion],[1e4,units.myriad],[1e3,units.k]]
   : [[1e12,units.t],[1e9,units.b],[1e6,units.m],[1e3,units.k]];
- const band=bands.find(b=>value>=b[0]);
- if(!band)return String(value);
- const scaled=value/band[0];
- return Number(scaled.toPrecision(3)).toString()+band[1];
+ const index=bands.findIndex(b=>value>=b[0]);
+ if(index<0)return String(value);
+ const [unit,label]=bands[index];
+ const scaled=Number((value/unit).toPrecision(3));
+ // Promote a rounded value at a unit boundary (e.g. 999,900 -> 1M,
+ // not 1000K). The sign stays short even just before the next unit.
+ const larger=bands[index-1];
+ return larger&&scaled>=larger[0]/unit
+   ?Number((scaled*unit/larger[0]).toPrecision(3)).toString()+larger[1]
+   :scaled.toString()+label;
 }
 export function tokenUsd(cost:number,locale:UiLocale):string{
  return 'US$'+new Intl.NumberFormat(locale,{maximumFractionDigits:2,notation:cost>=1000?'compact':'standard'}).format(cost);

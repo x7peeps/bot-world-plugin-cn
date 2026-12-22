@@ -1,6 +1,6 @@
 # 可选本机联动 / Optional local integrations / 선택형 로컬 연동
 
-Nothing is linked on install. Both switches are off and both addresses are empty. No data is migrated from an older operator setup, and the plugin does not search for credentials, media, files, applications or ports.
+Nothing is linked on install. Integration switches are off and addresses are empty. No data is migrated from an older operator setup, and the plugin does not search for credentials, media, files, applications or ports.
 
 ## Local test companion · 本机直播伴随服务
 
