@@ -1,5 +1,5 @@
 import {constants} from 'node:fs';
-import {homedir} from 'node:os';
+import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {lstat,open,realpath} from 'node:fs/promises';
 import {LocalCompanionV1ReadOnly,decodePendingQa,type CompanionRead} from './live-companion-v1.ts';
@@ -20,7 +20,7 @@ type Checks=Pick<CompanionPreview,'pending'|'blocked'|'takeover'|'dalu'>;
 /** Token policy is pinned to the operator-specified file. No search, shell or wider credential access. */
 export async function companionPreviewToken(){
   try{
-    const h=await realpath(homedir());
+    const h=await realpath(userInfo().homedir);
     const path=join(h,'.orca','bots','bot-12','runtime','local_token');
     const s=await lstat(path);
     if(!s.isFile()||s.isSymbolicLink()||s.nlink!==1||s.uid!==process.getuid?.()||(s.mode&0o777)!==0o600||

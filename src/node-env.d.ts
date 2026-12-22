@@ -89,6 +89,7 @@ declare module 'node:path' {
 declare module 'node:os' {
   export function tmpdir(): string;
   export function homedir(): string;
+  export function userInfo(): {homedir:string};
 }
 
 declare module 'node:sqlite' {
