@@ -5,8 +5,11 @@ import {createParty,isPartyIdle,type PartyKind,type PartyFrame,type OfficeParty}
 import {OWNER_DESK_FOOT,type OwnerDeskAction} from './owner-scene.ts';
 
 export function matchesHost(bot:BotState,kind:'security'|'dispatch'){
+  // Match incoming metadata in any language, independently of the active interface.
   const label=bot.name+' '+bot.specialty;
-  return kind==='security'?/安全|security|보안/i.test(label):/小助理|私人助理|personal assistant|비서/i.test(label);
+  if(kind==='security')return /安全|security|보안|안전 담당/i.test(label);
+  return /小助理|私人助理|personal[ _-]assistant|비서|개인 도우미|개인 어시스턴트/i.test(label) ||
+    /^(assistant|도우미|어시스턴트)$/i.test(bot.name.trim());
 }
 
 // Only a live explicit all-hands signal or the same handoff to distinct
@@ -77,7 +80,7 @@ export class OfficeLife {
       const security=matchesHost(bot,'security');
       const subject=(event.kind==='Escalation'?event.reason:'subject' in event?event.subject:'').trim();
       if(!subject||(!security&&!matchesHost(bot,'dispatch')))continue;
-      let trigger=/全员(?:需知|须知|协助|知悉|注意|通知|分发|需协助)|@所有人|@everyone\b|\ball[- ]hands\b/i.test(subject);
+      let trigger=/全员(?:需知|须知|协助|知悉|注意|通知|分发|需协助)|@所有人|@everyone\b|\ball[- ]hands\b|\bteam[- ]wide (?:alert|notice|briefing)\b|@모두|@전체|(?:전원|전체|모두에게)\s*(?:공지|알림|협조|지원|전달)/i.test(subject);
       if(event.kind==='Handoff'&&event.to.kind==='Bot'&&event.to.botId!==bot.id){
         const key=JSON.stringify([bot.id,subject]);
         const b=this.batches.get(key)??{at:now,targets:new Set<string>()};

@@ -1,3 +1,7 @@
+import { OFFICE_DETAIL_STRINGS } from '../shared/i18n-office-detail.ts';
+import { renderBotDetail } from '../shared/bot-detail-view.ts';
+import { computeBotRpgProfile } from '../shared/bot-rpg.ts';
+import { renderShortcutsModal } from '../shared/shortcuts.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { assert, describe, mockHost, mountWorker, test } from 'orca/testing';
@@ -482,12 +486,47 @@ describe('one language per page: toolbar and bars', () => {
     });
   });
 
+  test('desk gifts, monitor labels and keyboard help refresh with the active language', async () => {
+    await withFakeDom(() => {
+      const snapshot = createEmptySnapshot();
+      addBot(snapshot, 'b1', 'B1');
+      const detail = new FakeElement('div');
+      const shortcuts = new FakeElement('div');
+      for (const locale of LANGUAGE_SWITCH_CYCLE) {
+        const labels = OFFICE_DETAIL_STRINGS[locale];
+        renderBotDetail(detail as unknown as HTMLElement, {
+          snapshot, locale, bot: snapshot.bots.b1, redactMode: false,
+          botAppearances: {}, onSelectCharacter: () => {}, deskKeepsake: 'camera',
+          rpgProfile: { ...computeBotRpgProfile('b1'), equippedProp: 'dual_monitor' },
+        });
+        for (const item of [labels.xp, labels.gift, labels.display, labels.stored]) {
+          assert.ok(detail.textContent.includes(item), item);
+        }
+        assertShownInOneLanguage(locale, detail, 'desk display');
+        for (const isEditor of [false,true]) {
+          renderShortcutsModal(shortcuts as unknown as HTMLElement, {
+            open: true, locale, isEditor, onClose: () => {},
+          });
+          const s = tStrings(locale);
+          const dialog = descendants(shortcuts, hasClass('bw-modal-dialog'))[0];
+          assert.equal(dialog.getAttribute('aria-label'), s.shortcutsTitle);
+          assert.ok(dialog.textContent.includes(s.shortcutSwitchLanguage));
+          assert.ok(dialog.textContent.includes(s.shortcutHandCoffee));
+          assertShownInOneLanguage(locale, shortcuts, 'keyboard help');
+        }
+      }
+    });
+  });
+
   test('quick send bar labels, placeholder and chips follow the language', async () => {
     await withFakeDom(() => {
       const snapshot = createEmptySnapshot();
       addBot(snapshot, 'b1', 'B1');
       addBot(snapshot, 'b2', 'B2');
-      const bar = new QuickSendBar({ compact: true, onSelectBot: () => {}, onSend: () => {} });
+      const bar = new QuickSendBar({ locale: 'ko', compact: true, onSelectBot: () => {}, onSend: () => {} });
+      assert.equal(bar.input.getAttribute('aria-label'), tStrings('ko').quickSendTitle);
+      assert.equal(bar.input.getAttribute('placeholder'), tStrings('ko').quickSendPlaceholder);
+      bar.input.value = 'draft';
       const root = bar.root as unknown as FakeElement;
       for (const locale of LANGUAGE_SWITCH_CYCLE) {
         const s = tStrings(locale);
@@ -500,6 +539,10 @@ describe('one language per page: toolbar and bars', () => {
           locale,
           sending: false,
         });
+        assert.equal(bar.input.value, 'draft');
+        const picker = descendants(root, hasClass('bw-quicksend-select'))[0];
+        assert.equal(picker.getAttribute('aria-label'), s.quickSendTargetAria);
+        assert.equal(picker.getAttribute('data-bw-tip'), s.tipQuickSendTarget);
         assert.equal(bar.input.getAttribute('aria-label'), s.quickSendTitle);
         assert.equal(bar.input.getAttribute('placeholder'), s.quickSendPlaceholder);
         assert.equal(
@@ -723,6 +766,15 @@ describe('one language per page: pages report instead of swallowing render failu
 
       // Static labels and transient text follow the language.
       const chrome = body('syncChromeLocale');
+      const paint = body('renderUi');
+      for (const refresh of ['officeMenu.refresh();', 'officeMap.refresh();', 'renderShortcutsHelp();']) {
+        assert.ok(paint.includes(refresh), page+' refreshes '+refresh);
+      }
+      assert.ok(chrome.includes("canvasEl.setAttribute('aria-label', s.viewModeOfficeButton)"));
+      assert.ok(chrome.includes("petCanvasEl.setAttribute('aria-label', s.viewModePetButton)"));
+      const camera = body('updateCameraHud');
+      assert.ok(camera.includes("zoomResetBtn.setAttribute('aria-label', s.zoomResetTitle(pct))"));
+      assert.ok(camera.includes("followHudBtn.setAttribute('aria-label', s.followButtonTitle)"));
       assert.ok(chrome.includes('roamHighFiveBtn.textContent = s.roamHudHighFive;'), `${page} roam high-five label`);
       assert.ok(chrome.includes('roamCoffeeBtn.textContent = s.roamHudCoffee;'), `${page} roam coffee label`);
       assert.ok(chrome.includes('tooltipController.hide(false);'), `${page} hides an open tooltip on a switch`);

@@ -37,6 +37,14 @@ describe('release version is the same everywhere', () => {
     const releaseNotes = fs.readFileSync(releaseNotesPath, 'utf8');
     assert.ok(releaseNotes.includes(version), 'release notes name the manifest version');
 
+    assert.ok(changelog.includes('## 1.3.0 '), 'retain the published 1.3.0 history');
+    const current = changelog.split('## '+version+' ')[1].split('\n## ')[0];
+    for (const section of [current, releaseNotes]) {
+      assert.match(section, /[a-zA-Z]{4,} [a-zA-Z]{3,}/, 'English release copy');
+      assert.match(section, /[가-힣]{2,}/, 'Korean release copy');
+      assert.match(section, /[一-鿿]{2,}/, 'Chinese release copy');
+    }
+
     // 1.1.1 shipped with four tests still pinned to 1.1.0, so the suite was red on release.
     const pins = fs
       .readdirSync(path.join(ROOT, 'src'), { withFileTypes: true })

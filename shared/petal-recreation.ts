@@ -1,3 +1,4 @@
+import { OFFICE_ACTIVITIES } from './i18n-office-activities.ts';
 import type { OfficeInteractions, OfficePoint, OfficeScreen, OfficeZoneInteraction } from './assets-catalog.ts';
 import type { UiLocale } from '../src/types.ts';
 
@@ -11,13 +12,7 @@ export const PETAL_FACILITY_HITS: Record<PetalFacility,OfficeScreen> = {
   yoga:[955,198,89,115], stretch:[1052,198,93,115], dumbbell:[1110,124,128,67],
   cycle:[1153,198,84,111], arcade:[1150,517,69,76],
 };
-const labels:Record<UiLocale,Readonly<Record<PetalFacility,string>>> = {
-  'zh-CN':{tea:'咖啡机',books:'书架',sofa:'沙发',stretch:'瑜伽垫（右）',yoga:'瑜伽垫（左）',dumbbell:'哑铃架',cycle:'动感单车',arcade:'双人游戏机'},
-  en:{tea:'Coffee bar',books:'Bookshelf',sofa:'Sofa',stretch:'Yoga mat (right)',yoga:'Yoga mat (left)',dumbbell:'Dumbbell rack',cycle:'Spin bike',arcade:'Two-player arcade'},
-  ko:{tea:'커피 머신',books:'책장',sofa:'소파',stretch:'요가 매트 (오른쪽)',yoga:'요가 매트 (왼쪽)',dumbbell:'덤벨 랙',cycle:'실내 자전거',arcade:'2인용 게임기'},
-};
-
-export function petalFacilityLabel(k:PetalFacility, locale:UiLocale):string {return labels[locale][k];}
+export function petalFacilityLabel(k:PetalFacility, locale:UiLocale):string {return OFFICE_ACTIVITIES[locale].facilities[k];}
 
 export function petalFacilityAt(x:number,y:number):PetalFacility|undefined {
   return PETAL_FACILITIES.find(k=>{

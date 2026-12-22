@@ -1,0 +1,99 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { assert, test } from 'orca/testing';
+import { ALL_UI_LOCALES, foreignScripts } from './language-scripts.ts';
+import { BOT_STATUS_STRINGS } from './i18n-bot-status.ts';
+import { KEEPSAKE_STRINGS } from '../shared/i18n-desk.ts';
+import { OFFICE_CANVAS } from '../shared/i18n-office-canvas.ts';
+import { OFFICE_MENU_STRINGS } from '../shared/i18n-office-menu.ts';
+import { OFFICE_ACTIVITIES } from '../shared/i18n-office-activities.ts';
+import { OFFICE_DETAIL_STRINGS } from '../shared/i18n-office-detail.ts';
+import type { UiLocale } from './types.ts';
+
+const root = decodeURIComponent(new URL('../',import.meta.url).pathname);
+const tables: Record<string,Record<UiLocale,unknown>> = {
+  BOT_STATUS_STRINGS, KEEPSAKE_STRINGS, OFFICE_CANVAS, OFFICE_MENU_STRINGS, OFFICE_ACTIVITIES, OFFICE_DETAIL_STRINGS,
+};
+
+// Compare leaf paths, including array indices. A missing answer or a missing
+// activity must fail even if all three dictionaries still have the same size.
+function flatten(node:unknown, prefix:string, out = new Map<string,string>()) {
+  if (typeof node==='string') {
+    out.set(prefix,node);
+  } else {
+    if (!node || typeof node!=='object' || Object.keys(node).length===0) throw Error('Invalid translation: '+prefix);
+    for (const [key,value] of Object.entries(node)) flatten(value,prefix+'.'+key,out);
+  }
+  return out;
+}
+
+test('all office resource keys, dialog turns, and list items ship together in three languages',()=>{
+  for (const [name,table] of Object.entries(tables)) {
+    assert.deepEqual(Object.keys(table).sort(),[...ALL_UI_LOCALES].sort(),name);
+    const english=flatten(table.en,name);
+    for (const lang of ALL_UI_LOCALES) {
+      const messages=flatten(table[lang],name);
+      assert.deepEqual([...messages.keys()].sort(),[...english.keys()].sort(),name+' '+lang);
+      for (const [key,value] of messages) {
+        const where=lang+' '+key;
+        assert.ok(value.trim() && !/^(?:TODO|FIXME|TBD|placeholder|undefined|null|\?+|…|\.{3})$/i.test(value.trim()),where);
+        assert.deepEqual(foreignScripts(lang,value),[],where);
+        if(lang!=='zh-CN')assert.ok(!/\p{Script=Han}/u.test(value),where);
+        if(lang!=='en' && /[A-Za-z]{2}/.test(value) && value!=='MCP') {
+          assert.notEqual(value,english.get(key),where+' still uses the English fallback');
+        }
+        const variables=(s:string)=>s.match(/\{[\w.]+\}/g)?.sort()??[];
+        assert.deepEqual(variables(value),variables(english.get(key)!),where);
+      }
+    }
+  }
+});
+
+test('new office translation modules must register their language tables in the parity suite',()=>{
+  for(const dir of ['shared','src']){
+    const folder=path.join(root,dir);
+    for(const file of fs.readdirSync(folder,{withFileTypes:true})) {
+      if(!file.isFile() || !/^i18n-.*\.ts$/.test(file.name) || file.name.endsWith('.test.ts'))continue;
+      const source=fs.readFileSync(path.join(folder,file.name),'utf8');
+      const names=[...source.matchAll(/export const (\w+)\b/g)].map(m=>m[1]);
+      assert.ok(names.length>0,file.name);
+      for (const name of names)assert.ok(Object.hasOwn(tables,name),file.name+' '+name);
+    }
+  }
+});
+
+// Pre-1.3 translators already covered by language-consistency.test.ts. Record
+// the maximum number of localized lines, not a wildcard exemption for new UI.
+const legacy: Record<string,number> = {
+  'src/git-history.ts':7, 'src/events.ts':55, 'src/worker.ts':26,
+  'shared/demo-office.ts':114, 'shared/git-theater.ts':31, 'shared/office-report.ts':7,
+  'shared/assets-catalog.ts':17, // language-specific role matching, never a UI label
+};
+test('new runtime files keep translated text in tested resources, including accessibility labels',()=>{
+  const check=(dir:string)=>{
+    for(const file of fs.readdirSync(path.join(root,dir),{withFileTypes:true})){
+      const name=dir+'/'+file.name;
+      if(file.isDirectory()){check(name);continue;}
+      if(!file.isFile() || !/\.(?:ts|tsx|html)$/.test(name) || /\.test\.tsx?$/.test(name) ||
+         file.name==='i18n.ts' || file.name.startsWith('i18n-'))continue;
+      const lines=fs.readFileSync(path.join(root,name),'utf8').split(/\r?\n/);
+      const localized=lines.filter(line=>!/^\s*(?:\/\/|\*|\/\*)/.test(line) &&
+        /(['"`])(?:(?!\1).)*?[\p{Script=Han}\p{Script=Hangul}](?:(?!\1).)*?\1/u.test(line));
+      assert.ok(localized.length<=(legacy[name]??0), name+': move UI literals to a registered i18n resource: '+localized.at(-1));
+    }
+  };
+  for(const dir of ['shared','src','panel','editor'])check(dir);
+});
+
+test('monitor art stays text-free and issue badges follow the current language',async()=>{
+  const {statusBadgeStyle}=await import('../shared/stage-renderer.ts');
+  const {tStrings}=await import('../shared/i18n.ts');
+  const screens=fs.readFileSync(path.join(root,'shared/studio-screens.ts'),'utf8');
+  assert.ok(!/\.(?:fillText|strokeText)\s*\(/.test(screens),'use only preset graphics for alerts and locks');
+  for(const language of [...ALL_UI_LOCALES,'en'] as const){
+    const copy=tStrings(language);
+    assert.equal(statusBadgeStyle({kind:'Error',message:'secret'},false,language).text,copy.badgeError);
+    assert.equal(statusBadgeStyle({kind:'NeedsOwner',count:1,optionsCount:3,prompt:'secret'},false,language).text,copy.badgeNeedsYou(3));
+    assert.equal(statusBadgeStyle({kind:'Idle'},false,language).text,copy.badgeIdle);
+  }
+});

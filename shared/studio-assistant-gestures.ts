@@ -1,3 +1,4 @@
+import { OFFICE_CANVAS } from './i18n-office-canvas.ts';
 import type { UiLocale } from '../src/types.ts';
 import type { StudioAssistantActor } from './studio-assistants.ts';
 
@@ -7,11 +8,6 @@ export type CrewSticker = 'think' | 'typing' | 'sparkle' | 'heart' | 'wait' | 'c
 type Sample = { id: string; gesture?: CrewGesture; lift: number; slide: number; tilt: number;
   sticker?: CrewSticker; chatter?: string; alpha: number };
 
-const chatter: Record<UiLocale,Record<'working'|'waiting',readonly string[]>> = {
-  'zh-CN':{working:['哒哒','嗯嗯','好嘞'],waiting:['唔…','咕噜','等一下']},
-  en:{working:['tap tap','hmm','got it'],waiting:['hmm…','bloop','one sec']},
-  ko:{working:['톡톡','음음','좋아'],waiting:['음…','뽀글','잠깐']},
-};
 const workStickers = ['typing','think','sparkle','heart'] as const;
 export const STUDIO_MAX_ASSISTANT_GESTURES = 4;
 export const STUDIO_MAX_ASSISTANT_STICKERS = 3;
@@ -65,7 +61,10 @@ export function studioCrewEffects(actors: readonly StudioAssistantActor[], local
     if (ex<(exit?1.25:working?1.35:.96) && stickerCount<STUDIO_MAX_ASSISTANT_STICKERS && !families.has(a.parentBotId)) {
       mark=exit ? (a.activity==='failed'?'warning':a.activity==='done'?'check':'sparkle')
         : working ? workStickers[expression%4] : 'wait';
-      if (!exit && expression%3===0) text=chatter[locale][working?'working':'waiting'][Math.floor(expression/3)%3];
+      if (!exit && expression%3===0) {
+        const choices=OFFICE_CANVAS[locale][working?'working':'waiting'];
+        text=choices[Math.floor(expression/3)%choices.length];
+      }
       alpha=Math.min(1,.25+ex*5,((exit?1.25:working?1.35:.96)-ex)*7);
       families.add(a.parentBotId);
       stickerCount++;

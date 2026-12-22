@@ -551,6 +551,7 @@ stageWrap.addEventListener('pointermove', (ev) => {
 });
 
 const quickSendBar = new QuickSendBar({
+  locale: initialLocale,
   compact: true,
   onSelectBot: (botId) => {
     state.selectionCleared = false;
@@ -2352,6 +2353,7 @@ function updateCameraHud(locale: UiLocale): void {
   const pct = renderer.camera.zoomPercent();
   zoomResetBtn.textContent = `${pct}%`;
   setTooltip(zoomResetBtn, s.tipZoomReset(pct), '0');
+  zoomResetBtn.setAttribute('aria-label', s.zoomResetTitle(pct));
   zoomResetBtn.className = renderer.camera.isZoomed() ? 'bw-hud-btn bw-hud-btn-active' : 'bw-hud-btn';
   setTooltip(zoomOutBtn, s.tipZoomOut);
   zoomOutBtn.setAttribute('aria-label', s.zoomOutTitle);
@@ -2434,6 +2436,8 @@ function syncChromeLocale(locale: UiLocale): void {
   if (lastChromeLocale !== locale) {
     // A tooltip or toast left on screen would keep showing the previous language.
     lastChromeLocale = locale;
+    canvasEl.setAttribute('aria-label', s.viewModeOfficeButton);
+    petCanvasEl.setAttribute('aria-label', s.viewModePetButton);
     tooltipController.hide(false);
     hideStageToast();
   }

@@ -2,6 +2,22 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.3.1 — 本地候选版 · Local candidate · 로컬 검토용 버전
+
+### English
+
+Owner activities, encounters, facility labels, send confirmation, tooltips and accessibility text follow the selected language. New features must ship with Simplified Chinese, English and Korean strings, documentation and regression checks together.
+
+### 简体中文
+
+主人活动、偶遇对白、设施名称、发送确认、提示框与无障碍文案随语言切换。此后新增功能必须同时交付简体中文、英语、韩语文案、文档和回归检查。
+
+### 한국어
+
+주인 활동, 만남 대화, 시설 이름, 전송 확인, 도움말과 접근성 문구에 선택한 언어가 적용됩니다. 앞으로 모든 새 기능은 중국어 간체, 영어, 한국어 문구와 문서, 회귀 검사를 함께 제공해야 합니다.
+
+[1.3.1 · zh-CN / en / ko](docs/releases/1.3.1.md) · [i18n](docs/i18n-audit-1.3.1.md)
+
 ## 1.3.0 — 2026-12-22
 
 本地候选版，等待主人确认发布。花瓣群桌新增[主人活动、多人休息与拖放互动](docs/office-life.md)。员工和助手沿通道绕过桌子，前景家具遮住后方角色。常联系名单使用本机元数据，确认名单和正文后才能从活动菜单发送。

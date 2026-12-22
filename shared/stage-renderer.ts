@@ -1,3 +1,4 @@
+import { shortToolName } from './i18n-office-canvas.ts';
 import { VerticalWalkFrames, walkFacing, walkFlip } from './walk-facing.ts';
 import { speechFont, speechLayout, placeSpeechBubble } from './speech-layout.ts';
 import { ActorNameMetrics } from './actor-labels.ts';
@@ -132,27 +133,6 @@ function rectOverlapArea(a: Rect, b: Rect): number {
   return ox > 0 && oy > 0 ? ox * oy : 0;
 }
 
-function shortToolName(tool: string): string {
-  switch (tool) {
-    case 'run_command':
-      return 'Cmd';
-    case 'edit_file':
-      return 'Edit';
-    case 'write_file':
-      return 'Write';
-    case 'read_file':
-      return 'Read';
-    case 'search_web':
-      return 'Web';
-    case 'call_mcp_tool':
-      return 'MCP';
-    case 'execute':
-      return 'Exec';
-    default:
-      return tool;
-  }
-}
-
 function classifyToolGlyph(tool: string | null): string {
   if (!tool) return '⚙';
   const lower = tool.toLowerCase();
@@ -178,7 +158,7 @@ export function statusBadgeStyle(
       const text =
         redactMode || !status.tool || status.tool.length === 0
           ? s.badgeWorking
-          : `▶ ${scrubAll(shortToolName(status.tool))}`;
+          : `▶ ${scrubAll(shortToolName(status.tool, locale))}`;
       return { text, bg: '#1d4ed8', fg: '#ffffff' };
     }
     case 'Idle':
@@ -1477,7 +1457,6 @@ export class StageRenderer {
       isWorker: boolean;
       assistantId?:string;
       isOwner?: boolean;
-      ownerTag?: string;
       nearbyHighlight?: boolean;
       isDragging?: boolean;
       crew?: boolean;
@@ -2051,7 +2030,6 @@ export class StageRenderer {
         needsOwner: false,
         isWorker: false,
         isOwner: true,
-        ownerTag: input.ownerAvatar?.ownerTag??s.ownerTag,
       });
     }
 
@@ -2184,14 +2162,14 @@ export class StageRenderer {
           paintFitness(ctx,fitness,'owner',()=>this.paintOwnerAvatar(ctx,0,11,1,actor.facing,'',1,0,1,true));
           ctx.restore();
           const [nx,ny]=designToScreen(vt,...fitness.neck);
-          this.paintOwnerTag(ctx,nx,ny-38*vt.scale-15*uiScale,actor.ownerTag??'YOU',uiScale);
+          this.paintOwnerTag(ctx,nx,ny-38*vt.scale-15*uiScale,s.ownerTag,uiScale);
         }else this.paintOwnerAvatar(
           ctx,
           fx,
           fy + actor.yBobPx,
           vt.scale,
           actor.facing,
-          actor.ownerTag ?? 'YOU',
+          s.ownerTag,
           uiScale,
           reducedPetal ? 0 : (actor.officeMotion?.turn??0)*.65,
           petalNight ? .81+.20*petalLocalWarmth(actor.footX,actor.footY) : 1,

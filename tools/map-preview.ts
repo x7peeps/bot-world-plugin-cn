@@ -13,7 +13,7 @@ import { getThemeConfig } from '../shared/assets-catalog.ts';
 import { OFFICE_BREAKS, type OfficeBreakKind } from '../shared/office-breaks.ts';
 import { MotionDirector, ReplayController } from '../shared/motion.ts';
 import { StageRenderer, type StageRenderInput } from '../shared/stage-renderer.ts';
-import { createEmptySnapshot, isValidThemeId, type AtmosphereMode, type WeatherMode, type BotState, type DeskCoordinate, type WorkerState } from '../src/types.ts';
+import { createEmptySnapshot, isValidThemeId, type AtmosphereMode, type WeatherMode, type BotState, type DeskCoordinate, type WorkerState, type UiLocale } from '../src/types.ts';
 
 const query = new URLSearchParams(location.search);
 const n = Number(query.get('count') ?? 20);
@@ -43,6 +43,9 @@ const wantedWeather=(['auto','clear','rain','snow','starlight'].includes(weather
 const specialties = ['代码开发','视频剪辑','音乐音频','系统运维','情报研究','视觉设计','工作协调'];
 const labels = ['搭档', '守望', '桔梗', '云朵', '松子', '工具箱', '纸飞机', '小巡', '书签', '团子', '小桥', '核桃', '晴雨', '芽芽', '小芽', '风铃', '小鹿', '山雀', '元气', '茶茶', '溢出一', '溢出二', '溢出三', '溢出四', '溢出五', '溢出六'];
 if(showcase){labels[0]='小助理';labels[1]='安全员';}
+if (showcase === 'i18n') {
+  labels.forEach((_,i)=>{labels[i]=['Sky','Kai','Ray','Sol','Kim','Max','May','Lou','Ash','Pip','Rio','Eli','Ari','Jo'][i]??'P'+i;});
+}
 if (showcase === 'names') {
   labels[0] = '日常协作与任务调度小助理';
   labels[1] = 'SecurityReviewAssistant';
@@ -263,7 +266,7 @@ function syncOwner(){
   renderer.update(input);
 }
 async function cueShowcase(kind:string) {
-  if(kind==='menu'){
+  if(kind==='menu'||kind==='i18n'){
     const {OfficeMenu}=await import('../shared/office-menu.ts');
     const css=document.createElement('link');
     css.rel='stylesheet';css.href='../shared/styles.css';
@@ -274,7 +277,7 @@ async function cueShowcase(kind:string) {
     snapshot.initialSyncComplete=true;
     const payload={snapshot,allowQuickSend:true,redactMode:false,
       ownerContacts:[{botId:'qa-10',count:3,historyCount:3,pluginCount:0}]} as import('../src/types.ts').BotWorldStatePayload;
-    const context={locale:'zh-CN' as const,snapshot,payload,demo:false,redact:false};
+    const context={locale:'zh-CN' as UiLocale,snapshot,payload,demo:false,redact:false};
     const sent:{ids:string[];message:string}[]=[];
     const menu=new OfficeMenu({
       state:()=>context,motion,home:()=>{},toast:()=>{},render:()=>renderer.update(input),
@@ -283,6 +286,28 @@ async function cueShowcase(kind:string) {
     input.officeLife=menu.life;
     document.body.append(menu.root);
     menu.refresh();
+    if(kind==='i18n'){
+      // Keep one live canvas, one draft and one review snapshot across all switches.
+      const {OFFICE_MENU_STRINGS}=await import('../shared/i18n-office-menu.ts');
+      const {cargoText}=await import('../shared/petal-cargo.ts');
+      snapshot.bots['qa-0'].specialty='personal_assistant';
+      snapshot.bots['qa-1'].specialty='security';
+      motion.syncOfficeBreak(snapshot,true);
+      if(!motion.dropOfficeBot(snapshot,'qa-11','tea'))throw Error('Fixture drop failed');
+      for(let i=0;i<44;i++)motion.step(.025,snapshot,theme,undefined,true);
+      motion.step=()=>{};
+      Object.assign(window,{qaI18n:async(locale:UiLocale)=>{
+        context.locale=input.locale=locale;
+        document.documentElement.lang=locale;
+        menu.refresh();
+        renderer.update(input);
+        await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+        const map=getThemeConfig(themeId,locale);
+        const remark=cargoText({kind:'folder',mood:'happy',placed:1,time:.3,facility:'tea'},locale);
+        return {copy:OFFICE_MENU_STRINGS[locale],drawn:[...visibleStrings],
+          expected:['★ '+map.bossDesk.label,'▸ '+map.officeDoor.label,'◷ '+map.automationBoard.label,remark]};
+      }});
+    }
     Object.assign(window,{qaMenu:{sent,context,refresh:()=>menu.refresh(),activity:()=>menu.life.frame?.kind}});
     return;
   }

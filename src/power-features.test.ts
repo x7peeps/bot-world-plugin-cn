@@ -138,14 +138,14 @@ describe('Bot World v0.3.0 — Power User Edition features', () => {
       version: string;
       contributes: { settings: Array<{ key: string; enum?: string[]; enumLabels?: string[] }> };
     };
-    assert.equal(manifest.version, '1.3.0');
+    assert.equal(manifest.version, '1.3.1');
     const themeSetting = manifest.contributes.settings.find((s) => s.key === 'defaultTheme');
     assert.deepEqual(themeSetting?.enum, ['startup_office', 'corporate_office', 'cozy_cafe', 'cyber_ops']);
     assert.deepEqual(themeSetting?.enumLabels, [
-      '初创办公室（Startup Office）',
-      '企业办公室（Corporate Office）',
-      '温馨咖啡馆（Cozy Cafe）',
-      '赛博运维（Cyber Ops）',
+      '初创办公室 / Startup Office / 스타트업 오피스',
+      '企业办公室 / Corporate Office / 기업 오피스',
+      '温馨咖啡馆 / Cozy Cafe / 아늑한 카페',
+      '赛博运维 / Cyber Ops / 사이버 관제실',
     ]);
 
     for (const themeId of ['cozy_cafe', 'cyber_ops'] as const) {

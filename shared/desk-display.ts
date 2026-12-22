@@ -1,4 +1,5 @@
-import { DESK_KEEPSAKE_IDS,isValidDeskKeepsake,type DeskKeepsake } from '../src/desk-keepsakes.ts';
+import { KEEPSAKE_STRINGS } from './i18n-desk.ts';
+import { isValidDeskKeepsake,type DeskKeepsake } from '../src/desk-keepsakes.ts';
 import { isSafeKey,type BotRpgProfile,type DeskPropId,type UiLocale } from '../src/types.ts';
 import type { OfficePoint,ThemeConfig } from './assets-catalog.ts';
 import type { StageLayout } from './motion.ts';
@@ -14,13 +15,8 @@ export type DeskOrnamentSpot={id:DeskOrnament;x:number;y:number;size:number};
 export type DeskDisplay={items:readonly DeskOrnamentSpot[];shelf?:{x:number;y:number;width:number}};
 type Selection={rpg?:DeskOrnament;role?:DeskKeepsake};
 
-const names:Record<UiLocale,readonly string[]>={
- 'zh-CN':['小黄鸭','键盘','相机','胶片','耳机','黑胶','工具箱','路由器','放大镜','剪报笔记','调色板','色卡','咖啡杯','小盆栽'],
- en:['Rubber duck','Keyboard','Camera','Film','Headphones','Record','Toolbox','Router','Magnifier','Scrapbook','Palette','Swatches','Coffee cup','Sprout'],
- ko:['고무 오리','키보드','카메라','필름','헤드폰','레코드','공구함','라우터','돋보기','스크랩북','팔레트','색상표','커피잔','새싹'],
-};
 export function deskKeepsakeName(id:DeskKeepsake,locale:UiLocale):string {
- return names[locale][DESK_KEEPSAKE_IDS.indexOf(id)]??id;
+  return KEEPSAKE_STRINGS[locale][id] ?? id;
 }
 
 const pair=(x:number,y:number,a?:number,b?:number):readonly OfficePoint[]=>

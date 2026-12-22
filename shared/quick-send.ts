@@ -274,15 +274,17 @@ export class QuickSendBar {
 
   constructor(options: {
     compact?: boolean;
+    locale?: UiLocale;
     onSelectBot?: (botId: string) => void;
     onSend: (botId: string, message: string) => void;
   }) {
+    const s = tStrings(options.locale);
     this.onSelectBot = options.onSelectBot;
     this.onSend = options.onSend;
 
     this.targetSelect = el('select', {
       className: 'bw-select bw-quicksend-select',
-      ariaLabel: 'Target bot',
+      ariaLabel: s.quickSendTargetAria,
       onChange: () => {
         const val = this.targetSelect.value;
         this.lastTargetBotId = val || null;
@@ -296,7 +298,8 @@ export class QuickSendBar {
       type: 'text',
       className: 'bw-quicksend-input',
       maxLength: 500,
-      placeholder: 'Message selected bot… (Enter to send)',
+      placeholder: s.quickSendPlaceholder,
+      ariaLabel: s.quickSendTitle,
       onKeyDown: (ev) => {
         if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) {
           ev.preventDefault();
@@ -315,10 +318,10 @@ export class QuickSendBar {
         className: 'bw-btn bw-btn-primary bw-quicksend-btn',
         onClick: () => this.submit(),
       },
-      '✈ Send'
+      s.quickSendButton
     ) as HTMLButtonElement;
 
-    this.readOnlyBadge = el('span', { className: 'bw-quicksend-ro-badge bw-hidden' }, 'Read-only');
+    this.readOnlyBadge = el('span', { className: 'bw-quicksend-ro-badge bw-hidden' }, s.quickSendReadOnlyBadge);
 
     this.chipsWrap = el('div', { className: 'bw-quicksend-chips' }) as HTMLDivElement;
 
@@ -398,6 +401,7 @@ export class QuickSendBar {
 
     if (this.lastLocale !== state.locale) {
       this.lastLocale = state.locale;
+      this.readOnlyBadge.textContent = s.quickSendReadOnlyBadge;
       this.targetSelect.setAttribute('aria-label', s.quickSendTargetAria);
       setTooltip(this.targetSelect, s.tipQuickSendTarget);
       this.input.placeholder = s.quickSendPlaceholder;
@@ -430,7 +434,6 @@ export class QuickSendBar {
     this.input.disabled = optPairs.length === 0;
 
     if (!state.demoMode && !state.allowQuickSend) {
-      this.readOnlyBadge.textContent = s.quickSendReadOnlyBadge;
       setTooltip(this.readOnlyBadge, s.quickSendDisabledTooltip);
       this.readOnlyBadge.classList.remove('bw-hidden');
       setTooltip(this.sendBtn, s.quickSendDisabledTooltip);

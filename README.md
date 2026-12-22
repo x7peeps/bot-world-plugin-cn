@@ -4,7 +4,7 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.3.0](https://img.shields.io/badge/version-1.3.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.3.1](https://img.shields.io/badge/version-1.3.1-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
 ![Bot World live preview](assets/showcase/preview.gif)
 
@@ -22,7 +22,20 @@
 2. **Open a view**: Click **Bot World** in the Orca status bar (Sidebar Panel) or create **New File → New Bot World Board (`.botworld`)** for the full-screen 2-column stage and 24h timeline.
 3. **Preview instantly**: Click **Try Demo Office** on an empty workspace (or **Demo** in the toolbar) to test live animations, RPG props, Pocket Pet toys, Broadcast Chroma Bar, and Creator Studio with zero CLI writes.
 
-> Note (Chinese fork): if the Orca catalog still shows an older version, reload/reinstall this repository (`x7peeps/bot-world-plugin-cn`) or load it locally with `orca plugin dev load .`; the plugin version in Orca should show `1.3.0`.
+> 1.3.1 is a local candidate. The catalog and public repository may still offer an earlier build. To test this checkout, run `orca plugin dev load .` from its root.
+
+## 1.3.1 · One office in three languages
+
+Press `L` or use the language button to cycle through Simplified Chinese, English and Korean. The default is `zh-CN`. Choose `auto` to follow Orca. The same build includes all three languages.
+
+Changing language preserves active conversations, drafts and the recipients under review. Orca displays static catalog and settings text in all three languages side by side. Names and user messages keep their original wording.
+
+- Watch idle bots head out together. Eight activity spots offer 16 positions for coffee, reading, a sofa break, yoga, cycling, curls and arcade games. Drag a bot away from its desk to see it carry an item, set it down and join in. Nearby bots sometimes exchange short, scripted greetings.
+- Monitors lock when bots leave or after a minute of standby. Returning bots turn with the path, face their monitors and resume their current status. Work and warning screens contain no real task text.
+- At the owner’s desk, sit down, smoke, have a drink or check your phone. Invite idle coworkers to play or meet. Local interaction counts help you choose someone for a one-on-one.
+- For a team briefing or security alert, bots form a semicircle at the automation board, then return to their desks. Previewing sends nothing. Review the recipients and the message before confirming a send.
+
+New features ship with all three languages, documentation and regression coverage. [Release notes](docs/releases/1.3.1.md) · [Localization audit](docs/i18n-audit-1.3.1.md)
 
 ## Highlights
 
@@ -128,6 +141,7 @@
 
 | Key | Action | Key | Action |
 | :---: | :--- | :---: | :--- |
+| `L` | Cycle languages | `Tab` / `Enter` / `Esc` | Browse desks and facilities |
 | `G` | Toggle Office ↔ Pocket Pet | `B` | Toggle Broadcast Chroma-Key Pet Bar |
 | `X` | Toggle Boss Raid & Pomodoro Co-op | `Y` | Toggle Git History Theater |
 | `U` | Open / close Creator Studio | `M` | Cycle sound (`Off` / `Chimes` / `Ambient`) |

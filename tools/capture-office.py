@@ -4,12 +4,13 @@ from collections import Counter
 from itertools import combinations
 from math import dist
 import json
+import re
 from pathlib import Path
 import subprocess
 from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 
-SCENES = ['heading', 'coffee-chat', 'walk-chat', 'mixed', 'breaks', 'sit', 'smoke', 'drink', 'phone', 'game', 'meeting', 'talk', 'dispatch', 'security', 'walking', 'drag', 'menu', 'names', 'monitors', 'fitness', 'concurrent', 'wave', 'lock']
+SCENES = ['i18n', 'heading', 'coffee-chat', 'walk-chat', 'mixed', 'breaks', 'sit', 'smoke', 'drink', 'phone', 'game', 'meeting', 'talk', 'dispatch', 'security', 'walking', 'drag', 'menu', 'names', 'monitors', 'fitness', 'concurrent', 'wave', 'lock']
 
 
 def exercise_menu(page, destination):
@@ -66,6 +67,65 @@ def exercise_menu(page, destination):
         page.keyboard.press('Escape')
         page.evaluate(f'qaMenu.context.{field}={json.dumps(not disabled)};qaMenu.refresh()')
     assert len(deliveries()) == 1
+
+
+def exercise_languages(page, destination):
+    # Switch while composing and again while reviewing. No real delivery path is loaded.
+    dialog = page.locator('dialog[open]')
+    entry = page.locator('.bw-life > .bw-office-entry')
+    locales = ('zh-CN', 'en', 'ko', 'zh-CN')
+    draft = 'QA 31415'
+    entry.click(timeout=3000)
+
+    def switch(locale):
+        frame = page.evaluate('locale=>qaI18n(locale)', locale)
+        words = frame['copy']
+        assert entry.get_attribute('title') == dialog.get_attribute('aria-label') == words['title']
+        assert dialog.locator('h2').inner_text() == words['title']
+        assert all(item in frame['drawn'] for item in frame['expected']), frame
+        assert all(b.get_attribute('title') == b.inner_text() for b in dialog.locator('button').all())
+        rendered = dialog.evaluate("""node => [node.innerText, ...Array.from(
+            node.querySelectorAll('[title],[aria-label],[placeholder]'),
+            e => [e.title, e.getAttribute('aria-label'), e.placeholder].join(' '))].join(' ')""")
+        text = rendered + ' '.join(frame['drawn'])
+        assert 'PRIVATE_FIXTURE' not in text and not page.evaluate('qaMenu.sent')
+        if locale != 'zh-CN':
+            assert not re.search(r'[㐀-鿿]', text), text
+            assert bool(re.search('[가-힣]', text)) == (locale == 'ko')
+        return words
+
+    def action(key):
+        dialog.get_by_role('button', name=words[key], exact=True).click(timeout=3000)
+
+    for mode, expected_id in [('talk', 'qa-10'), ('dispatch', 'qa-0'), ('security', 'qa-1')]:
+        words = switch('zh-CN')
+        action(mode)
+        dialog.locator('textarea').fill(draft)
+        for i, locale in enumerate(locales):
+            words = switch(locale)
+            for key in ('sit','smoke','drink','phone','game','meeting','talk','dispatch','security','preview','review'):
+                assert dialog.get_by_role('button', name=words[key], exact=True).count() == 1, (locale, key)
+            picker = dialog.locator('select')
+            assert picker.input_value() == expected_id
+            assert picker.get_attribute('aria-label') == words['contacts' if mode == 'talk' else 'chooseHost']
+            field = dialog.locator('textarea')
+            assert field.input_value() == draft
+            assert field.get_attribute('aria-label') == field.get_attribute('placeholder') == words['placeholder']
+            if mode == 'dispatch' and i < 3:
+                page.screenshot(path=destination / f'i18n-{locale}.png')
+        action('review')
+        for i, locale in enumerate(locales):
+            words = switch(locale)
+            assert dialog.locator('pre').inner_text() == draft
+            assert words['recipients'] in dialog.locator('h3').inner_text()
+            assert dialog.get_by_role('button', name=words['confirm'], exact=True).count() == 1
+            assert expected_id in dialog.inner_text()
+            if mode == 'dispatch' and i < 3:
+                page.screenshot(path=destination / f'i18n-review-{locale}.png')
+        action('edit')
+        assert dialog.locator('textarea').input_value() == draft
+    page.keyboard.press('Escape')
+    assert not page.evaluate('qaMenu.sent')
 
 
 def detail(page, path, x, y, width, height, scale=3):
@@ -226,7 +286,9 @@ def capture(page, url, destination, scene):
         page.wait_for_function("() => qaDesk.state('qa-13').visit?.kind==='sofa' && qaDesk.state('qa-13').visit.phase==='action'", timeout=10000)
         assert page.evaluate("qaDesk.state('qa-13').released.length===0")
         page.wait_for_function("() => qaDesk.state('qa-13').visit?.time>=.9", timeout=6000)
-    if scene == 'menu':
+    if scene == 'i18n':
+        exercise_languages(page, destination)
+    elif scene == 'menu':
         exercise_menu(page, destination)
     elif scene not in ('heading', 'lock', 'walk-chat', 'coffee-chat'):
         page.locator('canvas').screenshot(path=destination / f'{scene}.png')

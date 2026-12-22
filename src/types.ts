@@ -1,3 +1,4 @@
+import { BOT_STATUS_STRINGS } from './i18n-bot-status.ts';
 import type { DeskKeepsake } from './desk-keepsakes.ts';
 export type UiLocale = 'en' | 'ko' | 'zh-CN';
 export type LanguageSetting = 'auto' | 'en' | 'ko' | 'zh-CN';
@@ -759,58 +760,7 @@ export type BotActivityStatus =
   | { kind: 'Idle' };
 
 export function botStatusLabel(status: BotActivityStatus, locale: UiLocale = 'en'): string {
-  if (locale === 'ko') {
-    switch (status.kind) {
-      case 'Paused':
-        return '일시 정지';
-      case 'NeedsOwner':
-        return '결정 대기';
-      case 'Blocked':
-        return '승인·차단';
-      case 'WaitingAnswer':
-        return '응답 대기';
-      case 'Working':
-        return '작업 중';
-      case 'Error':
-        return '오류';
-      case 'Idle':
-        return '대기 중';
-    }
-  }
-  if (locale === 'zh-CN') {
-    switch (status.kind) {
-      case 'Paused':
-        return '已暂停';
-      case 'NeedsOwner':
-        return '需要你';
-      case 'Blocked':
-        return '审批·阻塞';
-      case 'WaitingAnswer':
-        return '等待回复';
-      case 'Working':
-        return '工作中';
-      case 'Error':
-        return '错误';
-      case 'Idle':
-        return '空闲';
-    }
-  }
-  switch (status.kind) {
-    case 'Paused':
-      return 'Paused';
-    case 'NeedsOwner':
-      return 'Needs You';
-    case 'Blocked':
-      return 'Blocked';
-    case 'WaitingAnswer':
-      return 'Waiting';
-    case 'Working':
-      return 'Working';
-    case 'Error':
-      return 'Error';
-    case 'Idle':
-      return 'Idle';
-  }
+  return BOT_STATUS_STRINGS[locale][status.kind];
 }
 
 export function botStatusLabelKo(status: BotActivityStatus): string {

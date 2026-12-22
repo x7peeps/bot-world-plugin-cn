@@ -1,5 +1,5 @@
 import { walkFacing, type WalkFacing } from './walk-facing.ts';
-import { OfficeEncounters, type Visitor } from './office-encounters.ts';
+import { OfficeEncounters, encounterText, type EncounterKey, type Visitor } from './office-encounters.ts';
 import { bindPetalDesks } from './petal-seats.ts';
 import type { PetalFacility, PetalSocial } from './petal-recreation.ts';
 import { DeskMoveDirector } from './desk-moves.ts';
@@ -210,6 +210,7 @@ export type SpeechBubble = {
   event?: WorldEvent;
   seqHint?: number;
   encounter?: boolean;
+  encounterKey?: EncounterKey;
   banterPairIdx?: number;
   banterBeat?: 'a' | 'b';
 };
@@ -718,11 +719,11 @@ export class MotionDirector {
   setLocale(locale: UiLocale): void {
     if (this.locale === locale) return;
     this.locale = locale;
-    this.encounters.cancel();
-    this.bubbles=this.bubbles.filter(b=>!b.encounter);
     const pairs = tStrings(locale).banterPairs;
     for (const b of this.bubbles) {
-      if (b.event) {
+      if (b.encounterKey) {
+        b.normalText = b.redactedText = encounterText(locale,b.encounterKey);
+      } else if (b.event) {
         const [normalText, redactedText] = formatEventSummaries(b.event, b.seqHint ?? 1, locale);
         b.normalText = normalText;
         b.redactedText = redactedText;
@@ -1149,7 +1150,7 @@ export class MotionDirector {
     // A short exchange has at most one visible line, even on a slow frame.
     this.bubbles=[{
       id:this.nextId++,anchorActorKey:'bot:'+beat.speaker.id,fallbackPos:[...beat.speaker.at],
-      normalText:beat.line,redactedText:beat.line,encounter:true,kind:'Normal',ttl:beat.ttl,maxTtl:beat.ttl,
+      normalText:beat.line,redactedText:beat.line,encounter:true,encounterKey:beat.key,kind:'Normal',ttl:beat.ttl,maxTtl:beat.ttl,
     }];
   }
 

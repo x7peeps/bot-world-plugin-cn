@@ -1,3 +1,4 @@
+import { OFFICE_ACTIVITIES } from './i18n-office-activities.ts';
 import type { UiLocale } from '../src/types.ts';
 import type { OfficeBreakKind } from './office-breaks.ts';
 import type { DeskOrnament } from './desk-display.ts';
@@ -19,29 +20,15 @@ export function cargoPosition(placed:number) {
   return {x:32*t,y:-23+21*t-5*Math.sin(Math.PI*t), grip:1-t};
 }
 
-const remarks = {
-  tea:['好香呀！','Smells good!','향이 좋아!'],books:['翻两页～','One chapter!','한 장만!'],
-  arcade:['再来一局！','One more!','한 판 더!'],stretch:['伸伸腰～','Stretch!','쭉쭉!'],
-  yoga:['深呼吸～','Breathe!','심호흡!'],dumbbell:['再举一次！','One more rep!','하나 더!'],
-  sofa:['好舒服～','So cozy!','포근해!'],cycle:['加把劲！','Let’s go!','힘내자!'],
-};
-// Respond to the neighbour without quoting live tasks or chat text.
-const replies = {
-  tea:[['来一杯！','Me too!','나도 한 잔!'],['慢慢喝～','Sip slowly!','천천히~']],
-  books:[['这本妙！','Great read!','재밌다!'],['借我看～','Me next!','다음엔 나!']],
-  sofa:[['靠一靠～','So soft!','푹신해!'],['眯一会～','Nap time!','졸려~']],
-  arcade:[['接招吧！','Game on!','덤벼!']],
-  dumbbell:[['一起练！','Together!','같이 해!']],
-};
 export function cargoText(cargo:PetalCargo, locale:UiLocale):string {
-  const i=locale==='zh-CN'?0:locale==='ko'?2:1;
+  const {lift,remarks,replies}=OFFICE_ACTIVITIES[locale].cargo;
   const key=cargo.facility;
-  if(cargo.mood==='lift')return ['出发啦！','Off we go!','출발!'][i];
+  if(cargo.mood==='lift')return lift;
   if(!key || key==='nap' || key==='slack')return '';
   if(cargo.sharing && cargo.slot && key!=='cycle' && key!=='stretch' && key!=='yoga') {
-    return replies[key][cargo.slot-1]?.[i] ?? remarks[key][i];
+    return replies[key][cargo.slot-1] ?? remarks[key];
   }
-  return remarks[key][i];
+  return remarks[key];
 }
 
 export function paintPetalCargo(c:CanvasRenderingContext2D, cargo:PetalCargo, reduced:boolean,locale:UiLocale):void {

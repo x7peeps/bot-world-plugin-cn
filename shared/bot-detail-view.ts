@@ -1,3 +1,4 @@
+import { OFFICE_DETAIL_STRINGS } from './i18n-office-detail.ts';
 import { deskKeepsakeName,deskExhibit,type DeskDisplay } from './desk-display.ts';
 import type { DeskKeepsake } from '../src/desk-keepsakes.ts';
 import {
@@ -626,15 +627,11 @@ export function renderBotDetail(
   const progressRatio = Math.max(0, Math.min(1, (resolvedRpg.xp - lvFloor) / span));
 
   const exhibit=deskExhibit(deskKeepsake,resolvedRpg.equippedProp,deskDisplay);
-  const exhibitStrings=locale==='zh-CN'
-    ? {xp:'XP 装备 · 随等级解锁',gift:'角色赠礼 · 随同事保存',same:'同款只摆一件',table:'已摆桌面',shelf:'已摆侧桌',stored:'没空位，仍在册',unknown:''}
-    : locale==='ko'
-      ? {xp:'XP 장비 · 레벨 보상',gift:'역할 선물 · 동료별 보관',same:'같은 소품은 하나만 전시',table:'책상에 전시',shelf:'보조 선반에 전시',stored:'자리가 없어 보관 중',unknown:''}
-      : {xp:'XP equipment · unlocked by level',gift:'Role gift · kept with coworker',same:'One display for matching items',
-         table:'On desk',shelf:'On side stand',stored:'No space; still kept',unknown:''};
-  const shown=(status:typeof exhibit.role):string=>status?exhibitStrings[status]:'';
+  const exhibitStrings = OFFICE_DETAIL_STRINGS[locale];
+  const shown = (status:typeof exhibit.role):string =>
+    status && status !== 'unknown' ? exhibitStrings[status] : '';
   const rpgName=resolvedRpg.equippedProp==='dual_monitor'
-    ? locale==='zh-CN'?'摆件小屏（不播放任务）':locale==='ko'?'장식 모니터 (작업 재생 안 함)':'Decorative display (no activity)'
+    ? exhibitStrings.display
     : s.rpgPropLabels[resolvedRpg.equippedProp];
   const propPills: DomChild[] = [
     el(

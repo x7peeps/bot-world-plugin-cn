@@ -96,10 +96,13 @@ export function paintPetalFacilityHints(c:CanvasRenderingContext2D,g:OfficeInter
     tea:[985,377],books:[740,280],sofa:[1119,643],yoga:[1000,302],stretch:[1098,302],dumbbell:[1199,116],cycle:[1196,311],arcade:[1186,529],
   };
   for(const k of PETAL_FACILITIES) {
-    const [x,y]=positions[k],label=petalFacilityLabel(k,locale), w=c.measureText(label).width+10;
+    const [x,y]=positions[k],label=petalFacilityLabel(k,locale);
+    // The mats sit 98 design pixels apart. Fit translated labels without clipping them.
+    const width=Math.min(c.measureText(label).width,k==='stretch'||k==='yoga'?84:140);
+    const w=width+10;
     const state=k===pending?'#dfb377':(typeof occupied==='string'?k===occupied:occupied?.includes(k))&&k!=='arcade'?'#a99176':'#f1d7ac';
     box(c,x-w/2,y-7,w,14,5,'#282224e6');
-    c.fillStyle=state;c.fillText(label,x,y+.2);
+    c.fillStyle=state;c.fillText(label,x,y+.2,width);
   }
   c.restore();
 }

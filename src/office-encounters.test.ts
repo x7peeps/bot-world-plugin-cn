@@ -106,3 +106,23 @@ test('real alerts, dragging, briefing, work and the banter switch preempt encoun
     assert.ok(!motion.bubbles.some(b=>b.encounter),mode);
   }
 });
+
+test('switching languages translates an active exchange and its queued reply without restarting the clock',()=>{
+  const {motion,step}=ready();
+  step(14);
+  const first=motion.bubbles[0];
+  const ttl=first.ttl;
+  assert.equal(first.normalText,'咖啡好香！');
+  motion.setLocale('en');
+  assert.equal(motion.bubbles[0].normalText,'Smells good!');
+  assert.equal(motion.bubbles[0].ttl,ttl);
+  motion.setLocale('ko');
+  assert.equal(motion.bubbles[0].redactedText,'향이 좋다!');
+  step(18);
+  assert.equal(motion.bubbles[0].anchorActorKey,'bot:b');
+  assert.equal(motion.bubbles[0].normalText,'우유 넣을까?');
+  motion.setLocale('en');
+  assert.equal(motion.bubbles[0].normalText,'Milk?');
+  motion.setLocale('zh-CN');
+  assert.equal(motion.bubbles[0].redactedText,'要加奶吗？');
+});

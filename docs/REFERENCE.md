@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.3.0`)
+# Bot World Technical Reference (`v1.3.1`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history.
 
@@ -15,7 +15,7 @@ Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, s
 | `defaultTheme` | `string` | `startup_office`, `corporate_office`, `cozy_cafe`, `cyber_ops` | `startup_office` | Default office canvas theme (`Startup Office`, `Corporate Office`, `Cozy Cafe`, or `Cyber Ops`). |
 | `redactMode` | `boolean` | `true` / `false` | `false` | Hide sensitive task titles, tool names, message bodies, and event summaries. |
 | `pollIntervalSec` | `integer` | `2` – `60` | `5` | Default status polling interval in seconds. |
-| `language` | `string` | `auto`, `en`, `ko` | `auto` | Display language (`auto` follows Orca UI locale). |
+| `language` | `string` | `auto`, `zh-CN`, `en`, `ko` | `zh-CN` | Display language (`auto` follows Orca UI locale). |
 | `atmosphereMode` | `string` | `auto`, `day`, `sunset`, `night` | `auto` | Time-of-day lighting (`auto` follows live or replay timestamp; `day` 07:00–16:59, `sunset` 17:00–19:59, `night` 20:00–06:59). |
 | `weatherMode` | `string` | `auto`, `clear`, `rain`, `snow`, `starlight` | `auto` | Ambient weather effect (`auto` matches active theme and time of day). |
 | `viewMode` | `string` | `office`, `pet`, `broadcast` | `office` | Default visualization mode (`Isometric Office`, `Pocket Pet Terrarium`, or `Broadcast Chroma Bar`). |
@@ -61,7 +61,7 @@ All shortcuts work outside text inputs in both the Sidebar Panel and `.botworld`
 | `P` | Save 1-click PNG Photo Card snapshot | Panel & `.botworld` |
 | `I` | Open / close 24h Office Digest Report | Panel & `.botworld` |
 | `R` | Toggle Redact Mode (`ON` / `OFF`) | Panel & `.botworld` |
-| `L` | Switch display language (`EN` / `한국어`) | Panel & `.botworld` |
+| `L` | Switch display language (`zh-CN` → `en` → `ko`) | Panel & `.botworld` |
 | `D` | Toggle Demo Office (`ON` / `OFF`) | Panel & `.botworld` |
 | `Space` | Play / pause 24h timeline replay | `.botworld` Editor |
 | `Esc` | Close modal, release Follow Cam, clear search/filter, or clear selection | Panel & `.botworld` |
@@ -143,10 +143,16 @@ Bot World is built as a **read-only-polling**, zero-egress plugin: the only writ
 
 ---
 
+## 1.3.1 Localization
+
+Every feature and release must include Simplified Chinese (`zh-CN`), English (`en`) and Korean (`ko`) together. Keep dictionary keys and scripted dialogue turns aligned. Update all three READMEs, release notes, and regression coverage in the same change. See the [localization audit](i18n-audit-1.3.1.md).
+
+Before release, switch languages in the panel and editor. Check owner activities, all eight activity spots, encounters, keyboard guidance, accessible names and send confirmation. Use preview or cancel at review. Bot names and user-authored messages retain their original spelling.
+
 ## 1.3.0 Work Monitors, Typing Hands & Body Outlines
 
 - **Body outlines replace floor rings**: every actor status highlight is now painted as a tinted alpha silhouette of the character sprite (`shared/actor-outline.ts`), stamped behind the body with the same flip / lean / squash / seat-offset / y-bob transform. Selected and dragging use blue (`#38bdf8`), Needs You uses amber/yellow (`#f59e0b` / `#facc15`), nearby and spotlight use warm yellow, filter uses the blue contour, and crew-family selection uses a mint outline (`#90ffe0`) instead of the old green foot ellipse. No ground ellipses or rounded rectangles are drawn for actor status, the soft foot shadow remains, and click/hover/drag hit geometry is unchanged. Offscreen silhouettes are cached by sprite source, colour and quantised size in a bounded LRU (`OUTLINE_CACHE_LIMIT = 48`); reduced motion keeps the outline static.
-- Petal supports 20 monitors. Working uses a pre-baked film selected locally by tool or role. Idle uses standby, NeedsOwner an amber alert and Error a red cross. Task titles stay out of the film selector and canvas.
+- Petal supports 20 monitors. Working uses a pre-baked film selected locally by tool or role. Idle uses standby, NeedsOwner an amber alert and Error a red dialog. Leaving a desk or remaining idle for 60 seconds locks its screen. Empty seats stay dark. Work animations never display task text.
 - **Working hands animation**: `shared/work-hands.ts` assigns each Working actor deterministically to typing (alternating left/right paws on a small keyboard) or mouse (resting left paw plus moving/clicking right paw), drawn procedurally on the desk surface in front of the seated sprite. Only `Working` bots at their desk, seated working studio assistants, and seated legacy working sub-workers get hands; Idle, Needs You, walking, dragging, break/sofa and leaving states show none. Assignment records are cached in a bounded LRU (`WORK_HAND_CACHE_LIMIT = 128`); no external assets, no text, no image/offscreen rebuild per frame. `prefers-reduced-motion`, `reduceStudioMotion` and a sustained low frame rate degrade to static hands resting on the desk.
 - [Owner activities, movement, contact history and local verification](office-life.md) cover the Petal live view. The standalone Chromium preview uses sample data. Native Orca acceptance is pending.
 
@@ -175,9 +181,10 @@ orca plugin test . --json
 
 ---
 
-## Release History (`v0.1.0` → `v1.3.0`)
+## Release History (`v0.1.0` → `v1.3.1`)
 
-- **`v1.3.0`**: Live work monitors, typing and mouse hands, body outlines, furniture occlusion, rotating breaks, prop carrying, owner activities and confirmed briefings. See [candidate notes](releases/1.3.0.md).
+- **`v1.3.1`**: [Three-language update](releases/1.3.1.md) for owner activities, encounters, accessibility and send confirmation. Local candidate.
+- **`v1.3.0`**: Live work monitors, typing and mouse hands, body outlines, furniture occlusion, rotating breaks, prop carrying, owner activities and confirmed briefings. See [release notes](releases/1.3.0.md).
 - **`v1.2.1`**: **Keyboard office access, warm local lighting, pre-rendered work screens & optional facility sounds** — the Petal Cluster map can be browsed from the keyboard (Tab / arrow keys / Enter / Esc; focus restores when closing): the panel lists desks and facilities read-only, while seat changes happen in the `.botworld` editor and only accept available seats; returning to the home seat clears the override and restores facing. Assistants are marked only while viewed and, after forming a group, leave through separate collision-checked corridors in single file at the doorway. Desk keepsakes (`bot-world:desk-keepsakes:v1`) and RPG equipment (`botWorld.rpg.v1`) remain separate ledgers, matching items are displayed once, and an item with no safe slot stays recorded (`没空位，仍在册`). Working assistants are explained by seven pre-rendered fictional work-screen categories without real task text, commands or file names; desk mini screens are static display props. Registered day/sunset/night lighting refines local warm pools (desk lamp, coffee bar, sofa) while keeping the blue night windows, nine weather combinations, and five idle easter eggs. Optional synthesized facility cues (coffee, bookshelf, sofa, exercise bike, yoga, arcade) stay off by default: they require `soundMode` `chimes` or `ambient`, a user-gesture unlock, active visible focus, live non-replay stage, no reduced-motion preference, proximity within 160 px and a 1850 ms gap; hidden/blocked/muted periods do not replay missed cues. Chrome/editor previews and real Orca dev-host panel/editor shots were verified; native old-document upgrade, VoiceOver/screen-reader and real-device audio remain explicitly unverified, and no host performance promise is made.
 - **`v1.2.0`**: **Petal Cluster office, living assistants & recreation room** — redesigns the live Startup Office as a compact 1376×768 Petal Cluster map with 14 regular + 6 overflow seats, 20 work screens and no painted fixed desk chairs. Bots use screen-facing `sit-back.png` sprites with stable subtle leans/offsets and preserve sprite size while walking, sitting or moving desks. Working assistants use quiet desk gestures and sparse overhead stickers; waiting assistants form a deterministic two-dimensional scatter around both chair edges instead of a single row, follow relocated parents, and leave through varied collision-checked lanes. Adds 14 role-aware desk keepsakes that travel with their bot between desks, five idle easter eggs, and six pet/owner recreation interactions (coffee machine, bookshelf, sofa, yoga mat, exercise bike and two-player arcade), including owner-roaming facility use and removal of the old floating coffee badge. Animated fictional work screens, aligned sunset/night backgrounds, local character lighting and window-masked rain/snow/starlight complete the scene without changing live tasks, replay or the other themes.
 - **`v1.1.3`**: **Seated sprites, Quick Send on by default, Chinese settings** — every bot sits on its desk chair with a real seated sprite (`assets/characters/<id>/sit.png`, 11 characters) facing the desk and mirrored for left-facing seats; seated seat offsets are a per-theme × desk-slot `dx`/`dy` table (14 seats per theme, overflow grid falls back to `[0, 8]`); a 15th bot no longer crashes the editor (an overflow seat with no desk slot falls back to facing `right`); **Quick Send** (`allowQuickSend`) now defaults to `true` — type and press Enter or the send button to deliver to the selected bot (turn it off in settings to stay read-only); and the plugin settings page (`orca-plugin.json` titles, descriptions and enum labels) is localized to Simplified Chinese.

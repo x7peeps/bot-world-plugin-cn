@@ -4,7 +4,7 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.3.0](https://img.shields.io/badge/version-1.3.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.3.1](https://img.shields.io/badge/version-1.3.1-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
 ![Bot World live preview](assets/showcase/preview.gif)
 
@@ -24,7 +24,20 @@
 2. **打开视图**：点击 Orca 状态栏中的 **Bot World**（侧边栏面板），或创建 **新文件 → 新 Bot World 看板 (`.botworld`)** 以获得全屏双栏舞台和 24 小时时间线。
 3. **立即预览**：在空工作区点击 **试用演示办公室**（或工具栏中的 **Demo**），无需任何 CLI 写入即可测试实时动画、RPG 道具、口袋宠物玩具、广播色度栏和创作者工作室。
 
-> 中文版提示：如果 Orca 插件目录仍显示旧版本，请在 Orca 中重新加载或重装本仓库（`x7peeps/bot-world-plugin-cn`），也可以用 `orca plugin dev load .` 本地加载；加载后插件版本应显示为 `1.3.0`。
+> 1.3.1 是本地候选版。插件目录和公开仓库可能仍提供旧版本。要测试此工作树，请在根目录执行 `orca plugin dev load .`。
+
+## 1.3.1 · 一个办公室，三种语言
+
+按 `L` 或点击语言按钮，在简体中文、英语和韩语之间循环切换。默认语言为 `zh-CN`，选择 `auto` 可跟随 Orca。三种语言随同一个插件交付。
+
+切换语言时保留当前对白、草稿和正在核对的收件人。Orca 目录与设置页的静态文案并列展示三语。姓名和用户消息保留原文。
+
+- 空闲同事会结伴出发。八个活动点共有 16 个位置，可喝咖啡、看书、坐沙发、做瑜伽、骑单车、举哑铃或玩街机。拖动同事离开工位，他们会抱起物品，到设施旁放下再互动。相遇时偶尔会用预制短句打招呼。
+- 同事离座或连续待机一分钟后，显示器会锁屏。返回时角色随路段转向，到座后面向屏幕，显示器恢复当前状态。工作屏和故障提示都不显示真实任务内容。
+- 主人可以在工位坐下、抽烟、喝酒、玩手机，也可以邀请空闲同事玩游戏或开会。面对面活动按本地往来频次提供候选人。
+- 全员分发和安全通报时，同事们在自动化看板前围成半圈，结束后各自回座。仅播放动画不会发送消息。发送前须核对收件人与正文并确认。
+
+新功能必须同步交付三语文案、文档与回归检查。[版本说明](docs/releases/1.3.1.md) · [本地化审计](docs/i18n-audit-1.3.1.md)
 
 ## 功能亮点
 
@@ -130,6 +143,7 @@
 
 | 按键 | 操作 | 按键 | 操作 |
 | :---: | :--- | :---: | :--- |
+| `L` | 切换语言 | `Tab` / `Enter` / `Esc` | 浏览工位和设施 |
 | `G` | 切换 办公室 ↔ 口袋宠物 | `B` | 切换广播色度键宠物栏 |
 | `X` | 切换 Boss Raid 与番茄钟协作 | `Y` | 切换 Git 历史剧场 |
 | `U` | 打开/关闭创作者工作室 | `M` | 切换音效（`Off` / `Chimes` / `Ambient`） |

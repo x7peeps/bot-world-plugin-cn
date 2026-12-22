@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.3.0",
-  "description": "在虚拟办公室里看 Orca 同事和子助手协作。1.3.0 用显示器动效、键鼠手部动画和身体描边区分工作、待机、待确认与异常。主人可在工位坐下，抽烟、喝酒或玩手机，也可邀空闲同事玩双人街机、开会。休息区支持多人同时活动。把同事拖到沙发、书架等设施旁，他们会起身抱起物品，落地后先放下物品，再用彩蛋动画和文字气泡表达心情。按本地往来频次找同事面谈，主人确认后才发送任务或消息。全员分发或安全通报时，小助理或安全员居中，同事在自动化看板前朝室内围半圈，可相互重叠，不踩墙或桌子，散会后各自回座。",
+  "version": "1.3.1",
+  "description": "在像素办公室查看 Orca 同事和子助手的实时状态。1.3.1 同步支持简体中文、英语和韩语。显示器、键鼠动作和描边提示工作状态，离座锁屏。主人可坐下、抽烟、喝酒、玩手机，邀空闲同事玩街机或开会。多人结伴休息，拖动同事时会抱起物品，落地后放下物品、与设施互动，用表情和气泡打招呼。按本地往来频次找人面谈。全员分发或安全通报时，小助理或安全员居中，同事在自动化看板前向室内围半圈，可重叠、不踩墙桌，散会回座。任务或消息由主人确认后发送。 / Bot World 1.3.1 brings live Orca bots and assistants to a pixel office in Chinese, English and Korean. See work animations and away locks. Sit, smoke, drink, check your phone or invite idle bots to play or meet. Drag bots to take breaks and chat together. Find frequent contacts locally. Bots gather around the board for team briefs and security alerts, then return. Confirm before sending messages or tasks. / Bot World 1.3.1은 중국어 간체, 영어, 한국어로 Orca 봇과 보조 봇의 실시간 활동을 보여 줍니다. 자리를 비우면 화면이 잠깁니다. 자리에 앉아 흡연, 음주, 휴대폰 사용을 하거나 쉬는 동료를 게임과 회의에 초대하세요. 동료를 끌어다 놓으면 함께 쉬며 대화합니다. 로컬 교류 횟수로 면담 상대를 찾으세요. 전체 전달과 보안 공지 때는 보드 앞에 반원으로 모였다가 복귀합니다. 작업과 메시지는 확인 후에만 전송됩니다.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",
@@ -13,44 +13,44 @@
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/showcase/startup-office.jpg",
-    "alt": "Bot World 宽屏办公室看板，展示初创办公室主题下的 10 个 Orca 机器人与实时子工作者"
+    "alt": "初创办公室里的 10 个 Orca 机器人与子助手 / Ten Orca bots and their assistants in the startup office / 스타트업 오피스의 Orca 봇 10명과 보조 봇"
   },
   "screenshots": [
     {
       "path": "assets/showcase/petal-cluster-day.jpg",
       "theme": "dark",
-      "alt": "Bot World 花瓣群桌白天场景：工作屏、桌面收藏与助手在工位间活动",
-      "caption": "花瓣群桌：键盘访问工位与设施，工作屏只播预制虚构动画"
+      "alt": "白天的花瓣群桌、工作屏和助手 / Petal desks, monitors and assistants by day / 낮의 꽃잎 책상과 작업 화면, 보조 봇",
+      "caption": "键盘访问工位和设施，工作屏使用预制动画 / Keyboard navigation and preset screen animations / 키보드로 자리와 시설 탐색, 미리 만든 작업 화면"
     },
     {
       "path": "assets/showcase/petal-cluster-night-rain.jpg",
       "theme": "dark",
-      "alt": "Bot World 花瓣群桌夜雨场景：蓝窗与桌灯、咖啡台、沙发局部暖光",
-      "caption": "夜间雨景：保留蓝窗，桌灯、咖啡台与沙发局部暖光；设施短音默认关闭"
+      "alt": "夜雨中蓝窗、桌灯、咖啡台和沙发 / Rainy night with blue windows, desk lamps, coffee bar and sofa / 비 내리는 밤의 푸른 창과 책상 조명, 커피 바, 소파",
+      "caption": "夜雨暖光，设施音效默认关闭 / Warm lights in the rain. Sounds off by default. / 빗속의 따뜻한 불빛, 시설 효과음은 기본으로 꺼짐"
     },
     {
       "path": "assets/showcase/corporate-office.jpg",
       "theme": "dark",
-      "alt": "企业办公室主题下的 Bot World 宽屏 .botworld 办公室看板，突出显示“需要你”审批徽章、待处理事项与自动化状态",
-      "caption": "企业办公室主题，突出显示“需要你”审批徽章、待处理事项与自动化状态"
+      "alt": "企业办公室的审批徽章、待办和自动化状态 / Approval badges, pending work and automation in the corporate office / 기업 오피스의 승인 배지, 대기 작업, 자동화 상태",
+      "caption": "企业办公室的待审批事项 / Corporate office with pending approvals / 기업 오피스와 승인 요청"
     },
     {
       "path": "assets/showcase/redact-replay.jpg",
       "theme": "dark",
-      "alt": "Bot World 宽屏 .botworld 办公室看板，开启隐藏模式，24 小时时间轴回放暂停在较早的时间点",
-      "caption": "隐藏模式的隐私保护，配合 24 小时时间轴拖动与播放"
+      "alt": "隐藏模式下暂停的 24 小时回放 / Paused 24-hour replay in privacy mode / 정보 숨김 모드에서 일시 정지한 24시간 다시 보기",
+      "caption": "隐藏敏感信息并拖动时间轴 / Hide sensitive details and scrub the timeline / 민감한 정보를 숨기고 타임라인 탐색"
     },
     {
       "path": "assets/showcase/cozy-cafe.jpg",
       "theme": "dark",
-      "alt": "Bot World 温馨咖啡馆主题，日落时分 8 个实时机器人分布在木桌与圆形咖啡桌旁",
-      "caption": "温馨咖啡馆绿植工作室主题，日落时分有飞行中的交接信使"
+      "alt": "日落咖啡馆中木桌和圆桌旁的八位同事 / Eight bots at café tables at sunset / 해 질 녘 카페 테이블 옆 동료 8명",
+      "caption": "温馨咖啡馆的空中交接信使 / A handoff courier flies through the café / 아늑한 카페를 날아가는 인계 전령"
     },
     {
       "path": "assets/showcase/cyber-ops.jpg",
       "theme": "dark",
-      "alt": "Bot World 赛博运维午夜霓虹控制室主题，包含实时机器人、发光显示器与子工作者",
-      "caption": "赛博运维午夜霓虹控制中心主题，呈现实时台灯与空闲 Zzz 气泡"
+      "alt": "午夜霓虹控制室中的机器人、屏幕与助手 / Bots, screens and assistants in a neon control room at midnight / 자정의 네온 관제실과 봇, 화면, 보조 봇",
+      "caption": "赛博运维的台灯和休息气泡 / Cyber Ops desk lamps and sleep bubbles / 사이버 관제실의 책상 조명과 수면 말풍선"
     }
   ],
   "engines": {
@@ -89,7 +89,7 @@
     "customEditors": [
       {
         "id": "bot-world-stage",
-        "title": "Bot World 办公室",
+        "title": "Bot World 办公室 / Bot World Office / Bot World 오피스",
         "extensions": [
           ".botworld"
         ],
@@ -101,7 +101,7 @@
     "newFiles": [
       {
         "id": "new-botworld",
-        "title": "新建 Bot World 看板",
+        "title": "新建 Bot World 看板 / New Bot World board / Bot World 보드 만들기",
         "extension": ".botworld",
         "template": "templates/default.botworld"
       }
@@ -109,11 +109,11 @@
     "commands": [
       {
         "id": "bot-world.open",
-        "title": "打开 Bot World"
+        "title": "打开 Bot World / Open Bot World / Bot World 열기"
       },
       {
         "id": "bot-world.refresh",
-        "title": "刷新 Bot World"
+        "title": "刷新 Bot World / Refresh Bot World / Bot World 새로 고침"
       }
     ],
     "statusBarItems": [
@@ -132,7 +132,7 @@
     "settings": [
       {
         "key": "defaultTheme",
-        "title": "默认办公室主题（Default Office Theme）",
+        "title": "默认办公室主题 / Default Office Theme / 기본 오피스 테마",
         "type": "string",
         "enum": [
           "startup_office",
@@ -141,33 +141,33 @@
           "cyber_ops"
         ],
         "enumLabels": [
-          "初创办公室（Startup Office）",
-          "企业办公室（Corporate Office）",
-          "温馨咖啡馆（Cozy Cafe）",
-          "赛博运维（Cyber Ops）"
+          "初创办公室 / Startup Office / 스타트업 오피스",
+          "企业办公室 / Corporate Office / 기업 오피스",
+          "温馨咖啡馆 / Cozy Cafe / 아늑한 카페",
+          "赛博运维 / Cyber Ops / 사이버 관제실"
         ],
         "default": "startup_office",
-        "description": "默认的办公室画布主题（startup_office、corporate_office、cozy_cafe 或 cyber_ops）"
+        "description": "选择默认办公室场景。 / Choose the default office scene. / 기본 오피스 장면을 선택하세요."
       },
       {
         "key": "redactMode",
-        "title": "隐藏模式（Redact Mode）",
+        "title": "隐藏模式 / Redact Mode / 정보 숨김 모드",
         "type": "boolean",
         "default": false,
-        "description": "隐藏敏感的任务标题、工具名称、消息正文和事件摘要"
+        "description": "隐藏任务标题、工具名称、消息正文和事件摘要。 / Hide task titles, tool names, messages and event summaries. / 작업 제목, 도구 이름, 메시지 본문과 이벤트 요약을 숨깁니다."
       },
       {
         "key": "pollIntervalSec",
-        "title": "轮询间隔（Poll Interval，秒）",
+        "title": "轮询间隔（秒） / Poll Interval (seconds) / 조회 간격(초)",
         "type": "integer",
         "minimum": 2,
         "maximum": 60,
         "default": 5,
-        "description": "默认状态轮询间隔，单位为秒（2–60）"
+        "description": "每隔 2–60 秒检查状态。 / Check status every 2–60 seconds. / 2~60초 간격으로 상태를 확인합니다."
       },
       {
         "key": "language",
-        "title": "显示语言",
+        "title": "显示语言 / Display Language / 표시 언어",
         "type": "string",
         "enum": [
           "auto",
@@ -176,17 +176,17 @@
           "zh-CN"
         ],
         "enumLabels": [
-          "自动（跟随 Orca）",
+          "自动（跟随 Orca） / Follow Orca / Orca 설정 따르기",
           "English",
           "한국어",
           "简体中文"
         ],
         "default": "zh-CN",
-        "description": "Bot World 的显示语言（auto 跟随 Orca UI 语言设置，zh-CN 为简体中文）"
+        "description": "默认简体中文。自动模式跟随 Orca。 / Defaults to Simplified Chinese. Auto follows Orca. / 기본값은 중국어 간체입니다. 자동 모드는 Orca 언어 설정을 따릅니다."
       },
       {
         "key": "atmosphereMode",
-        "title": "办公室氛围（Office Atmosphere）",
+        "title": "办公室氛围 / Office Atmosphere / 오피스 조명",
         "type": "string",
         "enum": [
           "auto",
@@ -195,17 +195,17 @@
           "night"
         ],
         "enumLabels": [
-          "自动（按一天中的时段）",
-          "白天（Day）",
-          "日落（Sunset）",
-          "夜间（Night）"
+          "自动 / Auto / 자동",
+          "白天 / Day / 낮",
+          "日落 / Sunset / 노을",
+          "夜间 / Night / 밤"
         ],
         "default": "auto",
-        "description": "办公室一天中时段的光照氛围（auto 跟随实时或回放时间；day、sunset 或 night 固定光照）"
+        "description": "自动模式跟随实时或回放时间，也可固定光照。 / Match live or replay time automatically, or choose fixed lighting. / 실시간 또는 다시 보기 시각에 맞추거나 조명을 고정합니다."
       },
       {
         "key": "weatherMode",
-        "title": "办公室天气（Office Weather）",
+        "title": "办公室天气 / Office Weather / 오피스 날씨",
         "type": "string",
         "enum": [
           "auto",
@@ -215,18 +215,18 @@
           "starlight"
         ],
         "enumLabels": [
-          "自动（主题与时段）",
-          "晴朗（Clear）",
-          "下雨（Rain）",
-          "下雪（Snow）",
-          "星光（Starlight）"
+          "自动 / Auto / 자동",
+          "晴朗 / Clear / 맑음",
+          "下雨 / Rain / 비",
+          "下雪 / Snow / 눈",
+          "星光 / Starlight / 별빛"
         ],
         "default": "auto",
-        "description": "办公室环境天气效果（auto 跟随主题与一天中的时段；clear、rain、snow 或 starlight 固定天气）"
+        "description": "根据主题和时段自动设置天气，也可固定天气。 / Match the theme and time of day or choose fixed weather. / 테마와 시간대에 맞추거나 날씨를 고정합니다."
       },
       {
         "key": "viewMode",
-        "title": "默认视图模式（Default View Mode）",
+        "title": "默认视图模式 / Default View Mode / 기본 보기",
         "type": "string",
         "enum": [
           "office",
@@ -234,50 +234,50 @@
           "broadcast"
         ],
         "enumLabels": [
-          "等距办公室（Isometric Office）",
-          "口袋宠物箱（Pocket Pet Terrarium）",
-          "直播抠像条（Broadcast Chroma Bar）"
+          "等距办公室 / Isometric Office / 아이소메트릭 오피스",
+          "口袋宠物箱 / Pocket Pet Terrarium / 포켓 펫 테라리움",
+          "直播抠像条 / Broadcast Chroma Bar / 방송용 크로마키 바"
         ],
         "default": "office",
-        "description": "默认的可视化模式（办公室画布、紧凑的口袋宠物箱，或用于抠像的直播条）"
+        "description": "选择办公室、宠物箱或直播抠像条。 / Choose the office, pet terrarium or broadcast chroma bar. / 오피스, 펫 테라리움 또는 방송용 크로마키 바를 선택합니다."
       },
       {
         "key": "allowQuickSend",
-        "title": "允许给机器人快速发送（Allow Quick Send to Bots）",
+        "title": "允许快速发送 / Allow Quick Send to Bots / 봇에게 빠른 전송 허용",
         "type": "boolean",
         "default": true,
-        "description": "允许通过直接发送，或打开会话并复制到剪贴板的兜底方式，向 Orca 机器人发送消息和一键回复“需要你”的决策（默认开启；关闭后 Bot World 保持只读）"
+        "description": "默认开启。可直接发消息和回复决策，失败时打开会话并复制到剪贴板。关闭后只读。 / On by default. Send messages and decisions directly or open the chat and copy to the clipboard as a fallback. Turn off for read-only access. / 기본으로 켜져 있습니다. 메시지와 결정을 바로 보내거나 전송이 안 되면 채팅을 열고 클립보드에 복사합니다. 끄면 읽기 전용입니다."
       },
       {
         "key": "desktopNotifications",
-        "title": "系统桌面通知（OS Desktop Notifications）",
+        "title": "系统桌面通知 / OS Desktop Notifications / 데스크톱 알림",
         "type": "boolean",
         "default": false,
-        "description": "可选的系统通知：机器人进入“需要你”、出错或卡住看门狗状态时提醒（默认关闭；开启隐藏模式时同样脱敏）"
+        "description": "需要你处理、出错或卡住时通知。默认关闭，遵循隐藏模式。 / Notify when bots need you, fail or stall. Off by default. Respects privacy mode. / 확인이 필요하거나 오류 또는 멈춤이 발생하면 알립니다. 기본값은 꺼짐이며 정보 숨김 설정을 따릅니다."
       },
       {
         "key": "stuckThresholdMin",
-        "title": "卡住判定阈值（Stuck Bot Threshold，分钟）",
+        "title": "卡住判定阈值（分钟） / Stuck Bot Threshold (minutes) / 멈춤 기준(분)",
         "type": "integer",
         "minimum": 0,
         "maximum": 180,
         "default": 15,
-        "description": "工作中的机器人或活跃子工作者多久没有状态、任务或工具变化就判定为卡住，单位为分钟（0 关闭看门狗）"
+        "description": "工作中的机器人或助手状态、任务、工具无变化多久后视为卡住。0 表示关闭。 / Minutes without status, task or tool changes before a working bot or assistant is flagged as stuck. Set to 0 to disable. / 작업 중인 봇이나 보조 봇의 상태, 작업, 도구가 바뀌지 않으면 멈춤으로 판단하는 시간입니다. 0으로 설정하면 감시를 끕니다."
       },
       {
         "key": "bossRaidMode",
-        "title": "Boss 讨伐与番茄钟协作（Boss Raid & Pomodoro Co-op）",
+        "title": "Boss 讨伐与番茄钟协作 / Boss Raid & Pomodoro Co-op / 보스 레이드와 뽀모도로 협동",
         "type": "string",
         "enum": [
           "auto",
           "off"
         ],
         "enumLabels": [
-          "自动（威胁与番茄钟）",
-          "关闭（Off）"
+          "自动（威胁与番茄钟） / Auto (threats and Pomodoro) / 자동(위협과 뽀모도로)",
+          "关闭 / Off / 끄기"
         ],
         "default": "auto",
-        "description": "开启自动的办公室 Boss 讨伐遭遇与画布渲染（设为 off 则不生成、不渲染 Boss 讨伐）"
+        "description": "自动触发和显示 Boss 讨伐。关闭后不生成或显示。 / Start and show boss raids automatically. Off disables both. / 보스 레이드를 자동으로 시작하고 표시합니다. 끄면 시작하거나 표시하지 않습니다."
       }
     ]
   }

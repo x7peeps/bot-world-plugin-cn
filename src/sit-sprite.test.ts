@@ -1,3 +1,4 @@
+import { PETAL_FACILITIES,petalFacilityLabel } from '../shared/petal-recreation.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { assert, describe, test } from 'orca/testing';
@@ -734,6 +735,28 @@ describe('Sit sprites (item 245)', () => {
       assert.ok(name);
       stage.click(name.x,name.y);
       assert.equal(stage.selected.at(-1),'b0');
+    });
+  });
+
+  test('changing language repaints landmarks, all facility hints and the owner tag on the same stage',()=>{
+    withStage(stage=>{
+      const snap=makeSnapshot(1), motion=new MotionDirector();
+      const ownerAvatar: StageOwnerAvatarInput={
+        roaming:true,x:.5,y:.5,facing:'Right',walkPhase:0,isMoving:false,ripple:null,
+        nearbyBotId:null,ownerTag:'YOU',
+      };
+      for(const locale of ['zh-CN','en','ko','zh-CN'] as const){
+        stage.texts.length=0;
+        stage.render(snap,{motion,locale,ownerAvatar});
+        const labels=stage.texts.map(t=>t.text);
+        const theme=getThemeConfig('startup_office',locale);
+        assert.ok(labels.includes('★ '+theme.bossDesk.label));
+        assert.ok(labels.includes('▸ '+theme.officeDoor.label));
+        assert.ok(labels.includes('◷ '+theme.automationBoard.label));
+        assert.ok(labels.includes({'zh-CN':'你',en:'YOU',ko:'나'}[locale]));
+        for(const k of PETAL_FACILITIES)assert.ok(labels.includes(petalFacilityLabel(k,locale)),k);
+        if(locale!=='zh-CN')assert.ok(!labels.some(text=>/\p{Script=Han}/u.test(text)),labels.join('|'));
+      }
     });
   });
 
