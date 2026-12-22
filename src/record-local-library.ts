@@ -5,6 +5,7 @@ import {homedir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {localCandidateTracks,parseRecordLrc,recordText,verifiedLiveTrack,type LyricCue,type RecordCandidate} from '../shared/record-player.ts';
 
+const EXPANDED_CANDIDATE_SHA='cf648c829da09262c277f9523b22e1c92ef0e38fab8b7a9c83752b8fb1821076';
 const VERIFIED_OWNER_CATALOG_SHA='0301c85e13b82994ccad78aa989d3bc744dce82f60b8acd9190820d744cbd94c';
 const APPROVED_CANDIDATE_SHA=new Set(['e69b8736e8f25323ee59c3a1cf64aaf4e5188e9cf4ad8b5b1e67f2a089c8a14e',VERIFIED_OWNER_CATALOG_SHA]);
 const MAX_INVENTORY_BYTES=768*1024;
@@ -25,25 +26,28 @@ async function readPinnedText(path:string,max:number){
     return after.size===s.size&&after.mtimeMs===s.mtimeMs?b:null;
   }finally{await f.close();}
 }
-async function acceptedInventory(){
+async function acceptedInventory(source:'candidate'|'expanded'='candidate'){
   const home=await realpath(homedir());
-  const inventory=join(home,'orca','projects','\u8d5a\u94b1\u4f5c\u6218\u5ba4','\u66f2\u5e93','2_better-live-library-2026-12-22.json');
+  const inventory=join(home,'orca','projects','\u8d5a\u94b1\u4f5c\u6218\u5ba4','\u66f2\u5e93',source==='expanded'?'2_better-live-library-expanded-20261223.json':'2_better-live-library-2026-12-22.json');
   const bytes=await readPinnedText(inventory,MAX_INVENTORY_BYTES);
   if(!bytes)return null;
   const digest=createHash('sha256').update(bytes).digest('hex');
-  if(!APPROVED_CANDIDATE_SHA.has(digest))return null;
+  if(source==='expanded'?digest!==EXPANDED_CANDIDATE_SHA:!APPROVED_CANDIDATE_SHA.has(digest))return null;
   const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
-  return {home,data,digest,list:localCandidateTracks(data)};
+  return {home,data,digest,list:localCandidateTracks(data,source),rows:source==='expanded'?data.candidates:data.tracks};
 }
+const safeInventory=async(source:'candidate'|'expanded')=>acceptedInventory(source).catch(()=>null);
 export async function privateRecordCatalog():Promise<readonly RecordCandidate[]>{
-  try{return (await acceptedInventory())?.list??[];}catch{return [];}
+  const expanded=await safeInventory('expanded');
+  return expanded?.list.length?expanded.list:(await safeInventory('candidate'))?.list??[];
 }
 export async function privateRecordClip(id:string):Promise<PrivateRecordClip|null>{
-  if(!/^candidate-(?:0|[1-9][0-9]{0,2})$/u.test(id)||Number(id.slice(10))>=512)return null;
+  const parts=/^(candidate|expanded)-(0|[1-9][0-9]{0,2})$/u.exec(id);
+  if(!parts||Number(parts[2])>=512)return null;
   try{
-    const source=await acceptedInventory(), row=source?.list.find(x=>x.id===id);
+    const source=await safeInventory(parts[1] as 'candidate'|'expanded'), row=source?.list.find(x=>x.id===id);
     if(!source||!row)return null;
-    const raw=source.data.tracks[Number(id.slice('candidate-'.length))];
+    const raw=source.rows[Number(parts[2])];
     const path=raw.lrc_path;
     const root=join(source.home,'Documents','Music')+'/';
     if(row.instrumental||typeof path!=='string'||path.length>900||!path.startsWith(root)||!path.endsWith('.lrc')||resolve(path)!==path)
@@ -59,13 +63,17 @@ export async function privateRecordClip(id:string):Promise<PrivateRecordClip|nul
 /** Still metadata only. No network, audio files or playback are reachable from this adapter. */
 export async function ownerApprovedLocalTracks(){
   try{
-    const r=await acceptedInventory();
+    const [r,expanded]=await Promise.all([safeInventory('candidate'),safeInventory('expanded')]);
     if(!r||r.digest!==VERIFIED_OWNER_CATALOG_SHA||!Array.isArray(r.data.tracks)||!Array.isArray(r.data.live_whitelist))return [];
     const ids=new Set<string>();
+    const eligibleExpanded=expanded&&Array.isArray(expanded.data.live_whitelist)&&new Map(expanded.rows
+      .filter((item:Record<string,unknown>)=>item&&typeof item.id==='string'&&item.liveAllowed===true&&expanded.data.live_whitelist.includes(item.id))
+      .map((item:Record<string,unknown>)=>[item.id,item.sha256]));
     const permittedRows=r.data.tracks.flatMap((row:Record<string,unknown>)=>{
       if(!row||typeof row.id!=='string'||ids.has(row.id)||row.confirmedVia!=='owner_chat_item400'||
         typeof row.confirmedBy!=='string'||!row.confirmedBy.includes('item 400')||typeof row.confirmedAt!=='string'||
         !Array.isArray(row.allowedUse)||row.live_whitelist_eligible!==true||typeof row.live_24h_replay_and_recording_allowed!=='string'||!row.live_24h_replay_and_recording_allowed.includes('item 400'))return [];
+      if(eligibleExpanded&&eligibleExpanded.get(row.id)!==row.sha256)return [];
       const allowed=row.allowedUse;
       const scope: string[]=[];
       if(allowed.includes('live'))scope.push('stream');

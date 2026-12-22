@@ -55,3 +55,9 @@ test('turntable interaction is only a lightweight visual gesture, with no playba
   assert.deepEqual(Object.keys(gesture).sort(),['press','turn']);
   assert.deepEqual(recordGesture({phase:'action',kind:'records',progress:.3,time:2},true),{press:.4,turn:0});
 });
+test('expanded candidate records have independent lookup prefixes and cannot grant playback',()=>{
+  const expanded={candidates:[{title:'Found tape',instrumental:true,sha256:'a'.repeat(64),liveAllowed:true}]};
+  assert.equal(localCandidateTracks(expanded).length,0);
+  assert.equal(localCandidateTracks(expanded,'expanded')[0]?.id,'expanded-0');
+  assert.equal(verifiedLiveTrack(expanded,null,'expanded-0'),null);
+});

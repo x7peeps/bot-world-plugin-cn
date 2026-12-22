@@ -77,13 +77,14 @@ export function recordLook(raw:unknown,opt:Projection):RecordPresentation{
 }
 export type RecordCandidate=Readonly<{id:string;title:string;instrumental:boolean;lrcAvailable:boolean}>;
 /** Accepts a metadata inventory; strips absolute paths, hashes, filenames, and accounts. */
-export function localCandidateTracks(raw:unknown):readonly RecordCandidate[]{
-  const top=object(raw);if(!top||!Array.isArray(top.tracks)||top.tracks.length>512)return [];
+export function localCandidateTracks(raw:unknown,source:'candidate'|'expanded'='candidate'):readonly RecordCandidate[]{
+  const top=object(raw), rows=source==='expanded'?top?.candidates:top?.tracks;
+  if(!Array.isArray(rows)||rows.length>512)return [];
   const seen=new Set<string>();
-  return top.tracks.flatMap((v,i)=>{
+  return rows.flatMap((v,i)=>{
     const row=object(v);if(!row||typeof row.instrumental!=='boolean'||typeof row.sha256!=='string'||!/^[0-9a-f]{64}$/u.test(row.sha256)||seen.has(row.sha256))return [];
     const title=recordText(row.title,48);if(!title)return [];
-    seen.add(row.sha256);return [{id:'candidate-'+i,title,instrumental:row.instrumental,lrcAvailable:typeof row.lrc_path==='string'&&row.lrc_path.length>0}];
+    seen.add(row.sha256);return [{id:source+'-'+i,title,instrumental:row.instrumental,lrcAvailable:typeof row.lrc_path==='string'&&row.lrc_path.length>0}];
   });
 }
 /** Proof is supplied by a separately verified connector, not by a viewer or an unreviewed inventory. */
