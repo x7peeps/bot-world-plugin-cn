@@ -4,7 +4,7 @@
 
 ## 1.6.1 — 本地热切换候选 · Local visual rehearsal candidate · 시각 전환 리허설 후보
 
-- 新增本地采集视觉白名单和预加载、二次确认、限频、回退协议。 / Defines the local allowlist, preflight, final confirmation, rate limits and rollback protocol. / 로컬 승인 목록, 준비 확인, 최종 확인, 빈도 제한과 되돌리기 규칙을 정의합니다.
+- 隔离试播可在同一画布预载两张内置装饰，经二次人工确认切换；坏素材不覆盖，支持回退和限频。正式直播关闭。 / Two bundled accents preload offscreen and switch on the same canvas after a second confirmation, with failure retention, rollback and rate limits. Disabled in live mode. / 내장 장식 두 가지를 화면 밖에서 준비하고 두 번째 확인 후 같은 캔버스에서 전환합니다. 오류 시 기존 화면을 유지하며 되돌리기와 빈도 제한을 지원합니다. 실제 방송에서는 비활성화됩니다.
 
 ## 1.6.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
 

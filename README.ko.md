@@ -6,6 +6,8 @@
 
 ![Version 1.6.1](https://img.shields.io/badge/version-1.6.1-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
+**1.6.1 로컬 후보**: 내장 장식을 미리 불러온 뒤 두 번씩 확인하면 같은 캡처 창 안에서 전환합니다. 문제가 생기면 기존 화면을 유지하며 수동으로 돌아갈 수 있습니다. 격리 리허설 전용이며 방송 중 플러그인 업데이트는 지원하지 않습니다. [리허설 안내](docs/live-office-hot-reload-plan.md)를 참고하세요.
+
 ![Bot World live preview](assets/showcase/preview.gif)
 
 *가상 사무실, 보스 레이드 & 포모도로 코옵(`X`), Git 히스토리 극장(`Y`), 포켓 펫 테라리움(`G`), 방송용 크로마키 바(`B`), 크리에이터 스튜디오(`U`), 봇 RPG(`V`/`H`/`K`), 빠른 전송·결정 응답, 멈춤 감시, 24시간 리포트(`I`)를 Orca 안에서 모두 로컬로 실행합니다.*

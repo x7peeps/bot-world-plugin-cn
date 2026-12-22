@@ -6,6 +6,8 @@
 
 ![Version 1.6.1](https://img.shields.io/badge/version-1.6.1-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
+**1.6.1 本地候选**：独立采集的内置装饰可后台预载、人工二次确认后在原窗口热切换；坏素材保留旧画面，可回退。只限隔离试播，不支持实播中升级插件。见[演练手册](docs/live-office-hot-reload-plan.md)。
+
 ![Bot World live preview](assets/showcase/preview.gif)
 
 *虚拟办公室、Boss Raid 与番茄钟协作 (`X`)、Git 历史剧场 (`Y`)、口袋宠物生态缸 (`G`)、广播色度栏 (`B`)、创作者工作室 (`U`)、Bot RPG (`V`/`H`/`K`)、快速发送与决策回复、卡住看门狗和 24 小时摘要 (`I`) — 全部在 Orca 内部本地运行。*

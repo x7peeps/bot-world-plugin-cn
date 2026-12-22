@@ -10,7 +10,7 @@ test('visual preload is invisible until a separate exact revision commit and onl
   const render:unknown[]=[],acks:CaptureVisualAck[]=[],load:unknown[]=[];
   const kit=new CaptureVisualBuffer(surface=>{render.push(surface);return true;},
     async ack=>{acks.push(ack);return true;},
-    async r=>{load.push(r.id);return {surface:r.id,box:[0,0,1,1]} as unknown as CaptureVisualLayer;},undefined,()=>true);
+    {load:async r=>{load.push(r.id);return {surface:r.id,box:[0,0,1,1]} as unknown as CaptureVisualLayer;},visiblePage:()=>true});
   kit.observe({source,active:base,candidate:first});await next();
   assert.deepEqual(acks.map(x=>x.stage),['ready']);assert.equal(render.length,0);
   kit.observe({source:'b'.repeat(24),active:first,candidate:null});await next();
@@ -25,11 +25,11 @@ test('visual preload is invisible until a separate exact revision commit and onl
 test('bad asset, hidden window and late decode never paint the candidate or clear the last good view',async()=>{
   let visible=true,finish:()=>void=()=>{};
   const render:unknown[]=[],acks:CaptureVisualAck[]=[];
-  const kit=new CaptureVisualBuffer(layer=>{render.push(layer?.surface);return true;},async a=>{acks.push(a);return true;},async r=>{
+  const kit=new CaptureVisualBuffer(layer=>{render.push(layer?.surface);return true;},async a=>{acks.push(a);return true;},{load:async r=>{
     if(r.id===second.id)throw Error('fixture integrity failure');
     if(r.revision>2)await new Promise<void>(ok=>{finish=ok;});
     return {surface:r.id,box:[0,0,1,1]} as unknown as CaptureVisualLayer;
-  },undefined,()=>visible);
+  },visiblePage:()=>visible});
   kit.observe({source,active:base,candidate:first});await next();
   visible=false;kit.observe({source,active:first,candidate:null});await next();
   assert.equal(render.length,0);

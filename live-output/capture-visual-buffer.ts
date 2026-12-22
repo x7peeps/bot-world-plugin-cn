@@ -6,6 +6,11 @@ import {
 type Slot={revision:CaptureVisualRevision;layer:CaptureVisualLayer|null};
 type Work={source:string;revision:CaptureVisualRevision};
 type Delivery=(report:CaptureVisualAck)=>Promise<boolean>;
+type BufferOptions={
+  load?:typeof loadCaptureVisual;
+  switched?:(revision:CaptureVisualRevision)=>void;
+  visiblePage?:()=>boolean;
+};
 const same=(a:CaptureVisualRevision,b:CaptureVisualRevision)=>a.id===b.id&&a.revision===b.revision&&a.digest===b.digest;
 const reference=(a:Work)=>a.source+':'+a.revision.revision+':'+a.revision.id;
 const base=()=>({revision:makeVisualRevision('base',0),layer:null});
@@ -61,7 +66,7 @@ export class CaptureVisualBuffer{
   private work:AbortController|null=null;
   private cachedReceipt:{key:string;tries:number;ok:boolean}|null=null;
   constructor(private readonly replace:(visual:CaptureVisualLayer|null)=>boolean,private readonly report:Delivery,
-    private readonly load=loadCaptureVisual,private readonly switched?:(revision:CaptureVisualRevision)=>void,private readonly visiblePage=()=>!document.hidden){}
+    private readonly options:BufferOptions={}){}
   observe(state:CaptureVisualState){
     if(this.locked)return;
     // A new source gets a new authenticated page. A late response from another
@@ -102,8 +107,9 @@ export class CaptureVisualBuffer{
       const revision=wanted.revision;
       if(!this.spare||this.spare.revision.id!==revision.id||this.spare.revision.digest!==revision.digest){
         this.spare=null;
-        const material=await this.load(revision,ctl.signal);
+        const material=await (this.options.load??loadCaptureVisual)(revision,ctl.signal);
         if(this.locked||ctl.signal.aborted)return;
+        if(revision.id!=='base'&&!material)throw Error('missing visual');
         const refreshed=this.desired();
         if(!refreshed||reference(refreshed)!==ref)return;
         this.spare={revision,layer:material};
@@ -111,12 +117,12 @@ export class CaptureVisualBuffer{
       if(!same(this.state.active,revision)){
         await this.receipt(wanted,'ready');return;
       }
-      if(!this.visiblePage())return;
+      if(!(this.options.visiblePage?.()??!document.hidden))return;
       const next=this.spare;
       // The synchronous paint replaces only the graphic layer, not the canvas.
       if(!this.replace(next.layer))return;
       this.spare=this.visible;this.visible=next;this.done=ref;
-      this.switched?.(revision);
+      this.options.switched?.(revision);
       if(revision.revision>0)await this.receipt(wanted,'applied');
     }catch{
       if(wanted&&!this.locked&&!ctl.signal.aborted){this.failed=reference(wanted);await this.receipt(wanted,'failed');}

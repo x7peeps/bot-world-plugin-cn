@@ -106,3 +106,18 @@ test('capture bearer may only attest ready/apply, never select or commit; same-o
   assert.equal((await fetch(base+'/assets/capture-visuals/some-other.png')).status,404);
  }finally{s.dispose();}
 });
+
+test('a regular non-rehearsal source never receives visual controls, including when a projection supplies a valid-looking directive',async()=>{
+ const visual={source:'a'.repeat(24),active:{id:'base',digest:'0'.repeat(64),revision:0},candidate:null};
+ const s=new LiveOutputServer(root,()=>({...demo,visual,rehearsal:true}),{port:0,rehearsalFixtures:true});
+ try{
+  const info=await s.start({owner:'p',rehearsal:false}),url=new URL(info.url!);
+  const auth='Bearer '+new URLSearchParams(url.hash.slice(1)).get('key')!;
+  assert.equal((await(await fetch(url.origin+'/capture-state',{headers:{Authorization:auth}})).json()).visual,undefined);
+  assert.equal(s.visualStatus('p').phase,'inactive');
+  assert.equal(s.visualPropose('p',{id:'turntable-lagoon',reviewed:true}).phase,'denied');
+  assert.equal(s.visualCommit('p',1).phase,'denied');
+  assert.equal((await fetch(url.origin+'/capture-visual-ack',{method:'POST',headers:{
+    Authorization:auth,Origin:url.origin,'Content-Type':'application/json'},body:'x'.repeat(461)})).status,400);
+ }finally{s.dispose();}
+});

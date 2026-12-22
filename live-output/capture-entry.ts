@@ -29,7 +29,7 @@ const visuals=new CaptureVisualBuffer(material=>painter.setCaptureVisual(materia
   const r=await fetch(VISUAL_ACK_URL,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
     body:JSON.stringify(report),redirect:'error',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(1600)});
   return r.status===204;
-},revision=>{main.dataset.visual=revision.id;main.dataset.visualRevision=String(revision.revision);});
+},{switched:revision=>{main.dataset.visual=revision.id;main.dataset.visualRevision=String(revision.revision);}});
 let previous:CaptureState|null=null,etag='',signature='',closed=false,lastSeen=0;
 let timer:ReturnType<typeof setTimeout>|null=null,hudTimer:ReturnType<typeof setTimeout>|null=null;
 let active:AbortController|null=null;

@@ -6,6 +6,8 @@
 
 ![Version 1.6.1](https://img.shields.io/badge/version-1.6.1-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
+**1.6.1 local candidate**: preload bundled capture art, confirm twice, and switch it in the same window. Bad assets preserve the previous image; rollback is manual. Isolated rehearsal only, not a live plugin upgrade. See the [rehearsal guide](docs/live-office-hot-reload-plan.md).
+
 ![Bot World live preview](assets/showcase/preview.gif)
 
 *Virtual Office, Boss Raid & Pomodoro Co-op (`X`), Git History Theater (`Y`), Pocket Pet Terrarium (`G`), Broadcast Chroma Bar (`B`), Creator Studio (`U`), Bot RPG (`V`/`H`/`K`), Quick Send & Decision Reply, Stuck Watchdog, and 24h Digest (`I`) — all running locally inside Orca.*

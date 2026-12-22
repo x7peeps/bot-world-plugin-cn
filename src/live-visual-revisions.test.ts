@@ -69,3 +69,23 @@ test('capture projection accepts only the manifest digest, bounded IDs, and no e
  assert.equal(safeVisualState({source:'token-secret',active:base}),null);
  assert.equal(safeVisualState({source,active:{...known,digest:'c'.repeat(64)}}),null);
 });
+
+test('24h fake clock bounds observations, limits the daily allowance, and retains no principal after close',()=>{
+ const {m,step}=make();m.begin(source,'private-panel',true);
+ const assets=['apricot-windows','turntable-lagoon'] as const;
+ for(let unit=0;unit<8;unit++){
+  const draft=m.propose('private-panel',{id:assets[unit%2],reviewed:true}).candidate!;
+  assert.ok(draft);
+  m.ack(ack(draft,'ready'));m.commit('private-panel',draft.revision);m.ack(ack(draft,'applied'));
+  if(unit<7)step(1_800_002);
+ }
+ step(3_600_005);
+ assert.equal(m.propose('private-panel',{id:assets[0],reviewed:true}).phase,'limited');
+ step(86_400_005);
+ assert.equal(m.propose('private-panel',{id:assets[0],reviewed:true}).phase,'preloading');
+ m.suspend();assert.equal(m.status('private-panel').phase,'failed');
+ assert.equal(m.projection()?.active.id,'turntable-lagoon');
+ m.close();m.begin(other,'another-panel',true);
+ assert.equal(m.status('another-panel').audit.length,0);
+ assert.equal(m.status('private-panel').phase,'inactive');
+});
