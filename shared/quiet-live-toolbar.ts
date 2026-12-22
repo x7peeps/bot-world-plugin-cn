@@ -29,7 +29,7 @@ export class QuietLiveToolbar {
     this.pocket.addEventListener('pointerdown',()=>{this.keyboard=false;});
     this.pocket.addEventListener('focusin',()=>{if(this.keyboard)this.reveal();});
     this.pocket.addEventListener('focusout',()=>queueMicrotask(()=>this.schedule()));
-    this.scene.addEventListener('keydown',this.onKey);
+    document.addEventListener('keydown',this.onKey,true);
     this.scene.append(this.hot,this.pocket);
     this.hot.hidden=this.pocket.hidden=true;
   }
@@ -48,10 +48,15 @@ export class QuietLiveToolbar {
   }
   setMenuOpen(open:boolean){this.hold=open;if(open)this.reveal();else this.schedule();}
   pause(){this.unmount();}
-  dispose(){this.unmount();this.scene.removeEventListener('keydown',this.onKey);this.hot.remove();this.pocket.remove();}
+  dispose(){this.unmount();document.removeEventListener('keydown',this.onKey,true);this.hot.remove();this.pocket.remove();}
   private readonly onKey=(e:KeyboardEvent)=>{
-    if(!this.mounted||e.defaultPrevented)return;
-    if(e.key==='Alt'&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){
+    if(!this.mounted||!this.scene.open||e.defaultPrevented)return;
+    // Reparenting can legitimately leave focus at BODY after mouse use.
+    // Still reveal on keyboard, but never intercept another open dialog.
+    const focused=e.target instanceof Element?e.target.closest('dialog'):null;
+    if(focused&&focused!==this.scene||
+      Array.from(document.querySelectorAll('dialog[open]')).some(d=>d!==this.scene))return;
+    if((e.key==='Alt'||e.key==='ArrowDown'&&e.altKey)&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){
       e.preventDefault();this.keyboard=true;this.reveal();this.hot.focus({preventScroll:true});
     }else if(e.key==='Tab'){
       this.keyboard=true;this.reveal();this.schedule();
