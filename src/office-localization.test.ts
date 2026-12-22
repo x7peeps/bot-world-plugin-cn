@@ -1,5 +1,5 @@
 import {RECORD_COPY,RECORD_PREVIEW_COPY} from '../shared/i18n-record-player.ts';
-import {CAPTURE_CONTROL_COPY,LIVE_COPY,LIVE_REVIEW_COPY,REPLY_LINES} from '../shared/i18n-live-office.ts';
+import {COMPANION_PREVIEW_COPY,CAPTURE_CONTROL_COPY,LIVE_COPY,LIVE_REVIEW_COPY,REPLY_LINES} from '../shared/i18n-live-office.ts';
 import { DELIVERABLES_STRINGS } from '../shared/i18n-deliverables.ts';
 import { HOLIDAY_STRINGS } from '../shared/i18n-holiday.ts';
 import fs from 'node:fs';
@@ -16,7 +16,7 @@ import type { UiLocale } from './types.ts';
 
 const root = decodeURIComponent(new URL('../',import.meta.url).pathname);
 const tables: Record<string,Record<UiLocale,unknown>> = {
-  RECORD_COPY, RECORD_PREVIEW_COPY, CAPTURE_CONTROL_COPY, LIVE_COPY, LIVE_REVIEW_COPY, REPLY_LINES, DELIVERABLES_STRINGS, HOLIDAY_STRINGS, BOT_STATUS_STRINGS, KEEPSAKE_STRINGS, OFFICE_CANVAS, OFFICE_MENU_STRINGS, OFFICE_ACTIVITIES, OFFICE_DETAIL_STRINGS,
+  COMPANION_PREVIEW_COPY, RECORD_COPY, RECORD_PREVIEW_COPY, CAPTURE_CONTROL_COPY, LIVE_COPY, LIVE_REVIEW_COPY, REPLY_LINES, DELIVERABLES_STRINGS, HOLIDAY_STRINGS, BOT_STATUS_STRINGS, KEEPSAKE_STRINGS, OFFICE_CANVAS, OFFICE_MENU_STRINGS, OFFICE_ACTIVITIES, OFFICE_DETAIL_STRINGS,
 };
 
 // Compare leaf paths, including array indices. A missing answer or a missing

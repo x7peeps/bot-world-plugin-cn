@@ -1,4 +1,5 @@
 import {privateRecordCatalog,privateRecordClip} from './record-local-library.ts';
+import {CompanionPreviewReader} from './live-companion-preview.ts';
 import {fileURLToPath} from 'node:url';
 import {LiveOutputServer} from './live-output-server.ts';
 import {CAPTURE_HEIGHT,CAPTURE_WIDTH,type CaptureCue} from '../shared/live-output-state.ts';
@@ -711,6 +712,7 @@ export class BotWorldWorkerController {
   private readonly gitRepoRegistry: GitRepoRegistry;
   private readonly deliverables: BotDeliverableStore;
   private captureOutput:LiveOutputServer|null=null;
+  private readonly companionPreview=new CompanionPreviewReader();
   private captureRehearsal=false;
   private capturePanelId:string|null=null;
   private captureCue:CaptureCue|null=null;
@@ -1834,6 +1836,8 @@ export class BotWorldWorkerController {
       this.orca.panels.handle('botWorld.privateRecordCatalog',(_input,ctx)=>canControlCapture(ctx?.panel)&&!ctx.signal?.aborted?privateRecordCatalog():[]),
       this.orca.panels.handle('botWorld.privateRecordClip',(input,ctx)=>canControlCapture(ctx?.panel)&&!ctx.signal?.aborted&&input&&
         Object.keys(input).length===1&&typeof input.id==='string'?privateRecordClip(input.id):null),
+      this.orca.panels.handle('botWorld.companionPreview',(_input,ctx)=>canControlCapture(ctx?.panel)&&!ctx.signal?.aborted
+        ?this.companionPreview.read(ctx.signal??new AbortController().signal):null),
       this.orca.panels.handle('botWorld.captureOutputStatus',(_input,ctx)=>{
         if(!canControlCapture(ctx?.panel))throw makeHostError('invalid_params','Private control panel only');
         return this.captureOutput?.status()??closedCapture();

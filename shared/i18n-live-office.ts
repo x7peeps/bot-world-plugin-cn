@@ -83,3 +83,15 @@ export const CAPTURE_CONTROL_COPY:Readonly<Record<UiLocale,CaptureControlCopy>>=
     start:'로컬 캡처 소스 시작',stop:'로컬 캡처 소스 정지',copy:'로컬 캡처 링크 복사',copied:'복사됨',show:'로컬 링크 보기',hide:'링크 숨기기',
     localLink:'이 컴퓨터에서만 사용하는 임시 캡처 링크',refresh:'상태 확인'},
 };
+
+export const COMPANION_PREVIEW_COPY={
+  'zh-CN':{button:'读取本机服务的测试预览',offline:'暂未读取到测试服务。手动样例仍可用。',
+    ready:'已连接本机测试预览 · 非真实观众',empty:'本机测试预览暂时没有新弹幕',takeover:'接管中 · 预览已清空',
+    pending:'待审测试 {total} 条，拒审规则命中 {blocked} 条。这里只读。',dalu:'大鹿健康检查通过；这里不会播放语音。',daluOff:'大鹿未就绪，只显示文字。'},
+  en:{button:'Read the local test feed',offline:'Local test service unavailable. Manual samples still work.',
+    ready:'Local test feed connected · not real viewers',empty:'No new comments in the local test feed',takeover:'Takeover active · preview cleared',
+    pending:'Test review: {total} pending, {blocked} flagged. Read-only here.',dalu:'Dalu is healthy. This panel does not play speech.',daluOff:'Dalu is not ready; text only.'},
+  ko:{button:'로컬 테스트 채팅 읽기',offline:'로컬 테스트 서비스에 연결되지 않았어요. 예시를 직접 넣을 수 있어요.',
+    ready:'로컬 테스트 연결 · 실제 시청자 아님',empty:'새 로컬 테스트 채팅이 없어요.',takeover:'제어권 전환 중 · 미리보기를 지웠어요.',
+    pending:'테스트 검토 {total}개 중 {blocked}개가 차단 대상입니다. 읽기 전용입니다.',dalu:'다루 상태를 확인했어요. 이 화면에서는 음성을 재생하지 않아요.',daluOff:'다루가 준비되지 않아 글자만 표시해요.'},
+} as const;

@@ -401,6 +401,7 @@ const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),sce
   theme:activeThemeId(),atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
 })}),document.body);
 const liveConsole=new OfficeLiveConsole(document.body,new LiveRoomControl(),{
+  companion:()=>orca.plugin.request('botWorld.companionPreview'),
   capture:{
     status:()=>orca.plugin.request('botWorld.captureOutputStatus'),
     start:(rehearsal)=>orca.plugin.request('botWorld.captureOutputStart',{rehearsal}),

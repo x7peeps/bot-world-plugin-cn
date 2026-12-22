@@ -1,5 +1,6 @@
+import type {CompanionPreview} from '../src/live-companion-preview.ts';
 import {LiveCaptureControls,type CaptureControlsApi} from './live-capture-controls.ts';
-import {LIVE_COPY,LIVE_REVIEW_COPY} from './i18n-live-office.ts';
+import {LIVE_COPY,LIVE_REVIEW_COPY,COMPANION_PREVIEW_COPY} from './i18n-live-office.ts';
 import {displayText,LiveRoomControl,type LiveDraft,type LiveReceipt} from './live-office-model.ts';
 import type {UiLocale} from '../src/types.ts';
 
@@ -19,6 +20,9 @@ export class OfficeLiveConsole{
   private voice=false;
   private generation=0;
   private testing=false;
+  private companion:CompanionPreview|null=null;
+  private previewPending=false;
+  private previewQueried=false;
   private sequence=0;
   private current:LiveRoomControl;
   private reviews:{at:number;original:string;reply:string;accepted:boolean}[]=[];
@@ -28,7 +32,7 @@ export class OfficeLiveConsole{
   constructor(
     mount:HTMLElement,
     private readonly production=new LiveRoomControl(),
-    private readonly options:{voiceAvailable?:boolean;read?:(signal:AbortSignal)=>Promise<unknown>;capture?:CaptureControlsApi;onRehearsalCue?:(kind:LiveDraft['kind']|null)=>void}={},
+    private readonly options:{voiceAvailable?:boolean;read?:(signal:AbortSignal)=>Promise<unknown>;capture?:CaptureControlsApi;companion?:()=>Promise<CompanionPreview|null>;onRehearsalCue?:(kind:LiveDraft['kind']|null)=>void}={},
   ){
     this.current=this.production;
     this.output=options.capture?new LiveCaptureControls(options.capture):null;
@@ -74,7 +78,7 @@ export class OfficeLiveConsole{
   private clear(){
     this.generation++;this.room.close();this.voice=false;
     if(this.testing)this.options.onRehearsalCue?.(null);
-    this.testing=false;this.current=this.production;this.reviews=[];this.lastApproved=null;this.output?.close();
+    this.testing=false;this.companion=null;this.previewQueried=false;this.previewPending=false;this.current=this.production;this.reviews=[];this.lastApproved=null;this.output?.close();
     this.reading?.abort();this.reading=null;if(this.timer)clearTimeout(this.timer);this.timer=null;
     this.dialog.replaceChildren();
     const anchor=this.trigger;this.trigger=null;
@@ -86,10 +90,27 @@ export class OfficeLiveConsole{
     this.generation++;this.room.close();this.status=null;this.voice=false;
     this.reading?.abort();this.reading=null;if(this.timer)clearTimeout(this.timer);this.timer=null;
     if(this.testing&&!active)this.options.onRehearsalCue?.(null);
-    this.testing=active;this.reviews=[];this.lastApproved=null;
+    this.testing=active;this.companion=null;this.previewQueried=false;this.previewPending=false;this.reviews=[];this.lastApproved=null;
     this.current=active?new LiveRoomControl(Date.now,{mode:'fixture',async commit(){return 'preview-only';}}):this.production;
     this.room.open();
     this.render();if(!active)void this.read();
+  }
+  private async readCompanion(event:MouseEvent){
+    if(!event.isTrusted||document.hidden||!this.dialog.open||!this.testing||!this.options.companion||this.previewPending)return;
+    const gen=this.generation;
+    this.previewPending=true;this.previewQueried=true;
+    let result:CompanionPreview|null=null;
+    try{result=await this.options.companion();}catch{}
+    if(gen!==this.generation||document.hidden||!this.dialog.open||!this.testing)return;
+    this.previewPending=false;this.companion=result;
+    if(result?.takeover){
+      this.room.close();this.room.open();this.lastApproved=null;this.reviews=[];
+      this.options.onRehearsalCue?.(null);
+    }else if(result?.batch){
+      this.room.ingest({version:1,room:'local-preview',cursor:'companion-'+result.batch.cursor,
+        events:result.batch.events.map(e=>({...e,id:('companion-'+e.id).slice(0,96)}))});
+    }
+    this.render();this.dialog.querySelector<HTMLButtonElement>('[data-companion-preview]')?.focus();
   }
   private addExamples(lines:readonly string[]){
     if(!this.testing||!this.dialog.open)return;
@@ -126,6 +147,21 @@ export class OfficeLiveConsole{
     // Preview is explicit and separate. It never pulls, logs or transmits real viewer data.
     layout.append(button(this.testing?q.stop:q.enable,()=>this.changeTesting(!this.testing)));
     if(this.testing){
+      if(this.options.companion){
+        const c=COMPANION_PREVIEW_COPY[this.locale],read=node('button',c.button);
+        read.type='button';read.dataset.companionPreview='1';read.disabled=this.previewPending;
+        read.addEventListener('click',e=>void this.readCompanion(e));layout.append(read);
+        if(this.previewQueried){
+          const msg=node('p',this.companion?.takeover?c.takeover:this.companion?.status==='ready'?c.ready:
+            this.companion?.status==='empty'?c.empty:c.offline);
+          msg.setAttribute('role','status');layout.append(msg);
+        }
+        if(this.companion&&(this.companion.status==='ready'||this.companion.status==='empty')){
+          const v=this.companion;
+          layout.append(node('p',c.pending.replace('{total}',String(v.pending)).replace('{blocked}',String(v.blocked))),
+            node('p',v.dalu==='ready'?c.dalu:c.daluOff));
+        }
+      }
       const form=node('form');
       const input=node('input');input.maxLength=480;input.placeholder=q.input;input.setAttribute('aria-label',q.input);
       const submit=node('button',q.add);submit.type='submit';
