@@ -2,24 +2,33 @@ import { OFFICE_ACTIVITIES } from './i18n-office-activities.ts';
 import {botNamePicker} from './dom.ts';
 import type {UiLocale} from '../src/types.ts';
 import type {ThemeConfig} from './assets-catalog.ts';
-import type {StageLayout} from './motion.ts';
+import type {MotionDirector,StageLayout} from './motion.ts';
 import {PETAL_FACILITIES,petalFacilityBusy,petalFacilityLabel,type PetalFacility} from './petal-recreation.ts';
 import {petalAuthoredSeats,resolvePetalDrop,type DeskPlacement} from './petal-seats.ts';
 
 export type OfficeChoiceState='available'|'occupied'|'current';
-export type OfficeSeatChoice={slot:number;state:OfficeChoiceState;home:boolean;overflow:boolean};
+export type OfficeSeatChoice={slot:number;state:OfficeChoiceState|'exchange';home:boolean;overflow:boolean};
 type Desks=StageLayout['botDesks'];
-export function officeSeatChoices(theme:ThemeConfig,desks:Desks,id:string):OfficeSeatChoice[]{
+type Visits=Readonly<MotionDirector['officeVisits']>;
+export function officeSeatChoices(theme:ThemeConfig,desks:Desks,id:string,visits:Visits=[]):OfficeSeatChoice[]{
   const self=desks.get(id);
-  const taken=new Set([...desks].filter(([who,desk])=>who!==id&&Boolean(desk.screen)).map(([,d])=>d.slot));
-  return petalAuthoredSeats(theme).map(({slot})=>({slot,home:(self?.homeSlot??self?.slot)===slot,
-    overflow:slot>=14,state:self?.screen&&self.slot===slot?'current':taken.has(slot)?'occupied':'available'}));
+  const taken=new Set([...desks.values()].filter(d=>d.screen).map(d=>d.slot));
+  return petalAuthoredSeats(theme).map(seat=>{
+    const {slot}=seat;
+    const state=self?.screen&&self.slot===slot?'current':!taken.has(slot)?'available':
+      visits.length&&resolvePetalDrop(theme,desks,id,seat,false,undefined,visits)?.swap?'exchange':'occupied';
+    return {slot,home:(self?.homeSlot??self?.slot)===slot,overflow:slot>=14,state};
+  });
 }
-export function requestOfficeSeat(theme:ThemeConfig,desks:Desks,id:string,slot:number,writable:boolean):DeskPlacement|null{
-  if(!writable||!desks.has(id)||!Number.isInteger(slot))return null;
-  const choice=officeSeatChoices(theme,desks,id).find(c=>c.slot===slot);
-  const seat=choice?.state==='available'&&petalAuthoredSeats(theme)[slot];
-  return seat?resolvePetalDrop(theme,desks,id,seat):null;
+export function requestOfficeSeat(theme:ThemeConfig,desks:Desks,id:string,slot:number,writable:boolean,
+    visits:Visits=[],participants:readonly string[]=[]):DeskPlacement|null{
+  if(!writable||!desks.has(id)||!Number.isInteger(slot)||participants.includes(id))return null;
+  const seat=petalAuthoredSeats(theme)[slot];
+  const current=desks.get(id);
+  if(!seat || current?.screen && current.slot===slot)return null;
+  // Recheck against the live visits. The other bot may have returned while the picker was open.
+  const drop=resolvePetalDrop(theme,desks,id,seat,false,undefined,visits);
+  return drop?.swap && participants.includes(drop.swap.id)?null:drop;
 }
 export function officeFacilityChoices(owner:PetalFacility|undefined,other:string|readonly string[]|undefined){
   return PETAL_FACILITIES.map(id=>({id,state:(owner===id?'current':petalFacilityBusy(owner,other,id)?'occupied':'available') as OfficeChoiceState}));
@@ -39,7 +48,7 @@ export function takeOfficeHint(state:{seen:boolean},storage:Pick<Storage,'getIte
 function hintStorage():Storage|undefined { try{return window.localStorage;}catch{return undefined;} }
 
 type RequestModel={locale:UiLocale; botOptions:{id:string;label:string}[]; selected:string|null; desks:Desks;
- theme:ThemeConfig; writable:boolean; ownerFacility?:PetalFacility; botFacility?:string; botFacilities?:readonly string[]};
+ theme:ThemeConfig; writable:boolean; visits?:Visits; participants?:readonly string[]; ownerFacility?:PetalFacility; botFacility?:string; botFacilities?:readonly string[]};
 type Actions={state:()=>RequestModel|null; select:(id:string)=>void; move:(id:string,slot:number)=>boolean;
  go:(id:PetalFacility)=>Promise<'started'|'occupied'|'current'|'unavailable'>; stop:()=>void; pauseKeys:()=>void};
 function element<K extends keyof HTMLElementTagNameMap>(tag:K,className?:string):HTMLElementTagNameMap[K]{
@@ -153,19 +162,22 @@ export class OfficeMapAccess {
    if(!this.modal.open)return;
    this.heading.textContent=t.title;this.close.setAttribute('aria-label',t.close);this.close.textContent='×';
    this.chosenBot.n.textContent=t.bot;this.chosenSeat.n.textContent=t.seat;this.chosenFacility.n.textContent=t.facility;
-   this.view.textContent=t.openBot;this.move.textContent=t.move;this.go.textContent=t.go;this.stop.textContent=t.stop;
+   this.view.textContent=t.openBot;this.go.textContent=t.go;this.stop.textContent=t.stop;
    this.note.hidden=state.writable;this.note.textContent=t.readOnly;
    const bots=state.botOptions.map(o=>({value:o.id,label:o.label}));
    choiceOptions(this.bot,bots.length?bots:[{value:'',label:t.none}],state.selected??'');
    this.botPicker.sync();
-   const seats=officeSeatChoices(state.theme,state.desks,this.bot.value);
+   const seats=officeSeatChoices(state.theme,state.desks,this.bot.value,state.visits);
    choiceOptions(this.seat,seats.map(c=>({value:String(c.slot),label:[
      (c.overflow?t.overflow:t.work)+' '+String(c.slot+1).padStart(2,'0'),...(c.home?[t.home]:[]),t[c.state],
    ].join(' · ')})),String(seats.find(c=>c.state==='current')?.slot??0));
    const facilities=officeFacilityChoices(state.ownerFacility,state.botFacilities??state.botFacility);
    choiceOptions(this.facility,facilities.map(c=>({value:c.id,label:petalFacilityLabel(c.id,state.locale)+' · '+t[c.state]})),'tea');
    this.view.disabled=!this.bot.value;
-   this.move.disabled=!state.writable||!this.bot.value||seats[Number(this.seat.value)]?.state!=='available';
+   const destination=seats[Number(this.seat.value)]?.state;
+   this.move.textContent=destination==='exchange'?t.swap:t.move;
+   this.move.disabled=!state.writable||!this.bot.value||Boolean(state.participants?.includes(this.bot.value))||
+     (destination!=='available'&&destination!=='exchange');
    this.go.disabled=this.measuringAction||facilities.find(c=>c.id===this.facility.value)?.state!=='available';
    this.stop.disabled=!state.ownerFacility;
  }

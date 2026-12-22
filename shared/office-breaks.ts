@@ -41,6 +41,8 @@ type RunningBreak = {
   path: readonly OfficePoint[];
   distance: number;
   returnPath?: readonly OfficePoint[];
+  rerouted?: boolean;
+  inboundOffset?: number;
   manualStatus?: BotState['status']['kind'];
   desk: OfficePoint;
   screen?: OfficeScreen;
@@ -92,6 +94,7 @@ function pathPosition(path: readonly OfficePoint[], distance: number): { positio
 /** Purely decorative, bounded and memory-only. No status, notifications or events are written. */
 export class OfficeBreaks {
   private readonly running = new Map<string, RunningBreak>();
+  private readonly settling = new Map<string, number>();
   private untilNext = INITIAL_DELAY;
   private nextKind = 0;
   private nextSeat = 0;
@@ -101,6 +104,7 @@ export class OfficeBreaks {
 
   reset(): void {
     this.running.clear();
+    this.settling.clear();
     this.enabled = false;
     this.untilNext = INITIAL_DELAY;
     this.nextKind = 0;
@@ -111,6 +115,32 @@ export class OfficeBreaks {
 
   cancelFor(id: string): void {
     this.running.delete(id);
+  }
+
+  settleFor(id: string): void {
+    this.cancelFor(id);
+    this.settling.set(id, BETWEEN_BREAKS);
+  }
+
+  /** Keep a visitor on its current leg. Replan only the remaining trip to the replacement desk. */
+  redirectHome(seat: OfficeBreakSeat): boolean {
+    const visit = this.running.get(seat.id);
+    if (!visit || visit.kind==='nap' || visit.kind==='slack') return false;
+    const inbound = visit.phase==='inbound';
+    const origin = inbound ? this.frame(visit).position : visit.path.at(-1)!;
+    const route = petalWalkRoute(origin,seat.foot);
+    if (!route) return false;
+    visit.desk = seat.foot;
+    visit.screen = seat.screen;
+    visit.rerouted = true;
+    if (inbound) {
+      visit.inboundOffset = visit.time * visit.speed;
+      visit.path = [...route].reverse();
+      visit.distance = visit.inboundOffset + pathLength(route);
+    } else {
+      visit.returnPath = route;
+    }
+    return true;
   }
 
   reconcile(enabled: boolean, canAct: (id: string, manualStatus?: BotState['status']['kind']) => boolean): void {
@@ -246,7 +276,7 @@ export class OfficeBreaks {
       : 0;
     const p = action
       ? { position: a.path.at(-1) ?? a.desk, heading: 'Left' as const }
-      : pathPosition(a.phase === 'outbound' ? a.path : [...a.path].reverse(), a.time * a.speed);
+      : pathPosition(a.phase === 'outbound' ? a.path : [...a.path].reverse(), a.time * a.speed - (a.inboundOffset ?? 0));
     return {
       botId: a.botId, slot: a.slot, kind: a.kind, phase: a.phase, time, manual, cargoProgress,
       progress: duration > EPS ? Math.min(1, time / duration) : 1,
@@ -261,6 +291,10 @@ export class OfficeBreaks {
     eligibleSeats: () => readonly OfficeBreakSeat[],
   ): void {
     if (!this.enabled) return;
+    for (const [id, remaining] of this.settling) {
+      if (remaining <= dt) this.settling.delete(id);
+      else this.settling.set(id, remaining-dt);
+    }
     for (const a of this.running.values()) {
       a.time += dt;
       // Hold the warm-up pose with cargo down until the bike is free, then
@@ -285,7 +319,8 @@ export class OfficeBreaks {
           }
         }
         else {
-          this.running.delete(a.botId);
+          if (a.manualStatus || a.rerouted) this.settleFor(a.botId);
+          else this.running.delete(a.botId);
         }
       }
     }
@@ -293,7 +328,7 @@ export class OfficeBreaks {
     this.untilNext = Math.max(0, this.untilNext - dt);
     if (this.untilNext > EPS || this.running.size >= MAX_OFFICE_BREAKS) return;
     this.untilNext = .6; // Retry empty or occupied rooms at a bounded rate.
-    const seats = eligibleSeats();
+    const seats = eligibleSeats().filter(s=>!this.settling.has(s.id));
     const available = seats.filter(s=>!this.running.has(s.id));
     const count = Math.min(WAVE_SIZE, MAX_OFFICE_BREAKS-this.running.size, available.length);
     if (!count) return;

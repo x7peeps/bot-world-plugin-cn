@@ -8,13 +8,19 @@
 
 The office now celebrates 23 occasions across China, Korea, the US and the international calendar. Holiday outfits and decorations appear three calendar days before each occasion and come down at midnight after it ends. Open **Holiday decor** in the office to switch decorations on or off, choose regions, change the time zone or preview a theme. Select **Automatic** to resume the calendar. Try Christmas for red hats, snowflakes and gift boxes. All artwork ships with the plugin.
 
+Dragging now keeps the selected coworker visible above furniture, even when others cross the pointer. Switching away cancels the drag. Other coworkers keep their progress. Speech bubbles follow each speaker’s head. In the Petal office editor, coworkers can swap desks with colleagues away on break. Each keeps their own items. Dropping on open floor or a chair someone is sitting in returns the coworker to their desk.
+
 ### 简体中文
 
 办公室新增 23 套中国、韩国、美国和国际节日主题。服饰与装饰在节日前三个自然日开始展示，节日结束后的零点撤下。 在办公室打开**节日装饰**，可开关装饰、多选地区、切换时区或预览主题。选择**自动**恢复日历。试试圣诞的红帽、窗花和礼盒。所有素材均随插件离线提供。
 
+拖动时锁定按下的同事，途经其他角色也不会换人，拖起后不会被家具挡住。切走页面会取消拖动，其他同事保留行走进度。说话气泡跟随发言者头顶。编辑器中可以与离席休息的同事互换工位，桌面物品各随其主。拖到空地或仍有人坐着的椅子上会回座。
+
 ### 한국어
 
 중국, 한국, 미국과 국제 기념일을 아우르는 23가지 테마가 추가됐습니다. 기념일 3일 전부터 의상과 장식이 나타나고 기념일이 끝나면 자정에 사라집니다. 사무실의 **기념일 장식**에서 장식을 켜거나 끄고 여러 지역과 시간대를 선택하거나 테마를 미리 볼 수 있습니다. **자동**을 선택하면 달력으로 돌아갑니다. 크리스마스의 빨간 모자와 눈꽃, 선물 상자를 찾아보세요. 모든 그림은 플러그인에 포함됩니다.
+
+드래그 중에 다른 동료가 지나가도 처음 누른 동료가 계속 선택되며 가구에 가려지지 않습니다. 다른 창이나 탭으로 전환하면 드래그가 취소되고 다른 동료들은 걷던 지점부터 계속 이동합니다. 말풍선은 말하는 동료의 머리 위를 따라갑니다. 편집기에서는 휴식 중인 동료와 자리를 맞바꿀 수 있고 책상 소품은 각자 주인을 따라갑니다. 빈 바닥이나 다른 사람이 앉아 있는 의자에 놓으면 자기 자리로 돌아갑니다.
 
 [1.4.0 · zh-CN / en / ko](docs/releases/1.4.0.md) · [Calendar · 日历 · 달력](docs/holidays.md)
 

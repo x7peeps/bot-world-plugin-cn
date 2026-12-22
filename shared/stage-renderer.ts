@@ -4,10 +4,11 @@ import { paintHolidayRoom } from './holiday-room.ts';
 import { paintBotOutfit, paintOwnerOutfit } from './holiday-outfit.ts';
 import { shortToolName } from './i18n-office-canvas.ts';
 import { VerticalWalkFrames, walkFacing, walkFlip } from './walk-facing.ts';
-import { speechFont, speechLayout, placeSpeechBubble } from './speech-layout.ts';
+import { speechFont, speechLayout, placeSpeechBubble, speechBody, speechHeadVisible, speechTail } from './speech-layout.ts';
 import { ActorNameMetrics } from './actor-labels.ts';
 import type {OfficeLife} from './office-life.ts';
 import {OWNER_DESK_FOOT,OWNER_DESK_LABEL,paintOwnerFurniture,paintOwnerDesk,paintPartyActivity} from './owner-scene.ts';
+import { actorAt, type ActorHit } from './actor-hit.ts';
 import { clipPetalFurniture } from './petal-depth.ts';
 import { paintPetalCargo, petalCargoKind, type PetalCargo } from './petal-cargo.ts';
 import { petalFacilityDrop, resolvePetalDrop,type DeskPlacement } from './petal-seats.ts';
@@ -304,10 +305,7 @@ export type StageRenderInput = {
   gitTheater?: GitTheaterEngine | null;
 };
 
-type HitBox = {
-  botId: string;
-  rect: Rect;
-};
+type HitBox = ActorHit;
 
 type DragCandidate = {
   botId: string;
@@ -338,7 +336,7 @@ export class StageRenderer {
   private readonly failedImagePaths = new Set<string>();
   private readonly onSelectBot: (botId: string) => void;
   private readonly onHoverBot?: (botId: string | null) => void;
-  private readonly onMoveBot?: (botId: string, pos: DeskCoordinate, clearOverride?: boolean) => void;
+  private readonly onMoveBot?: (botId: string, pos: DeskCoordinate, clearOverride?: boolean, swap?: DeskPlacement['swap']) => void;
   private readonly onCameraChange?: () => void;
   private readonly onDoubleClickFloor?: (normX: number, normY: number) => void;
   private readonly onStrikeBoss?: () => void;
@@ -359,6 +357,8 @@ export class StageRenderer {
   private deskDropIntent?: DeskDrop;
   private panDrag: PanDragState | null = null;
   private suppressNextClick = false;
+  private pressedBot?:string;
+  private readonly previousTouchAction:string;
   private rafId: number | null = null;
   private readonly studioScreens = new StudioScreens();
   private readonly outlineCache = new ActorOutlineCache();
@@ -392,7 +392,7 @@ export class StageRenderer {
     options: {
       onSelectBot: (botId: string) => void;
       onHoverBot?: (botId: string | null) => void;
-      onMoveBot?: (botId: string, pos: DeskCoordinate, clearOverride?: boolean) => void;
+      onMoveBot?: (botId: string, pos: DeskCoordinate, clearOverride?: boolean, swap?: DeskPlacement['swap']) => void;
       onCameraChange?: () => void;
       onDoubleClickFloor?: (normX: number, normY: number) => void;
       onStrikeBoss?: () => void;
@@ -413,6 +413,9 @@ export class StageRenderer {
     this.onStrikeBoss = options.onStrikeBoss;
     this.camera = options.camera ?? new CameraController();
 
+    this.previousTouchAction = canvas.style.touchAction;
+    canvas.style.touchAction = 'none';
+    canvas.addEventListener('lostpointercapture', this.handlePointerCancel);
     this.canvas.addEventListener('click', this.handleClick);
     this.canvas.addEventListener('dblclick', this.handleDoubleClick);
     this.canvas.addEventListener('pointerdown', this.handlePointerDown);
@@ -432,6 +435,8 @@ export class StageRenderer {
     }
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('resize', this.handleWindowResize);
+      window.addEventListener('focus', this.handleWindowResize);
+      window.addEventListener('blur', this.handleBlur);
     }
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
       document.addEventListener('visibilitychange', this.handleVisibilityChange);
@@ -470,6 +475,7 @@ export class StageRenderer {
     if (this.active === active) return;
     this.active = active;
     if (!active) {
+      this.abortGesture();
       this.cancelScreenWake();
       if (this.rafId !== null) {
         cancelAnimationFrame(this.rafId);
@@ -492,6 +498,7 @@ export class StageRenderer {
     if (this.pageVisible === visible) return;
     this.pageVisible = visible;
     if (!visible) {
+      this.abortGesture();
       this.cancelScreenWake();
       if (this.rafId !== null) {
         cancelAnimationFrame(this.rafId);
@@ -500,6 +507,7 @@ export class StageRenderer {
       return;
     }
     if (!this.destroyed && this.active && this.lastInput) {
+      this.resizeCanvas();
       this.renderNow();
       this.ensureAnimationLoopIfNeeded();
     }
@@ -582,11 +590,10 @@ export class StageRenderer {
       previous.motion.deskMoves.reset();
       previous.motion.studioAssistants.reset();
     }
-    if (this.dragCandidate && previous?.themeId === 'startup_office' &&
-        (input.themeId !== 'startup_office' || input.replay?.isReplay || input.timelapseActive || input.gitTheater?.isActive())) {
-      this.dragCandidate = null;
-      this.canvas.style.cursor = '';
-    }
+    if (previous && (previous.motion !== input.motion || previous.themeId !== input.themeId ||
+        input.replay?.isReplay || input.timelapseActive || input.gitTheater?.isActive() ||
+        (this.dragCandidate && (!input.snapshot.bots[this.dragCandidate.botId] ||
+          input.officeLife?.frame?.bots.has(this.dragCandidate.botId))))) this.abortGesture();
     const locale = input.locale ?? 'en';
     const theme = getThemeConfig(input.themeId, locale);
     const displayTs = this.resolveDisplayTimestampMs(input);
@@ -608,7 +615,7 @@ export class StageRenderer {
     this.studioScreens.sync(input.snapshot, screensEnabled);
     if (screensEnabled) this.loadImage(STUDIO_SCREEN_ATLAS);
     else this.studioScreenVisible = false;
-    if (this.camera.followBotId) {
+    if (!this.dragCandidate && this.camera.followBotId) {
       this.syncFollowTarget(input, theme.designSize, false);
     }
     if (this.active && this.pageVisible) {
@@ -873,10 +880,10 @@ export class StageRenderer {
         input.gitTheater.stepVisuals(dtSecs);
       }
     }
-    if (this.camera.followBotId) {
+    if (!this.dragCandidate && this.camera.followBotId) {
       this.syncFollowTarget(input, theme.designSize, false);
     }
-    const camStillAnimating = this.camera.step(dtSecs, theme.designSize);
+    const camStillAnimating = !this.dragCandidate && this.camera.step(dtSecs, theme.designSize);
 
     const isIdleOnlyAmbient =
       !camStillAnimating &&
@@ -927,7 +934,10 @@ export class StageRenderer {
   moveOfficeBot(id:string,drop:DeskPlacement):boolean {
     if(!this.onMoveBot||!this.lastInput||!this.allowsStudioDeskProps(this.lastInput)||
       !this.lastInput.motion.layout.botDesks.has(id))return false;
-    this.onMoveBot(id,drop.at,drop.clearOverride);
+    const participants = this.lastInput.officeLife?.party?.ids;
+    if (participants?.includes(id) || (drop.swap && participants?.includes(drop.swap.id))) return false;
+    this.lastInput.motion.settleOfficeBot(id);
+    this.onMoveBot(id,drop.at,drop.clearOverride,drop.swap);
     return true;
   }
 
@@ -942,16 +952,7 @@ export class StageRenderer {
 
   private findHitBotId(clientX: number, clientY: number): string | null {
     const rect = this.canvas.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
-    for (let i = this.hitBoxes.length - 1; i >= 0; i--) {
-      const hb = this.hitBoxes[i];
-      const [rx, ry, rw, rh] = hb.rect;
-      if (x >= rx && x <= rx + rw && y >= ry && y <= ry + rh) {
-        return hb.botId;
-      }
-    }
-    return null;
+    return actorAt(this.hitBoxes,clientX-rect.left,clientY-rect.top)?.botId ?? null;
   }
 
   private screenClientToNormalized(clientX: number, clientY: number): [number, number] | null {
@@ -976,6 +977,9 @@ export class StageRenderer {
   };
 
   private readonly handleClick = (ev: MouseEvent): void => {
+    if (this.dragCandidate || this.panDrag) return;
+    const pressed = this.pressedBot;
+    this.pressedBot = undefined;
     if (this.suppressNextClick) {
       this.suppressNextClick = false;
       return;
@@ -1000,14 +1004,17 @@ export class StageRenderer {
       this.onStrikeBoss();
       return;
     }
-    const botId = this.findHitBotId(ev.clientX, ev.clientY);
+    const botId = pressed ?? this.findHitBotId(ev.clientX, ev.clientY);
     if (botId) {
       this.onSelectBot(botId);
     }
   };
 
   private readonly handlePointerDown = (ev: PointerEvent): void => {
-    if (ev.button !== 0 || !this.lastInput) return;
+    if (ev.button !== 0 || !this.lastInput || this.dragCandidate || this.panDrag ||
+        !this.active || !this.pageVisible || ev.isPrimary === false) return;
+    this.suppressNextClick = false;
+    this.pressedBot = undefined;
     if (this.hitTestBoss(ev.clientX, ev.clientY) && this.onStrikeBoss) {
       return;
     }
@@ -1016,17 +1023,18 @@ export class StageRenderer {
       if (this.lastInput.themeId === 'startup_office' && (this.lastInput.replay?.isReplay || this.lastInput.timelapseActive || this.lastInput.gitTheater?.isActive())) return;
       const desk = this.lastInput.motion.layout.botDesks.get(botId);
       if (!desk) return;
-      const foot = this.lastInput.motion.actorPose('bot:'+botId,[desk.x,desk.y]);
-      if (this.lastInput.officeLife?.frame?.bots.has(botId)) return;
+      const body = this.hitBoxes.find(h=>h.botId===botId && h.body)?.body;
+      const foot = body ?? desk;
+      if (this.lastInput.officeLife?.party?.ids.includes(botId) || this.lastInput.officeLife?.frame?.bots.has(botId)) return;
       this.dragCandidate = {
         botId,
         pointerId: ev.pointerId,
         startClientX: ev.clientX,
         startClientY: ev.clientY,
-        startDesignX: foot.footX,
-        startDesignY: foot.footY,
+        startDesignX: foot.x,
+        startDesignY: foot.y,
         isDragging: false,
-        currentPos: { x: desk.x, y: desk.y },
+        currentPos: { x: foot.x, y: foot.y },
       };
       try {
         this.canvas.setPointerCapture?.(ev.pointerId);
@@ -1053,8 +1061,22 @@ export class StageRenderer {
     }
   };
 
+  private positionDrag(cand:DragCandidate,ev:PointerEvent):void {
+    const dxDesign = (ev.clientX - cand.startClientX) / this.lastViewport!.scale;
+    const dyDesign = (ev.clientY - cand.startClientY) / this.lastViewport!.scale;
+    const prior = cand.currentPos;
+    cand.currentPos = clampDeskCoordinate({
+      x: Math.round(cand.startDesignX + dxDesign),
+      y: Math.round(cand.startDesignY + dyDesign),
+    });
+    const next = cand.currentPos;
+    if(next.x!==prior.x || next.y!==prior.y)cand.facing=walkFacing(next.x-prior.x,next.y-prior.y);
+  }
+
   private readonly handlePointerMove = (ev: PointerEvent): void => {
-    if (this.dragCandidate && ev.pointerId === this.dragCandidate.pointerId) {
+    if ((this.dragCandidate && ev.pointerId !== this.dragCandidate.pointerId) ||
+        (this.panDrag && ev.pointerId !== this.panDrag.pointerId)) return;
+    if (this.dragCandidate) {
       const dist = Math.hypot(
         ev.clientX - this.dragCandidate.startClientX,
         ev.clientY - this.dragCandidate.startClientY
@@ -1068,15 +1090,7 @@ export class StageRenderer {
         this.canvas.style.cursor = 'grabbing';
       }
       if (this.dragCandidate.isDragging && this.lastViewport) {
-        const dxDesign = (ev.clientX - this.dragCandidate.startClientX) / this.lastViewport.scale;
-        const dyDesign = (ev.clientY - this.dragCandidate.startClientY) / this.lastViewport.scale;
-        const prior = this.dragCandidate.currentPos;
-        this.dragCandidate.currentPos = clampDeskCoordinate({
-          x: Math.round(this.dragCandidate.startDesignX + dxDesign),
-          y: Math.round(this.dragCandidate.startDesignY + dyDesign),
-        });
-        const next = this.dragCandidate.currentPos;
-        if(next.x!==prior.x || next.y!==prior.y)this.dragCandidate.facing=walkFacing(next.x-prior.x,next.y-prior.y);
+        this.positionDrag(this.dragCandidate,ev);
         this.renderNow();
       }
       return;
@@ -1122,87 +1136,74 @@ export class StageRenderer {
     this.onHoverBot?.(hovered);
   };
 
+  private releaseCapture(id:number):void {
+    try { this.canvas.releasePointerCapture?.(id); } catch { /* Already released by the browser. */ }
+  }
+
+  private abortGesture():void {
+    const gesture = this.dragCandidate ?? this.panDrag;
+    this.pressedBot = undefined;
+    if (!gesture) return;
+    this.dragCandidate = null;
+    this.panDrag = null;
+    this.suppressNextClick = true;
+    this.canvas.style.cursor = 'default';
+    this.releaseCapture(gesture.pointerId);
+  }
+
+  private readonly handleBlur = ():void => {
+    this.abortGesture();
+    this.studioCrewHover = undefined;
+    if (this.active && this.pageVisible && !this.destroyed) this.renderNow();
+  };
+
   private readonly handlePointerUp = (ev: PointerEvent): void => {
-    if (this.panDrag && ev.pointerId === this.panDrag.pointerId) {
-      try {
-        this.canvas.releasePointerCapture?.(ev.pointerId);
-      } catch {
-        // Ignore release errors
-      }
-      const moved = this.panDrag.moved;
+    if (this.panDrag?.pointerId === ev.pointerId) {
+      this.suppressNextClick = this.panDrag.moved;
       this.panDrag = null;
-      if (moved) {
-        this.suppressNextClick = true;
-        setTimeout(() => {
-          this.suppressNextClick = false;
-        }, 0);
-      }
+      this.releaseCapture(ev.pointerId);
       this.canvas.style.cursor = this.camera.isZoomed() ? 'grab' : 'default';
       return;
     }
-
-    if (!this.dragCandidate || ev.pointerId !== this.dragCandidate.pointerId) return;
-    try {
-      this.canvas.releasePointerCapture?.(ev.pointerId);
-    } catch {
-      // Ignore release errors
-    }
     const cand = this.dragCandidate;
-    this.dragCandidate = null;
-    if (cand.isDragging) {
-      this.suppressNextClick = true;
-      setTimeout(() => {
-        this.suppressNextClick = false;
-      }, 0);
-      this.canvas.style.cursor = this.onMoveBot ? 'grab' : 'pointer';
-      const input=this.lastInput;
-      if(input && this.allowsStudioDeskProps(input)) {
-        const theme=getThemeConfig(input.themeId,input.locale);
-        const point=this.screenClientToNormalized(ev.clientX,ev.clientY);
-        const target=point ? {x:point[0]*theme.designSize[0],y:point[1]*theme.designSize[1]} : cand.currentPos;
-        const facility=petalFacilityDrop(theme,target) ?? petalFacilityDrop(theme,cand.currentPos);
-        // Facilities are transient interactions, never desk edits, even when occupied.
-        if(facility) {
-          if(input.motion.dropOfficeBot(input.snapshot,cand.botId,facility)) this.ensureAnimationLoopIfNeeded();
-          this.renderNow();
-          return;
-        }
-      }
-      const snap=input&&this.allowsStudioDeskProps(input)?resolvePetalDrop(
-        getThemeConfig(input.themeId,input.locale),input.motion.layout.botDesks,cand.botId,cand.currentPos
-      ):{at:cand.currentPos,clearOverride:false};
-      if(snap && this.onMoveBot){
-        input?.motion.cancelOfficeBreakFor(cand.botId);
-        this.deskDropIntent = { id:cand.botId, at:snap.at };
-        try { this.onMoveBot?.(cand.botId,snap.at,snap.clearOverride); }
-        finally { this.deskDropIntent=undefined; }
-      }
-      this.renderNow();
-    } else {
-      this.canvas.style.cursor = this.onMoveBot ? 'grab' : 'pointer';
+    if (!cand || ev.pointerId !== cand.pointerId) return;
+    if (cand.isDragging && this.lastViewport) {
+      // A fast release can arrive without a final move.
+      this.positionDrag(cand,ev);
     }
+    this.dragCandidate = null;
+    this.releaseCapture(ev.pointerId);
+    this.canvas.style.cursor = this.onMoveBot ? 'grab' : 'pointer';
+    if (!cand.isDragging) {
+      this.pressedBot = cand.botId;
+      return;
+    }
+    this.suppressNextClick = true;
+    const input = this.lastInput;
+    if (!input) return;
+    let snap:DeskPlacement|null = {at:cand.currentPos,clearOverride:false};
+    if (this.allowsStudioDeskProps(input)) {
+      const theme = getThemeConfig(input.themeId,input.locale);
+      const point = this.screenClientToNormalized(ev.clientX,ev.clientY);
+      const target = point ? {x:point[0]*theme.designSize[0],y:point[1]*theme.designSize[1]} : cand.currentPos;
+      const facility = petalFacilityDrop(theme,target) ?? petalFacilityDrop(theme,cand.currentPos);
+      const visited = facility && input.motion.dropOfficeBot(input.snapshot,cand.botId,facility);
+      if (!visited) input.motion.settleOfficeBot(cand.botId);
+      snap = facility || input.officeLife?.party?.ids.includes(cand.botId) ? null : resolvePetalDrop(theme,input.motion.layout.botDesks,
+        cand.botId,cand.currentPos,true,target,input.motion.officeVisits);
+    }
+    if (snap && this.onMoveBot) {
+      this.deskDropIntent = { id:cand.botId, at:snap.at };
+      try { this.onMoveBot(cand.botId,snap.at,snap.clearOverride,snap.swap); }
+      finally { this.deskDropIntent=undefined; }
+    }
+    this.renderNow();
+    this.ensureAnimationLoopIfNeeded();
   };
 
   private readonly handlePointerCancel = (ev: PointerEvent): void => {
-    if (this.panDrag && ev.pointerId === this.panDrag.pointerId) {
-      try {
-        this.canvas.releasePointerCapture?.(ev.pointerId);
-      } catch {
-        // Ignore release errors
-      }
-      this.panDrag = null;
-      this.canvas.style.cursor = 'default';
-      return;
-    }
-    if (!this.dragCandidate || ev.pointerId !== this.dragCandidate.pointerId) return;
-    try {
-      this.canvas.releasePointerCapture?.(ev.pointerId);
-    } catch {
-      // Ignore release errors
-    }
-    this.dragCandidate = null;
-    this.canvas.style.cursor = 'default';
-    this.renderNow();
+    if ((this.dragCandidate ?? this.panDrag)?.pointerId !== ev.pointerId) return;
+    this.handleBlur();
   };
 
   private updateCrewHover(selection:StudioCrewSelection|undefined):void {
@@ -1214,16 +1215,10 @@ export class StageRenderer {
   }
 
   private readonly handlePointerLeave = (ev: PointerEvent): void => {
-    if (this.panDrag) {
-      const hasCap = this.canvas.hasPointerCapture?.(ev.pointerId) ?? false;
-      if (hasCap) return;
-      this.panDrag = null;
-    }
-    if (this.dragCandidate) {
-      const hasCap = this.canvas.hasPointerCapture?.(ev.pointerId) ?? false;
-      if (hasCap) return;
-      this.dragCandidate = null;
-      this.renderNow();
+    const gesture = this.dragCandidate ?? this.panDrag;
+    if (gesture) {
+      if (gesture.pointerId !== ev.pointerId || this.canvas.hasPointerCapture?.(ev.pointerId)) return;
+      this.handlePointerCancel(ev);
     }
     this.canvas.style.cursor = 'default';
     this.onHoverBot?.(null);
@@ -1231,7 +1226,7 @@ export class StageRenderer {
   };
 
   private readonly handleWheel = (ev: WheelEvent): void => {
-    if (!this.lastInput || !this.lastStageViewport) return;
+    if (this.dragCandidate || !this.lastInput || !this.lastStageViewport) return;
     if (Math.abs(ev.deltaY) < 0.01) return;
     ev.preventDefault();
     const rect = this.canvas.getBoundingClientRect();
@@ -1476,6 +1471,7 @@ export class StageRenderer {
     };
 
     type BotOverlay = {
+      speechRect: Rect;
       exercising: boolean;
       botId: string;
       name: string;
@@ -1645,7 +1641,7 @@ export class StageRenderer {
       const needsOwner = bot.status.kind === 'NeedsOwner';
       const grayscale = bot.status.kind === 'Paused';
       const isMatched = !filterActive || filterSet.has(bot.id);
-      const dimmed = filterActive && !isMatched;
+      const dimmed = !isDraggingBot && filterActive && !isMatched;
       const filterHighlighted = filterActive && isMatched;
       const spotlighted =
         this.camera.spotlightBotId === bot.id && this.camera.spotlightRemainingSecs > 0;
@@ -1786,6 +1782,7 @@ export class StageRenderer {
         screenY: sy,
         spriteTopY: sb[1],
         spriteRect: sb,
+        speechRect: speechBody(sb,Boolean(customAvatarUrl)),
         monitorSeat,
         monitorTag: fittedTag ? {
           screenX: designToScreen(vt, fittedTag.x, 0)[0], designWidth: fittedTag.width,
@@ -2045,8 +2042,8 @@ export class StageRenderer {
       });
     }
 
-    // Y-sort strictly by (footY, zBias)
-    actors.sort((a, b) => a.footY - b.footY || a.zBias - b.zBias);
+    // Lifted actors float above the room. Everyone on the floor keeps normal depth.
+    actors.sort((a,b)=>Number(!!a.isDragging)-Number(!!b.isDragging) || a.footY-b.footY || a.zBias-b.zBias);
     botOverlays.sort((a, b) => a.screenY - b.screenY || a.botId.localeCompare(b.botId));
 
     // Team Zones Floor Overlay (drawn beneath desks, collab overlay, and actors)
@@ -2131,6 +2128,7 @@ export class StageRenderer {
     drawOrnaments(false);
     this.studioAssistantHoverBoxes=crewInk;
 
+    const nextHitBoxes: HitBox[] = [];
     // Paint actors
     for (const actor of actors) {
       const [fx, fy] = designToScreen(
@@ -2144,7 +2142,7 @@ export class StageRenderer {
       const sy = fy - shadowH * 0.45;
 
       ctx.save();
-      if (petalScene) clipPetalFurniture(ctx,vt,actor.footX,actor.footY,cssW,cssH);
+      if (petalScene && !actor.isDragging) clipPetalFurniture(ctx,vt,actor.footX,actor.footY,cssW,cssH);
       if (actor.alpha !== undefined) ctx.globalAlpha *= actor.alpha;
       if (actor.dimmed) ctx.globalAlpha *= 0.24;
 
@@ -2216,6 +2214,17 @@ export class StageRenderer {
         primarySprite ??
         fallbackSprite ??
         (actor.idleFallbackSpritePath ? this.loadImage(actor.idleFallbackSpritePath) : null);
+      if (actor.botId && !actor.isWorker) {
+        const tilt = actor.studioTurn ?? 0;
+        nextHitBoxes.push({botId:actor.botId,rect:fitness ?
+          botOverlays.find(o=>o.botId===actor.botId)?.spriteRect ?? sb : sb,body:{
+          x:actor.footX,y:actor.footY,viewport:petalScene ? vt : undefined,
+          source:fitness || actor.isCustomAvatar ? undefined : spriteImg ?? undefined,
+          flip:actor.spriteFlip==='horizontal',turn:tilt+(actor.officeMotion?.turn ?? 0),
+          pivot:actor.officeMotion ? actor.anchor[1] : .5,squash:actor.officeMotion?.squash ?? 1,
+          fit:1/(Math.abs(Math.cos(tilt))+Math.abs(Math.sin(tilt))),
+        }});
+      }
       const spriteKey = verticalFrame ? actor.spritePath+'#'+actor.facing+Number(stride) : outlineSourceKey(
         primarySprite ? actor.spritePath : fallbackSprite ? actor.fallbackSpritePath! :
           actor.idleFallbackSpritePath ?? actor.spritePath,
@@ -2249,7 +2258,7 @@ export class StageRenderer {
         return drew;
       };
       ctx.save();
-      const visualDim = actor.grayscale || runtimeDimmed ? ' grayscale(90%) opacity(75%)' : '';
+      const visualDim = !actor.isDragging && (actor.grayscale || runtimeDimmed) ? ' grayscale(90%) opacity(75%)' : '';
       if(petalNight){
         const bounce=bouncedLight(actor.footX,actor.footY-28);
         const warm=petalLocalWarmth(actor.footX,actor.footY);
@@ -2529,11 +2538,10 @@ export class StageRenderer {
     const isCrowdedStage = orderedBots.length > 14;
     const npScale = isCrowdedStage ? uiScale * 0.9 : uiScale;
     const boxWScale = isCrowdedStage ? 0.9 : 1;
-    const nextHitBoxes: HitBox[] = [];
+
     if (studioPresentation) {
       // The sprite and its visible name both select the same bot.
       for (const overlay of botOverlays) {
-        nextHitBoxes.push({ botId: overlay.botId, rect: overlay.spriteRect });
         obstacles.push(overlay.spriteRect);
       }
       const screenRects: Rect[] = theme.officeInteractions ? [
@@ -2799,15 +2807,7 @@ export class StageRenderer {
       }
       ctx.restore();
 
-      // Click hitbox covers both sprite and nameplate
-      const hbLeft = Math.min(overlay.spriteRect[0], left);
-      const hbTop = Math.min(overlay.spriteRect[1], top);
-      const hbRight = Math.max(overlay.spriteRect[0] + overlay.spriteRect[2], left + boxW);
-      const hbBottom = Math.max(overlay.spriteRect[1] + overlay.spriteRect[3], pillTop + pillH);
-      nextHitBoxes.push({
-        botId: overlay.botId,
-        rect: [hbLeft, hbTop, hbRight - hbLeft, hbBottom - hbTop],
-      });
+      nextHitBoxes.push({botId:overlay.botId,rect:[left,top,boxW,pillTop+pillH-top]});
     }
     this.hitBoxes = nextHitBoxes;
 
@@ -2833,26 +2833,39 @@ export class StageRenderer {
     // Anchor to the rendered pose, including drag, breaks and social overrides.
     const viewport: Rect = [Math.max(0, bgLeft), Math.max(0, bgTop),
       Math.min(cssW, bgRight) - Math.max(0, bgLeft), Math.min(cssH, bgBottom) - Math.max(0, bgTop)];
+    const bodies = motion.bubbles.length
+      ? [...botOverlays.map(o=>o.speechRect), ...crewInk.values(), ...workerBodies.values()] : [];
     for (const bubble of motion.bubbles.slice(0, MAX_BUBBLES)) {
       const key = bubble.anchorActorKey;
       let body = key?.startsWith('bot:')
-        ? botOverlays.find(o => o.botId === key.slice(4))?.spriteRect
+        ? botOverlays.find(o => o.botId === key.slice(4))?.speechRect
         : key?.startsWith('worker:') ? crewInk.get(key.slice(7)) ?? workerBodies.get(key.slice(7)) : undefined;
       if (!body) {
+        // A departed bot's saved seat may already belong to another speaker.
+        if (key?.startsWith('bot:')) continue;
         const [ax, ay] = motion.bubbleAnchorPos(bubble);
         const [sx, sy] = designToScreen(vt, ax, ay);
         body = [sx - 14 * vt.scale, sy - 42 * vt.scale, 28 * vt.scale, 42 * vt.scale];
       }
-      if (!rectOverlapArea(body, viewport)) continue;
+      if (!speechHeadVisible(body, viewport)) continue;
       const text = redactMode ? bubble.redactedText : bubble.normalText;
       const fontPx = speechFont(uiScale);
       ctx.font = `600 ${fontPx}px ${CANVAS_FONT_FAMILY}`;
       const { lines, lineHeight, width, height } =
         speechLayout(text, fontPx, viewport[2], line => ctx.measureText(line).width);
-      const rect = placeSpeechBubble(body, width, height, viewport, obstacles);
+      const rect = placeSpeechBubble(body, width, height, viewport, obstacles, bodies);
       obstacles.push(rect);
       const [left, top] = rect;
       const col = bubbleColors(bubble.kind);
+      const [tx,ty,hx,hy] = speechTail(body,rect);
+      if (Math.hypot(hx-tx,hy-ty)<=9) {
+        ctx.beginPath();
+        ctx.moveTo(tx,ty);
+        ctx.lineTo(hx,hy);
+        ctx.strokeStyle = col.border;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
       drawRoundedRect(ctx, left, top, width, height, 5);
       ctx.fillStyle = col.bg;
       ctx.fill();
@@ -4078,6 +4091,9 @@ export class StageRenderer {
 
   dispose(): void {
     this.destroyed = true;
+    this.abortGesture();
+    this.canvas.style.touchAction = this.previousTouchAction;
+    this.canvas.removeEventListener('lostpointercapture', this.handlePointerCancel);
     this.cancelScreenWake();
     this.petalWeather.dispose();
     this.reduceStudioMotion?.removeEventListener?.('change',this.handleScreenMotionPreference);
@@ -4089,6 +4105,8 @@ export class StageRenderer {
     this.resizeObserver?.disconnect();
     if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('resize', this.handleWindowResize);
+      window.removeEventListener('focus', this.handleWindowResize);
+      window.removeEventListener('blur', this.handleBlur);
     }
     if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
       document.removeEventListener('visibilitychange', this.handleVisibilityChange);

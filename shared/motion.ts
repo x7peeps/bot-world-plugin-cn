@@ -672,9 +672,16 @@ export class MotionDirector {
     // Explicit drops animate any status. The real status and outstanding work stay intact.
     const key = 'bot:' + botId;
     if (this.actorQueues.has(key) || this.activeWalks.some(w=>w.actorKey===key)) return false;
-    return this.officeBreaks.dropAt(facility, { id: botId, foot: [desk.x,desk.y], screen: desk.screen }, officeInteractions, bot);
+    const dropped = this.officeBreaks.dropAt(facility, { id: botId, foot: [desk.x,desk.y], screen: desk.screen }, officeInteractions, bot);
+    if (dropped) this.deskMoves.cancelFor(botId);
+    return dropped;
   }
   cancelOfficeBreakFor(id: string): void { this.officeBreaks.cancelFor(id); }
+  /** End an explicit drop without cancelling anyone else's route or a real handoff. */
+  settleOfficeBot(id: string): void {
+    this.officeBreaks.settleFor(id);
+    this.deskMoves.cancelFor(id);
+  }
   private actorQueues = new Map<string, QueuedMotion[]>();
   private actorQueueOrder: string[] = [];
   flyingProps: FlyingProp[] = [];
@@ -760,12 +767,29 @@ export class MotionDirector {
           .map(([id, p]) => `${id}:${p.x},${p.y}`)
           .join(';')
       : '';
-    const fp = `${theme.id}|${theme.designSize.join('x')}|${snapshot.botOrder.join(',')}|${Object.keys(snapshot.bots).length}|${workerKeys}|${customFp}`;
+    const room = `${theme.id}|${theme.designSize.join('x')}|`;
+    const fp = `${room}${snapshot.botOrder.join(',')}|${Object.keys(snapshot.bots).length}|${workerKeys}|${customFp}`;
     if (this.layoutFingerprint !== fp) {
-      this.officeBreaks.reset();
-      this.encounters.reset();
-      this.bubbles=this.bubbles.filter(b=>!b.encounter);
-      this.layout = StageLayout.fromSnapshot(snapshot, theme, customDeskPositions);
+      const next = StageLayout.fromSnapshot(snapshot, theme, customDeskPositions);
+      if (!this.layoutFingerprint.startsWith(room)) {
+        this.officeBreaks.reset();
+        this.encounters.reset();
+        this.bubbles=this.bubbles.filter(b=>!b.encounter);
+      } else {
+        // A worker refresh or one changed override must not restart the whole room.
+        for (const [id, old] of this.layout.botDesks) {
+          const desk = next.botDesks.get(id);
+          if (desk && old.x===desk.x && old.y===desk.y && old.slot===desk.slot &&
+              Boolean(old.screen)===Boolean(desk.screen)) continue;
+          if (desk?.screen && next.officeNavigation?.storageDivider &&
+              this.officeBreaks.redirectHome({id,foot:[desk.x,desk.y],screen:desk.screen})) {
+            this.deskMoves.rebindVisitor(id,desk,!!customDeskPositions && Object.hasOwn(customDeskPositions,id));
+          } else {
+            this.officeBreaks.cancelFor(id);
+          }
+        }
+      }
+      this.layout = next;
       this.layoutFingerprint = fp;
     }
   }
@@ -1082,7 +1106,7 @@ export class MotionDirector {
         if (this.activeWalks.length >= MAX_CONCURRENT_WALKERS - 1) return [];
         const seats: OfficeBreakSeat[] = [];
         for (const [id, desk] of this.layout.botDesks) {
-          if (this.canTakeOfficeBreak(snapshot, id)) seats.push({ id, foot: [desk.x, desk.y], screen: desk.screen });
+          if (studioDrag?.id !== id && !this.deskMoves.frame(id) && this.canTakeOfficeBreak(snapshot, id)) seats.push({ id, foot: [desk.x, desk.y], screen: desk.screen });
         }
         return seats;
       });

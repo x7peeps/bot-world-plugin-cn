@@ -868,13 +868,13 @@ const renderer = new StageRenderer(canvasEl, {
       updateStageOverlayLabel();
     }
   },
-  onMoveBot: (botId, pos, clearOverride = false) => {
-    if (!isSafeKey(botId)) return;
+  onMoveBot: (botId, pos, clearOverride = false, swap) => {
+    if (!isSafeKey(botId) || (!isDemoMode() && (!docSession || docSession.readOnly))) return;
     if (isDemoMode()) {
-      demoCustomPositions = deskPreferencesAfterDrop(demoCustomPositions,botId,pos,clearOverride);
+      demoCustomPositions = deskPreferencesAfterDrop(demoCustomPositions,botId,pos,clearOverride,swap);
     } else {
       updateDocumentPrefs({ customDeskPositions: deskPreferencesAfterDrop(
-        state.docData.customDeskPositions ?? {},botId,pos,clearOverride,
+        state.docData.customDeskPositions ?? {},botId,pos,clearOverride,swap,
       ) });
     }
     renderUi();
@@ -1375,6 +1375,7 @@ const officeMap = new OfficeMapAccess({
     if(!theme||activeViewMode()!=='office')return null;
     const snap=currentDisplayedSnapshot(),locale=currentLocale();
     return {theme,locale,selected:resolveSelectedBotId(snap),desks:liveMotion.layout.botDesks,writable:isDemoMode()||Boolean(docSession&&!docSession.readOnly),
+      visits:liveMotion.officeVisits,participants:officeMenu.life.party?.ids,
       botOptions:orderedSnapshotBotIds(snap).map(id=>({id,label:activeRedactMode()?getBotRedactedAlias(id,snap,locale):scrubAll(snap.bots[id].name)})),
       ownerFacility:ownerAvatar.facility,botFacility:liveMotion.officeBreak?.kind,botFacilities:liveMotion.officeVisits.map(v=>v.kind)};
   },
@@ -1382,7 +1383,8 @@ const officeMap = new OfficeMapAccess({
   move:(id,slot)=>{
     const theme=ownerPetalTheme();
     if(!theme||activeViewMode()!=='office')return false;
-    const drop=requestOfficeSeat(theme,liveMotion.layout.botDesks,id,slot,isDemoMode()||Boolean(docSession&&!docSession.readOnly));
+    const drop=requestOfficeSeat(theme,liveMotion.layout.botDesks,id,slot,isDemoMode()||Boolean(docSession&&!docSession.readOnly),
+      liveMotion.officeVisits,officeMenu.life.party?.ids);
     return !!drop&&renderer.moveOfficeBot(id,drop);
   },
   async go(id){

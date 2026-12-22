@@ -30,6 +30,12 @@ The office now celebrates 23 occasions across China, Korea, the US and the inter
 
 Open **Holiday decor** in the office to switch decorations on or off, choose regions, change the time zone or preview a theme. Select **Automatic** to resume the calendar. Try Christmas for red hats, snowflakes and gift boxes. All artwork ships with the plugin.
 
+**Dragging in the Petal office** locks onto the coworker you press. Only the mouse or finger that started the drag controls it. The coworker stays visible above furniture. Switching away cancels the drag without saving it. Other coworkers keep their routes and progress.
+
+Speech bubbles follow each speaker just above their head. Drop a coworker at a facility to start an activity. Dropping them on open floor or a chair someone is sitting in returns them to their desk.
+
+In the `.botworld` editor, drag a coworker to an unassigned desk to move them, or to the desk of a colleague away on break to swap seats. The returning colleague takes the first coworker’s former seat. Each person keeps their own desk items. The panel leaves seating assignments unchanged.
+
 [Calendar and artwork](docs/holidays.md) · [Release notes](docs/releases/1.4.0.md)
 
 ## 1.3.1 · One office in three languages

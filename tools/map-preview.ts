@@ -2,7 +2,7 @@ import { HOLIDAYS } from '../shared/holiday-calendar.ts';
 import { computeBotRpgProfile } from '../shared/bot-rpg.ts';
 import { buildDeskDisplays } from '../shared/desk-display.ts';
 import type { BotRpgProfile,DeskPropId } from '../src/types.ts';
-import { deskPreferencesAfterDrop } from '../shared/petal-seats.ts';
+import { deskPreferencesAfterDrop, type DeskPlacement } from '../shared/petal-seats.ts';
 import { OwnerAvatarController } from '../shared/owner-avatar.ts';
 import { handlePetalFacilityTap } from '../shared/petal-recreation.ts';
 import { PETAL_GLASS_PATH, PETAL_GLASS_H, PETAL_GLASS_W, petalBackground } from '../shared/petal-atmosphere.ts';
@@ -25,7 +25,7 @@ const themeId = isValidThemeId(requestedTheme) ? requestedTheme : 'startup_offic
 const canvas = document.querySelector('canvas')!;
 const snapshot = createEmptySnapshot();
 const theme = getThemeConfig(themeId);
-const propsEnabled = query.get('props') === '1' || ['drag','lock'].includes(query.get('showcase')??'');
+const propsEnabled = query.get('props') === '1' || ['drag','lock','drag-mouse','drag-touch','drag-swap'].includes(query.get('showcase')??'');
 const ornamentProof = query.get('ornaments') === '1';
 const waitingHelpers = query.get('helpers') === 'waiting';
 const helpersEnabled = query.get('helpers') === '1' || waitingHelpers;
@@ -248,9 +248,9 @@ const renderer = new StageRenderer(canvas, {
     syncOwner();
   }}),
   onSelectBot: (id) => { clicked = id; },
-  ...(propsEnabled && { onMoveBot(id: string, where: DeskCoordinate, clearOverride=false) {
+  ...(propsEnabled && { onMoveBot(id: string, where: DeskCoordinate, clearOverride=false, swap?:DeskPlacement['swap']) {
     releases.push({ id, where, clearOverride });
-    input.customDeskPositions = deskPreferencesAfterDrop(input.customDeskPositions??{},id,where,clearOverride);
+    input.customDeskPositions = deskPreferencesAfterDrop(input.customDeskPositions??{},id,where,clearOverride,swap);
     renderer.update(input);
   }}),
 });
@@ -317,6 +317,32 @@ async function cueShowcase(kind:string) {
   const {OfficeLife}=await import('../shared/office-life.ts');
   const life=input.officeLife=new OfficeLife();
   if(kind==='mixed'||kind==='drag')return;
+  if(kind==='drag-mouse'||kind==='drag-touch'||kind==='drag-swap') {
+    motion.syncOfficeBreak(snapshot,true);
+    const step=motion.step.bind(motion);
+    if(kind==='drag-swap' && !motion.dropOfficeBot(snapshot,'qa-4','sofa'))throw Error('Missing sofa seat');
+    for(let i=0;i<500;i++){
+      step(.025,snapshot,theme,undefined,true);
+      if(motion.officeVisits.some(v=>v.phase==='outbound' && v.progress>.22))break;
+    }
+    // Keep the production renderer, pointer handlers and scheduler. Only advance
+    // its simulation clock on request so input latency cannot change our route.
+    let dragging:Parameters<typeof step>[5];
+    motion.step=(_dt,_snapshot,_theme,_positions,_allow,drag)=>{dragging=drag;};
+    const visibility:boolean[]=[];
+
+    document.addEventListener('visibilitychange',()=>visibility.push(document.hidden));
+    Object.assign(window,{qaDrag:(ticks=0)=>{
+      for(let i=0;i<ticks;i++)step(.025,snapshot,theme,input.customDeskPositions,true,dragging);
+      renderer.update(input);
+      const desk=motion.layout.botDesks.get('qa-4')!;
+      return {visibility,dragging,desk,visits:motion.officeVisits,
+        actor:metrics.find(m=>m.src.startsWith('cost/')),
+        neighbour:metrics.find(m=>m.src.startsWith('internal_tools/')),
+        screen:displayTiles.find(m=>m.x===desk.screen?.[0] && m.y===desk.screen[1])?.film};
+    }});
+    return;
+  }
   if (kind === 'lock') {
     // Playwright performs a real pointer drag. Freeze only the simulation clock
     // between observations and keep the work status unchanged for the whole trip.

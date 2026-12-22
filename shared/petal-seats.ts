@@ -1,4 +1,5 @@
 import { clampDeskCoordinate,isSafeKey,type DeskCoordinate } from '../src/types.ts';
+import type { OfficeBreakVisual } from './office-breaks.ts';
 import { deskPosition,type ThemeConfig } from './assets-catalog.ts';
 
 import { petalFloorSegmentClear, PETAL_FLOOR_OBSTACLES } from './map-navigation.ts';
@@ -92,28 +93,49 @@ export function bindPetalDesks(theme:ThemeConfig,ids:readonly string[],
   return found;
 }
 
-export type DeskPlacement={at:DeskCoordinate;clearOverride:boolean};
+export type SeatExchange={id:string;at:DeskCoordinate;clearOverride:boolean};
+export type DeskPlacement={at:DeskCoordinate;clearOverride:boolean;swap?:SeatExchange};
 
-/** A pointer drop claims a vacant physical desk. An occupied chair never gets a second pet. */
+/** Only an away visitor can exchange chairs. Seated desk breaks still occupy their chair. */
 export function resolvePetalDrop(theme:ThemeConfig,desks:ReadonlyMap<string,{slot:number;homeSlot?:number;screen?:unknown}>,
-    botId:string,raw:Point):DeskPlacement|null {
+    botId:string,raw:Point,returnToSeat=false,pointer?:Point,visits:readonly OfficeBreakVisual[]=[]):DeskPlacement|null {
   const seats=petalAuthoredSeats(theme);
   const at=seats.length ? freeFloor(raw) : clampDeskCoordinate(raw);
-  const seat=pickSeat(seats,clampDeskCoordinate(raw)) ?? pickSeat(seats,at);
-  if(!seat)return {at,clearOverride:false};
-  for(const [id,current] of desks){
-    if(id!==botId&&current.screen&&current.slot===seat.slot)return null;
-  }
   const current=desks.get(botId);
-  return {at:{x:seat.x,y:seat.y},clearOverride:(current?.homeSlot??current?.slot)===seat.slot};
+  const occupied=new Map<number,string>();
+  for (const [id,d] of desks) if (id!==botId && d.screen) occupied.set(d.slot,id);
+  let seat=(pointer && pickSeat(seats,pointer)) ?? pickSeat(seats,clampDeskCoordinate(raw)) ??
+    (returnToSeat ? undefined : pickSeat(seats,at));
+  let swap:SeatExchange|undefined;
+  const occupant=seat && occupied.get(seat.slot);
+  if (occupant && current?.screen && seats[current.slot] &&
+      visits.some(v=>v.botId===occupant && v.kind!=='nap' && v.kind!=='slack')) {
+    const {x,y}=seats[current.slot];
+    swap={id:occupant,at:{x,y},clearOverride:desks.get(occupant)?.homeSlot===current.slot};
+  } else if (occupant) {
+    seat=undefined;
+    if(!returnToSeat)return null;
+  }
+  if (returnToSeat && seats.length && !seat) {
+    // No document change for a stray drop. Repair old floor overrides if a chair is free.
+    if (current?.screen) return null;
+    seat=seats.find(s=>s.slot===current?.homeSlot && !occupied.has(s.slot)) ?? seats.find(s=>!occupied.has(s.slot));
+    if (!seat) return null;
+  }
+  if(!seat)return {at,clearOverride:false};
+  return {at:{x:seat.x,y:seat.y},clearOverride:(current?.homeSlot??current?.slot)===seat.slot,...(swap?{swap}:{})};
 }
 
-/** Reused by the editor and the real-pointer Canvas fixture; returning home is not a custom override. */
+/** Commit both sides in one preference update, so no observer sees duplicate desk owners. */
 export function deskPreferencesAfterDrop(current:Readonly<Record<string,DeskCoordinate>>,id:string,pos:DeskCoordinate,
-    clearOverride:boolean):Record<string,DeskCoordinate>{
+    clearOverride:boolean,swap?:SeatExchange):Record<string,DeskCoordinate>{
   const next={...current};
-  if(!isSafeKey(id))return next;
-  if(clearOverride)delete next[id];
-  else Object.defineProperty(next,id,{value:pos,enumerable:true,writable:true,configurable:true});
+  if(!isSafeKey(id) || (swap && (!isSafeKey(swap.id) || swap.id===id)))return next;
+  function assign(key:string,at:DeskCoordinate,clear:boolean) {
+    if(clear)delete next[key];
+    else Object.defineProperty(next,key,{value:at,enumerable:true,writable:true,configurable:true});
+  }
+  assign(id,pos,clearOverride);
+  if(swap)assign(swap.id,swap.at,swap.clearOverride);
   return next;
 }

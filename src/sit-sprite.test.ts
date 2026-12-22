@@ -1,3 +1,4 @@
+import { actorAt, type ActorHit } from '../shared/actor-hit.ts';
 import { PETAL_FACILITIES,petalFacilityLabel } from '../shared/petal-recreation.ts';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -181,6 +182,10 @@ function makeRecordingContext() {
 }
 
 type StageHarness = {
+  renderer:StageRenderer;
+  size:{width:number;height:number;left:number;top:number};
+  emit:(event:string,id?:number,x?:number,y?:number)=>void;
+  captured:Set<number>;
   draws: DrawCall[];
   texts: TextCall[];
   fills: string[];
@@ -204,16 +209,18 @@ function withStage<T>(run: (stage: StageHarness) => T): T {
   const prev = new Map(keys.map((k) => [k, g[k]]));
   const { ctx, draws, texts, fills } = makeRecordingContext();
   const handlers = new Map<string, (ev: unknown) => void>();
+  const size = {left:0,top:0,width:1376,height:768};
+  const captured = new Set<number>();
   const canvas = {
+    setPointerCapture:(id:number)=>captured.add(id),
+    hasPointerCapture:(id:number)=>captured.has(id),
+    releasePointerCapture:(id:number)=>captured.delete(id),
     width: 0,
     height: 0,
     style: { cursor: 'default' },
     getContext: () => ctx,
     getBoundingClientRect: () => ({
-      left: 0,
-      top: 0,
-      width: 1376,
-      height: 768,
+      ...size,
       right: 1376,
       bottom: 768,
     }),
@@ -223,7 +230,7 @@ function withStage<T>(run: (stage: StageHarness) => T): T {
     removeEventListener: () => {},
   } as unknown as HTMLCanvasElement;
 
-  g.window = { devicePixelRatio: 1, addEventListener: () => {}, removeEventListener: () => {} };
+  g.window = { devicePixelRatio: 1, addEventListener: (key:string,fn:()=>void) => handlers.set(key,fn), removeEventListener: () => {} };
   g.document = {
     hidden: false,
     createElement: () => ({ dataset:{}, width: 0, height: 0, getContext: () => makeRecordingContext().ctx }),
@@ -241,6 +248,10 @@ function withStage<T>(run: (stage: StageHarness) => T): T {
   const selected: string[] = [];
   const renderer = new StageRenderer(canvas, { onSelectBot: (id) => selected.push(id) });
   const stage: StageHarness = {
+    renderer,size,captured,
+    emit:(event,pointerId=1,x=0,y=0)=>handlers.get(event)?.({
+      pointerId,clientX:x+size.left,clientY:y+size.top,button:0,isPrimary:true,
+    }),
     draws,
     texts,
     fills,
@@ -784,3 +795,139 @@ describe('Sit sprites (item 245)', () => {
     });
   });
 });
+
+describe('Office canvas gesture ownership and pose tracking',()=>{
+  test('crossing a walker after focus cannot transfer capture or a delayed tap',()=>withStage(stage=>{
+    const snap=makeSnapshot(2);
+    const motion=stage.render(snap);
+    stage.renderer.setPageVisible(false);
+    startWalk(motion,'bot:b1',[211,315],[121,315]);
+    stage.renderer.setPageVisible(true);
+    stage.emit('focus');
+    stage.emit('pointerdown',3,173,280);
+    stage.emit('pointerdown',7,211,280);
+    stage.emit('pointerleave',7);
+    stage.emit('pointercancel',7);
+    stage.emit('pointerup',7);
+    assert.deepEqual([...stage.captured],[3]);
+    stage.draws.length=0;
+    stage.emit('pointermove',3,730,315);
+    const dragged=characterDraws(stage).at(-1)!;
+    assert.equal(dragged.src,IDLE('ddochi'));
+    assert.ok(dragged.bounds[0]<730 && dragged.bounds[2]>730);
+    stage.emit('pointerup',3,821,450);
+    stage.click(211,280);
+    assert.equal(stage.selected.length,0);
+    stage.emit('pointerdown',4,173,280);
+    stage.emit('pointerup',4,173,280);
+    stage.click(211,280);
+    assert.deepEqual(stage.selected,['b0']);
+  }));
+
+  test('blur, cancellation, lost capture and tab hiding release only the active gesture',()=>withStage(stage=>{
+    const snap=makeSnapshot(4);
+    const motion=stage.render(snap);
+    assert.ok(motion.dropOfficeBot(snap,'b1','tea'));
+    const before=motion.officeVisits;
+    for(const event of ['blur','pointercancel','lostpointercapture','hide']) {
+      stage.emit('pointerdown',1,173,280);
+      stage.emit('pointermove',1,730,315);
+      assert.ok(stage.captured.has(1));
+      stage.draws.length=0;
+      if(event==='hide'){
+        stage.renderer.setPageVisible(false);
+        stage.renderer.setPageVisible(true);
+      } else stage.emit(event);
+      stage.emit('pointerup',1,730,315);
+      assert.equal(stage.captured.size,0);
+      assert.equal(findDraw(stage,'ddochi').src,BACK('ddochi'));
+      assert.deepEqual(motion.officeVisits,before);
+    }
+  }));
+
+  test('read-only panel settles a visitor on its own chair without a document save',()=>withStage(stage=>{
+    const snap=makeSnapshot(1);
+    const motion=stage.render(snap);
+    assert.ok(motion.dropOfficeBot(snap,'b0','tea'));
+    stage.render(snap,{motion});
+    const [x,y]=motion.officeVisits[0].position;
+    stage.emit('pointerdown',8,x,y-30);
+    stage.emit('pointermove',8,821,450);
+    stage.draws.length=0;
+    stage.emit('pointerup',8,821,450);
+    assert.equal(motion.officeVisits.length,0);
+    assert.equal(findDraw(stage,'ddochi').src,BACK('ddochi'));
+    assert.ok(motion.layout.botDesks.get('b0')?.screen);
+  }));
+
+  test('speech and pointer use the same frame after scroll, resize, DPR change and resume',()=>withStage(stage=>{
+    const snap=makeSnapshot(1),motion=stage.render(snap);
+    motion.bubbles.push({id:42,anchorActorKey:'bot:b0',normalText:'Hello',redactedText:'Hello',
+      kind:'Normal',ttl:5,maxTtl:5,fallbackPos:[1200,700]});
+    for(const scale of [1,.5,1.25]) {
+      stage.renderer.setPageVisible(false);
+      Object.assign(stage.size,{left:130,top:-77,width:1376*scale,height:768*scale});
+      Object.assign(window,{devicePixelRatio:scale===1?1:2});
+      stage.draws.length=stage.texts.length=0;
+      stage.renderer.setPageVisible(true);
+      // The recorder transforms sprite pixels, but records fillText in CSS units.
+      const [l,t,r,b]=findDraw(stage,'ddochi').bounds.map(v=>v/window.devicePixelRatio);
+      const text=stage.texts.find(row=>row.text==='Hello')!;
+      assert.ok(text && Math.abs(text.x-(l+r)/2)<(r-l)/2+28 && Math.abs(text.y-t)<24);
+      stage.emit('click',1,(l+r)/2,(t+b)/2);
+      assert.equal(stage.selected.at(-1),'b0');
+      stage.selected.length=0;
+      if(scale===1)startWalk(motion,'bot:b0',[890,450],[990,450]);
+    }
+  }));
+});
+
+test('a working occupant uses the exchanged desktop while its previous owner is at coffee',()=>withStage(stage=>{
+  const snap=makeSnapshot(2);
+  const deskKeepsakes={b0:'duck',b1:'camera'} as const;
+  snap.bots.b1.status={kind:'Working',tool:'code'};
+  const motion=stage.render(snap,{deskKeepsakes});
+  const a=motion.layout.botDesks.get('b0')!,b=motion.layout.botDesks.get('b1')!;
+  const before=stage.renderer.deskDisplayForDetail('b0')!.items[0];
+  assert.ok(motion.dropOfficeBot(snap,'b0','tea'));
+  const customDeskPositions={b0:{x:b.x,y:b.y},b1:{x:a.x,y:a.y}};
+  const render=()=>stage.render(snap,{motion,deskKeepsakes,customDeskPositions});
+  render();
+  motion.deskMoves.step(8);
+  stage.draws.length=stage.fills.length=0;
+  render();
+  const item=stage.renderer.deskDisplayForDetail('b1')!.items[0];
+  assert.deepEqual([item.id,item.x,item.y],['camera',before.x,before.y]);
+  assert.equal(stage.renderer.deskDisplayForDetail('b0')!.items[0].id,'duck');
+  assert.equal(motion.officeVisits[0].botId,'b0');
+  const user=findDraw(stage,'cloud_ops');
+  assert.equal(user.src,BACK('cloud_ops'));
+  assert.ok(user.bounds[0]<a.x && user.bounds[2]>a.x);
+  assert.ok(stage.fills.some(color=>color==='#ffe4c4'||color==='#fff3d6'));
+  stage.click(a.x,a.y-35);
+  assert.deepEqual(stage.selected,['b1']);
+}));
+
+test('transparent walker margins and hidden furniture pixels do not steal another body',()=>withStage(()=>{
+  const body={x:173,y:313,flip:false,pivot:.5,fit:1,squash:1,turn:0};
+  const desk:ActorHit={botId:'seat',rect:[140,250,64,64],body};
+  const pixels=new Uint8ClampedArray(64*64*4);
+  pixels[(32*64+40)*4+3]=255;
+  const source=document.createElement('canvas');
+  const original=document.createElement;
+  Object.assign(document,{createElement:()=>({getContext:()=>({
+    drawImage:()=>{},getImageData:()=>({data:pixels}),
+  })})});
+  try {
+    const walker:ActorHit={botId:'walker',rect:[164,250,64,64],body:{...body,source}};
+    const label:ActorHit={botId:'walker',rect:[160,280,65,15]};
+    assert.equal(actorAt([desk,walker,label],172,282)?.botId,'seat');
+    walker.body!.flip=true;
+    assert.equal(actorAt([desk,walker,label],188,282)?.botId,'walker');
+    walker.body!.viewport={originX:0,originY:0,scale:1,designW:1376,designH:768};
+    walker.body!.y=290;
+    assert.equal(actorAt([desk,walker,label],188,282)?.botId,'seat');
+  } finally {
+    Object.assign(document,{createElement:original});
+  }
+}));

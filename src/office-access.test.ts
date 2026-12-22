@@ -3,7 +3,12 @@ import {getThemeConfig} from '../shared/assets-catalog.ts';
 import {StageLayout,MotionDirector} from '../shared/motion.ts';
 import {OwnerAvatarController} from '../shared/owner-avatar.ts';
 import {requestOfficeSeat,officeSeatChoices,takeOfficeHint,officeFacilityChoices,requestOfficeFacility} from '../shared/office-access.ts';
-import {createEmptySnapshot,type BotState} from './types.ts';
+import {OFFICE_ACTIVITIES} from '../shared/i18n-office-activities.ts';
+import {deskPreferencesAfterDrop} from '../shared/petal-seats.ts';
+import {buildDeskDisplays} from '../shared/desk-display.ts';
+import {petalMonitorStates} from '../shared/studio-screens.ts';
+import {decodeBotWorldContent,encodeBotWorldContent} from '../editor/doc-sync.ts';
+import {createEmptySnapshot,DEFAULT_BOTWORLD_DOCUMENT,type BotState} from './types.ts';
 const theme=getThemeConfig('startup_office');
 function fixture(){
  const s=createEmptySnapshot();
@@ -48,4 +53,45 @@ test('keyboard facilities respect an occupied station and never change active bo
  assert.equal(owner.facility,undefined);
  assert.equal(owner.roaming,true);
  assert.equal(s.bots.a.status.kind,'Working');
+});
+
+test('the picker allows an away exchange, rejects stale, occupied and meeting requests in every locale',()=>{
+  const s=fixture(),desks=StageLayout.fromSnapshot(s,theme).botDesks;
+  const visits=[{botId:'a',kind:'tea',phase:'action',time:2,progress:.2,position:theme.officeInteractions!.spots.tea.foot,heading:'Left'}] as const;
+  assert.equal(officeSeatChoices(theme,desks,'b',visits)[0].state,'exchange');
+  assert.equal(officeSeatChoices(theme,desks,'b',[{...visits[0],kind:'nap'}])[0].state,'occupied');
+  assert.equal(requestOfficeSeat(theme,desks,'b',0,false,visits),null);
+  assert.equal(requestOfficeSeat(theme,desks,'b',0,true,visits,['b']),null);
+  assert.equal(requestOfficeSeat(theme,desks,'b',0,true,visits,['a']),null);
+  assert.equal(requestOfficeSeat(theme,desks,'b',0,true,[]),null);
+  for (const locale of ['en','zh-CN','ko'] as const) {
+    const t=OFFICE_ACTIVITIES[locale].access;
+    assert.ok(t.exchange && t.swap && String(t.exchange)!==String(t.occupied));
+  }
+});
+
+test('saving one exchange keeps both desktop owners, keepsakes and monitors through a document reload',()=>{
+  const s=fixture();
+  s.runtime.connected=true;
+  const before=StageLayout.fromSnapshot(s,theme);
+  const placement=requestOfficeSeat(theme,before.botDesks,'b',0,true,[
+    {botId:'a',kind:'tea',phase:'action',time:2,progress:.2,position:theme.officeInteractions!.spots.tea.foot,heading:'Left'},
+  ])!;
+  assert.equal(placement.swap?.id,'a');
+  const prefs=deskPreferencesAfterDrop({},'b',placement.at,placement.clearOverride,placement.swap);
+  const saved=encodeBotWorldContent({...DEFAULT_BOTWORLD_DOCUMENT,customDeskPositions:prefs});
+  const after=StageLayout.fromSnapshot(s,theme,decodeBotWorldContent(saved).customDeskPositions);
+  const keeps={a:'duck',b:'camera'} as const;
+  const oldItems=buildDeskDisplays(theme,before,keeps,undefined);
+  const newItems=buildDeskDisplays(theme,after,keeps,undefined);
+  for (const [id,other] of [['a','b'],['b','a']] as const) {
+    const item=newItems.get(id)!.items[0];
+    const dest=oldItems.get(other)!.items[0];
+    assert.equal(item.id,keeps[id]);
+    assert.deepEqual([item.x,item.y],[dest.x,dest.y]);
+  }
+  assert.deepEqual(petalMonitorStates(after,s,0,true,[],new Set(['a'])).slice(0,2).map(m=>[m.seat,m.state]),
+    [['b','working'],['a','locked']]);
+  assert.deepEqual(petalMonitorStates(after,s,0,true).slice(0,2).map(m=>[m.seat,m.state]),
+    [['b','working'],['a','working']]);
 });

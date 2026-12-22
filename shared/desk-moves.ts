@@ -16,6 +16,12 @@ export class DeskMoveDirector {
   private active = new Map<string, Transition>();
 
   reset(): void { this.active.clear(); this.prior.clear(); }
+  cancelFor(id: string): void { this.active.delete(id); }
+  /** Already away from the desk: never spawn a second carrying animation at the old chair. */
+  rebindVisitor(id: string, pos: Point, custom: boolean): void {
+    this.cancelFor(id);
+    this.prior.set(id,{pos:{x:pos.x,y:pos.y},custom});
+  }
   get hasActive(): boolean { return this.active.size > 0; }
 
   reconcile(

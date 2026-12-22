@@ -17,10 +17,24 @@ export function speechLayout(
   return { lines, lineHeight, width: Math.ceil(width) + 10, height: lines.length * lineHeight + 4 };
 }
 
-/** Keep every candidate adjacent to this frame's sprite, even in a crowded scene.
- * Rectangles here use left, top, width, height in screen coordinates. */
+/** Use the current frame's CSS bounds, never a saved desk or the previous camera.
+ * Native 192px pets have ~36px transparent gutters. Allow for tilt and outlines. */
+export function speechBody([x,y,w,h]:Rect, custom:boolean):Rect {
+  const pad = custom ? .08 : .16;
+  const top = custom ? .08 : .025;
+  return [x+w*pad,y+h*top,w*(1-pad*2),h*(1-top)];
+}
+
+/** A visible foot at the top of the viewport does not make the head visible. */
+export function speechHeadVisible([x,y,w,h]:Rect,[vx,vy,vw,vh]:Rect):boolean {
+  return x+w>vx && x<vx+vw && y+h*.25>vy && y<vy+vh;
+}
+
+/** Place above the head or alongside its upper edge. Never jump down to the feet.
+ * Separate faces from furniture so a screen cannot push text across a neighbor. */
 export function placeSpeechBubble(
   sprite: Rect, width: number, height: number, viewport: Rect, obstacles: readonly Rect[],
+  bodies: readonly Rect[] = [],
 ): Rect {
   const [x, y, w, h] = sprite;
   const cx = x + w / 2;
@@ -33,20 +47,20 @@ export function placeSpeechBubble(
   let best: Rect = [0, 0, width, height];
   let lowest = Infinity;
   const candidates = [
-    [cx - width / 2, above], [cx - width + 6, above], [cx - 6, above],
-    [cx - width / 2, above - 14],
-    [left, y], [right, y], [left, y + (h - height) / 2], [right, y + (h - height) / 2],
-    [cx - width / 2, y + h + 3],
+    [cx - width / 2, above], [cx - width * .75, above], [cx - width * .25, above],
+    [cx - width + 6, above], [cx - 6, above],
+    [left, y-height/2], [right, y-height/2], [left, y], [right, y],
+    [left, y+h*.14], [right, y+h*.14],
   ];
   for (const [index, [px, py]] of candidates.entries()) {
     const bx = clamp(px, vx, vw - width);
     const by = clamp(py, vy, vh - height);
-    let cost = index;
-    for (const [ox, oy, ow, oh] of obstacles) {
-      const dx = Math.min(bx + width, ox + ow) - Math.max(bx, ox);
-      const dy = Math.min(by + height, oy + oh) - Math.max(by, oy);
-      if (dx > 0 && dy > 0) cost += dx * dy;
-    }
+    const overlap = ([ox, oy, ow, oh]:Rect) =>
+      Math.max(0, Math.min(bx + width, ox + ow) - Math.max(bx, ox)) *
+      Math.max(0, Math.min(by + height, oy + oh) - Math.max(by, oy));
+    let cost = index + overlap(sprite)*10000;
+    for (const body of bodies) cost += overlap(body)*1000;
+    for (const rect of obstacles) cost += overlap(rect);
     if (cost < lowest) {
       best = [bx, by, width, height];
       lowest = cost;
@@ -54,4 +68,15 @@ export function placeSpeechBubble(
     }
   }
   return best;
+}
+
+/** The tip stays on the near side even if the bubble shifts against the viewport. */
+export function speechTail([x,y,w,h]:Rect,[l,t,bw,bh]:Rect):[number,number,number,number] {
+  if (t+bh<=y) {
+    const tx=Math.max(l+5,Math.min(l+bw-5,x+w/2));
+    return [tx,t+bh,x+w/2,y];
+  }
+  const right=l>=x+w;
+  const ty=Math.max(t+4,Math.min(t+bh-4,y+h*.14));
+  return [right?l:l+bw,ty,right?x+w:x,Math.max(y,Math.min(y+h*.25,ty))];
 }

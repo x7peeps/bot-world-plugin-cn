@@ -36,3 +36,9 @@ export function clipPetalFurniture(ctx:CanvasRenderingContext2D, vt:ViewportTran
     ctx.clip('evenodd');
   }
 }
+
+/** Match the holes in clipPetalFurniture when picking an actor behind a desk. */
+export function behindPetalFurniture(footX:number,footY:number,x:number,y:number):boolean {
+  return masks.some(([left,top,right,front])=>footY<front && footY+24>=top &&
+    footX+68>=left && footX-68<=right && x>=left && x<right && y>=top && y<front);
+}

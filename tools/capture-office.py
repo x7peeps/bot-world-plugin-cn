@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright
 
 HOLIDAY_SCENES = {'christmas':'mixed', 'newYear':'mixed', 'lunarNewYear':'mixed', 'seollal':'mixed',
                   'holiday-hits':'baseline', 'holiday-brief':'dispatch', 'holiday-break':'concurrent'}
-SCENES = [*HOLIDAY_SCENES, 'i18n', 'heading', 'coffee-chat', 'walk-chat', 'mixed', 'breaks', 'sit', 'smoke', 'drink', 'phone', 'game', 'meeting', 'talk', 'dispatch', 'security', 'walking', 'drag', 'menu', 'names', 'monitors', 'fitness', 'concurrent', 'wave', 'lock']
+SCENES = [*HOLIDAY_SCENES, 'i18n', 'heading', 'coffee-chat', 'walk-chat', 'mixed', 'breaks', 'sit', 'smoke', 'drink', 'phone', 'game', 'meeting', 'talk', 'dispatch', 'security', 'walking', 'drag', 'menu', 'names', 'monitors', 'fitness', 'concurrent', 'wave', 'lock', 'drag-mouse', 'drag-touch', 'drag-swap']
 
 
 def exercise_menu(page, destination):
@@ -143,6 +143,131 @@ def detail(page, path, x, y, width, height, scale=3):
         canvas.evaluate("node => { node.style.transform=''; node.style.imageRendering='' }")
 
 
+def exercise_swap(page, destination):
+    before = page.evaluate('qaDrag()')
+    a = before['desk']
+    b = page.evaluate("qaDesk.state('qa-5').desk")
+    guest = next(v for v in before['visits'] if v['botId'] == 'qa-4')
+    assert guest['kind'] == 'sofa' and guest['phase'] == 'action'
+    page.locator('canvas').screenshot(path=destination / 'drag-swap-away.png')
+    page.mouse.move(b['x'], b['y']-35)
+    page.mouse.down()
+    page.mouse.move(a['x'], a['y']-35, steps=8)
+    page.mouse.up()
+    after = page.evaluate('qaDrag()')
+    assert after['desk']['slot'] == b['slot'], after
+    assert page.evaluate("qaDesk.state('qa-5').desk.slot") == a['slot']
+    for visit in before['visits']:
+        if visit['botId'] != 'qa-4':
+            assert visit in after['visits'], after
+    seated = page.evaluate('qaDrag(1200)')
+    assert seated['desk']['slot'] == b['slot'] and seated['screen'] == 'design', seated
+    for actor, desk in [(seated['actor'], b), (seated['neighbour'], a)]:
+        left, _, right, bottom = actor['box']
+        assert actor['src'].endswith('/sit-back.png') and left < desk['x'] < right, actor
+        assert abs(bottom-desk['y']) < 12, actor
+
+
+def exercise_drag(page, destination, scene):
+    # Chromium headless keeps background pages visible. Simulate the lifecycle
+    # events only, sending real mouse and multi-touch input through Chromium.
+    def sample(ticks=0):
+        return page.evaluate('n => qaDrag(n)', ticks)
+
+    def foreground():
+        # Entire patch lies under a painted furniture mask, away from walkers.
+        return page.evaluate("Array.from(document.querySelector('canvas').getContext('2d').getImageData(716,299,28,24).data)")
+
+    empty = foreground()
+    before = sample()
+    assert before['actor']['src'] == 'cost/sit-back.png' and before['screen']
+    page.evaluate("""() => {
+        window.dispatchEvent(new Event('blur'));
+        Object.defineProperty(document,'hidden',{configurable:true,value:true});
+        document.dispatchEvent(new Event('visibilitychange'));
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+        window.dispatchEvent(new Event('focus'));
+    }""")
+    back = sample()
+    assert back['visibility'] == [True, False] and back['visits'] == before['visits']
+    walkers = [v for v in back['visits'] if v['phase'] == 'outbound']
+    assert len(walkers) >= 2
+    elapsed = 0
+
+    def advance(ticks):
+        nonlocal elapsed
+        elapsed += ticks * .025
+        state = sample(ticks)
+        visits = {v['botId']: v for v in state['visits']}
+        for old in walkers:
+            now = visits[old['botId']]
+            assert now['kind'] == old['kind'] and now['phase'] == old['phase'], now
+            assert abs(now['time'] - old['time'] - elapsed) < .001, now
+            assert now['progress'] > old['progress'] and now['position'] != old['position'], now
+        return state
+
+    def held(ticks, point):
+        state = advance(ticks)
+        actor = state['actor']
+        assert state['dragging'] and state['dragging']['id'] == 'qa-4', state
+        assert actor['src'] == 'cost/idle.png' and actor['alpha'] > .95 and not state['screen'], actor
+        x, y, right, bottom = actor['box']
+        assert x < point[0] < right and y < point[1] < bottom, actor
+
+    touch = scene == 'drag-touch'
+    cdp = page.context.new_cdp_session(page)
+
+    def fingers(action, *points):
+        cdp.send('Input.dispatchTouchEvent', dict(type='touch' + action, touchPoints=[
+            dict(id=i+1, x=x, y=y) for i, (x, y) in enumerate(points)]))
+
+    def move(point, *others):
+        if touch:
+            fingers('Move', point, *others)
+        else:
+            page.mouse.move(*point, steps=4)
+        page.evaluate('() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(0))))')
+
+    desk = before['desk']
+    start = (desk['x'], desk['y']-35)
+    if touch:
+        fingers('Start', start)
+    else:
+        page.mouse.move(*start)
+        page.mouse.down()
+    x, y = walkers[0]['position']
+    crossing = (x, y-35)
+    move(crossing)
+    held(2, crossing)
+    # The second finger tries to grab a different walker. The first crosses
+    # an opaque foreground mask and remains there during repeated input updates.
+    x, y = sample()['visits'][1]['position']
+    if touch:
+        fingers('Start', crossing, (x, y-35))
+    covered = (730, 315)
+    move(covered, (x+60, y-35))
+    for _ in range(3):
+        page.wait_for_timeout(1050)
+        held(40, covered)
+        assert sum(abs(a-b) > 18 for a, b in zip(empty, foreground())) > 250
+    page.locator('canvas').screenshot(path=destination / f'{scene}-held.png')
+    floor = (821, 450)
+    move(floor, (x+60, y-35))
+    if touch:
+        fingers('End')
+    else:
+        page.mouse.up()
+    page.wait_for_function('() => !qaDrag().dragging', timeout=2500)
+    after = advance(1)
+    assert after['desk'] == desk and after['actor']['alpha'] > .95, after
+    seated = sample(320)
+    assert seated['desk'] == desk and seated['screen'] == before['screen'], seated
+    assert seated['actor']['src'] == before['actor']['src'], seated
+    assert page.evaluate("qaDesk.state('qa-4').chosen === null")
+    page.locator('canvas').screenshot(path=destination / f'{scene}-seated.png')
+
+
 def capture(page, url, destination, scene):
     query = dict(count={'heading': 1, 'coffee-chat': 10, 'walk-chat': 10, 'monitors': 8, 'wave': 11, 'concurrent': 13}.get(scene, 14), screens=1)
     scenario = HOLIDAY_SCENES.get(scene, scene)
@@ -253,6 +378,10 @@ def capture(page, url, destination, scene):
             window.handsMoved ||= hands !== first.hands;
             return window.screenMoved && window.handsMoved;
         }''', timeout=5000)
+    if scene == 'drag-swap':
+        exercise_swap(page, destination)
+    if scene in ('drag-mouse', 'drag-touch'):
+        exercise_drag(page, destination, scene)
     if scene == 'lock':
         # Capture the same physical monitor in all three states. Check actual
         # pixels as well as the drawn atlas so an opaque cover cannot mask a leak.
@@ -333,7 +462,7 @@ def main():
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             for scene in cfg.scenes or SCENES:
-                page = browser.new_page(viewport={'width': 1376, 'height': 768}, device_scale_factor=1)
+                page = browser.new_page(viewport={'width': 1376, 'height': 768}, device_scale_factor=1, has_touch=scene == 'drag-touch')
                 capture(page, url, cfg.destination, scene)
                 page.close()
             browser.close()

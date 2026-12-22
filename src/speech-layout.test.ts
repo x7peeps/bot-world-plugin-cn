@@ -1,5 +1,6 @@
 import { assert, describe, test } from 'orca/testing';
-import { speechFont, speechLayout, placeSpeechBubble } from '../shared/speech-layout.ts';
+import { createStageViewport, worldToScreen } from '../shared/camera.ts';
+import { speechBody, speechHeadVisible, speechTail, speechFont, speechLayout, placeSpeechBubble } from '../shared/speech-layout.ts';
 import type { Rect } from '../shared/motion.ts';
 
 describe('Compact speech follows the visible actor', () => {
@@ -36,5 +37,41 @@ describe('Compact speech follows the visible actor', () => {
     const actor: Rect = [378, 4, 40, 50];
     const [x, y, w, h] = placeSpeechBubble(actor, 100, 16, viewport, [actor]);
     assert.ok(x + w < actor[0] && x > 0 && y >= 3 && y + h <= 300);
+  });
+});
+
+describe('Speech stays attached during office transitions', () => {
+  test('moving anchors use current CSS coordinates after pan, zoom and panel resize', () => {
+    for (const [width,height,zoom,panX,panY,wx,wy] of [
+      [1376,768,1,0,0,172,396],
+      [440,350,1.8,-185,-102,452,302],
+      [960,540,2.4,209,80,901,512],
+      [520,340,1,0,0,812,160],
+    ]) {
+      const vp = createStageViewport(width,height,[1376,768]);
+      const [x,y] = worldToScreen(wx,wy,vp,{zoom,panX,panY});
+      const size = 66*zoom*vp.baseScale;
+      const body = speechBody([x-size/2,y-size*.9,size,size],false);
+      const view:Rect = [0,0,width,height];
+      const bubble = placeSpeechBubble(body,88,16,view,[body]);
+      assert.ok(speechHeadVisible(body,view));
+      assert.ok(Math.abs(bubble[0]+44-x)<.01);
+      assert.ok(Math.abs(bubble[1]+16+3-body[1])<.01);
+    }
+  });
+  test('a bank of screens above and a neighbor on the right leave a short left tail', () => {
+    const actor:Rect = [200,110,46,63];
+    const neighbor:Rect = [246,85,46,63];
+    const bubble = placeSpeechBubble(actor,90,16,[0,0,480,300],
+      [[20,50,400,60],[249,100,122,80]], [actor,neighbor]);
+    const [x,y,hx,hy] = speechTail(actor,bubble);
+    assert.equal(bubble[0]+bubble[2],197);
+    assert.ok(Math.hypot(x-hx,y-hy)<=5);
+    assert.ok(hy>=110 && hy<=126);
+  });
+  test('a scrolled-out head cannot leave a floating box over another row', () => {
+    const viewport:Rect = [0,0,440,220];
+    assert.ok(!speechHeadVisible([185,-38,40,54],viewport));
+    assert.ok(speechHeadVisible([185,8,40,54],viewport));
   });
 });
