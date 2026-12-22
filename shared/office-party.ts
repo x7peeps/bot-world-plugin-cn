@@ -1,6 +1,6 @@
 import type { BotState, WorldSnapshot } from '../src/types.ts';
 import type { OfficePoint } from './assets-catalog.ts';
-import { petalClosestFloor, petalWalkRoute } from './map-navigation.ts';
+import { petalClosestFloor, petalFloorSegmentClear, petalWalkRoute } from './map-navigation.ts';
 import { idleForOfficeBreak } from './office-breaks.ts';
 
 export { idleForOfficeBreak as isPartyIdle };
@@ -38,8 +38,29 @@ const BOARD:OfficePoint = [290,169];
 const SPEED = 0.235; // design pixels/ms
 const HOLD:Record<PartyKind,number> = {game:15000, meeting:13000, talk:14000, dispatch:10000, security:10000};
 
-// The strip in front of the board is wide and shallow. Use equal steps along
-// the perimeter so the left and right ends do not bunch up like a polar fan.
+// The board and bookcase end at y=168. The front planters begin at
+// y=203. Allow peers to overlap within this narrow aisle, never extend
+// the arc behind the host or push the last arrivals onto the desks.
+const BRIEF_CENTER:OfficePoint = [290,174];
+const BRIEF_RADIUS = 178;
+const BRIEF_DEPTH = 26;
+function briefingSpot(index:number,count:number):OfficePoint {
+  const [cx,cy]=BRIEF_CENTER;
+  if(count===1)return [cx,cy+BRIEF_DEPTH];
+  const left=Math.ceil(count/2);
+  const side=index<left?-1:1;
+  const slots=side<0?left:count-left;
+  const rank=side<0?left-index-1:index-left;
+  // Leave a sightline to the speaker. Space along X so a large group
+  // can crowd together without changing either end of the half ellipse.
+  const radius=Math.min(BRIEF_RADIUS,Math.max(80,16*count));
+  const t = slots === 1 ? (count === 2 ? 0.55 : 1) : rank / (slots-1);
+  const dx=44+(radius-44)*t;
+  const dy=BRIEF_DEPTH*Math.cos(t*Math.PI/2);
+  return [cx+side*dx,cy+dy];
+}
+
+// Ordinary meetings retain the original arrangement.
 function audience(index:number, count:number):OfficePoint {
   const w = Math.min(458, Math.max(140, count * 24));
   const h = 108;
@@ -52,9 +73,22 @@ function audience(index:number, count:number):OfficePoint {
 }
 
 type Route = { points:OfficePoint[]; ms:number };
-function route(start:OfficePoint,end:OfficePoint):Route|null {
-  const points = petalWalkRoute(petalClosestFloor(start),petalClosestFloor(end));
-  if (!points?.length) return null;
+function route(start:OfficePoint,end:OfficePoint,briefing:boolean):Route|null {
+  // The general floor graph also permits a walk behind the owner's desk.
+  // For board trips stay south of the wall, including on early dismissal.
+  const floor=(p:OfficePoint)=>petalClosestFloor(briefing && p[0]<=560 && p[1]<168?[p[0],174]:p);
+  const a=floor(start), b=floor(end);
+  // From the far side of the room, enter via the north aisle so the
+  // general router cannot take a shortcut behind the shelving.
+  const gate:OfficePoint=[586,180];
+  const needsGate=briefing && (a[1]<168 || b[1]<168);
+  const first=petalWalkRoute(a,needsGate?gate:b);
+  if(!first)return null;
+  const second=needsGate?petalWalkRoute(gate,b):[];
+  if(!second)return null;
+  const points=needsGate?[...first,...second.slice(1)]:first;
+  if (!points.length) return null;
+  if (briefing && points.some(([x,y])=>x<=560 && y<168)) return null;
   let length=0;
   for(let i=1;i<points.length;i++){
     length+=Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]);
@@ -100,18 +134,22 @@ export function createParty(input:Request):OfficeParty|null {
     const start=id===undefined?owner:origins.get(id);
     if(!start)return false;
     const home=id===undefined?owner:homes?.get(id)??start;
-    const out=route(start,destination);
+    if(briefing && (destination[1]<BRIEF_CENTER[1] || destination[1]>BRIEF_CENTER[1]+BRIEF_DEPTH ||
+      Math.abs(destination[0]-BRIEF_CENTER[0])>BRIEF_RADIUS ||
+      !petalFloorSegmentClear(destination,destination)))return false;
+    const out=route(start,destination,briefing);
     if(!out)return false;
     const back=home[0]===start[0] && home[1]===start[1]?
-      {points:out.points.slice().reverse(),ms:out.ms}:route(destination,home);
+      {points:out.points.slice().reverse(),ms:out.ms}:route(destination,home,briefing);
     if(!back)return false;
     members.push({id,out,back,home,face,delay});
     return true;
   };
-  const host:OfficePoint=kind==='game'?[1206,619]:kind==='talk'?[818,191]:BOARD;
+  const host:OfficePoint=kind==='game'?[1206,619]:kind==='talk'?[818,191]:briefing?BRIEF_CENTER:BOARD;
   if(!add(leaderId,host,kind==='game'?'Left':'Right',0))return null;
   for(const [i,guest] of guests.entries()){
-    const spot:OfficePoint=kind==='game'?[1163,619]:kind==='talk'?[875,191]:audience(i,guests.length);
+    const spot:OfficePoint=kind==='game'?[1163,619]:kind==='talk'?[875,191]:
+      briefing?briefingSpot(i,guests.length):audience(i,guests.length);
     if(!add(guest.id,spot,spot[0]>host[0]?'Left':'Right',70*(i%8)))return null;
   }
   const gather=Math.max(1,...members.map(m=>m.out.ms+m.delay));
@@ -126,7 +164,7 @@ export function createParty(input:Request):OfficeParty|null {
         // Interrupt from each participant's actual foot position, even mid-corridor.
         for(const m of members){
           const p=pose(m.out,t-nowMs-m.delay,m.face);
-          const back=route([p.footX,p.footY],m.home);
+          const back=route([p.footX,p.footY],m.home,briefing);
           if(back)m.back=back;
           m.delay=0;
         }
@@ -141,7 +179,8 @@ export function createParty(input:Request):OfficeParty|null {
         (t-holdAtMs)/HOLD[kind]:Math.max(0,t-nowMs)/gather;
       const frame:PartyFrame={kind,phase,progress,bots:new Map(),leaderId};
       for(const m of members){
-        const p=phase==='return'?pose(m.back,t-returnAt-m.delay,'Right'):pose(m.out,t-nowMs-m.delay,m.face);
+        const p=phase==='return'?pose(m.back,t-returnAt-m.delay,'Right')
+          :pose(m.out,phase==='hold'?m.out.ms:t-nowMs-m.delay,m.face);
         if(m.id===undefined)frame.owner=p;
         else frame.bots.set(m.id,p);
       }

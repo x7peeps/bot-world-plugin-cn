@@ -1747,7 +1747,10 @@ export class StageRenderer {
       const sprite = customAvatarUrl
         ? { spritePath: customAvatarUrl, fallbackSpritePath: null }
         : resolveActorSprite(charId, isSeated, towardMonitor);
-      const scale = studioPresentation ? OFFICE_MONITOR_SEAT_SCALE * (customAvatarUrl ? .92 : spec.scale)
+      // Ease the crowd into a compact formation without shrinking the host.
+      const inFan=guest && social?.leaderId && social.leaderId!==bot.id;
+      const fanMix=inFan?Math.max(0,Math.min(1,(244-guest.footY)/44)):0;
+      const scale = studioPresentation ? OFFICE_MONITOR_SEAT_SCALE * (customAvatarUrl ? .92 : spec.scale) * (1-.20*fanMix)
         : monitorSeat ? OFFICE_MONITOR_SEAT_SCALE * spec.scale
         : visit ? .82 * spec.scale : customAvatarUrl ? .92 : spec.scale;
       const natural = isSeated && studioPresentation ? studioSeatedPose(bot.id) : undefined;

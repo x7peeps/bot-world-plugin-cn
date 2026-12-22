@@ -48,14 +48,13 @@ test('both all-hands modes route every attendee around desks, keep the selected 
     assert.equal(hold.owner,undefined);
     assert.equal(hold.bots.size,20);
     assert.equal(hold.bots.get(leaderId)?.footX,290);
-    assert.equal(hold.bots.get(leaderId)?.footY,169);
-    assert.equal(new Set([...hold.bots.values()].map(p=>[p.footX,p.footY].join(','))).size,20);
+    assert.equal(hold.bots.get(leaderId)?.footY,174);
     const last=new Map(req.origins);
     for(let t=req.nowMs;t<30000;t+=40){
       const frame=party.sample(t);
       if(!frame)break;
       for(const [id,{footX:x,footY:y}] of frame.bots){
-        assert.ok(petalFloorSegmentClear([x,y],[x,y]));
+        assertBoardFloor(x,y);
         const [px,py]=last.get(id)!;
         assert.ok(Math.hypot(x-px,y-py)<10);
         last.set(id,[x,y]);
@@ -82,4 +81,82 @@ test('interrupting a walk returns from the actual current position without telep
     assert.equal(after.bots.get(id)?.footY,p.footY);
   }
   assert.equal(party.sample(3500),null);
+});
+
+function assertBoardFloor(x:number,y:number){
+  assert.ok(petalFloorSegmentClear([x,y],[x,y]),'foot must be on walkable floor');
+  // The painted north wall, noticeboard and shelving extend into the generic floor grid.
+  assert.ok(x>560 || y>=168,'keep clear of the back wall even during transit');
+}
+
+test('briefing fans face inward and fit the same floor strip at small and overflow headcounts',()=>{
+  for(const kind of ['security','dispatch'] as const){
+    for(const count of [2,3,4,14,20,48]){
+      const req=fixture(kind);
+      req.bots=req.bots.slice(0,count);
+      while(req.bots.length<count){
+        const id='extra-'+req.bots.length;
+        req.bots.push({...req.bots[0],id});
+        req.origins.set(id,[900,400]);
+      }
+      const leaderId=req.bots[count-1].id;
+      const party=createParty({...req,leaderId})!;
+      const frame=party.sample(party.holdAtMs)!;
+      const host=frame.bots.get(leaderId)!;
+      assert.equal(frame.bots.size,count);
+      assert.deepEqual([host.footX,host.footY],[290,174]);
+      const audience=[...frame.bots.values()].filter(p=>p!==host).sort((a,b)=>a.footX-b.footX);
+      for(const p of audience){
+        assertBoardFloor(p.footX,p.footY);
+        assert.ok(p.footX>=112 && p.footX<=468);
+        assert.ok(p.footY>=host.footY && p.footY<=200,'stay between the host and first-row planters');
+        assert.equal(p.moving,false);
+        if(p.footX!==host.footX)assert.equal(p.facing,p.footX<host.footX?'Right':'Left');
+      }
+      if(count===2)continue;
+      const left=audience.filter(p=>p.footX<host.footX);
+      const right=audience.filter(p=>p.footX>host.footX).reverse();
+      assert.equal(left.length+right.length,count-1);
+      assert.ok(Math.abs(left.length-right.length)<=1);
+      assert.ok(Math.abs(left[0].footX+right[0].footX-2*host.footX)<.01);
+      assert.ok(Math.abs(left[0].footY-right[0].footY)<.01);
+      // Crowding can overlap sprites. Only the direction of curvature matters.
+      for(const wing of [left,right]){
+        if(wing.length>1)assert.ok(wing[wing.length-1].footY>wing[0].footY);
+        for(let i=1;i<wing.length;i++)assert.ok(wing[i].footY>=wing[i-1].footY-.01);
+      }
+    }
+  }
+});
+
+test('briefings recall resting bots and return to desks on completion or early dismissal',()=>{
+  for(const kind of ['security','dispatch'] as const)for(const interrupt of [false,true]){
+    const req=fixture(kind);
+    req.bots=req.bots.slice(0,3);
+    req.origins.set('bot-2',[800,110]); // legal custom ground behind the owner's desk
+    const homes=new Map(req.origins);
+    req.origins.set('bot-0',[1124,718]); // sofa
+    req.origins.set('bot-1',[740,399]);  // bookshelf
+    const party=createParty({...req,homes,leaderId:'bot-0'})!;
+    const stop=req.nowMs+800;
+    assert.ok(stop<party.holdAtMs);
+    const last=new Map(req.origins);
+    for(let t=req.nowMs;t<30000;t+=40){
+      if(interrupt&&t===stop)party.finish(t);
+      const frame=party.sample(t);
+      if(!frame)break;
+      if(interrupt&&t>=stop)assert.equal(frame.phase,'return');
+      for(const [id,{footX:x,footY:y}] of frame.bots){
+        assertBoardFloor(x,y);
+        const [px,py]=last.get(id)!;
+        assert.ok(Math.hypot(x-px,y-py)<10,'no jump when changing direction');
+        last.set(id,[x,y]);
+      }
+    }
+    assert.equal(party.sample(30000),null);
+    for(const {id} of req.bots){
+      const [hx,hy]=homes.get(id)!,[x,y]=last.get(id)!;
+      assert.ok(Math.hypot(x-hx,y-hy)<10,'return to assigned seat, not break origin');
+    }
+  }
 });
