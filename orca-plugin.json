@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.2.1",
-  "description": "把 Orca 同事与子任务变成虚拟办公室。花瓣群桌增加键盘找设施和换工位，助手聚队后分流离场；桌面收藏与 RPG 装备分开记录、同款只摆一次。夜间保留蓝窗与暖灯，工作屏使用不含任务内容的预制动画；可选轻量设施声效，默认关闭。",
+  "version": "1.3.0",
+  "description": "把 Orca 同事与子任务变成虚拟办公室。1.3.0：工作 bot 的工位显示器按状态显示工作中/待机/需要你提示，工作员工加入敲键盘或握鼠标手部动画，选中/需要你/筛选/聚队改为贴合角色轮廓的身体描边并移除脚底蓝黄光圈；保留花瓣群桌键盘访问与换工位、助手聚队分流离场、桌面收藏与 RPG 装备分开记录且同款只摆一次、夜间蓝窗暖灯、预制工作屏与默认关闭的可选设施声效。",
   "license": "MIT",
   "author": {
     "name": "x7peeps",
@@ -20,7 +20,7 @@
       "path": "assets/showcase/petal-cluster-day.jpg",
       "theme": "dark",
       "alt": "Bot World 花瓣群桌白天场景：工作屏、桌面收藏与助手在工位间活动",
-      "caption": "1.2.1 花瓣群桌：键盘访问工位与设施，工作屏只播预制虚构动画"
+      "caption": "花瓣群桌：键盘访问工位与设施，工作屏只播预制虚构动画"
     },
     {
       "path": "assets/showcase/petal-cluster-night-rain.jpg",

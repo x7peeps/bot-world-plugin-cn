@@ -4,7 +4,7 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.2.1](https://img.shields.io/badge/version-1.2.1-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.3.0](https://img.shields.io/badge/version-1.3.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
 ![Bot World live preview](assets/showcase/preview.gif)
 
@@ -16,18 +16,21 @@
 
 1. **安装**：从 Orca 插件目录安装或本地加载：
    ```sh
-   orca plugin install ddochi-nyang/bot-world-plugin
+   orca plugin install x7peeps/bot-world-plugin-cn
    ```
    ```sh
-   git clone https://github.com/ddochi-nyang/bot-world-plugin.git && cd bot-world-plugin && orca plugin dev load .
+   git clone https://github.com/x7peeps/bot-world-plugin-cn.git && cd bot-world-plugin-cn && orca plugin dev load .
    ```
 2. **打开视图**：点击 Orca 状态栏中的 **Bot World**（侧边栏面板），或创建 **新文件 → 新 Bot World 看板 (`.botworld`)** 以获得全屏双栏舞台和 24 小时时间线。
 3. **立即预览**：在空工作区点击 **试用演示办公室**（或工具栏中的 **Demo**），无需任何 CLI 写入即可测试实时动画、RPG 道具、口袋宠物玩具、广播色度栏和创作者工作室。
+
+> 中文版提示：如果 Orca 插件目录仍显示旧版本，请在 Orca 中重新加载或重装本仓库（`x7peeps/bot-world-plugin-cn`），也可以用 `orca plugin dev load .` 本地加载；加载后插件版本应显示为 `1.3.0`。
 
 ## 功能亮点
 
 - **生动的虚拟办公室**
   - 初创办公室新增紧凑型「花瓣群桌」地图（14+6 席、20 屏），包含自然微歪的面向屏幕背坐姿态、14 种角色桌面小玩意、二维随机散布的等待助手、动画工作屏、六处活动设施，以及对位黄昏/夜景与仅限窗外的天气效果。
+  - 1.3.0：脚底蓝/黄状态圈改为贴合角色轮廓的身体描边（选中=蓝、需要你=黄、筛选/邻近/聚焦=相应柔光、聚队=薄荷绿描边，保留脚下柔和阴影）；花瓣群桌工位显示器随状态变化（工作中的 bot 播放预制工作屏、Idle 暗屏待机、NeedsOwner 琥珀提示，不含任务文本）；工作的 bot 与子助手显示敲键盘或握鼠标手部动画，reduced motion 或低帧率时变为静态手放桌上。
   - 1.2.1：花瓣群桌支持键盘（Tab/方向键/Enter/Esc）查看工位与设施、在 .botworld 编辑器换座（空位才接受、回原位恢复朝向）；助手只在查看时标识、聚队后分走廊依次离场；桌面收藏与 RPG 装备分开记录、同款只摆一件；工作屏只播预制虚构动画，夜间保留蓝窗并加局部暖灯；可选轻量设施声效，默认关闭。
   - 4 种主题（`Startup Office`、`Corporate Office`、`Cozy Cafe`、`Cyber Ops`），支持 `Auto`/`Day`/`Sunset`/`Night` 光照 (`A`) 和 `Rain`/`Snow`/`Starlight` 天气 (`W`)。
   - 零资源程序化 Web Audio 音景（`M`，默认关闭），支持拖拽自定义座位，以及半透明 `.botworld` 团队区域 (`Z`)。

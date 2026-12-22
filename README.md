@@ -4,7 +4,7 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.2.1](https://img.shields.io/badge/version-1.2.1-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.3.0](https://img.shields.io/badge/version-1.3.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
 ![Bot World live preview](assets/showcase/preview.gif)
 
@@ -14,18 +14,21 @@
 
 1. **Install** from the Orca catalog or load locally:
    ```sh
-   orca plugin install ddochi-nyang/bot-world-plugin
+   orca plugin install x7peeps/bot-world-plugin-cn
    ```
    ```sh
-   git clone https://github.com/ddochi-nyang/bot-world-plugin.git && cd bot-world-plugin && orca plugin dev load .
+   git clone https://github.com/x7peeps/bot-world-plugin-cn.git && cd bot-world-plugin-cn && orca plugin dev load .
    ```
 2. **Open a view**: Click **Bot World** in the Orca status bar (Sidebar Panel) or create **New File → New Bot World Board (`.botworld`)** for the full-screen 2-column stage and 24h timeline.
 3. **Preview instantly**: Click **Try Demo Office** on an empty workspace (or **Demo** in the toolbar) to test live animations, RPG props, Pocket Pet toys, Broadcast Chroma Bar, and Creator Studio with zero CLI writes.
+
+> Note (Chinese fork): if the Orca catalog still shows an older version, reload/reinstall this repository (`x7peeps/bot-world-plugin-cn`) or load it locally with `orca plugin dev load .`; the plugin version in Orca should show `1.3.0`.
 
 ## Highlights
 
 - **Living Virtual Office**
   - The Startup Office introduces the compact **Petal Cluster** map (14+6 seats, 20 screens), naturally tilted screen-facing sit-back sprites, 14 role-aware desk keepsakes, two-dimensionally scattered waiting assistants, animated work screens, six recreation facilities, and registered sunset/night lighting with window-only weather.
+  - v1.3.0: body outlines replace the floor blue/yellow status rings (selected = blue, Needs You = yellow, filter/nearby/spotlight = matching contour glow, crew family = mint outline; soft foot shadow kept); Petal workstation monitors follow live bot state (Working plays the pre-rendered work film, Idle dims to standby, Needs You shows an amber prompt, never task text); working bots and sub-assistants get typing or mouse desk-hand animations that become static hands under reduced motion or low frame rate.
   - v1.2.1: keyboard access (Tab / arrows / Enter / Esc) browses desks and facilities, with seat moves only in the `.botworld` editor (available seats only; returning home restores facing); assistants are identified only when viewed and leave through separate lanes; desk keepsakes and RPG equipment keep separate ledgers with matching items shown once; work screens play only fictional pre-rendered animations, nights keep blue windows with local warm lights; optional light facility sounds are off by default.
   - 4 themes (`Startup Office`, `Corporate Office`, `Cozy Cafe`, `Cyber Ops`) with `Auto`/`Day`/`Sunset`/`Night` lighting (`A`) and `Rain`/`Snow`/`Starlight` weather (`W`).
   - Zero-asset procedural Web Audio soundscape (`M`, off by default), drag-and-drop custom seating, and translucent `.botworld` Team Zones (`Z`).

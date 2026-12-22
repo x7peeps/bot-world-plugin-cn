@@ -28,6 +28,15 @@ describe('release version is the same everywhere', () => {
       `docs/REFERENCE.md release history has a v${version} entry`
     );
 
+    const changelog = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
+    assert.ok(changelog.includes(`## ${version} `), 'CHANGELOG.md has the manifest version section');
+    assert.ok(changelog.includes('## 1.2.1 ') && changelog.includes('## 1.2.0 '),
+      'CHANGELOG.md keeps 1.2.1 and 1.2.0 history');
+    const releaseNotesPath = path.join(ROOT, 'docs/releases', `${version}.md`);
+    assert.ok(fs.existsSync(releaseNotesPath), 'docs/releases/<version>.md exists');
+    const releaseNotes = fs.readFileSync(releaseNotesPath, 'utf8');
+    assert.ok(releaseNotes.includes(version), 'release notes name the manifest version');
+
     // 1.1.1 shipped with four tests still pinned to 1.1.0, so the suite was red on release.
     const pins = fs
       .readdirSync(path.join(ROOT, 'src'), { withFileTypes: true })
