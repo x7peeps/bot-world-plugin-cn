@@ -4,9 +4,9 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.6.3](https://img.shields.io/badge/version-1.6.3-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.6.4](https://img.shields.io/badge/version-1.6.4-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
-**1.6.3**：主人会出现在主直播窗和独立采集，可主动躺在沙发中央，刷新仍保留，起身才离开。可选 QQ 音乐歌词从唱片机上方飘出，两项桥接均默认关。见[版本说明](docs/releases/1.6.3.md)。
+**1.6.4**：主直播窗可用 WASD/方向键移动主人、点地面与设施、拖动可选 Token 用量牌。独立采集仍只读，桥接默认关闭。 [1.6.4](docs/releases/1.6.4.md).
 
 **直播模式**按需显示原工具栏，采集小菜单和私有控台彼此分开。见[直播说明](docs/live-office.md)和[长时采集手册](docs/live-office-24h.md)。
 

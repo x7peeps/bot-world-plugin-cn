@@ -2,6 +2,10 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.6.4 — 用量和直播互动 · Usage and live interactions · 사용량과 라이브 상호작용
+
+- 可选的 Token 用量牌、位置吸附与复位，主直播窗恢复键鼠互动。 / Optional token board with safe snapping and reset, and operator interactions in Live Mode. / 선택형 토큰 사용 표지와 안전한 이동·초기화, 라이브 모드 상호작용.
+
 ## 1.6.3 — 直播与隐私 · Live Mode and privacy · 라이브 모드와 개인정보
 
 - 可选本机伴随和 QQ 桥接默认关闭；只用显式回环地址和 Orca 插件专属加密凭据，移除旧文件扫描和私有曲库。 / Optional loopback bridges default to off and require explicit settings; companion credentials use Orca's own encrypted storage. / 로컬 브리지는 기본 꺼짐이며 주소를 직접 설정합니다. 도우미 자격 증명은 Orca가 암호화해 보관합니다。

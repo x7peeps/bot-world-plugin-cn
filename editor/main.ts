@@ -1,3 +1,4 @@
+import {liveOwnerControls} from '../shared/live-owner-controls.ts';
 import {LiveOwnerPublisher,projectLiveOwner} from '../shared/live-owner-pose.ts';
 import {OWNER_SOFA_SLOT,OwnerSofaPreference,ownerSofaFoot} from '../shared/owner-sofa-rest.ts';
 import {OWNER_SOFA_COPY} from '../shared/i18n-owner-sofa.ts';
@@ -416,6 +417,18 @@ function sampleLiveOwner(force=false){
   liveScene.setOwnerPose(pose);
   captureOwnerPublisher.sample(pose);
 }
+function moveTeamTokenBoard(point:readonly [number,number]|null){
+  if(isDemoMode()||replay.isReplay||isPetMode()||activeThemeId()!=='startup_office')return Promise.resolve(false);
+  return orca.plugin.request('botWorld.moveTokenBoard',{point}).catch(()=>false);
+}
+const liveOwnerInput=liveOwnerControls({
+  allowed:()=>!isDemoMode()&&!replay.isReplay&&!isPetMode()&&!theaterEngine.isActive(),
+  theme:()=>getThemeConfig(activeThemeId(),currentLocale()),
+  snapshot:()=>currentDisplayedSnapshot(),owner:ownerAvatar,motion:liveMotion,
+  update:()=>{syncOwnerRoamLoop();sampleLiveOwner(true);},
+  openSofa:()=>officeMap.openSofa(),sofaBusy:()=>ownerSofaPreference.saving,
+  endSofa:()=>void ownerSofaPreference.set(false).then(()=>renderUi()),
+});
 const captureMenu=new LiveCaptureMenu({
   status:async()=>{
     const status=await orca.plugin.request('botWorld.captureOutputStatus');
@@ -436,8 +449,8 @@ const captureMenu=new LiveCaptureMenu({
 },(locale,anchor)=>liveConsole.open(locale,anchor,false),open=>liveScene.setCaptureMenuOpen(open));
 const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),scene:projectOfficeForLive(state.payload.snapshot,{
   theme:activeThemeId(),atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
-  festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),
-})}),document.body,{toolbar,closeMenu:()=>captureMenu.close()});
+  festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:livePayload.tokenBoard,
+})}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),operator:{...liveOwnerInput,moveTokenBoard:moveTeamTokenBoard}});
 const liveOwnerObserver=setInterval(()=>{
   if(!document.hidden&&(liveScene.dialog.open||captureOwnerPublisher.active))sampleLiveOwner();
 },160);
@@ -945,6 +958,7 @@ function syncDeliverables(locale:UiLocale,redact:boolean,replaying:boolean,offic
 const qqMusicView=new QqMusicPanelPoll(()=>orca.plugin.request('botWorld.qqMusicStatus'),q=>renderer.setQqMusic(q));
 
 const renderer = new StageRenderer(canvasEl, {
+  onMoveTokenBoard:moveTeamTokenBoard,
   deliveryIds:()=>deliverables.ids,
   onDeliveryAnchors:(anchors)=>deliverables.anchors(anchors),
 
@@ -1825,6 +1839,7 @@ function syncOwnerRoamLoop(): void {
               ? (demoDeskKeepsakes=awardDeskKeepsakes(demoDeskKeepsakes,snap.bots)) : state.payload.deskKeepsakes,
             holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
             officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
+            tokenBoard:livePayload.tokenBoard,
             ownerAvatar: {
               roaming: ownerAvatar.roaming,
               x: ownerAvatar.x,
@@ -3052,6 +3067,7 @@ function renderStageFrame(
       rpgProfiles: activeRpgProfiles(),
       holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
       officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
+      tokenBoard:livePayload.tokenBoard,
       ownerAvatar: {
         roaming: ownerAvatar.roaming,
         x: ownerAvatar.x,

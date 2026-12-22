@@ -27,7 +27,7 @@ export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false):
     cue={kind:c.kind as ReplyKind,expiresAt:c.expiresAt,scope:c.scope as CaptureCue['scope']};
   }
   const visual=rehearsal?safeVisualState(v.visual):null;
-  return {version:1,locale,scene:safeOfficeScene(v.scene),feed,cue,rehearsal,...(visual?{visual}:{}),
+  return {version:1,locale,scene:safeOfficeScene(v.scene,now),feed,cue,rehearsal,...(visual?{visual}:{}),
     ...(Object.hasOwn(v,'qqMusic')?{qqMusic:safeQqMusic(v.qqMusic,now,rehearsal)}:{})};
 }
 export function publicHud(cue:CaptureCue,locale:UiLocale){

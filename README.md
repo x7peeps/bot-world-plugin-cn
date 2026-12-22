@@ -4,9 +4,9 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.6.3](https://img.shields.io/badge/version-1.6.3-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.6.4](https://img.shields.io/badge/version-1.6.4-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
-**1.6.3**: The owner appears in both live views and can stay on the center sofa cushion until they explicitly get up. Optional QQ Music lyrics drift above the turntable. The optional bridges ship off, with no bundled connections. [Release notes](docs/releases/1.6.3.md).
+**1.6.4**: Move the owner in Live Mode with WASD or arrows, click facilities, and optionally position a TokenTracker board on safe floor spots. Separate capture is still read-only. Optional bridges remain off by default. [1.6.4](docs/releases/1.6.4.md).
 
 **Live Mode** hides the original toolbar until needed, with a small capture menu and private console. [Live office guide](docs/live-office.md) · [24-hour setup guide](docs/live-office-24h.md).
 

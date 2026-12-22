@@ -30,5 +30,5 @@ test('quiet live toolbar preserves background recovery and the worker owner revo
  assert.doesNotMatch(scene,/document.hidden&&this.dialog.open\)this.mask\(\)/);
  assert.match(css,/\.bw-live-quiet-toolbar\{position:absolute;[^\n]*transform:translateY\(calc\(-100%/);
  assert.match(worker,/this.capturePanelId!==null&&ctx.panel.id!==this.capturePanelId/);
- for(const name of ['panel','editor'])assert.match(file(name+'/main.ts'),/document.body,\{toolbar,closeMenu:\(\)=>captureMenu.close\(\)\}/);
+ for(const name of ['panel','editor'])assert.match(file(name+'/main.ts'),/document.body,\{toolbar,closeMenu:\(\)=>captureMenu.close\(\),operator:/);
 });

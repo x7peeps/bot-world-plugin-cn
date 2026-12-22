@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.6.3`)
+# Bot World Technical Reference (`v1.6.4`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history.
 
@@ -14,6 +14,8 @@ Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, s
 | --- | --- | --- | --- | --- |
 | `localCompanionEnabled` / `localCompanionUrl` | boolean / string | literal IPv4 loopback HTTP | `false` / empty | Optional preview-only companion; encrypted plugin-owned credential, separately configured. |
 | `qqMusicBridgeEnabled` / `qqMusicBridgeUrl` | boolean / string | literal IPv4 loopback HTTP, fixed `/nowplaying` | `false` / empty | Optional read-only metadata; no filesystem or playback access. |
+| `showTokenUsageBoard` | boolean | true / false | false | Show the editable floor sign in the Petal office and the read-only projection in capture. |
+| `tokenUsageBridgeEnabled` / `tokenUsageBridgeUrl` | boolean / string | literal IPv4 HTTP loopback, fixed `/usage` | false / empty | Optional read-only aggregates, never files or account metadata. |
 | `defaultTheme` | `string` | `startup_office`, `corporate_office`, `cozy_cafe`, `cyber_ops` | `startup_office` | Default office canvas theme (`Startup Office`, `Corporate Office`, `Cozy Cafe`, or `Cyber Ops`). |
 | `redactMode` | `boolean` | `true` / `false` | `false` | Hide sensitive task titles, tool names, message bodies, and event summaries. |
 | `pollIntervalSec` | `integer` | `2` – `60` | `5` | Default status polling interval in seconds. |
@@ -203,9 +205,9 @@ orca plugin test . --json
 - [Visual rehearsal](live-office-hot-reload-plan.md): allowlisted PNG layers only; offscreen proof, operator confirmation, on-canvas receipt, and single manual rollback. No actual live deployment.
 - [QQ Music mirror](qq-music-mirror.md): read only, single bounded local source, no playback APIs, no internal song catalogue, stale and paused content excluded.
 
-## Release History (`v0.1.0` → `v1.6.3`)
+## Release History (`v0.1.0` → `v1.6.4`)
 
-- **`v1.6.3`**: [Owner sofa rest](releases/1.6.3.md).
+- **`v1.6.4`**: [Owner sofa rest](releases/1.6.4.md).
 - **`v1.6.2`**: [Original toolbar on demand and small capture menu](releases/1.6.2.md).
 - **`v1.6.1`**: [Local visual rehearsal candidate](releases/1.6.1.md).
 - **`v1.6.0`**: [Lounge record player](releases/1.6.0.md), private timed lyric preview and a muted capture projection.

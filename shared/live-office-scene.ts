@@ -14,6 +14,12 @@ import type {UiLocale} from '../src/types.ts';
 
 const fresh=()=>safeOfficeScene(null);
 type SceneEnvelope={scene:LiveOfficeScene;locale:UiLocale;qqMusic?:QqMusicDisplay};
+type LiveOperator={
+  moveTokenBoard?:(point:readonly [number,number]|null)=>boolean|Promise<boolean>;
+  floor?:(nx:number,ny:number)=>void;
+  key?:(key:string,down:boolean)=>boolean;
+  releaseKeys?:()=>void;
+};
 export type SceneReader=()=>Promise<SceneEnvelope>;
 
 /** A read-only canvas. Its renderer receives projected data, never the office's own snapshot or motions. */
@@ -24,8 +30,10 @@ export class LiveScenePainter{
   private observedHoliday:HolidayId|null=null;
   private readonly timer:ReturnType<typeof setInterval>;
   private active=true;
-  constructor(readonly canvas:HTMLCanvasElement,dedicatedOutput=false,privateRecovery=false){
-    this.stage=new StageRenderer(canvas,{onSelectBot:()=>{},readOnlyDisplay:!privateRecovery,captureOutput:dedicatedOutput?{width:CAPTURE_WIDTH,height:CAPTURE_HEIGHT,frameMs:CAPTURE_STEP_MS}:undefined});
+  constructor(readonly canvas:HTMLCanvasElement,dedicatedOutput=false,privateRecovery=false,operator?:LiveOperator){
+    this.stage=new StageRenderer(canvas,{onSelectBot:()=>{},readOnlyDisplay:!privateRecovery,liveOnlyControls:privateRecovery,
+      ...(operator&&privateRecovery&&!dedicatedOutput?{onMoveTokenBoard:operator.moveTokenBoard,onLiveFloorClick:operator.floor}:{}),
+      captureOutput:dedicatedOutput?{width:CAPTURE_WIDTH,height:CAPTURE_HEIGHT,frameMs:CAPTURE_STEP_MS}:undefined});
     this.timer=setInterval(()=>{
       // A quiet scene can receive 304 indefinitely, including across midnight.
       if(this.active&&this.scene&&this.observedHoliday!==currentHoliday(new Date()))this.render(this.scene.scene,this.scene.locale);
@@ -38,7 +46,7 @@ export class LiveScenePainter{
     this.motion.setLocale(locale);
     const {avatar,desk}=captureOwnerPresentation(clean.theme,locale,clean.owner,clean.ownerSofaRest,this.motion.elapsedSecs);
     this.stage.update({themeId:clean.theme,atmosphereMode:clean.atmosphere,weatherMode:clean.weather,
-      snapshot,ownerAvatar:avatar,projectedOwnerDesk:desk,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
+      snapshot,ownerAvatar:avatar,projectedOwnerDesk:desk,tokenBoard:clean.tokenBoard,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
       holiday:this.observedHoliday,christmasPaused:clean.festivePaused,christmasPreview:christmasPreviewSelected(),showZones:false,showCollabNetwork:false,bossRaidSuppressed:true});
   }
   setOwnerPose(owner:LiveOwnerPose|null){
@@ -55,7 +63,7 @@ export class LiveScenePainter{
   protect(){this.setActive(false);this.stage.clearRenderRecovery();}
   dispose(){clearInterval(this.timer);this.scene=null;this.active=false;this.stage.dispose();}
 }
-type OwnerSceneControls=Readonly<{toolbar:HTMLElement;closeMenu:()=>void}>;
+type OwnerSceneControls=Readonly<{toolbar:HTMLElement;closeMenu:()=>void;operator?:LiveOperator}>;
 /** Private operator view only. Leaving it does not touch the separate capture server. */
 export class OfficeLiveSceneOverlay{
   readonly dialog=document.createElement('dialog');
@@ -71,6 +79,7 @@ export class OfficeLiveSceneOverlay{
     if(!this.dialog.open)return;
     // This is the operator window, not the independent capture source.
     this.painter?.setActive(!document.hidden);
+    if(document.hidden)this.owner?.operator?.releaseKeys?.();
     if(!document.hidden)void this.sync();
   };
   constructor(private readonly read:SceneReader,attach:HTMLElement,private readonly owner?:OwnerSceneControls){
@@ -78,16 +87,28 @@ export class OfficeLiveSceneOverlay{
     this.dialog.setAttribute('aria-label',LIVE_COPY['zh-CN'].live);
     this.dialog.tabIndex=-1;
     this.canvas.setAttribute('aria-hidden','true');
+    if(owner?.operator){
+      this.canvas.classList.add('bw-live-operator-canvas');this.canvas.tabIndex=0;
+      this.canvas.removeAttribute('aria-hidden');this.canvas.setAttribute('role','region');
+    }
     this.dialog.append(this.canvas);
     this.drawer=owner?new QuietLiveToolbar(this.dialog,owner.toolbar):null;
     this.dialog.addEventListener('cancel',ev=>{ev.preventDefault();this.close();});
     this.dialog.addEventListener('keydown',ev=>{
       ev.stopPropagation();
-      if(ev.key==='Escape'&&!ev.defaultPrevented){ev.preventDefault();this.close();}
+      if(ev.key==='Escape'&&!ev.defaultPrevented){ev.preventDefault();this.close();return;}
+      this.handleOperatorKey(ev,true);
     });
+    this.dialog.addEventListener('keyup',ev=>{ev.stopPropagation();this.handleOperatorKey(ev,false);});
+    this.dialog.addEventListener('focusout',()=>this.owner?.operator?.releaseKeys?.());
     this.dialog.addEventListener('close',()=>{if(!this.dialog.open)this.cleanup();});
     document.addEventListener('visibilitychange',this.visibility);
     attach.append(this.dialog);
+  }
+  private handleOperatorKey(e:KeyboardEvent,down:boolean){
+    if(!e.isTrusted||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||document.hidden||
+      e.target instanceof Element&&e.target.closest('button,input,textarea,select,[contenteditable=true],[role=menu]'))return;
+    if(this.owner?.operator?.key?.(e.key,down))e.preventDefault();
   }
   toggle(locale:UiLocale,anchor:HTMLElement|null=null){
     if(this.dialog.open){this.close();return;}
@@ -97,15 +118,16 @@ export class OfficeLiveSceneOverlay{
     if(this.dialog.open)return;
     this.locale=locale;this.anchor=anchor;this.generation++;this.reading=false;
     this.owner?.closeMenu();
-    this.dialog.showModal();this.repaintCopy();this.dialog.focus({preventScroll:true});
+    this.dialog.showModal();this.repaintCopy();(this.owner?.operator?this.canvas:this.dialog).focus({preventScroll:true});
     this.drawer?.mount(locale);
-    this.painter=new LiveScenePainter(this.canvas,false,true);this.painter.render(fresh(),locale);
+    this.painter=new LiveScenePainter(this.canvas,false,true,this.owner?.operator);this.painter.render(fresh(),locale);
     if(document.hidden)this.painter.setActive(false);
     void this.sync();
     this.loop=setInterval(()=>void this.sync(),2000);
   }
   private repaintCopy(){
     this.dialog.setAttribute('aria-label',LIVE_COPY[this.locale].live);
+    if(this.owner?.operator)this.canvas.setAttribute('aria-label',LIVE_COPY[this.locale].mapInput);
     this.drawer?.setLocale(this.locale);
     if(this.anchor)paintLiveOfficeButton(this.anchor,this.locale,this.dialog.open);
   }
@@ -136,7 +158,7 @@ export class OfficeLiveSceneOverlay{
     this.generation++;
     if(this.loop)clearInterval(this.loop);this.loop=null;
     this.painter?.dispose();this.painter=null;
-    this.owner?.closeMenu();this.drawer?.unmount();
+    this.owner?.operator?.releaseKeys?.();this.owner?.closeMenu();this.drawer?.unmount();
     if(this.anchor)paintLiveOfficeButton(this.anchor,this.locale,false);
     this.anchor=null;
   }

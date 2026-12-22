@@ -1,3 +1,5 @@
+import {TokenUsageBridge} from './token-usage-bridge.ts';
+import {TOKEN_BOARD_DEFAULT,TOKEN_BOARD_STORE,exactTokenBoard,tokenBoardPoint,type TokenBoardDisplay} from '../shared/token-board.ts';
 import {ConfiguredLocalServices} from './configured-local-services.ts';
 import {LiveOwnerChannel} from '../shared/live-owner-pose.ts';
 import {DEFAULT_OWNER_SOFA_SETTING,nextOwnerSofaSetting,readOwnerSofaSetting} from '../shared/owner-sofa-rest.ts';
@@ -717,6 +719,9 @@ export class BotWorldWorkerController {
   private readonly gitRepoRegistry: GitRepoRegistry;
   private readonly deliverables: BotDeliverableStore;
   private captureOutput:LiveOutputServer|null=null;
+  private tokenPoint:readonly [number,number]=TOKEN_BOARD_DEFAULT;
+  private tokenPositionQueue:Promise<unknown>=Promise.resolve();
+  private readonly tokenUsage=new TokenUsageBridge(()=>{if(!this.disposed)this.postStateUpdated();});
   private readonly captureOwner=new LiveOwnerChannel();
   private ownerSofa=DEFAULT_OWNER_SOFA_SETTING;
   private ownerSofaQueue:Promise<void>=Promise.resolve();
@@ -868,6 +873,8 @@ export class BotWorldWorkerController {
 
     try{this.ownerSofa=readOwnerSofaSetting(await this.orca.storage.get(OWNER_SOFA_STORAGE_KEY));}
     catch{this.ownerSofa=DEFAULT_OWNER_SOFA_SETTING;}
+    try{this.tokenPoint=tokenBoardPoint(await this.orca.storage.get(TOKEN_BOARD_STORE));}
+    catch{this.tokenPoint=TOKEN_BOARD_DEFAULT;}
     const storedTimeline = await this.orca.storage.get(STORAGE_TIMELINE_KEY);
     const initNowMs = Date.now();
     this.timeline = TimelineBuffer.hydrate(storedTimeline, initNowMs);
@@ -944,7 +951,7 @@ export class BotWorldWorkerController {
     let language: LanguageSetting = 'auto';
     try {
       const all = await this.orca.settings.get();
-      this.integrations.configure(all);
+      this.integrations.configure(all);this.tokenUsage.configure(all);
       if (all && typeof all === 'object') {
         if (isValidThemeId(all.defaultTheme)) {
           defaultTheme = all.defaultTheme;
@@ -979,7 +986,7 @@ export class BotWorldWorkerController {
         language = normalizeLanguageSetting(all.language);
       }
     } catch {
-      this.integrations.configure(null);
+      this.integrations.configure(null);this.tokenUsage.configure(null);
       // Fallback to defaults if settings cannot be read
     }
     return {
@@ -1023,7 +1030,7 @@ export class BotWorldWorkerController {
     });
     const payload: BotWorldStatePayload = {
       snapshot: safeSnapshot,
-      ownerSofaRest:this.ownerSofa,
+      ownerSofaRest:this.ownerSofa,tokenBoard:this.currentTokenBoard(),
       ownerContacts: redact ? [] : ownerContacts(this.session.snapshot, this.acceptedContacts, this.contactHistory),
       events: [],
       keyframes: [],
@@ -1838,17 +1845,38 @@ export class BotWorldWorkerController {
     finally{if(this.localRosterInFlight===job)this.localRosterInFlight=null;}
   }
 
+  private currentTokenBoard():TokenBoardDisplay|null{
+    if(!this.tokenUsage.shown||this.prefs.activeTheme!=='startup_office')return null;
+    const readout=this.tokenUsage.snapshot();
+    return {point:this.tokenPoint,...(readout?{readout}:{})};
+  }
+
   private currentLiveProjection(){
     return {locale:this.currentLocale(),qqMusic:this.integrations.music(),scene:projectOfficeForLive(this.session.snapshot,{
       theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
       festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
-      owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),
+      owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard:this.currentTokenBoard(),
     })};
   }
 
   private registerHandlers(): void {
     this.disposables.push(
       this.orca.panels.handle('botWorld.liveOfficeScene',()=>this.currentLiveProjection()),
+      this.orca.panels.handle('botWorld.moveTokenBoard',(input,ctx)=>{
+        if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted||!this.tokenUsage.shown||this.prefs.activeTheme!=='startup_office'||
+          !input||Object.keys(input).length!==1||!Object.hasOwn(input,'point'))return false;
+        const next=input.point===null?TOKEN_BOARD_DEFAULT:exactTokenBoard(input.point);
+        if(!next)return false;
+        const write=this.tokenPositionQueue.then(async()=>{
+          if(this.disposed||ctx.signal?.aborted||!this.tokenUsage.shown||this.prefs.activeTheme!=='startup_office')return false;
+          if(this.tokenPoint[0]===next[0]&&this.tokenPoint[1]===next[1])return true;
+          try{await this.orca.storage.set(TOKEN_BOARD_STORE,[next[0],next[1]]);}
+          catch{return false;}
+          this.tokenPoint=next;this.postStateUpdated();return true;
+        });
+        this.tokenPositionQueue=write.then(()=>{},()=>{});
+        return write;
+      }),
       this.orca.panels.handle('botWorld.setOwnerSofaRest',(input,ctx)=>{
         if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted||!input||
           typeof input.resting!=='boolean'||Object.keys(input).length!==1)
@@ -2857,7 +2885,7 @@ export class BotWorldWorkerController {
   dispose(): void {
     this.disposed = true;
     this.deliverables.clear();
-    this.integrations.dispose();this.captureOutput?.dispose();this.captureOutput=null;this.captureCue=null;this.capturePanelId=null;this.captureOwner.clear();
+    this.integrations.dispose();this.tokenUsage.dispose();this.captureOutput?.dispose();this.captureOutput=null;this.captureCue=null;this.capturePanelId=null;this.captureOwner.clear();
     this.localDeliverableRoster=null;
     if (this.pollTimer) {
       clearTimeout(this.pollTimer);

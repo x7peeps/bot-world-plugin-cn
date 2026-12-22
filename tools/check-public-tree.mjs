@@ -6,7 +6,7 @@ import {readFileSync,readdirSync,statSync} from 'node:fs';
 import {join,relative,resolve} from 'node:path';
 const archive=process.argv[2]===undefined?null:resolve(process.argv[2]),root=archive??process.cwd();
 const textRules=[
- ['operator bridge URL',new RegExp('127\\.0\\.0\\.1:(?:'+[18_765,18_789,8_771].join('|')+')\\b','iu')],
+ ['operator bridge URL',new RegExp('127\\.0\\.0\\.1:(?:'+[18_765,18_789,18_791,8_771].join('|')+')\\b','iu')],
  ['cross-bot secret path',new RegExp(['bot','12'].join('-')+'.{0,30}'+['local','token'].join('_'),'iu')],
  ['operator token literal path',new RegExp(['runtime','local'+'_token'].join('/'),'iu')],
  ['operator home',new RegExp('/Users/'+['pwnda','zhang'].join(''),'iu')],
@@ -35,7 +35,8 @@ for(const path of ['orca-plugin.json','README.md','README.zh-CN.md','README.ko.m
  if(!s.includes(manifest.version))issues.push([path,'version mismatch']);
  if(/local candidate|本地候选|로컬 후보/iu.test(s))issues.push([path,'non-release label']);
 }
-for(const key of ['localCompanionEnabled','qqMusicBridgeEnabled','localCompanionUrl','qqMusicBridgeUrl']){
+if(manifest.contributes.settings.find(x=>x.key==='showTokenUsageBoard')?.default!==false)issues.push(['orca-plugin.json','unexpected token board default']);
+for(const key of ['localCompanionEnabled','qqMusicBridgeEnabled','tokenUsageBridgeEnabled','localCompanionUrl','qqMusicBridgeUrl','tokenUsageBridgeUrl']){
  const expected=key.endsWith('Enabled')?false:'';
  if(manifest.contributes.settings.find(x=>x.key===key)?.default!==expected)issues.push(['orca-plugin.json','unexpected bridge defaults']);
 }

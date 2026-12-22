@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.6.3",
-  "description": "像素办公室展示 Orca 同事和子助手、工作屏、活动与节日。1.6.3 增加主人长躺、匿名直播角色同步和可选 QQ 音乐字幕。桌面产物按名单只读；可手动启动独立回环采集，伴随服务和 QQ 桥接默认关闭。支持简体中文、英语和韩语。 / A pixel office for Orca coworkers and helpers, with desk activity, shared breaks and holidays. 1.6.3 adds persistent owner sofa rest, anonymous owner mirroring in Live Mode and optional QQ Music captions. The local deliverable viewer is read-only; clean loopback capture starts manually, and optional bridges are off by default. English, Simplified Chinese and Korean. / 작업 화면, 공동 휴식, 기념일을 담은 Orca 픽셀 오피스입니다. 1.6.3은 소유자의 소파 휴식, 라이브 장면의 익명 동기화, 선택형 QQ 뮤직 자막을 추가합니다. 로컬 산출물은 읽기 전용입니다. 루프백 캡처는 수동으로 시작하며 선택형 브리지는 기본 꺼짐입니다. 영어, 중국어 간체, 한국어를 지원합니다.",
+  "version": "1.6.4",
+  "description": "像素办公室展示 Orca 同事和子助手、工作屏、活动与节日。1.6.4 增加主人长躺、匿名直播角色同步和可选 QQ 音乐字幕。桌面产物按名单只读；可手动启动独立回环采集，伴随服务和 QQ 桥接默认关闭。支持简体中文、英语和韩语。 / A pixel office for Orca coworkers and helpers, with desk activity, shared breaks and holidays. 1.6.4 adds persistent owner sofa rest, anonymous owner mirroring in Live Mode and optional QQ Music captions. The local deliverable viewer is read-only; clean loopback capture starts manually, and optional bridges are off by default. English, Simplified Chinese and Korean. / 작업 화면, 공동 휴식, 기념일을 담은 Orca 픽셀 오피스입니다. 1.6.4은 소유자의 소파 휴식, 라이브 장면의 익명 동기화, 선택형 QQ 뮤직 자막을 추가합니다. 로컬 산출물은 읽기 전용입니다. 루프백 캡처는 수동으로 시작하며 선택형 브리지는 기본 꺼짐입니다. 영어, 중국어 간체, 한국어를 지원합니다.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",
@@ -140,6 +140,27 @@
       }
     ],
     "settings": [
+      {
+        "key": "showTokenUsageBoard",
+        "title": "显示 Token 用量牌 / Show token usage board / 토큰 사용 표지 표시",
+        "type": "boolean",
+        "default": false,
+        "description": "默认隐藏。开启后可在花瓣办公室拖动或复位电子牌。 / Hidden by default. Drag or reset the board in the Petal office after enabling it. / 기본으로 숨기며 켜면 꽃잎 사무실에서 이동하거나 초기화할 수 있습니다."
+      },
+      {
+        "key": "tokenUsageBridgeEnabled",
+        "title": "启用 TokenTracker 只读桥 / Enable read-only TokenTracker bridge / TokenTracker 읽기 전용 브리지 켜기",
+        "type": "boolean",
+        "default": false,
+        "description": "默认关闭。启用后今日和累计用量可进入办公室采集。 / Off by default. When enabled the office capture can show daily and total usage. / 기본 꺼짐입니다. 켜면 사무실 캡처에 오늘과 누적 사용량이 표시됩니다."
+      },
+      {
+        "key": "tokenUsageBridgeUrl",
+        "title": "TokenTracker 只读环回地址 / TokenTracker read-only loopback URL / TokenTracker 읽기 전용 루프백 주소",
+        "type": "string",
+        "default": "",
+        "description": "只接受显式的 http://127.0.0.1:端口/usage。不读文件。 / Only an explicit http://127.0.0.1:PORT/usage URL. No files are read. / http://127.0.0.1:포트/usage 주소만 허용하며 파일을 읽지 않습니다."
+      },
       {
         "key": "localCompanionEnabled",
         "title": "启用本机直播伴随服务 / Enable local live companion / 로컬 방송 도우미 켜기",

@@ -1,0 +1,55 @@
+import {assert,test} from 'orca/testing';
+import {decodeTokenUsage,TokenUsageBridge,TOKEN_USAGE_PERIOD_MS,readTokenUsage} from './token-usage-bridge.ts';
+import {safeUsageReadout,tokenBoardDisplay} from '../shared/token-board.ts';
+import {safeCaptureState} from '../shared/live-output-state.ts';
+const local='http://127.0.0.1:29835/usage';
+const now=Date.parse('2026-12-23T23:58:00+08:00');
+const fixture={ok:true,date:'2026-12-23',today:{tokens:0,conversations:['PRIVATE']},
+ total:{tokens:9876543210,costUsd:123.9,conversationIds:'PRIVATE'},last7d:{tokens:989},dataThrough:'2026-12-23',
+ timezone:'Asia/Shanghai',source:'TokenTracker',updatedAt:new Date(now).toISOString(),reason:null};
+const spin=()=>new Promise<void>(ok=>setImmediate(ok));
+const json=(p:unknown)=>new Response(JSON.stringify(p),{headers:{'content-type':'application/json'}});
+const valid={showTokenUsageBoard:true,tokenUsageBridgeEnabled:true,tokenUsageBridgeUrl:local};
+test('genuine zero, optional USD, old coverage and local-day boundaries are checked without disclosing details',()=>{
+ const aggregate=decodeTokenUsage(fixture,now);
+ assert.deepEqual(aggregate,{today:0,total:9876543210,costUsd:123.9,asOf:now,date:'2026-12-23',through:'2026-12-23',timezone:'Asia/Shanghai'});
+ assert.doesNotMatch(JSON.stringify(aggregate),/PRIVATE|conversations|last7d/);
+ assert.equal(decodeTokenUsage({...fixture,today:{}},now),null);
+ assert.equal(decodeTokenUsage({...fixture,ok:false},now),null);
+ assert.equal(decodeTokenUsage({...fixture,timezone:'Bad/Zone'},now),null);
+ assert.equal(decodeTokenUsage({...fixture,dataThrough:'2026-12-27'},now),null);
+ assert.ok(decodeTokenUsage({...fixture,dataThrough:'2026-12-22'},now));
+ assert.equal(decodeTokenUsage(fixture,now+121000),null);
+ assert.equal(safeUsageReadout(aggregate,now+121000),null);
+ const capture=safeCaptureState({scene:{theme:'startup_office',tokenBoard:{point:[649,730],readout:aggregate},private:'DO_NOT_PROJECT'}},now);
+ assert.equal(capture.scene.tokenBoard?.readout?.today,0);
+ assert.equal(tokenBoardDisplay({point:[649,730],readout:aggregate},now+121000)?.readout,undefined);
+ assert.equal(safeCaptureState({scene:{theme:'cozy_cafe',tokenBoard:{point:[649,730],readout:aggregate}}},now).scene.tokenBoard,undefined);
+});
+test('disabled or unconfigured fetches are zero; enabled fetches are coalesced to 45 seconds and clear after outage',async()=>{
+ let ms=now,calls=0,changes=0,payload:unknown=fixture;
+ const m=new TokenUsageBridge(()=>changes++,async(url,init)=>{
+  calls++;assert.equal(url,local);assert.equal(init.method,'GET');assert.equal(init.credentials,'omit');
+  assert.equal(init.redirect,'error');assert.equal(new Headers(init.headers).has('X-Local-Token'),false);return json(payload);
+ },()=>ms);
+ for(const s of [null,{...valid,showTokenUsageBoard:false},{...valid,tokenUsageBridgeEnabled:false},
+     {...valid,tokenUsageBridgeUrl:'file:///example/usage.json'},{...valid,tokenUsageBridgeUrl:'https://example.org/usage'}]){
+  m.configure(s);assert.equal(m.snapshot(),null);await spin();
+ }
+ assert.equal(calls,0);
+ m.configure(valid);assert.equal(m.snapshot(),null);m.snapshot();await spin();
+ assert.equal(m.snapshot()?.today,0);assert.equal(calls,1);assert.equal(changes,1);
+ ms+=TOKEN_USAGE_PERIOD_MS-1;m.snapshot();await spin();assert.equal(calls,1);
+ ms+=2;payload={ok:false,reason:'tokentracker_unavailable'};m.snapshot();await spin();
+ assert.equal(m.snapshot(),null);assert.equal(calls,2);
+ m.dispose();ms+=200000;m.snapshot();await spin();assert.equal(calls,2);
+});
+test('the optional usage bridge rejects redirects, different local routes, external targets and oversized input',async()=>{
+ const signal=new AbortController().signal;
+ for(const url of ['http://127.0.0.1:29835/danmu','http://127.0.0.1:29835/usage?x=test','http://127.0.0.1:29835//usage','http://127.0.0.1:29835/%75sage','http://localhost:29835/usage','http://127.0.0.1:18767/usage']){
+  assert.equal(await readTokenUsage(url,signal,async()=>{throw Error('must not request');}),null);
+ }
+ assert.equal(await readTokenUsage(local,signal,async()=>Response.redirect('https://example.org')),null);
+ assert.equal(await readTokenUsage(local,signal,async()=>json({content:'x'.repeat(5000)})),null);
+ assert.equal((await readTokenUsage(local,signal,async()=>json(fixture)) as typeof fixture).source,'TokenTracker');
+});

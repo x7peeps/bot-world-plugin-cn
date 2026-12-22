@@ -19,3 +19,11 @@ Enter your own HTTP `http://127.0.0.1:PORT/nowplaying` endpoint and enable the Q
 Schema: `{ "ok": true, "source": "ax", "playing": true, "updatedAt": "<ISO-8601 with timezone>", "title": "<current track>", "artist": "<artist or empty>", "lyricsCurrentLine": null, "reason": null }`. Use `playing:false` and `reason:"qqmusic_paused"` for pause, or `reason:"qqmusic_not_running"` for exit. An absent/invalid lyric stays absent. The plugin neither starts nor controls QQ, nor reads music or uploads text.
 
 中文：只使用你提供的只读环回桥接。需要在直播画面显示歌名或单行歌词时才启用，暂停/离开即清掉旧词。한국어: 읽기 전용 브리지 주소를 직접 제공한 경우에만 곡과 가사를 표시하며, 일시 정지나 연결 해제 시 이전 내용을 지웁니다.
+
+## Optional TokenTracker usage board
+
+In Orca’s Bot World settings, **Show token usage board** adds the sign left of the tree, even without a connection. To show usage, separately enable **TokenTracker read-only bridge** and enter your own `http://127.0.0.1:PORT/usage` URL. Both switches default to off and the address is blank. The plugin has no file or upstream-account fallback. It issues a bounded JSON-only GET at most once every 45 seconds while shown and in use. There is no discovery, redirect, request credential, write operation, service start or external request.
+
+The expected response is `{ok,source:"TokenTracker",date:"YYYY-MM-DD",dataThrough:"YYYY-MM-DD",timezone:"Area/City",updatedAt:"ISO8601",reason:null,today:{tokens},total:{tokens,costUsd?}}`. A real zero appears as zero; absent, invalid, disconnected or new-local-day data does not become a zero. An older coverage date or a reading older than ten minutes is dimmed. Total USD is shown only when provided. The board and capture receive bounded daily and total values, the optional USD total and timestamps; no project, model, task, accounts or conversation details enter the scene. Enabling it before starting capture intentionally shares these aggregates on the office canvas.
+
+Drag the board by its brass grip or body on the ordinary map or in the operator’s Live Mode. Nearby marked floor positions snap into place; an invalid drop keeps the old position. Click the small curved-arrow corner to reset. The position persists locally. The independent capture source mirrors only the last saved point, with no grip, reset control or pointer/keyboard interaction.

@@ -50,6 +50,7 @@ declare module 'orca' {
     'botWorld.captureOutputStop': {input?:undefined;output:CaptureOutputStatus};
     'botWorld.captureRehearsalCue': {input:{kind:ReplyKind|null};output:boolean};
     'botWorld.liveOfficeScene': {input?:undefined;output:{scene:LiveOfficeScene;locale:UiLocale;qqMusic?:QqMusicDisplay}};
+    'botWorld.moveTokenBoard':{input:{point:readonly [number,number]|null};output:boolean};
     'botWorld.setOwnerSofaRest': {input:{resting:boolean};output:OwnerSofaSetting};
     'botWorld.qqMusicStatus': {input?:undefined;output:QqMusicDisplay};
 

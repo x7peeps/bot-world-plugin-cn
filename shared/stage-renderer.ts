@@ -1,3 +1,6 @@
+import {tokenBoardDisplay,snapTokenBoard,type TokenBoardDisplay} from './token-board.ts';
+import {paintTokenBoard,tokenBoardPart} from './token-board-paint.ts';
+import {TOKEN_BOARD_COPY} from './i18n-token-board.ts';
 import {sampleLiveOwnerWalk} from './live-owner-pose.ts';
 import {paintOwnerSofaRest} from './owner-sofa-paint.ts';
 import {OfficeRenderRecovery,type OfficeFault} from './office-render-recovery.ts';
@@ -309,6 +312,7 @@ export type StageRenderInput = {
   ownerAvatar?: StageOwnerAvatarInput | null;
   /** Only the anonymous live plane may supply a projected desk action. */
   projectedOwnerDesk?:OwnerDeskAction;
+  tokenBoard?:TokenBoardDisplay|null;
   motion: MotionDirector;
   replay?: ReplayController | null;
   locale?: UiLocale;
@@ -366,6 +370,12 @@ export class StageRenderer {
   private readonly onHoverBot?: (botId: string | null) => void;
   private readonly onMoveBot?: (botId: string, pos: DeskCoordinate, clearOverride?: boolean, swap?: DeskPlacement['swap']) => void;
   private readonly onCameraChange?: () => void;
+  private readonly tokenBoardMove?: (point:readonly [number,number]|null)=>boolean|Promise<boolean>;
+  private readonly liveFloorClick?: (x:number,y:number)=>void;
+  private readonly liveOnlyControls:boolean;
+  private boardDrag:{pointerId:number;part:'grab'|'reset';startX:number;startY:number;dx:number;dy:number;
+    raw:readonly [number,number];snap:readonly [number,number]|null;moving:boolean}|null=null;
+  private boardPending:readonly [number,number]|null=null;
   private readonly onDoubleClickFloor?: (normX: number, normY: number) => void;
   private readonly onStrikeBoss?: () => void;
   private readonly deliveryIds?:()=>ReadonlySet<string>;
@@ -425,6 +435,9 @@ export class StageRenderer {
     canvas: HTMLCanvasElement,
     options: {
       onRecordPlayer?:()=>void;
+      onMoveTokenBoard?:(point:readonly [number,number]|null)=>boolean|Promise<boolean>;
+      onLiveFloorClick?:(x:number,y:number)=>void;
+      liveOnlyControls?:boolean;
       readOnlyDisplay?:boolean;
       onSelectBot: (botId: string) => void;
       onHoverBot?: (botId: string | null) => void;
@@ -445,6 +458,9 @@ export class StageRenderer {
       ()=>this.repairOfficeFrame(),()=>this.active&&this.pageVisible&&!this.destroyed);
     canvas.addEventListener('contextlost',this.handleContextLoss);
     canvas.addEventListener('contextrestored',this.handleContextRestore);
+    this.tokenBoardMove=options.onMoveTokenBoard;
+    this.liveFloorClick=options.onLiveFloorClick;
+    this.liveOnlyControls=options.liveOnlyControls===true;
     this.onSelectBot = options.onSelectBot;
     this.onRecordPlayer=options.onRecordPlayer;
     this.onHoverBot = options.onHoverBot;
@@ -457,16 +473,18 @@ export class StageRenderer {
     this.camera = options.camera ?? new CameraController();
 
     this.previousTouchAction = canvas.style.touchAction;
-    canvas.style.touchAction = 'none';
-    canvas.addEventListener('lostpointercapture', this.handlePointerCancel);
-    this.canvas.addEventListener('click', this.handleClick);
-    this.canvas.addEventListener('dblclick', this.handleDoubleClick);
-    this.canvas.addEventListener('pointerdown', this.handlePointerDown);
-    this.canvas.addEventListener('pointermove', this.handlePointerMove);
-    this.canvas.addEventListener('pointerup', this.handlePointerUp);
-    this.canvas.addEventListener('pointercancel', this.handlePointerCancel);
-    this.canvas.addEventListener('pointerleave', this.handlePointerLeave);
-    this.canvas.addEventListener('wheel', this.handleWheel, { passive: false });
+    if(!options.readOnlyDisplay&&!options.captureOutput){
+      canvas.style.touchAction = 'none';
+      canvas.addEventListener('lostpointercapture', this.handlePointerCancel);
+      this.canvas.addEventListener('click', this.handleClick);
+      this.canvas.addEventListener('dblclick', this.handleDoubleClick);
+      this.canvas.addEventListener('pointerdown', this.handlePointerDown);
+      this.canvas.addEventListener('pointermove', this.handlePointerMove);
+      this.canvas.addEventListener('pointerup', this.handlePointerUp);
+      this.canvas.addEventListener('pointercancel', this.handlePointerCancel);
+      this.canvas.addEventListener('pointerleave', this.handlePointerLeave);
+      this.canvas.addEventListener('wheel', this.handleWheel, { passive: false });
+    }
 
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver((entries) => {
@@ -1102,6 +1120,41 @@ export class StageRenderer {
     ];
   }
 
+  private currentBoard(){
+    const input=this.lastInput;
+    return input?.themeId==='startup_office'&&!input?.customBackground&&!input?.replay?.isReplay&&
+      !input?.timelapseActive&&!input?.gitTheater?.isActive()?tokenBoardDisplay(input.tokenBoard,Date.now()):null;
+  }
+  private boardPoint(ev:MouseEvent):readonly [number,number]|null{
+    const norm=this.screenClientToNormalized(ev.clientX,ev.clientY),v=this.lastViewport;
+    return norm&&v?[norm[0]*v.designW,norm[1]*v.designH]:null;
+  }
+  private moveBoardGesture(ev:PointerEvent){
+    const d=this.boardDrag,point=this.boardPoint(ev);
+    if(!d||d.pointerId!==ev.pointerId||!point)return;
+    d.moving||=Math.hypot(ev.clientX-d.startX,ev.clientY-d.startY)>4;
+    if(d.moving&&d.part==='grab'){
+      d.raw=[point[0]+d.dx,point[1]+d.dy];d.snap=snapTokenBoard(d.raw);this.renderNow();
+    }
+  }
+  private finishBoardGesture(ev:PointerEvent){
+    const d=this.boardDrag;if(!d||d.pointerId!==ev.pointerId)return false;
+    this.moveBoardGesture(ev);
+    const board=this.currentBoard(),point=this.boardPoint(ev);
+    const reset=!!board&&d.part==='reset'&&!d.moving&&!!point&&tokenBoardPart(board.point,point)==='reset';
+    const moved=d.part==='grab'&&d.moving&&d.snap!==null;
+    this.boardDrag=null;this.suppressNextClick=true;this.releaseCapture(d.pointerId);
+    this.canvas.style.cursor='default';
+    if(this.tokenBoardMove&&board&&(reset||moved)){
+      const selected=reset?null:d.snap;
+      this.boardPending=selected;
+      void Promise.resolve(this.tokenBoardMove(selected)).catch(()=>false).finally(()=>{
+        if(this.boardPending===selected){this.boardPending=null;this.renderNow();}
+      });
+    }
+    this.renderNow();return true;
+  }
+
   private readonly handleDoubleClick = (ev: MouseEvent): void => {
     if (!this.onDoubleClickFloor || !this.lastInput?.ownerAvatar?.roaming) return;
     const norm = this.screenClientToNormalized(ev.clientX, ev.clientY);
@@ -1119,6 +1172,14 @@ export class StageRenderer {
       return;
     }
     const live = this.lastInput;
+    const board=this.currentBoard(),at=this.boardPoint(ev);
+    if(board&&at&&tokenBoardPart(board.point,at))return;
+    if(this.liveOnlyControls){
+      if(ev.isTrusted&&this.liveFloorClick&&live&&at&&this.lastViewport&&
+          at[0]>=0&&at[0]<=this.lastViewport.designW&&at[1]>=0&&at[1]<=this.lastViewport.designH)
+        this.liveFloorClick(at[0]/this.lastViewport.designW,at[1]/this.lastViewport.designH);
+      return;
+    }
     if(ev.isTrusted&&this.onRecordPlayer&&live&&this.allowsStudioDeskProps(live)&&!live.redactMode&&
       !live.customBackground&&!live.replay?.isReplay&&!live.timelapseActive&&!live.gitTheater?.isActive()){
       const n=this.screenClientToNormalized(ev.clientX,ev.clientY);
@@ -1157,6 +1218,17 @@ export class StageRenderer {
         !this.active || !this.pageVisible || ev.isPrimary === false) return;
     this.suppressNextClick = false;
     this.pressedBot = undefined;
+    if(ev.isTrusted&&this.tokenBoardMove&&!this.boardDrag&&!this.boardPending){
+      const board=this.currentBoard(),p=this.boardPoint(ev),part=board&&p?tokenBoardPart(board.point,p):null;
+      if(board&&p&&part){
+        this.boardDrag={pointerId:ev.pointerId,part,startX:ev.clientX,startY:ev.clientY,
+          dx:board.point[0]-p[0],dy:board.point[1]-p[1],raw:board.point,snap:board.point,moving:false};
+        this.canvas.style.cursor=part==='grab'?'grabbing':'pointer';
+        try{this.canvas.setPointerCapture?.(ev.pointerId);}catch{}
+        return;
+      }
+    }
+    if(this.boardDrag||this.liveOnlyControls)return;
     if (this.hitTestBoss(ev.clientX, ev.clientY) && this.onStrikeBoss) {
       return;
     }
@@ -1216,6 +1288,17 @@ export class StageRenderer {
   }
 
   private readonly handlePointerMove = (ev: PointerEvent): void => {
+    if(this.boardDrag){this.moveBoardGesture(ev);return;}
+    if(this.tokenBoardMove){
+      const board=this.currentBoard(),p=this.boardPoint(ev),part=board&&p?tokenBoardPart(board.point,p):null;
+      if(part){
+        this.canvas.style.cursor=part==='reset'?'pointer':'grab';
+        this.canvas.title=TOKEN_BOARD_COPY[this.lastInput?.locale??'en'][part==='grab'?'move':'reset'];return;
+      }
+      this.canvas.removeAttribute('title');
+    }
+    if(this.liveOnlyControls){this.canvas.style.cursor='pointer';return;}
+
     if ((this.dragCandidate && ev.pointerId !== this.dragCandidate.pointerId) ||
         (this.panDrag && ev.pointerId !== this.panDrag.pointerId)) return;
     if (this.dragCandidate) {
@@ -1283,7 +1366,8 @@ export class StageRenderer {
   }
 
   private abortGesture():void {
-    const gesture = this.dragCandidate ?? this.panDrag;
+    const gesture = this.boardDrag ?? this.dragCandidate ?? this.panDrag;
+    this.boardDrag=null;
     this.pressedBot = undefined;
     if (!gesture) return;
     this.dragCandidate = null;
@@ -1300,6 +1384,7 @@ export class StageRenderer {
   };
 
   private readonly handlePointerUp = (ev: PointerEvent): void => {
+    if(this.finishBoardGesture(ev)||this.liveOnlyControls)return;
     if (this.panDrag?.pointerId === ev.pointerId) {
       this.suppressNextClick = this.panDrag.moved;
       this.panDrag = null;
@@ -1344,7 +1429,7 @@ export class StageRenderer {
   };
 
   private readonly handlePointerCancel = (ev: PointerEvent): void => {
-    if ((this.dragCandidate ?? this.panDrag)?.pointerId !== ev.pointerId) return;
+    if ((this.boardDrag ?? this.dragCandidate ?? this.panDrag)?.pointerId !== ev.pointerId) return;
     this.handleBlur();
   };
 
@@ -1357,7 +1442,7 @@ export class StageRenderer {
   }
 
   private readonly handlePointerLeave = (ev: PointerEvent): void => {
-    const gesture = this.dragCandidate ?? this.panDrag;
+    const gesture = this.boardDrag ?? this.dragCandidate ?? this.panDrag;
     if (gesture) {
       if (gesture.pointerId !== ev.pointerId || this.canvas.hasPointerCapture?.(ev.pointerId)) return;
       this.handlePointerCancel(ev);
@@ -2363,6 +2448,17 @@ export class StageRenderer {
       paintPetalMonitors(ctx, petalMonitorStates(layout, snapshot, 0, true,[],undefined,longSleep), vt, cssW, cssH);
     }
     paintBreak('below');
+    const displayBoard=this.currentBoard();
+    if(displayBoard){
+      ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
+      const drag=this.boardDrag?.moving&&this.boardDrag.part==='grab'?this.boardDrag:null;
+      const raw=drag?.snap??drag?.raw;
+      const inFrame=raw&&raw[0]>42&&raw[0]<theme.designSize[0]-42&&raw[1]>60&&raw[1]<theme.designSize[1]-5;
+      if(drag&&inFrame)paintTokenBoard(ctx,{...displayBoard,point:raw},atmospherePhase,locale,Date.now(),elapsedSecs,reducedPetal,true,drag.snap?'valid':'invalid');
+      else if(!drag)paintTokenBoard(ctx,this.boardPending?{...displayBoard,point:this.boardPending}:displayBoard,
+        atmospherePhase,locale,Date.now(),elapsedSecs,reducedPetal,!!this.tokenBoardMove&&!this.captureOutput);
+      ctx.restore();
+    }
     drawDisplayShelves();
     drawOrnaments(false);
     this.studioAssistantHoverBoxes=crewInk;
