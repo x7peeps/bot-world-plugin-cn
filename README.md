@@ -40,6 +40,8 @@ The Petal office has frosted arches, footprints, a lit tree, Santa hats and occa
 
 The doorway no longer admits helpers from completed or retained records. At most two live helpers are shown per coworker. Actual departures take turns; an unreachable exit fades locally without stopping any worker.
 
+The native preview console verifies two-step local replies, authorized test reviews, muted track selection and stop, and Dalu WAV validation. It never posts to the platform, plays audio or records.
+
 ## 1.5.0 · Live Mode
 
 Next to OBS, Live Mode shows only the anonymous office, with no task details, speech or deliverables. Exit blacks it out first. The original OBS pet bar and B shortcut are unchanged. Use the separate Live Office Scene or its own capture window when supported, not the entire Orca window. The private console stays disconnected until a local adapter is verified. [Usage and safety](docs/live-office.md) · [1.5.0 notes](docs/releases/1.5.0.md)

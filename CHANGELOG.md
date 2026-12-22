@@ -32,6 +32,10 @@
 - Fixed doorway ghost helpers. Completed records do not spawn actors, complete pages reconcile missing records, and each coworker can show two helpers. Doorway traffic is single-file. Confirmed live waiting workers are kept.
 - 완료된 기록으로 도우미가 출입구에 쌓이는 문제를 수정했습니다. 동료당 최대 두 명을 표시하고 한 명씩 출입합니다. 실제 대기 중인 도우미는 유지합니다.
 
+- 1.6 已实测本机两步确认：测试回复、指定 QA 审合、授权曲目静音选播和停止，以及已确认短答的大鹿 WAV 验证。无平台发送、无音频播放、无录像。
+- The native preview console verifies two-step local replies, authorized test reviews, muted track selection and stop, and Dalu WAV validation. It never posts to the platform, plays audio or records.
+- 네이티브 미리보기에서 두 단계의 로컬 답변, 지정된 테스트 검토, 음소거 곡 선택·중지 및 다루 WAV 검증을 지원합니다. 플랫폼 전송, 음성 재생, 녹화는 하지 않습니다.
+
 ## 1.5.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
 
 - OBS 旁新增纯办公室直播画面，隐藏名字、任务、气泡和产物；退出先遮黑。保留原 OBS/B。弹幕控台独立、未接入时不读不发。

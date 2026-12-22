@@ -16,7 +16,8 @@ const browserMedia:Media={create:b=>URL.createObjectURL(b),revoke:u=>URL.revokeO
 /** Local, validated Wave only. No synthesis endpoint, network navigation, media capture or playback queue. */
 export class LiveLocalAudio implements LiveVoiceBridge{
   private pending:AbortController|null=null;
-  constructor(private readonly source:LocalWaveSource,private readonly media:Media=browserMedia){}
+  constructor(private readonly source:LocalWaveSource,private readonly media:Media=browserMedia,
+    private readonly duckPrivateMusic?:()=>()=>void){}
   stop(){this.pending?.abort();this.pending=null;}
   async playApproved(body:string,signal:AbortSignal):Promise<boolean>{
     const template=matchApprovedVoice(body);
@@ -28,6 +29,7 @@ export class LiveLocalAudio implements LiveVoiceBridge{
       if(!wave||combined.aborted||this.media.hidden()||!isDaluWav(wave))return false;
       const buffer=new ArrayBuffer(wave.byteLength);new Uint8Array(buffer).set(wave);
       const url=this.media.create(new Blob([buffer],{type:'audio/wav'}));
+      const restore=this.duckPrivateMusic?.();
       try{
         const element=this.media.audio();
         return await new Promise<boolean>(resolve=>{
@@ -47,7 +49,7 @@ export class LiveLocalAudio implements LiveVoiceBridge{
           element.src=url;
           try{void element.play().catch(cancel);}catch{cancel();}
         });
-      }finally{this.media.revoke(url);}
+      }finally{restore?.();this.media.revoke(url);}
     }catch{return false;}
     finally{if(this.pending===c)this.pending=null;}
   }

@@ -124,7 +124,9 @@ export class CompanionManualControls{
     for(const track of this.tracks){const item=element('option',track.title);item.value=track.id;select.append(item);}
     select.value=this.track;
     const one=this.makeButton(c.musicSelect,'music-preview',()=>({op:'prepare',value:{kind:'music',action:'play_2better',trackId:select.value}}),!this.track);
-    select.addEventListener('change',e=>{if(e.isTrusted){this.track=select.value;one.disabled=this.inProgress||!select.value;}});
+    // A selection is only an editable local draft. The preview and final
+    // confirmation buttons still require separate trusted user gestures.
+    select.addEventListener('change',()=>{this.track=select.value;one.disabled=this.inProgress||!select.value;});
     field.append(select);
     const stop=this.makeButton(c.musicStop,'music-stop',()=>({op:'prepare',value:{kind:'music',action:'stop'}}));
     this.root.append(element('h4',c.musicTitle),field,one,stop,status);
