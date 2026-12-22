@@ -1,3 +1,4 @@
+import {fitnessEquipment} from './facility-seats.ts';
 import type { OfficeInteractions, OfficePoint as Point } from './assets-catalog.ts';
 import type { OfficeBreakVisual } from './office-breaks.ts';
 
@@ -17,12 +18,16 @@ export function pedalAt(t:number, side:number): Point {
 type Limb = readonly [Point,Point,Point];
 type Pose = { hip:Point; neck:Point; turn:number; arms:Limb[]; legs:Limb[]; equipment:'bike'|'mat'|'weights' };
 
+export function fitnessPhase(kind:OfficeBreakVisual['kind'],time:number,slot:number,reduced:boolean){
+  return reduced?0:time+((kind==='cycle'||kind==='dumbbell'||kind==='yoga'||kind==='stretch') ? .47*slot : 0);
+}
 export function fitnessPose(a:OfficeBreakVisual,g:OfficeInteractions,reduced:boolean):Pose|undefined {
   if(a.phase!=='action'||(a.manual&&(a.cargoProgress??0)<1))return;
-  const t = reduced ? 0 : a.time+(a.kind==='dumbbell' ? .47*(a.slot??0) : 0);
+  const t = fitnessPhase(a.kind,a.time,a.slot??0,reduced);
   const arms:Limb[]=[],legs:Limb[]=[];
   if(a.kind==='cycle'){
-    const base=g.spots.cycle.prop;
+    const base=fitnessEquipment('cycle',g,a.slot??0);
+    if(!base)return;
     const hip=add(base,bikeSaddle);
     const turn=.15+.056*Math.sin(2*cadence*t);
     const neck=add(hip,[24*Math.sin(turn),-24*Math.cos(turn)]);

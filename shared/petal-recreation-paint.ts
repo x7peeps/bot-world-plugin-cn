@@ -1,4 +1,5 @@
-import { bikeCrank, bikeGrips, bikeSaddle, cadence, pedalAt } from './fitness-motion.ts';
+import {facilitySeats,fitnessEquipment} from './facility-seats.ts';
+import { bikeCrank, bikeGrips, bikeSaddle, cadence, pedalAt, fitnessPhase } from './fitness-motion.ts';
 import type { OfficeInteractions, OfficePoint } from './assets-catalog.ts';
 import { activityProgress } from './office-break-effects.ts';
 import type { OfficeBreakVisual } from './office-breaks.ts';
@@ -84,7 +85,28 @@ export function paintPetalFacilities(
 ):void {
   const at=(k:PetalFacility)=>active.filter(a=>a.kind===k&&a.phase==='action');
   const cycles=at('cycle').filter(a=>!a.manual||(a.cargoProgress??0)>=1), games=at('arcade');
-  spinBike(c,geometry.spots.cycle.prop,reduced?0:cycles[0]?.time??0,cycles.length>0,night);
+  for(const [index] of facilitySeats('cycle',geometry).entries()){
+    const base=fitnessEquipment('cycle',geometry,index);
+    if(!base)continue;
+    const rider=cycles.find(a=>(a.slot??0)===index);
+    spinBike(c,base,fitnessPhase('cycle',rider?.time??0,index,reduced),!!rider,night);
+  }
+  for(const type of ['yoga','stretch'] as const){
+    for(const [[x,y],slot] of facilitySeats(type,geometry).map((p,i)=>[p,i] as const)){
+      // Each station gets its own woven pad insert inside the painted big mat.
+      box(c,x-19,y-13,38,19,4,night?'#26352e':'#617168');
+      c.beginPath();c.roundRect(x-18,y-12,36,16,4);c.strokeStyle=night?'#a18d54':'#c0b082';c.lineWidth=.75;c.stroke();
+      for(const offset of [-11,11])line(c,[[x+offset,y-10],[x+offset,y+2]],slot?'#8c835b55':'#b69a5d55',.8);
+    }
+  }
+  for(const [i,[x,y]] of facilitySeats('dumbbell',geometry).entries()){
+    oval(c,x-12,y+1,10,3,'#201c1bcc');
+    const visitor=active.find(v=>v.kind==='dumbbell'&&v.phase==='action'&&(v.slot??0)===i&&(!v.manual||(v.cargoProgress??0)>=1));
+    if(!visitor){
+      line(c,[[x-18,y],[x-7,y]],'#c59153',2);
+      box(c,x-20,y-3,4,6,1,'#3c3c36');box(c,x-8,y-3,4,6,1,'#3c3c36');
+    }
+  }
   arcade(c,geometry.spots.arcade.prop,reduced?0:games[0]?.time??0,games.length,night);
 }
 
@@ -93,7 +115,7 @@ export function paintPetalFacilityHints(c:CanvasRenderingContext2D,g:OfficeInter
   c.save();
   c.font='600 9.5px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';
   const positions:Record<PetalFacility,OfficePoint>={
-    tea:[985,377],books:[740,280],sofa:[1119,643],yoga:[1000,302],stretch:[1098,302],dumbbell:[1199,116],cycle:[1196,311],arcade:[1186,529],
+    tea:[985,377],books:[740,280],sofa:[1119,643],yoga:[1000,302],stretch:[1098,302],dumbbell:[1199,116],cycle:[1204,311],arcade:[1186,529],
   };
   for(const k of PETAL_FACILITIES) {
     const [x,y]=positions[k],label=petalFacilityLabel(k,locale);

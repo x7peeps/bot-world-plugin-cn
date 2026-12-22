@@ -1,3 +1,4 @@
+import { facilitySeats,isSharedFitness } from './facility-seats.ts';
 import { OFFICE_ACTIVITIES } from './i18n-office-activities.ts';
 import {botNamePicker} from './dom.ts';
 import type {UiLocale} from '../src/types.ts';
@@ -171,8 +172,17 @@ export class OfficeMapAccess {
    choiceOptions(this.seat,seats.map(c=>({value:String(c.slot),label:[
      (c.overflow?t.overflow:t.work)+' '+String(c.slot+1).padStart(2,'0'),...(c.home?[t.home]:[]),t[c.state],
    ].join(' · ')})),String(seats.find(c=>c.state==='current')?.slot??0));
-   const facilities=officeFacilityChoices(state.ownerFacility,state.botFacilities??state.botFacility);
-   choiceOptions(this.facility,facilities.map(c=>({value:c.id,label:petalFacilityLabel(c.id,state.locale)+' · '+t[c.state]})),'tea');
+   const geometry=state.theme.officeInteractions;
+   const facilities=officeFacilityChoices(state.ownerFacility,state.botFacilities??state.botFacility).map(c=>{
+     if(!geometry||!isSharedFitness(c.id))return {...c,label:t[c.state]};
+     const seats=facilitySeats(c.id,geometry);
+     const used=new Set((state.visits??[]).filter(v=>v.kind===c.id&&(v.phase!=='inbound'||v.time<.35)).map(v=>v.slot??0)).size;
+     const self=state.ownerFacility===c.id;
+     const occupied=Math.min(seats.length,used+Number(self));
+     const status=self?'current':occupied>=seats.length?'occupied':'available';
+     return {...c,state:status,label:occupied+'/'+seats.length+' · '+(status==='occupied'?t.fitnessFull:t[status])};
+   });
+   choiceOptions(this.facility,facilities.map(c=>({value:c.id,label:petalFacilityLabel(c.id,state.locale)+' · '+c.label})),'tea');
    this.view.disabled=!this.bot.value;
    const destination=seats[Number(this.seat.value)]?.state;
    this.move.textContent=destination==='exchange'?t.swap:t.move;

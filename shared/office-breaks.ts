@@ -1,5 +1,5 @@
 import { walkFacing, type WalkFacing } from './walk-facing.ts';
-import { facilitySeats } from './facility-seats.ts';
+import { facilitySeats,isSharedFitness } from './facility-seats.ts';
 import type { OfficeInteractions, OfficeNavigation, OfficePoint, OfficeScreen } from './assets-catalog.ts';
 import { officeInteractionRoute, petalWalkRoute } from './map-navigation.ts';
 import type { BotState, WorldSnapshot } from '../src/types.ts';
@@ -117,6 +117,7 @@ export class OfficeBreaks {
   private auto=true;
   private enabled = false;
   private reservedByOwner?: PetalFacility;
+  private ownerSlot?:number;
 
   reset(): void {
     this.running.clear();
@@ -126,7 +127,7 @@ export class OfficeBreaks {
     this.nextKind = 0;
     this.nextSeat = 0;
     this.nextDeskBreak=0;
-    this.reservedByOwner=undefined;
+    this.reservedByOwner=undefined;this.ownerSlot=undefined;
   }
 
   setAutomatic(enabled:boolean){
@@ -177,8 +178,9 @@ export class OfficeBreaks {
   }
 
   private freeSlot(kind: PetalFacility|'window', g: OfficeInteractions, id: string) {
-    if (this.reservedByOwner === kind) return -1;
+    if (this.reservedByOwner===kind&&!isSharedFitness(kind)) return -1;
     const busy = new Set<number>();
+    if(this.reservedByOwner===kind&&isSharedFitness(kind))busy.add(this.ownerSlot??0);
     for (const v of this.running.values()) {
       if (v.botId === id) continue;
       if (kind === 'cycle' && v.nextBike) return -1;
@@ -189,7 +191,7 @@ export class OfficeBreaks {
   }
 
   dropAt(kind: PetalFacility, seat: OfficeBreakSeat, decor: OfficeInteractions, bot: BotState, snapshot?: WorldSnapshot): boolean {
-    if (!this.enabled || !idleForOfficeBreak(bot,snapshot) || !Object.hasOwn(decor.spots,kind) || this.reservedByOwner === kind) return false;
+    if (!this.enabled || !idleForOfficeBreak(bot,snapshot) || !Object.hasOwn(decor.spots,kind) || (this.reservedByOwner===kind&&!isSharedFitness(kind))) return false;
     let slot = this.freeSlot(kind,decor,seat.id);
     let nextBike = false;
     if (slot < 0 && (kind === 'stretch' || kind === 'yoga')) {
@@ -216,14 +218,15 @@ export class OfficeBreaks {
   }
 
   private switchToBike(a:RunningBreak, g:OfficeInteractions) {
-    if (this.freeSlot('cycle',g,a.botId)<0) return false;
-    const bike = g.spots.cycle.foot;
+    const slot=this.freeSlot('cycle',g,a.botId);
+    if(slot<0)return false;
+    const bike=facilitySeats('cycle',g)[slot];
     const route = petalWalkRoute(a.path.at(-1)!,bike);
     const home = petalWalkRoute(bike,a.desk);
     if (!route || !home) return false;
     a.nextBike = false;
     a.kind = 'cycle';
-    a.slot = 0;
+    a.slot = slot;
     a.phase = 'outbound';
     a.path = route;
     a.returnPath = home;
@@ -231,7 +234,10 @@ export class OfficeBreaks {
     return true;
   }
 
-  reserveForOwner(kind?:PetalFacility):void { this.reservedByOwner=kind; }
+  reserveForOwner(kind?:PetalFacility,slot?:number):void {
+    this.reservedByOwner=kind;
+    this.ownerSlot=Number.isInteger(slot)?slot:undefined;
+  }
 
   inviteArcade(nav:OfficeNavigation, decor:OfficeInteractions, seats:readonly OfficeBreakSeat[]):boolean {
     if (!this.enabled) return false;
@@ -328,7 +334,7 @@ export class OfficeBreaks {
         a.time+=dt-waiting;
       }else a.time+=dt;
       // Hold the warm-up pose with cargo down until the bike is free, then
-      // collect the item and walk over. No queued crowd or second bike sprite.
+      // collect the item and walk over. No overlap between physical bikes and waiting on the floor.
       if (a.nextBike && a.phase==='action' && this.freeSlot('cycle',interactions,a.botId)<0) {
         const end = OFFICE_BREAK_DURATION[a.kind]+CARGO_SECONDS;
         if (a.time>=end) a.time = end-3;
@@ -379,7 +385,7 @@ export class OfficeBreaks {
         if (!this.start(kind,seat,nav,interactions,true,atDesk?0:started*.19)) continue;
         started++;
         if (deskActivity(kind)) this.nextDeskBreak++;
-        else if (started===1 && (kind==='tea'||kind==='arcade') && this.freeSlot(kind,interactions,'')>=0) companion=kind;
+        else if (started===1 && (kind==='tea'||kind==='arcade'||kind!=='window'&&isSharedFitness(kind as PetalFacility)) && this.freeSlot(kind,interactions,'')>=0) companion=kind;
         break;
       }
     }

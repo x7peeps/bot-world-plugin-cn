@@ -1,3 +1,4 @@
+import {facilitySeats,isSharedFitness} from './facility-seats.ts';
 import { OFFICE_ACTIVITIES } from './i18n-office-activities.ts';
 import type { OfficeInteractions, OfficePoint, OfficeScreen, OfficeZoneInteraction } from './assets-catalog.ts';
 import type { UiLocale } from '../src/types.ts';
@@ -9,8 +10,8 @@ export const PETAL_OWNER_TIME: Record<PetalFacility,number> = {
 };
 export const PETAL_FACILITY_HITS: Record<PetalFacility,OfficeScreen> = {
   tea:[936,367,260,104], books:[664,253,170,129], sofa:[1048,635,137,74],
-  yoga:[955,198,89,115], stretch:[1052,198,93,115], dumbbell:[1110,124,128,67],
-  cycle:[1153,198,84,111], arcade:[1150,517,69,76],
+  yoga:[955,198,89,115], stretch:[1052,198,93,115], dumbbell:[1032,112,206,80],
+  cycle:[1153,198,133,111], arcade:[1150,517,69,76],
 };
 export function petalFacilityLabel(k:PetalFacility, locale:UiLocale):string {return OFFICE_ACTIVITIES[locale].facilities[k];}
 
@@ -26,7 +27,8 @@ export function petalOwnerFoot(o:OfficeInteractions, k:PetalFacility):OfficePoin
 }
 
 export function petalFacilityBusy(owner:PetalFacility|undefined, visiting:string|readonly string[]|undefined,k:PetalFacility):boolean {
-  if(k==='arcade')return Array.isArray(visiting) && visiting.filter(id=>id==='arcade').length>=2;
+  if(k==='arcade'||isSharedFitness(k))return Array.isArray(visiting)
+    ? visiting.filter(id=>id===k).length>=2 : false;
   return (owner===k || (typeof visiting==="string"?visiting===k:!!visiting?.includes(k)));
 }
 
@@ -40,6 +42,14 @@ export function requestOfficeFacility(
 ):'started'|'occupied'|'current'|'unavailable'{
   if(!PETAL_FACILITIES.includes(kind))return 'unavailable';
   if(owner.facility===kind)return 'current';
+  if(isSharedFitness(kind)){
+    const used=new Set(motion.officeVisits.filter(v=>v.kind===kind&&(v.phase!=='inbound'||v.time<.35)).map(v=>v.slot??0));
+    const slots=facilitySeats(kind,g),slot=slots.findIndex((_,i)=>!used.has(i));
+    if(slot<0)return 'occupied';
+    if(!owner.visitFacility(kind,slots[slot],slot,()=>motion.reserveStudioFacility()))return 'unavailable';
+    motion.reserveStudioFacility(kind,slot);
+    return 'started';
+  }
   if(petalFacilityBusy(owner.facility,motion.officeVisits.map(v=>v.kind),kind))return 'occupied';
   if(kind==='arcade' && motion.officeVisits.some(v=>v.kind==='arcade' && v.slot===1 && v.phase!=='inbound'))return 'occupied';
   if(!owner.visitFacility(kind,petalOwnerFoot(g,kind)))return 'unavailable';

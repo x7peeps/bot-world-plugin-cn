@@ -253,7 +253,7 @@ test('three idle bots leave in one tick and walk independently to two staggered 
   assert.ok(gathered);
 });
 
-test('sixteen simultaneous interactions stay distinct, regain their own desk and never block a neighbour',()=>{
+test('nineteen simultaneous interactions stay distinct, regain their own desk and never block a neighbour',()=>{
   const {snap,motion}=fixture(20);
   for(const bot of Object.values(snap.bots))bot.status={kind:'Idle'};
   motion.step(.05,snap,theme,undefined,true);
@@ -266,16 +266,16 @@ test('sixteen simultaneous interactions stay distinct, regain their own desk and
       previous.set(id,target);
     }
   }
-  assert.equal(previous.size,16);
+  assert.equal(previous.size,19);
   for(const kind of PETAL_FACILITIES)assert.equal(motion.dropOfficeBot(snap,'b19',kind),false);
   let maxReturning=0;
   for(let i=0;i<650;i++){
     motion.step(.05,snap,theme,undefined,true);
     const visits=motion.officeVisits.filter(v=>v.manual);
     if(i===30){
-      assert.equal(visits.length,16);
+      assert.equal(visits.length,19);
       assert.ok(visits.every(v=>v.phase==='action' && v.progress>0 && v.cargoProgress===1));
-      assert.equal(new Set(visits.map(v=>v.position.join(','))).size,16);
+      assert.equal(new Set(visits.map(v=>v.position.join(','))).size,19);
     }
     maxReturning=Math.max(maxReturning,visits.filter(v=>v.phase==='inbound').length);
     for(const [id,last] of previous){
@@ -291,25 +291,28 @@ test('sixteen simultaneous interactions stay distinct, regain their own desk and
   assert.equal(JSON.stringify(snap),before);
 });
 
-test('bike companion exercises nearby, carries the item to the freed bike and rides before going home',()=>{
-  const {snap,motion}=fixture(3);
+test('a third bike companion warms up, carries the item to a freed physical bike and rides before going home',()=>{
+  const {snap,motion}=fixture(4);
   motion.step(.05,snap,theme,undefined,true);
   assert.ok(motion.dropOfficeBot(snap,'b0','cycle'));
   assert.ok(motion.dropOfficeBot(snap,'b1','cycle'));
-  assert.equal(motion.dropOfficeBot(snap,'b2','cycle'),false);
-  motion.excludeOfficeBreaks(['b2']);
+  assert.ok(motion.dropOfficeBot(snap,'b2','cycle'));
+  assert.equal(motion.dropOfficeBot(snap,'b3','cycle'),false);
+  motion.excludeOfficeBreaks(['b3']);
   const states=new Set<string>();
   for(let i=0;i<500;i++){
     motion.step(.1,snap,theme,undefined,true);
     const visits=motion.officeVisits;
-    assert.ok(visits.filter(v=>v.kind==='cycle' && v.phase==='action').length<=1);
-    const companion=visits.find(v=>v.botId==='b1');
+    const riders=visits.filter(v=>v.kind==='cycle' && v.phase==='action');
+    assert.ok(riders.length<=2);
+    assert.equal(new Set(riders.map(v=>v.slot)).size,riders.length);
+    const companion=visits.find(v=>v.botId==='b2');
     if(!companion)break;
     if(companion.phase==='outbound')assert.equal(companion.cargoProgress,0);
     states.add(companion.kind+'-'+companion.phase);
   }
   assert.deepEqual([...states],['dumbbell-action','cycle-outbound','cycle-action','cycle-inbound']);
-  assert.equal(motion.officeVisits.filter(v=>v.manual && v.botId==='b1').length,0);
+  assert.equal(motion.officeVisits.filter(v=>v.manual && v.botId==='b2').length,0);
 });
 
 test('real task signals close every leisure entry and interrupt a manual visit before a frame',()=>{

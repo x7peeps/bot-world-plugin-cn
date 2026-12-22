@@ -27,6 +27,8 @@
 ## 1.6.0 · Record player / 唱片机 / 턴테이블
 
 The lounge record player shows standby or a private candidate title and a short LRC preview. It does not open QQ Music or play audio; public capture stays muted. [Details](docs/releases/1.6.0.md)
+The gym supports two independently animated seats per exercise; your avatar can join a coworker.
+
 
 ## 1.5.0 · Live Mode
 

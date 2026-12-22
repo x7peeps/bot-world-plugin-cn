@@ -272,6 +272,7 @@ export type StageOwnerAvatarInput = {
   nearbyBotId: string | null;
   ownerTag: string;
   facility?: PetalFacility;
+  facilitySlot?:number;
   recreation?: OfficeBreakVisual;
 };
 
@@ -629,7 +630,7 @@ export class StageRenderer {
     input.motion.deskMoves.reconcile(input.motion.layout.botDesks, input.customDeskPositions,
       this.desktopDisplays(input,theme), this.allowsDesktopMotion(input), this.deskDropIntent, petal);
     input.motion.syncOfficeBreak(input.snapshot, this.allowsOfficeBreaks(input, Boolean(theme.officeInteractions)));
-    input.motion.reserveStudioFacility(petal?(input.officeLife?.party?.kind==='game'?'arcade':input.ownerAvatar?.facility):undefined);
+    input.motion.reserveStudioFacility(petal?(input.officeLife?.party?.kind==='game'?'arcade':input.ownerAvatar?.facility):undefined, petal?input.ownerAvatar?.facilitySlot:undefined);
     if(!petal||!input.ownerAvatar?.roaming)input.motion.ownerSocial=null;
     const screensEnabled = this.allowsStudioScreens(input);
     this.studioScreens.sync(input.snapshot, screensEnabled);

@@ -115,7 +115,7 @@ test('gym taps and drops use the painted mats, dumbbell rack and bike independen
     const visit=motion.officeVisits.find(v=>v.kind===kind);
     assert.deepEqual(visit?.position,foot);
     assert.equal(visit?.cargoProgress,0);
-    const full = kind==='stretch'; // The left mat is already in use.
+    const full = false; // Each individually drawn fitness station now has two places.
     assert.equal(motion.dropOfficeBot(snapshot,'pet-9',kind),!full);
     if (!full) {
       const other = motion.officeVisits.find(v=>v.botId==='pet-9')!;
@@ -127,4 +127,35 @@ test('gym taps and drops use the painted mats, dumbbell rack and bike independen
   assert.equal(motion.officeVisits.length,4);
   assert.ok(motion.officeVisits.every(v=>v.phase==='action'&&v.cargoProgress===1&&v.progress>0));
   assert.equal(petalFacilityDrop(theme,{x:1047,y:255}),null);
+});
+
+test('two-person workouts reserve distinct places for the owner and idle bots; full and work paths do not steal seats',async()=>{
+  const {requestOfficeFacility}=await import('../shared/petal-recreation.ts');
+  for(const kind of ['cycle','stretch','yoga','dumbbell'] as const){
+    const {snapshot,motion,owner}=fixture();
+    motion.setOfficeAutoActivity(false);
+    assert.ok(motion.dropOfficeBot(snapshot,'pet-0',kind));
+    assert.equal(requestOfficeFacility(owner,motion,snapshot,props,kind),'started');
+    assert.equal(owner.facilitySlot,1);
+    assert.equal(requestOfficeFacility(owner,motion,snapshot,props,kind),'current');
+    let ownerArrived=false;
+    for(let i=0;i<60;i++){
+      owner.step(.1);motion.step(.1,snapshot,theme,undefined,true);
+      if(owner.recreation){ownerArrived=true;break;}
+    }
+    assert.ok(ownerArrived,kind);
+    assert.equal(owner.recreation?.slot,1);
+    assert.equal(motion.officeVisits.find(v=>v.botId==='pet-0')?.slot,0);
+    assert.notDeepEqual(motion.officeVisits.find(v=>v.botId==='pet-0')?.position,owner.recreation?.position);
+    snapshot.bots['pet-0'].status={kind:'Working',tool:'read_file'};
+    motion.syncOfficeBreak(snapshot,true);
+    assert.ok(!motion.officeVisits.some(v=>v.botId==='pet-0'&&v.phase==='action'));
+    assert.equal(motion.dropOfficeBot(snapshot,'pet-0',kind),false);
+    owner.cancelFacility();
+    assert.ok(motion.dropOfficeBot(snapshot,'pet-1',kind));
+    assert.ok(motion.dropOfficeBot(snapshot,'pet-2',kind));
+    assert.equal(requestOfficeFacility(owner,motion,snapshot,props,kind),'occupied');
+    assert.equal(owner.facility,undefined);
+    assert.equal(new Set(motion.officeVisits.filter(v=>v.kind===kind).map(v=>v.slot)).size,2);
+  }
 });

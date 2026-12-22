@@ -6,7 +6,7 @@ import { buildDeskDisplays } from '../shared/desk-display.ts';
 import type { BotRpgProfile,DeskPropId } from '../src/types.ts';
 import { deskPreferencesAfterDrop, type DeskPlacement } from '../shared/petal-seats.ts';
 import { OwnerAvatarController } from '../shared/owner-avatar.ts';
-import { handlePetalFacilityTap } from '../shared/petal-recreation.ts';
+import { handlePetalFacilityTap,requestOfficeFacility } from '../shared/petal-recreation.ts';
 import { PETAL_GLASS_PATH, PETAL_GLASS_H, PETAL_GLASS_W, petalBackground } from '../shared/petal-atmosphere.ts';
 import { studioCrewEffects } from '../shared/studio-assistant-gestures.ts';
 import { diffSnapshots } from '../src/events.ts';
@@ -105,7 +105,7 @@ function qaStatus(id:string,working:boolean){
 }
 if(showcase==='drag-swap')qaStatus('qa-4',false);
 if(showcase==='drag')qaStatus('qa-13',false);
-if(showcase && ['concurrent','fitness','breaks','dispatch','security','walking'].includes(showcase)){
+if(showcase && ['concurrent','fitness','fitness-group','fitness-owner','breaks','dispatch','security','walking'].includes(showcase)){
   for(const id of snapshot.botOrder)qaStatus(id,false);
 }
 if(groupProof) {
@@ -292,7 +292,7 @@ const input: StageRenderInput = {
 };
 function syncOwner(){
   input.ownerAvatar={roaming:owner.roaming,x:owner.x,y:owner.y,facing:owner.facing,walkPhase:owner.walkPhase,
-    isMoving:owner.isMoving,ripple:owner.ripple,nearbyBotId:null,ownerTag:'主人',facility:owner.facility,recreation:owner.recreation};
+    isMoving:owner.isMoving,ripple:owner.ripple,nearbyBotId:null,ownerTag:'主人',facility:owner.facility,facilitySlot:owner.facilitySlot,recreation:owner.recreation};
   renderer.update(input);
 }
 async function cueShowcase(kind:string) {
@@ -597,26 +597,39 @@ async function cueShowcase(kind:string) {
     }});
     return;
   }
-  if (kind === 'fitness') {
+  if (kind === 'fitness'||kind==='fitness-group'||kind==='fitness-owner') {
     motion.syncOfficeBreak(snapshot,true);
     const stations = ['cycle','stretch','yoga','dumbbell'] as const;
-    for (const [i,station] of stations.entries()) {
+    const group=kind==='fitness-group'||kind==='fitness-owner';
+    const capacities=group&&kind==='fitness-group'?[...stations,...stations]:stations;
+    if(group)motion.setOfficeAutoActivity(false);
+    for (const [i,station] of capacities.entries()) {
       if (!motion.dropOfficeBot(snapshot,'qa-'+(i+4),station)) throw Error('Drop failed: '+station);
     }
     // Advance through the actual set-down and action phases. Freeze between shots
     // so browser/asset loading time has no influence on the sampled limb poses.
     const step = motion.step.bind(motion);
+    if(kind==='fitness-owner'){
+      owner.configurePetalFloor(theme.designSize);
+      owner.setRoaming(true,[theme.bossDesk.x/1376,theme.bossDesk.y/768]);
+      if(requestOfficeFacility(owner,motion,snapshot,theme.officeInteractions!,'cycle')!=='started')throw Error('Owner could not join second bike');
+    }
     const advance = (ticks: number) => {
-      for (let i=0; i<ticks; i++) step(.025,snapshot,theme,undefined,true);
+      for (let i=0; i<ticks; i++){
+        if(kind==='fitness-owner')owner.step(.025);
+        step(.025,snapshot,theme,undefined,true);
+      }
+      if(kind==='fitness-owner')syncOwner();
       for (const station of stations) {
         const visit = motion.officeVisits.find(v=>v.kind===station);
         if (!visit?.manual || visit.phase!=='action' || visit.cargoProgress!==1 || visit.time<1)
           throw Error('Incomplete exercise: '+station);
       }
     };
-    advance(78);
+    advance(kind==='fitness-owner'?168:78);
     motion.step = () => {};
-    Object.assign(window,{qaNextExercise:()=>{advance(38);renderer.update(input);}});
+    Object.assign(window,{qaNextExercise:()=>{advance(38);renderer.update(input);},
+      qaWorkout:()=>({visits:motion.officeVisits.map(v=>({kind:v.kind,slot:v.slot,position:v.position,phase:v.phase})),owner:owner.recreation?{kind:owner.recreation.kind,slot:owner.recreation.slot,position:owner.recreation.position}:null})});
     return;
   }
   if(kind==='breaks'){
@@ -871,7 +884,7 @@ async function capture() {
   if(leisureProof) {
     const qaLeisure=window as unknown as {qaLeisure:{state:()=>object; social:(k:'coffee'|'high_five')=>boolean}};
     qaLeisure.qaLeisure={
-      state:()=>({bot:motion.officeBreak,owner:owner.recreation,facility:owner.facility,foot:[owner.x*1376,owner.y*768],
+      state:()=>({bot:motion.officeBreak,owner:owner.recreation,facility:owner.facility,facilitySlot:owner.facilitySlot,foot:[owner.x*1376,owner.y*768],
         moving:owner.isMoving,social:motion.ownerSocial,coffeeBadges:idleCoffeeBadges,metrics:qa.qaMetrics()}),
       social(k){
         const spots=new Map(snapshot.botOrder.map(id=>{

@@ -658,7 +658,7 @@ export class MotionDirector {
     for (const id of this.breakExclusions) this.cancelOfficeBreakFor(id);
   }
   ownerSocial:PetalSocial|null=null;
-  reserveStudioFacility(kind?:PetalFacility):void { this.officeBreaks.reserveForOwner(kind); }
+  reserveStudioFacility(kind?:PetalFacility,slot?:number):void { this.officeBreaks.reserveForOwner(kind,slot); }
   invitePetalArcade(snapshot:WorldSnapshot):boolean {
     const {officeNavigation:nav,officeInteractions:interactions,botDesks}=this.layout;
     if(!snapshot.runtime.connected||!nav?.storageDivider||!interactions)return false;

@@ -69,14 +69,15 @@ export class OwnerAvatarController {
 
   private floor: OfficePoint | undefined;
   private waypoints: Array<[number,number]> = [];
-  private leisure: { kind:PetalFacility; foot:OfficePoint; age:number } | null = null;
+  private leisure: { kind:PetalFacility; foot:OfficePoint; slot:number; age:number; release?:()=>void } | null = null;
 
   get facility(): PetalFacility | undefined { return this.leisure?.kind; }
+  get facilitySlot():number|undefined{return this.leisure?.slot;}
 
   get recreation(): OfficeBreakVisual | undefined {
     const a=this.leisure;
     if(!a||this.isMoving||this.targetX!==null||this.waypoints.length)return undefined;
-    return {botId:'owner',kind:a.kind,phase:'action',time:a.age,
+    return {botId:'owner',kind:a.kind,slot:a.slot,phase:'action',time:a.age,
       progress:Math.min(1,a.age/PETAL_OWNER_TIME[a.kind]),position:a.foot,heading:this.facing};
   }
 
@@ -84,7 +85,7 @@ export class OwnerAvatarController {
     if (this.floor?.[0]===size?.[0] && this.floor?.[1]===size?.[1]) return;
     this.floor=size;
     this.waypoints=[];
-    this.leisure=null;
+    this.releaseLeisure();
     this.targetX=null;
     this.targetY=null;
     if(size&&this.roaming){
@@ -93,16 +94,22 @@ export class OwnerAvatarController {
     }
   }
 
-  visitFacility(kind:PetalFacility,foot:OfficePoint):boolean {
+  visitFacility(kind:PetalFacility,foot:OfficePoint,slot=0,release?:()=>void):boolean {
     if(!this.floor||!this.roaming)return false;
     if(!this.walkToNormalized(foot[0]/this.floor[0],foot[1]/this.floor[1]))return false;
-    this.leisure={kind,foot,age:0};
+    this.leisure={kind,foot,slot,age:0,release};
     return true;
+  }
+
+  private releaseLeisure(){
+    const exit=this.leisure?.release;
+    this.leisure=null;
+    exit?.();
   }
 
   cancelFacility(): void {
     if(!this.leisure)return;
-    this.leisure=null;
+    this.releaseLeisure();
     this.targetX=null;this.targetY=null;this.waypoints=[];this.ripple=null;this.isMoving=false;
   }
 
@@ -117,7 +124,7 @@ export class OwnerAvatarController {
     this.targetY = null;
     this.isMoving = false;
     this.ripple = null;
-    this.waypoints=[];this.leisure=null;
+    this.waypoints=[];this.releaseLeisure();
   }
 
   setRoaming(enabled: boolean, bossDeskNorm?: readonly [number, number]): void {
@@ -128,7 +135,7 @@ export class OwnerAvatarController {
     this.targetY = null;
     this.isMoving = false;
     this.ripple = null;
-    this.waypoints=[];this.leisure=null;
+    this.waypoints=[];this.releaseLeisure();
     if (bossDeskNorm) {
       if (enabled) {
         // Step just in front of the Owner Desk so the avatar is immediately visible
@@ -155,7 +162,7 @@ export class OwnerAvatarController {
     if (!dir) return false;
     if (pressed) {
       this.heldDirs.add(dir);
-      this.waypoints=[];this.leisure=null;
+      this.waypoints=[];this.releaseLeisure();
       this.targetX = null;
       this.targetY = null;
     } else {
@@ -177,7 +184,7 @@ export class OwnerAvatarController {
       [cx,cy]=to.map((v,i)=>v/this.floor![i]) as [number,number];
     }
     const next=this.waypoints.shift()??[cx,cy];
-    this.leisure=null;
+    this.releaseLeisure();
     this.heldDirs.clear();
     [this.targetX,this.targetY]=next;
     this.ripple = { x: cx, y: cy, age: 0, ttl: 0.75 };
@@ -254,7 +261,7 @@ export class OwnerAvatarController {
 
     if(this.leisure) {
       this.leisure.age+=dt;
-      if(this.leisure.age>=PETAL_OWNER_TIME[this.leisure.kind])this.leisure=null;
+      if(this.leisure.age>=PETAL_OWNER_TIME[this.leisure.kind])this.releaseLeisure();
       changed=true;
     }
     if (this.isMoving) {
