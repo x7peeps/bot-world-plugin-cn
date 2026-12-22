@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {constants} from 'node:fs';
 import {lstat,open,realpath} from 'node:fs/promises';
-import {homedir} from 'node:os';
+import {userInfo} from 'node:os';
 import {join,resolve} from 'node:path';
 import {localCandidateTracks,parseRecordLrc,recordText,verifiedLiveTrack,type LyricCue,type RecordCandidate} from '../shared/record-player.ts';
 
@@ -27,7 +27,7 @@ async function readPinnedText(path:string,max:number){
   }finally{await f.close();}
 }
 async function acceptedInventory(source:'candidate'|'expanded'|'approved'='candidate'){
-  const home=await realpath(homedir());
+  const home=await realpath(userInfo().homedir);
   const inventory=join(home,'orca','projects','\u8d5a\u94b1\u4f5c\u6218\u5ba4','\u66f2\u5e93',source==='approved'?'2_better-live-library-20261223.json':
     source==='expanded'?'2_better-live-library-expanded-20261223.json':'2_better-live-library-2026-12-22.json');
   const bytes=await readPinnedText(inventory,MAX_INVENTORY_BYTES);
@@ -83,11 +83,11 @@ export async function ownerApprovedLocalTracks(){
       const permitted=verifiedLiveTrack(r.data,{id:row.id,title:row.title,licenseScope:row.licenseScope,liveAllowed:row.liveAllowed,
         confirmedBy:'owner_chat_item400',confirmedAt:Date.parse(row.confirmedAt),scopes:scope},row.id);
       if(!permitted)return [];
-      ids.add(row.id);return [permitted];
+      ids.add(row.id);return [{...permitted,sha256:row.sha256}];
     });
     const order=Array.isArray(r.data.default_order?.whitelist_order)?r.data.default_order.whitelist_order:r.data.live_whitelist;
-    const indexed=new Map(permittedRows.map((v:{id:string;title:string})=>[v.id,v]));
-    const output=[];
+    const indexed=new Map(permittedRows.map(v=>[v.id,v]));
+    const output:typeof permittedRows=[];
     for(const id of order.slice(0,512)){
       if(typeof id!=='string')continue;
       const row=indexed.get(id);if(row){output.push(row);indexed.delete(id);}

@@ -34,6 +34,8 @@ Coworkers without work for one hour sleep with the monitor off until real work r
 Live replies are at most 49 UTF-16 units; presets are at most 40. Confirmation remains manual.
 
 
+The 1.6 private console verifies 18765 health, approved track metadata, test song requests and suggestions, and aggregate test archive counts. This does not enable sending, HUD approvals, playback, speech or exporting.
+
 ## 1.5.0 · Live Mode
 
 Next to OBS, Live Mode shows only the anonymous office, with no task details, speech or deliverables. Exit blacks it out first. The original OBS pet bar and B shortcut are unchanged. Use the separate Live Office Scene or its own capture window when supported, not the entire Orca window. The private console stays disconnected until a local adapter is verified. [Usage and safety](docs/live-office.md) · [1.5.0 notes](docs/releases/1.5.0.md)

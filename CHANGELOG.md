@@ -20,6 +20,10 @@
 - Live replies are capped at 49 UTF-16 units, with presets capped at 40 and a private live counter. No trimming to fit and no automatic sends.
 - 라이브 답변은 최대 49자, 정형 답변은 40자입니다. 길이를 바로 표시하며 초과 답변을 잘라 보내거나 자동 전송하지 않습니다.
 
+- 私有控台接通 18765 v1.3 只读健康、测试点歌、测试建议、授权曲库与测试归档汇总；断开、接管、允许录制或外发时拒绝接入，仍不播放、审批、外发或导出。
+- Private 18765 v1.3 preview checks health, test requests and suggestions, authorized tracks, and aggregate test archive counts. Playback, approval, publishing and exporting stay disabled.
+- 비공개 18765 v1.3 미리보기에서 연결 상태, 테스트 신청곡·제안, 허용 곡과 테스트 보관 집계를 읽습니다. 재생, 승인, 외부 전송, 내보내기는 비활성 상태입니다.
+
 ## 1.5.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
 
 - OBS 旁新增纯办公室直播画面，隐藏名字、任务、气泡和产物；退出先遮黑。保留原 OBS/B。弹幕控台独立、未接入时不读不发。

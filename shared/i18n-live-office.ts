@@ -104,6 +104,16 @@ export const COMPANION_PREVIEW_COPY={
 } as const;
 
 
+export const COMPANION_DETAILS_COPY={
+  'zh-CN':{title:'测试服务详情 · 只读',catalog:'已核对的授权曲目：{total} 首 · 采集静音',archive:'测试归档：{total} 条弹幕 · {approved} 条过审 · {song} 次点歌 · {feedback} 条建议',
+    requests:'测试点歌',feedback:'测试建议',matched:'白名单匹配 {total} 首',unknown:'询问当前曲目',empty:'没有可展示的测试条目。',locked:'这里只读：不发送、不审批上屏、不播放、不导出。'},
+  en:{title:'Test service details · read-only',catalog:'{total} verified tracks · capture muted',archive:'Test archive: {total} messages · {approved} approved · {song} song requests · {feedback} suggestions',
+    requests:'Test song requests',feedback:'Test suggestions',matched:'{total} authorized matches',unknown:'Asking what is playing',empty:'No test entries to show.',locked:'Read-only: no sending, HUD approval, playback or exports.'},
+  ko:{title:'테스트 서비스 상세 · 읽기 전용',catalog:'확인된 곡 {total}개 · 캡처 음소거',
+    archive:'테스트 보관함: 채팅 {total}개 · 승인 {approved}개 · 신청곡 {song}개 · 제안 {feedback}개',
+    requests:'테스트 신청곡',feedback:'테스트 제안',matched:'허용 목록 일치 {total}개',unknown:'재생 중인 곡 문의',empty:'표시할 테스트 항목이 없어요.',locked:'읽기 전용: 전송, 승인, 재생, 내보내기를 하지 않습니다.'},
+} as const;
+
 export const LIVE_REPLY_COPY={
   'zh-CN':{label:'直播回复',budget:'已用 {used}/{max}，剩余 {remaining}',tooLong:'回复最多 49 字，请缩短后再确认。',
     unsafe:'请写一句安全的短回复，不要含命令、链接或个人信息。',fixed:'这条请求只可用预设婉拒。',restore:'恢复预设回复'},

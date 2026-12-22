@@ -1,7 +1,7 @@
 import {isSafeLiveReply,LIVE_REPLY_MAX,liveReplyLength} from './live-reply-policy.ts';
 import type {CompanionPreview} from '../src/live-companion-preview.ts';
 import {LiveCaptureControls,type CaptureControlsApi} from './live-capture-controls.ts';
-import {LIVE_COPY,LIVE_REVIEW_COPY,COMPANION_PREVIEW_COPY,LIVE_REPLY_COPY,approvedLivePreset} from './i18n-live-office.ts';
+import {LIVE_COPY,LIVE_REVIEW_COPY,COMPANION_PREVIEW_COPY,COMPANION_DETAILS_COPY,LIVE_REPLY_COPY,approvedLivePreset} from './i18n-live-office.ts';
 import {displayText,LiveRoomControl,type LiveDraft,type LiveReceipt} from './live-office-model.ts';
 import type {UiLocale} from '../src/types.ts';
 
@@ -100,6 +100,7 @@ export class OfficeLiveConsole{
     if(!event.isTrusted||document.hidden||!this.dialog.open||!this.testing||!this.options.companion||this.previewPending)return;
     const gen=this.generation;
     this.previewPending=true;this.previewQueried=true;
+    if(event.currentTarget instanceof HTMLButtonElement)event.currentTarget.disabled=true;
     let result:CompanionPreview|null=null;
     try{result=await this.options.companion();}catch{}
     if(gen!==this.generation||document.hidden||!this.dialog.open||!this.testing)return;
@@ -138,6 +139,27 @@ export class OfficeLiveConsole{
     const result=await request;
     if(gen===this.generation&&this.dialog.open){if(result==='preview-only')this.reviewLocal(draft,true);this.status=result;this.render();}
   }
+  private renderDetails(v:NonNullable<CompanionPreview['details']>){
+    const c=COMPANION_DETAILS_COPY[this.locale];
+    const details=node('details');details.dataset.companionReadOnly='1';
+    details.append(node('summary',c.title));
+    if(v.catalog)details.append(node('p',c.catalog.replace('{total}',String(v.catalog.length))));
+    if(v.archive){
+      const a=v.archive;
+      details.append(node('p',c.archive.replace('{total}',String(a.total)).replace('{approved}',String(a.approved))
+        .replace('{song}',String(a.songRequests)).replace('{feedback}',String(a.feedback))));
+    }
+    for(const [title,rows] of [[c.requests,v.requests.map(row=>(row.title||c.unknown)+' · '+c.matched.replace('{total}',String(row.matchedCount)))],
+      [c.feedback,v.feedback.map(row=>row.text)]] as const){
+      details.append(node('h3',title));
+      if(!rows.length){details.append(node('p',c.empty));continue;}
+      const list=node('ul');
+      for(const line of rows)list.append(node('li',line));
+      details.append(list);
+    }
+    details.append(node('p',c.locked));
+    return details;
+  }
   private render(){
     const s=LIVE_COPY[this.locale],q=LIVE_REVIEW_COPY[this.locale];
     this.dialog.setAttribute('aria-labelledby','bw-live-console-title');
@@ -165,6 +187,7 @@ export class OfficeLiveConsole{
           const v=this.companion;
           layout.append(node('p',c.pending.replace('{total}',String(v.pending)).replace('{blocked}',String(v.blocked))),
             node('p',v.dalu==='ready'?c.dalu:c.daluOff));
+          if(v.details)layout.append(this.renderDetails(v.details));
         }
       }
       const form=node('form');

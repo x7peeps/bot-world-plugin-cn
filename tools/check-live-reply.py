@@ -70,6 +70,27 @@ try:
    report[locale]={'overLimitBlocked':True,'exact49AcceptedInRehearsal':True,'overLimitPasteNotClipped':True,
       'maliciousInputFixedRefusal':True,'autoSend':False,'actualSend':False,'audio':False}
    page.close()
+  page=browser.new_page(viewport={'width':1060,'height':900})
+  external=[]
+  page.on('request',lambda request:external.append(request.url) if not request.url.startswith(url.rsplit('/reply-check/',1)[0]) else None)
+  page.goto(url+'?locale=zh-CN&companion=1',wait_until='domcontentloaded')
+  page.get_by_role('button',name=locale_copy[0][1],exact=True).click()
+  read=page.locator('[data-companion-preview]')
+  read.click()
+  block=page.locator('[data-companion-read-only]')
+  block.locator('summary').click()
+  expect(block).to_contain_text('已核对的授权曲目：1 首')
+  expect(block).to_contain_text('Synthetic song request')
+  expect(block).to_contain_text('Synthetic feedback')
+  assert block.locator('button, input, [href], audio, video').count()==0 and not external
+  page.screenshot(path=str(dest/'私有控台-测试点歌与建议.png'))
+  read.click()
+  expect(block).to_have_count(0)
+  expect(page.get_by_text('接管中 · 预览已清空')).to_be_visible()
+  assert page.evaluate('qaSnapshot().audioElements')==0
+  report['companionReadOnly']={'localSynthetic':True,'showsSafeDetails':True,'takeoverClears':True,
+     'actionsInCompanionDetails':0,'audioElements':0,'outboundRequests':0}
+  page.close()
   browser.close()
  (dest/'回复长度验收.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
 finally:
