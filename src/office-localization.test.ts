@@ -1,3 +1,4 @@
+import {LIVE_COPY,LIVE_REVIEW_COPY,REPLY_LINES} from '../shared/i18n-live-office.ts';
 import { DELIVERABLES_STRINGS } from '../shared/i18n-deliverables.ts';
 import { HOLIDAY_STRINGS } from '../shared/i18n-holiday.ts';
 import fs from 'node:fs';
@@ -14,7 +15,7 @@ import type { UiLocale } from './types.ts';
 
 const root = decodeURIComponent(new URL('../',import.meta.url).pathname);
 const tables: Record<string,Record<UiLocale,unknown>> = {
-  DELIVERABLES_STRINGS, HOLIDAY_STRINGS, BOT_STATUS_STRINGS, KEEPSAKE_STRINGS, OFFICE_CANVAS, OFFICE_MENU_STRINGS, OFFICE_ACTIVITIES, OFFICE_DETAIL_STRINGS,
+  LIVE_COPY, LIVE_REVIEW_COPY, REPLY_LINES, DELIVERABLES_STRINGS, HOLIDAY_STRINGS, BOT_STATUS_STRINGS, KEEPSAKE_STRINGS, OFFICE_CANVAS, OFFICE_MENU_STRINGS, OFFICE_ACTIVITIES, OFFICE_DETAIL_STRINGS,
 };
 
 // Compare leaf paths, including array indices. A missing answer or a missing
@@ -85,7 +86,7 @@ test('new runtime files keep translated text in tested resources, including acce
       assert.ok(localized.length<=(legacy[name]??0), name+': move UI literals to a registered i18n resource: '+localized.at(-1));
     }
   };
-  for(const dir of ['shared','src','panel','editor'])check(dir);
+  for(const dir of ['shared','src','panel','editor','live-scene'])check(dir);
 });
 
 test('monitor art stays text-free and issue badges follow the current language',async()=>{

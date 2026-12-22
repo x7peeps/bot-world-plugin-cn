@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.5.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
+
+- OBS 旁新增纯办公室直播画面，隐藏名字、任务、气泡和产物；退出先遮黑。保留原 OBS/B。弹幕控台独立、未接入时不读不发。
+- Live Mode next to OBS shows only the anonymous office and blacks out on exit. The old OBS bar and B remain. Separate chat controls fail closed without a verified adapter.
+- OBS 옆 라이브 모드는 익명 사무실만 표시하고 나갈 때 화면을 가립니다. 기존 OBS와 B는 유지합니다. 로컬 연결이 없으면 별도 제어판에서 채팅이나 음성을 보내지 않습니다.
+
 ## 1.4.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
 
 - 工作优先，空闲轮换活动；气泡固定头顶，同事斜上方可查看已核实的本机产物。

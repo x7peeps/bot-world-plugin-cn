@@ -1,3 +1,6 @@
+import {OfficeLiveConsole} from '../shared/live-office-console.ts';
+import {OfficeLiveSceneOverlay} from '../shared/live-office-scene.ts';
+import {projectOfficeForLive} from '../shared/live-office-model.ts';
 import {DeliverablesView} from '../shared/deliverables-view.ts';
 import { HolidayMenu, currentHoliday } from '../shared/holiday-menu.ts';
 import {OfficeMenu} from '../shared/office-menu.ts';
@@ -323,6 +326,13 @@ const toolbarChrome = createToolbarChrome('panel', initialLocale, {
   onToggleViewMode: () => void toggleViewMode().catch(() => {}),
   onToggleRoam: () => void toggleRoamMode().catch(() => {}),
   onToggleBroadcast: () => void toggleBroadcastMode().catch(() => {}),
+  onLiveScene: () => {
+    liveConsole.close();
+    liveScene.open(currentLocale(),toolbarChrome.liveSceneBtn);
+  },
+  onLiveConsole: () => {
+    if(!liveScene.dialog.open)liveConsole.open(currentLocale(),toolbarChrome.liveConsoleBtn);
+  },
   onCycleAtmosphere: () => void cycleAtmosphere().catch(() => {}),
   onCycleWeather: () => void cycleWeather().catch(() => {}),
   onCycleSound: () => void cycleSound(true).catch(() => {}),
@@ -368,6 +378,11 @@ const toolbarChrome = createToolbarChrome('panel', initialLocale, {
 });
 const toolbar = toolbarChrome.root;
 const refreshBtn = toolbarChrome.refreshBtn;
+const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),scene:projectOfficeForLive(state.payload.snapshot,{
+  theme:state.payload.activeTheme,atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
+})}),document.body);
+const liveConsole=new OfficeLiveConsole(document.body);
+
 
 const boardHintText = el('span', null, initialStrings.boardHint);
 const boardHint = el('div', { className: 'bw-hint-banner' }, boardHintText);
@@ -3785,6 +3800,8 @@ function cleanup(): void {
   studioSoundscape.dispose();
   soundscape.dispose();
   tooltipController.dispose();
+  liveScene.dispose();
+  liveConsole.dispose();
   broadcastBar.dispose();
   petRenderer.dispose();
   holidayMenu.destroy();

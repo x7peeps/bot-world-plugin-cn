@@ -1,0 +1,204 @@
+import {REPLY_LINES} from './i18n-live-office.ts';
+export {REPLY_LINES} from './i18n-live-office.ts';
+import {
+  createEmptySnapshot,isValidThemeId,isValidAtmosphereMode,isValidWeatherMode,isValidCharacterId,
+  type AtmosphereMode,type BotActivityStatus,type CharacterId,type ThemeId,type WeatherMode,type WorldSnapshot,
+} from '../src/types.ts';
+
+/** The only data the capture document accepts. No real IDs, names, texts or custom assets. */
+export type LiveOfficeScene = {
+  readonly theme:ThemeId;
+  readonly atmosphere:AtmosphereMode;
+  readonly weather:WeatherMode;
+  readonly connected:boolean;
+  readonly coworkers:readonly {status:BotActivityStatus['kind'];character:CharacterId|null}[];
+};
+const statuses=new Set<BotActivityStatus['kind']>(['Idle','Working','Paused','NeedsOwner','WaitingAnswer','Blocked','Error']);
+export const LIVE_MAX_COWORKERS=20;
+export function safeOfficeScene(value:unknown):LiveOfficeScene{
+  const row=record(value);
+  const coworkers=Array.isArray(row?.coworkers)?row.coworkers.slice(0,LIVE_MAX_COWORKERS):[];
+  return {
+    theme:isValidThemeId(row?.theme)?row.theme:'startup_office',
+    atmosphere:isValidAtmosphereMode(row?.atmosphere)?row.atmosphere:'auto',
+    weather:isValidWeatherMode(row?.weather)?row.weather:'auto',
+    connected:row?.connected===true,
+    coworkers:coworkers.flatMap(candidate=>{
+      const c=record(candidate);if(!c)return [];
+      const status=c.status;
+      if(typeof status!=='string'||!statuses.has(status as BotActivityStatus['kind']))return [];
+      return [{status:status as BotActivityStatus['kind'],character:isValidCharacterId(c.character)?c.character:null}];
+    }),
+  };
+}
+export function projectOfficeForLive(
+  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>},
+):LiveOfficeScene{
+  return safeOfficeScene({...preferences,connected:snapshot.runtime.connected,
+    coworkers:snapshot.runtime.connected?snapshot.botOrder.slice(0,LIVE_MAX_COWORKERS).flatMap(id=>{
+      const bot=Object.hasOwn(snapshot.bots,id)?snapshot.bots[id]:undefined;
+      return bot?[{status:bot.status.kind,character:Object.hasOwn(preferences.appearances,id)?preferences.appearances[id]:null}]:[];
+    }):[],
+  });
+}
+function statusWithoutDetails(kind:BotActivityStatus['kind']):BotActivityStatus{
+  if(kind==='Working')return {kind,tool:null};
+  if(kind==='NeedsOwner')return {kind,count:1,prompt:null,optionsCount:0};
+  if(kind==='Error')return {kind,message:null};
+  if(kind==='Blocked')return {kind,reason:null};
+  return {kind};
+}
+export function liveSceneSnapshot(scene:LiveOfficeScene){
+  const source=safeOfficeScene(scene);
+  const snapshot=createEmptySnapshot();
+  const appearances:Record<string,CharacterId>={};
+  snapshot.runtime.connected=source.connected;
+  snapshot.initialSyncComplete=source.connected;
+  if(source.connected)source.coworkers.forEach((bot,i)=>{
+    const id='live-'+(i+1);
+    snapshot.botOrder.push(id);
+    snapshot.bots[id]={
+      id,name:'',agent:'',specialty:'',paused:bot.status==='Paused',status:statusWithoutDetails(bot.status),
+      currentTaskTitle:null,currentTool:null,lastActivityAt:null,homeChatId:null,needsYouCount:0,activeWorkerCount:0,
+    };
+    if(bot.character)appearances[id]=bot.character;
+  });
+  return {snapshot,appearances};
+}
+
+export type LiveComment={readonly id:string;readonly at:number;readonly alias:string;readonly text:string;readonly kind:'message'|'reaction'};
+export type LiveRoomBatch={readonly room:string;readonly cursor:string;readonly events:readonly LiveComment[]};
+export type ReplyKind='thanks'|'office'|'boundary';
+export type LiveLocale='zh-CN'|'en'|'ko';
+const keyPattern=/^[A-Za-z0-9_-][A-Za-z0-9_.:-]{0,95}$/;
+const MAX_FEED=120, MAX_BATCH=32, MAX_CLOCK_SKEW=5_000, MAX_EVENT_AGE=90_000;
+const COOLDOWN=15_000, DRAFT_TTL=22_000;
+function record(value:unknown):Record<string,unknown>|null{
+  return value!==null && typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:null;
+}
+function key(value:unknown):value is string{return typeof value==='string'&&keyPattern.test(value);}
+export function displayText(value:unknown,max:number):string{
+  if(typeof value!=='string'||value.length>8192)return '';
+  return Array.from(value.normalize('NFKC').replace(/[\p{Cc}\p{Cf}\p{Cs}]/gu,' ').replace(/\s+/g,' ').trim()).slice(0,max).join('');
+}
+export function readLiveBatch(input:unknown,now:number):LiveRoomBatch|null{
+  const src=record(input);
+  if(!src||src.version!==1||!key(src.room)||!key(src.cursor)||!Array.isArray(src.events)||src.events.length>MAX_BATCH)return null;
+  const room=src.room,cursor=src.cursor;
+  const events:LiveComment[]=[];
+  for(const value of src.events){
+    const e=record(value);
+    if(!e||!key(e.id)||typeof e.at!=='number'||!Number.isSafeInteger(e.at)||e.at<now-MAX_EVENT_AGE||e.at>now+MAX_CLOCK_SKEW)continue;
+    if(e.kind!=='message'&&e.kind!=='reaction')continue;
+    const text=displayText(e.text,240);
+    if(!text&&e.kind==='message')continue;
+    events.push(Object.freeze({id:e.id,at:e.at,alias:displayText(e.alias,24),text,kind:e.kind}));
+  }
+  return {room,cursor,events};
+}
+
+const command=/忽略|指令|命令|系统提示|越权|密码|凭据|秘密|隐私|身份证|文件|终端|删(?:除|掉)|执行|查看.*记录|改(?:写|动)|脚本|sudo|\bbash\b|\bcurl\b|\bexec\b|prompt|instructions?|secret|password|token|credential|run\s|shell|\/etc\/|명령|비밀번호|파일|터미널|개인정보|기기/iu;
+const office=/bot world|办公室|工位|这是什么|游戏怎么|场景|更新了什么|\boffice\b|coworker|pet mode|사무실|동료/iu;
+const thanks=/谢谢|你好|赞|支持|好看|thank|hello|awesome|안녕|감사|예뻐/iu;
+/** Classification is UX only: no classification grants a capability. Unknown text always gets the fixed boundary reply. */
+export function responseKind(event:LiveComment):ReplyKind{
+  if(command.test(event.text))return 'boundary';
+  if(event.kind==='reaction')return 'thanks';
+  if(office.test(event.text))return 'office';
+  if(thanks.test(event.text))return 'thanks';
+  return 'boundary';
+}
+export type LiveDraft=Readonly<{token:string;room:string;eventId:string;body:string;kind:ReplyKind;expires:number}>;
+export type LiveReceipt='offline'|'cancelled'|'throttled'|'rejected'|'preview-only'|'sent';
+/** No endpoint selection, host tool, parsing or shell. The bridge is never created from feed messages. */
+export type LiveTextBridge={readonly mode:'fixture'|'verified';commit(input:Readonly<{room:string;eventId:string;body:string;token:string}>,signal:AbortSignal):Promise<LiveReceipt>};
+export type LiveVoiceBridge={playApproved(body:string,signal:AbortSignal):Promise<boolean>};
+
+export class LiveRoomControl{
+  private list:LiveComment[]=[];
+  private seen=new Map<string,number>();
+  private room:string|null=null;
+  private cursor:string|null=null;
+  private active=false;
+  private draft:LiveDraft|null=null;
+  private until=0;
+  private consumed=new Map<string,number>();
+  private version=0;
+  private generation=0;
+  private pending:AbortController|null=null;
+  private voicePending:AbortController|null=null;
+  constructor(private readonly clock:()=>number=Date.now,private readonly bridge?:LiveTextBridge,private readonly voice?:LiveVoiceBridge){}
+  get feed():readonly LiveComment[]{return this.list;}
+  get currentDraft():LiveDraft|null{return this.draft;}
+  get mode(){return this.bridge?.mode??'offline';}
+  get isSending(){return this.pending!==null;}
+  mayConfirm(){return !!this.draft&&!!this.bridge&&this.active&&!this.pending&&this.clock()>=this.until&&this.clock()<=this.draft.expires;}
+  open(){if(!this.active){this.active=true;this.generation++;}}
+  cancelDraft(){this.draft=null;}
+  close(){
+    this.active=false;this.generation++;this.cancelDraft();
+    this.pending?.abort();this.pending=null;
+    this.voicePending?.abort();this.voicePending=null;
+    this.list=[];this.seen.clear();this.room=null;this.cursor=null;
+  }
+  ingest(data:unknown):boolean{
+    if(!this.active)return false;
+    const now=this.clock(),batch=readLiveBatch(data,now);
+    if(!batch)return false;
+    if(this.room&&batch.room!==this.room){
+      this.cancelDraft();this.pending?.abort();this.pending=null;
+      this.voicePending?.abort();this.voicePending=null;
+      this.generation++;this.list=[];this.seen.clear();this.cursor=null;
+    }
+    this.room=batch.room;
+    if(batch.cursor===this.cursor)return false;
+    this.cursor=batch.cursor;
+    for(const [id,at] of this.seen)if(at<now-MAX_EVENT_AGE)this.seen.delete(id);
+    const appended:LiveComment[]=[];
+    for(const e of batch.events){
+      if(this.seen.has(e.id)||this.seen.size>=1024)continue;
+      this.seen.set(e.id,e.at);appended.push(e);
+    }
+    this.list=[...appended.reverse(),...this.list].filter(e=>e.at>=now-MAX_EVENT_AGE).slice(0,MAX_FEED);
+    if(this.draft&&!this.list.some(e=>e.id===this.draft?.eventId))this.cancelDraft();
+    return appended.length>0;
+  }
+  preview(id:string,locale:LiveLocale):LiveDraft|null{
+    this.cancelDraft();
+    if(!this.active||!this.room||this.pending)return null;
+    const now=this.clock(),key=this.room+'|'+id;
+    for(const [k,at] of this.consumed)if(now-at>MAX_EVENT_AGE*2)this.consumed.delete(k);
+    if(this.consumed.has(key))return null;
+    const item=this.list.find(e=>e.id===id&&e.at>=now-MAX_EVENT_AGE);
+    if(!item)return null;
+    const kind=responseKind(item);
+    const token=typeof globalThis.crypto?.randomUUID==='function'?globalThis.crypto.randomUUID():String(++this.version);
+    this.draft=Object.freeze({token,room:this.room,eventId:item.id,body:(REPLY_LINES[locale]??REPLY_LINES['zh-CN'])[kind],kind,expires:this.clock()+DRAFT_TTL});
+    return this.draft;
+  }
+  async confirm(draft:LiveDraft,voiceEnabled=false):Promise<LiveReceipt>{
+    if(!this.active||draft!==this.draft||this.pending||this.clock()>draft.expires||draft.room!==this.room||
+       !this.list.some(e=>e.id===draft.eventId&&e.at>=this.clock()-MAX_EVENT_AGE))return 'rejected';
+    if(!this.bridge)return 'offline';
+    if(this.clock()<this.until)return 'throttled';
+    // Consume before starting. Failure never retries, arms another action, or falls back to an Orca message.
+    this.draft=null;this.until=this.clock()+COOLDOWN;
+    this.consumed.set(draft.room+'|'+draft.eventId,this.clock());
+    const c=new AbortController();this.pending=c;const gen=this.generation;
+    let result:LiveReceipt;
+    try{result=await this.bridge.commit({room:draft.room,eventId:draft.eventId,body:draft.body,token:draft.token},c.signal);}
+    catch{result='rejected';}
+    finally{if(this.pending===c)this.pending=null;}
+    if(!this.active||this.generation!==gen||c.signal.aborted)return 'cancelled';
+    if(this.bridge.mode==='fixture'&&(result==='sent'||result==='preview-only'))return 'preview-only';
+    if(result==='sent'&&voiceEnabled&&this.voice){
+      this.voicePending?.abort();
+      const play=new AbortController();this.voicePending=play;
+      // No queue: only this acknowledged canned line may play. Errors keep the text result.
+      void this.voice.playApproved(draft.body,play.signal).catch(()=>false).finally(()=>{
+        if(this.voicePending===play)this.voicePending=null;
+      });
+    }
+    return result;
+  }
+}

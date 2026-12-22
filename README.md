@@ -4,7 +4,7 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.4.0](https://img.shields.io/badge/version-1.4.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.5.0](https://img.shields.io/badge/version-1.5.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
 ![Bot World live preview](assets/showcase/preview.gif)
 
@@ -22,7 +22,11 @@
 2. **Open a view**: Click **Bot World** in the Orca status bar (Sidebar Panel) or create **New File → New Bot World Board (`.botworld`)** for the full-screen 2-column stage and 24h timeline.
 3. **Preview instantly**: Click **Try Demo Office** on an empty workspace (or **Demo** in the toolbar) to test live animations, RPG props, Pocket Pet toys, Broadcast Chroma Bar, and Creator Studio with zero CLI writes.
 
-> 1.4.0 is a local candidate. The catalog and public repository may still offer an earlier build. To test this checkout, run `orca plugin dev load .` from its root.
+> 1.5.0 is a local candidate. The catalog and public repository may still offer an earlier build. To test this checkout, run `orca plugin dev load .` from its root.
+
+## 1.5.0 · Live Mode
+
+Next to OBS, Live Mode shows only the anonymous office, with no task details, speech or deliverables. Exit blacks it out first. The original OBS pet bar and B shortcut are unchanged. Use the separate Live Office Scene or its own capture window when supported, not the entire Orca window. The private console stays disconnected until a local adapter is verified. [Usage and safety](docs/live-office.md) · [1.5.0 notes](docs/releases/1.5.0.md)
 
 ## 1.4.0 · Holiday decor
 

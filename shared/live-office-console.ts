@@ -1,0 +1,175 @@
+import {LIVE_COPY,LIVE_REVIEW_COPY} from './i18n-live-office.ts';
+import {displayText,LiveRoomControl,type LiveDraft,type LiveReceipt} from './live-office-model.ts';
+import type {UiLocale} from '../src/types.ts';
+
+const node=<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string)=>{
+  const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;
+};
+const button=(label:string,onClick:()=>void)=>{
+  const e=node('button',label);e.type='button';e.addEventListener('click',onClick);return e;
+};
+/** This is never mounted inside the capture view and has no route to the task bridge. */
+export class OfficeLiveConsole{
+  readonly dialog=node('dialog');
+  private locale:UiLocale='zh-CN';
+  private trigger:HTMLElement|null=null;
+  private status:LiveReceipt|null=null;
+  private voice=false;
+  private generation=0;
+  private testing=false;
+  private sequence=0;
+  private current:LiveRoomControl;
+  private reviews:{at:number;original:string;reply:string;accepted:boolean}[]=[];
+  private lastApproved:{kind:LiveDraft['kind'];reply:string}|null=null;
+  private readonly visibility=()=>{if(document.hidden&&this.dialog.open)this.close();};
+  private readonly leave=()=>{if(this.dialog.open)this.close();};
+  constructor(
+    mount:HTMLElement,
+    private readonly production=new LiveRoomControl(),
+    private readonly options:{voiceAvailable?:boolean;read?:(signal:AbortSignal)=>Promise<unknown>}={},
+  ){
+    this.current=this.production;
+    this.dialog.className='bw-live-console';
+    this.dialog.addEventListener('cancel',ev=>{ev.preventDefault();this.close();});
+    this.dialog.addEventListener('keydown',ev=>ev.stopPropagation());
+    this.dialog.addEventListener('close',()=>{if(!this.dialog.open)this.clear();});
+    this.dialog.addEventListener('click',ev=>{if(ev.target===this.dialog)this.close();});
+    document.addEventListener('visibilitychange',this.visibility);
+    window.addEventListener('pagehide',this.leave);
+    mount.append(this.dialog);
+  }
+  private reading:AbortController|null=null;
+  private timer:ReturnType<typeof setTimeout>|null=null;
+  get opened(){return this.dialog.open;}
+  private get room(){return this.current;}
+  open(locale:UiLocale,trigger:HTMLElement|null=null){
+    if(this.dialog.open)return;
+    this.locale=locale;this.trigger=trigger;this.room.open();this.status=null;this.voice=false;
+    this.generation++;
+    this.render();this.dialog.showModal();
+    void this.read();
+  }
+  private async read(){
+    if(!this.options.read||this.testing||document.hidden||!this.dialog.open||this.reading)return;
+    const c=new AbortController();this.reading=c;const gen=this.generation;
+    try{
+      const row=await this.options.read(c.signal);
+      if(c.signal.aborted||gen!==this.generation||!this.dialog.open)return;
+      this.ingest(row);
+    }catch{/* A disconnected transport never opens a send route. */}
+    finally{
+      if(this.reading===c)this.reading=null;
+      if(gen===this.generation&&this.dialog.open&&!document.hidden)
+        this.timer=setTimeout(()=>void this.read(),2000);
+    }
+  }
+  /** Also used by the strictly synthetic browser acceptance harness. */
+  ingest(row:unknown){
+    if(this.dialog.open&&!this.testing&&this.room.ingest(row))this.render();
+  }
+  setLocale(locale:UiLocale){if(this.locale!==locale){this.locale=locale;if(this.dialog.open)this.render();}}
+  private clear(){
+    this.generation++;this.room.close();this.voice=false;
+    this.testing=false;this.current=this.production;this.reviews=[];this.lastApproved=null;
+    this.reading?.abort();this.reading=null;if(this.timer)clearTimeout(this.timer);this.timer=null;
+    this.dialog.replaceChildren();
+    const anchor=this.trigger;this.trigger=null;
+    if(anchor?.isConnected)anchor.focus();
+  }
+  close(){this.clear();if(this.dialog.open)this.dialog.close();}
+  dispose(){this.close();document.removeEventListener('visibilitychange',this.visibility);window.removeEventListener('pagehide',this.leave);this.dialog.remove();}
+  private changeTesting(active:boolean){
+    this.generation++;this.room.close();this.status=null;this.voice=false;
+    this.reading?.abort();this.reading=null;if(this.timer)clearTimeout(this.timer);this.timer=null;
+    this.testing=active;this.reviews=[];this.lastApproved=null;
+    this.current=active?new LiveRoomControl(Date.now,{mode:'fixture',async commit(){return 'preview-only';}}):this.production;
+    this.room.open();
+    this.render();if(!active)void this.read();
+  }
+  private addExamples(lines:readonly string[]){
+    if(!this.testing||!this.dialog.open)return;
+    const now=Date.now();
+    const events=lines.map(text=>({id:'test-'+(++this.sequence),at:now,alias:'',text:displayText(text,240),kind:'message'})).filter(e=>e.text);
+    if(events.length&&this.room.ingest({version:1,room:'local-preview',cursor:'batch-'+(++this.sequence),events}))this.render();
+  }
+  private reviewLocal(draft:LiveDraft,accepted:boolean){
+    if(!this.testing)return;
+    const item=this.room.feed.find(e=>e.id===draft.eventId);
+    if(!item)return;
+    this.reviews.unshift({at:Date.now(),original:item.text,reply:draft.body,accepted});
+    this.reviews=this.reviews.slice(0,20);
+    if(accepted)this.lastApproved={kind:draft.kind,reply:draft.body};
+  }
+  private async approve(draft:LiveDraft,event:MouseEvent){
+    if(!event.isTrusted||document.hidden||!this.dialog.open||!this.room.mayConfirm())return;
+    const gen=this.generation;const request=this.room.confirm(draft,this.voice);
+    this.render();
+    const result=await request;
+    if(gen===this.generation&&this.dialog.open){if(result==='preview-only')this.reviewLocal(draft,true);this.status=result;this.render();}
+  }
+  private render(){
+    const s=LIVE_COPY[this.locale],q=LIVE_REVIEW_COPY[this.locale];
+    this.dialog.setAttribute('aria-labelledby','bw-live-console-title');
+    const layout=node('section');
+    const header=node('header');const title=node('h2',s.controls);title.id='bw-live-console-title';
+    header.append(title,button(s.close,()=>this.close()));
+    const caution=node('p',s.captureNote);caution.className='bw-live-capture-note';
+    const state=node('p',this.room.mode==='fixture'?s.fixture:this.room.mode==='offline'?s.offline:undefined);
+    state.className='bw-live-connection-msg';
+    layout.append(header,caution,state);
+    // Preview is explicit and separate. It never pulls, logs or transmits real viewer data.
+    layout.append(button(this.testing?q.stop:q.enable,()=>this.changeTesting(!this.testing)));
+    if(this.testing){
+      const form=node('form');
+      const input=node('input');input.maxLength=480;input.placeholder=q.input;input.setAttribute('aria-label',q.input);
+      const submit=node('button',q.add);submit.type='submit';
+      form.append(input,submit);
+      form.addEventListener('submit',(ev)=>{ev.preventDefault();this.addExamples([input.value]);});
+      layout.append(form,button(q.preset,()=>this.addExamples(q.examples)),node('h3',q.review));
+      const figure=node('figure');figure.className='bw-live-content-preview';
+      const image=node('img');image.alt=q.previewTitle;image.src=new URL('../assets/themes/startup_office/bg.jpg',import.meta.url).href;
+      const label=node('figcaption',q.previewTitle);
+      const hint=node('p',q.previewHint);
+      figure.append(image,label,hint);
+      if(this.lastApproved){const question=node('p',q.publicQuestions[this.lastApproved.kind]);question.dataset.publicQuestion='1';figure.append(question,node('p',this.lastApproved.reply));}
+      layout.append(figure);
+    }
+    const feed=node('ol');feed.className='bw-live-feed';
+    for(const entry of this.room.feed){
+      const row=node('li'),alias=node('strong',entry.alias||s.anonymous),text=node('p',entry.text||s.reaction);
+      // Deliberately never emit anchors or markup for user-controlled strings.
+      const preview=button(s.preview,()=>{this.status=null;const draft=this.room.preview(entry.id,this.locale);this.render();if(draft)this.dialog.querySelector<HTMLElement>('[data-live-draft] button')?.focus();});
+      row.append(alias,text,preview);feed.append(row);
+    }
+    if(!this.room.feed.length)feed.append(node('li',s.empty));
+    layout.append(feed);
+    const draft=this.room.currentDraft;
+    if(draft){
+      const review=node('section');review.dataset.liveDraft='1';
+      const intro=node('h3',s.preview),answer=node('p',draft.body);answer.className='bw-live-answer';
+      const cancel=button(s.cancel,()=>{this.room.cancelDraft();this.render();});
+      const confirm=node('button',this.testing?q.approve:s.confirm);confirm.type='button';confirm.disabled=!this.room.mayConfirm();
+      confirm.addEventListener('click',e=>void this.approve(draft,e));
+      review.append(intro,answer,cancel,confirm);
+      if(this.testing)review.append(button(q.reject,()=>{this.reviewLocal(draft,false);this.room.cancelDraft();this.render();}));
+      layout.append(review);
+    }
+    if(this.options.voiceAvailable&&this.room.mode==='verified'){
+      const lb=node('label'),box=node('input');box.type='checkbox';box.checked=this.voice;
+      box.addEventListener('change',()=>{this.voice=box.checked;});
+      lb.append(box,document.createTextNode(s.voice));layout.append(lb);
+    }
+    if(this.testing&&this.reviews.length){
+      const log=node('details');log.append(node('summary',q.history));
+      const rows=node('ol');for(const r of this.reviews){
+        const decision=(r.accepted?q.approved:q.rejected)+' · '+q.reviewer+' · '+new Date(r.at).toLocaleTimeString(this.locale);
+        const row=node('li');row.append(node('strong',decision),node('p',r.original),node('p',r.reply));rows.append(row);
+      }
+      log.append(rows);layout.append(log);
+    }
+    const outcome=this.status?this.status==='preview-only'?s.previewOnly:this.status==='sent'?s.sent:
+      this.status==='offline'?s.offline:this.status==='throttled'?s.throttled:s.rejected:'';
+    const status=node('p',outcome);status.setAttribute('role','status');layout.append(status);
+    this.dialog.replaceChildren(layout);
+  }
+}

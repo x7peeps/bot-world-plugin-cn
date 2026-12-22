@@ -1,0 +1,164 @@
+import {currentHoliday} from './holiday-menu.ts';
+import {LIVE_COPY} from './i18n-live-office.ts';
+import {liveSceneSnapshot,safeOfficeScene,type LiveOfficeScene} from './live-office-model.ts';
+import {MotionDirector} from './motion.ts';
+import {StageRenderer} from './stage-renderer.ts';
+import type {UiLocale} from '../src/types.ts';
+
+const fresh=()=>safeOfficeScene(null);
+type SceneEnvelope={scene:LiveOfficeScene;locale:UiLocale};
+export type SceneReader=()=>Promise<SceneEnvelope>;
+
+/** A read-only canvas. Its renderer receives projected data, never the office's own snapshot or motions. */
+export class LiveScenePainter{
+  private readonly motion=new MotionDirector();
+  private readonly stage:StageRenderer;
+  constructor(readonly canvas:HTMLCanvasElement){
+    this.stage=new StageRenderer(canvas,{onSelectBot:()=>{}});
+  }
+  render(scene:LiveOfficeScene,locale:UiLocale){
+    const clean=safeOfficeScene(scene),{snapshot,appearances}=liveSceneSnapshot(clean);
+    this.motion.setLocale(locale);
+    this.stage.update({themeId:clean.theme,atmosphereMode:clean.atmosphere,weatherMode:clean.weather,
+      snapshot,selectedBotId:null,redactMode:true,botAppearances:appearances,motion:this.motion,locale,
+      holiday:currentHoliday(new Date()),showZones:false,showCollabNetwork:false,bossRaidSuppressed:true});
+  }
+  setActive(active:boolean){this.stage.setActive(active);}
+  dispose(){this.stage.dispose();}
+}
+type DocPiP={requestWindow(options:{width:number;height:number;disallowReturnToOpener:boolean}):Promise<Window>};
+const e=(tag:'button'|'div'|'p'|'dialog',cls:string)=>{const x=document.createElement(tag);x.className=cls;return x;};
+const blank=(canvas:HTMLCanvasElement)=>{const c=canvas.getContext('2d');if(c){c.resetTransform();c.fillStyle='#05070b';c.fillRect(0,0,canvas.width,canvas.height);}};
+export class OfficeLiveSceneOverlay{
+  readonly dialog=document.createElement('dialog');
+  readonly canvas=document.createElement('canvas');
+  private readonly controls=e('div','bw-live-scene-controls');
+  private readonly notice=e('p','bw-live-scene-notice');
+  private readonly exit=document.createElement('button');
+  private readonly popout=document.createElement('button');
+  private readonly back=document.createElement('button');
+  private readonly block=e('div','bw-live-protected');
+  private painter:LiveScenePainter|null=null;
+  private loop:ReturnType<typeof setInterval>|null=null;
+  private generation=0;
+  private reading=false;
+  private blocked=false;
+  private frame=0;
+  private cleanWindow:Window|null=null;
+  private cleanCanvas:HTMLCanvasElement|null=null;
+  private anchor:HTMLElement|null=null;
+  private locale:UiLocale='zh-CN';
+  private readonly visibility=()=>{if(document.hidden&&this.dialog.open)this.mask();};
+  constructor(private readonly read:SceneReader,attach:HTMLElement){
+    this.dialog.className='bw-live-scene';
+    this.dialog.setAttribute('aria-label',LIVE_COPY['zh-CN'].live);
+    this.canvas.setAttribute('aria-hidden','true');
+    this.exit.type=this.popout.type=this.back.type='button';
+    this.exit.className='bw-live-corner';this.exit.textContent='×';
+    this.exit.addEventListener('click',()=>this.mask());
+    this.back.addEventListener('click',()=>this.finish());
+    this.popout.addEventListener('click',()=>void this.independentWindow());
+    this.notice.setAttribute('role','status');
+    this.block.append(this.back,this.notice);
+    this.controls.append(this.popout,this.exit);
+    this.dialog.append(this.canvas,this.controls,this.block);
+    this.dialog.addEventListener('cancel',ev=>{ev.preventDefault();this.mask();});
+    this.dialog.addEventListener('keydown',ev=>{
+      ev.stopPropagation();
+      if(ev.key==='Escape'){ev.preventDefault();this.mask();}
+    });
+    this.dialog.addEventListener('close',()=>this.stop());
+    document.addEventListener('visibilitychange',this.visibility);
+    attach.append(this.dialog);
+  }
+  open(locale:UiLocale,anchor:HTMLElement|null=null){
+    if(this.dialog.open)return;
+    this.locale=locale;this.anchor=anchor;this.blocked=false;this.generation++;this.reading=false;
+    this.repaintCopy();
+    this.dialog.classList.remove('bw-live-no-popout');
+    this.dialog.showModal();
+    this.painter=new LiveScenePainter(this.canvas);this.painter.render(fresh(),locale);
+    void this.sync();
+    this.loop=setInterval(()=>void this.sync(),2000);
+  }
+  private repaintCopy(){
+    const s=LIVE_COPY[this.locale];
+    this.dialog.setAttribute('aria-label',s.live);
+    this.exit.title=s.exit;this.exit.setAttribute('aria-label',s.exit);
+    this.back.textContent=s.back;
+    this.popout.textContent=s.popout;
+    this.block.classList.toggle('bw-live-protected-visible',this.blocked);
+    this.controls.hidden=this.blocked;
+  }
+  private async sync(){
+    if(this.reading||this.blocked||!this.dialog.open||document.hidden)return;
+    const gen=this.generation;this.reading=true;
+    try{
+      const payload=await this.read();
+      if(gen!==this.generation||!this.dialog.open||this.blocked)return;
+      if(payload.locale==='en'||payload.locale==='ko'||payload.locale==='zh-CN')this.locale=payload.locale;
+      this.repaintCopy();
+      this.painter?.render(safeOfficeScene(payload.scene),this.locale);
+    }catch{if(gen===this.generation)this.painter?.render(fresh(),this.locale);}
+    finally{if(gen===this.generation)this.reading=false;}
+  }
+  private mask(){
+    if(this.blocked)return;
+    this.blocked=true;this.generation++;
+    this.painter?.dispose();this.painter=null;
+    if(this.loop)clearInterval(this.loop);this.loop=null;
+    blank(this.canvas);if(this.cleanCanvas)blank(this.cleanCanvas);
+    this.block.append(this.notice);
+    this.notice.textContent=LIVE_COPY[this.locale].protected;
+    this.notice.hidden=false;this.repaintCopy();
+    this.back.focus();
+  }
+  private finish(){
+    if(!this.blocked)return;
+    const anchor=this.anchor;
+    this.stop();
+    if(this.dialog.open)this.dialog.close();
+    if(anchor?.isConnected)anchor.focus();
+  }
+  private stop(){
+    this.generation++;
+    if(this.loop)clearInterval(this.loop);this.loop=null;
+    if(this.frame)cancelAnimationFrame(this.frame);this.frame=0;
+    this.painter?.dispose();this.painter=null;
+    if(this.cleanCanvas)blank(this.cleanCanvas);
+    this.cleanWindow?.close();this.cleanWindow=null;this.cleanCanvas=null;
+    this.notice.hidden=true;this.anchor=null;
+  }
+  dispose(){document.removeEventListener('visibilitychange',this.visibility);this.stop();if(this.dialog.open)this.dialog.close();this.dialog.remove();}
+  private async independentWindow(){
+    const api=(window as Window&{documentPictureInPicture?:DocPiP}).documentPictureInPicture;
+    if(this.blocked||!this.dialog.open||this.cleanWindow)return;
+    const gen=this.generation;
+    try{
+      if(!api)throw Error();
+      const clean=await api.requestWindow({width:960,height:536,disallowReturnToOpener:true});
+      if(gen!==this.generation||this.blocked){clean.close();return;}
+      this.cleanWindow=clean;clean.document.title=LIVE_COPY[this.locale].live;
+      clean.document.body.replaceChildren();
+      clean.document.documentElement.style.background='#05070b';
+      clean.document.body.style.cssText='margin:0;background:#05070b;overflow:hidden;width:100vw;height:100vh';
+      const canvas=clean.document.createElement('canvas');this.cleanCanvas=canvas;
+      canvas.style.cssText='display:block;width:100%;height:100%;object-fit:contain';
+      clean.document.body.append(canvas);
+      clean.addEventListener('pagehide',()=>{if(this.cleanWindow===clean){this.cleanWindow=null;this.cleanCanvas=null;}},{once:true});
+      const draw=()=>{
+        if(!this.cleanCanvas||this.cleanWindow!==clean||clean.closed)return;
+        if(canvas.width!==this.canvas.width)canvas.width=this.canvas.width;
+        if(canvas.height!==this.canvas.height)canvas.height=this.canvas.height;
+        if(this.blocked)blank(canvas);else canvas.getContext('2d')?.drawImage(this.canvas,0,0);
+        this.frame=requestAnimationFrame(draw);
+      };
+      draw();
+    }catch{
+      if(gen!==this.generation||this.blocked)return;
+      this.controls.append(this.notice);
+      this.notice.hidden=false;this.notice.textContent=LIVE_COPY[this.locale].popoutFailed;
+      this.dialog.classList.add('bw-live-no-popout');
+    }
+  }
+}

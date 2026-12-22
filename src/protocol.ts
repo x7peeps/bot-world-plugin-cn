@@ -1,3 +1,4 @@
+import type {LiveOfficeScene} from '../shared/live-office-model.ts';
 import type { DeliverableEntry, DeliverableChunk } from '../shared/deliverable-types.ts';
 import type {
   AtmosphereMode,
@@ -30,6 +31,8 @@ export type { DeliveryMode, ItemReplyResponse, QuickSendResponse };
 
 declare module 'orca' {
   interface PluginRequests {
+    'botWorld.liveOfficeScene': {input?:undefined;output:{scene:LiveOfficeScene;locale:UiLocale}};
+
     'botWorld.deliveryCatalog': {input?:undefined;output:string[]};
     'botWorld.deliveryList': {input:{botId:string};output:DeliverableEntry[]};
     'botWorld.deliveryPart': {input:{botId:string;token:string;offset:number};output:DeliverableChunk|null};

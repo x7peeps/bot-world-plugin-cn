@@ -1,3 +1,4 @@
+import {projectOfficeForLive} from '../shared/live-office-model.ts';
 import {BotDeliverableStore,defaultDeliveryRoots,type DeliverableAccess,type LocalBotIdentity} from './bot-deliverables.ts';
 import { localOwnerHistory, ownerContacts } from './owner-contacts.ts';
 import { DESK_KEEPSAKE_STORAGE_KEY, awardDeskKeepsakes, sanitizeDeskKeepsakes, visibleDeskKeepsakes, type DeskKeepsake } from './desk-keepsakes.ts';
@@ -1808,6 +1809,11 @@ export class BotWorldWorkerController {
 
   private registerHandlers(): void {
     this.disposables.push(
+      this.orca.panels.handle('botWorld.liveOfficeScene',()=>{
+        return {locale:this.currentLocale(),scene:projectOfficeForLive(this.session.snapshot,{
+          theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
+        })};
+      }),
       this.orca.panels.handle('botWorld.deliveryCatalog',async()=>(
         await this.refreshDeliveryAccess()?this.deliverables.catalog():[])),
       this.orca.panels.handle('botWorld.deliveryList',async(input)=>(

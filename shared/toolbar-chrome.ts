@@ -1,3 +1,4 @@
+import {LIVE_COPY} from './i18n-live-office.ts';
 import {
   type AtmosphereMode,
   type SoundMode,
@@ -52,6 +53,8 @@ export type ToolbarChromeHandlers = {
   onToggleViewMode: () => void;
   onToggleRoam: () => void;
   onToggleBroadcast: () => void;
+  onLiveScene?: () => void;
+  onLiveConsole?: () => void;
   onCycleAtmosphere: () => void;
   onCycleWeather: () => void;
   onCycleSound: () => void;
@@ -81,6 +84,8 @@ export type ToolbarChrome = {
   viewModeBtn: HTMLButtonElement;
   roamBtn: HTMLButtonElement;
   broadcastBtn: HTMLButtonElement;
+  liveSceneBtn: HTMLButtonElement;
+  liveConsoleBtn: HTMLButtonElement;
   atmoBtn: HTMLButtonElement;
   weatherBtn: HTMLButtonElement;
   soundBtn: HTMLButtonElement;
@@ -202,6 +207,14 @@ export function createToolbarChrome(
     },
     svgIcon('tv')
   ) as HTMLButtonElement;
+
+  const liveSceneBtn=el('button',{type:'button',className:'bw-live-toolbar-btn',
+    tooltip:LIVE_COPY[initialLocale].tip,onClick:()=>handlers.onLiveScene?.()},LIVE_COPY[initialLocale].live) as HTMLButtonElement;
+  const liveConsoleBtn=el('button',{type:'button',className:iconBtnClass+' bw-live-console-btn',
+    tooltip:LIVE_COPY[initialLocale].controlsTip,ariaLabel:LIVE_COPY[initialLocale].controls,
+    onClick:()=>handlers.onLiveConsole?.()},svgIcon('bar-chart')) as HTMLButtonElement;
+  liveSceneBtn.hidden=!handlers.onLiveScene;
+  liveConsoleBtn.hidden=!handlers.onLiveConsole;
 
   const atmoBtn = el(
     'button',
@@ -439,6 +452,8 @@ export function createToolbarChrome(
           { className: 'bw-toolbar-row bw-toolbar-row-2' },
           roamBtn,
           broadcastBtn,
+          liveSceneBtn,
+          liveConsoleBtn,
           el('span', { className: 'bw-toolbar-sep' }),
           atmoBtn,
           weatherBtn,
@@ -476,6 +491,8 @@ export function createToolbarChrome(
           viewModeBtn,
           roamBtn,
           broadcastBtn,
+          liveSceneBtn,
+          liveConsoleBtn,
           el('span', { className: 'bw-toolbar-sep' }),
           atmoBtn,
           weatherBtn,
@@ -509,6 +526,8 @@ export function createToolbarChrome(
     viewModeBtn,
     roamBtn,
     broadcastBtn,
+    liveSceneBtn,
+    liveConsoleBtn,
     atmoBtn,
     weatherBtn,
     soundBtn,
@@ -597,6 +616,11 @@ export function syncToolbarChrome(chrome: ToolbarChrome, st: ToolbarSyncState): 
   setTooltip(chrome.broadcastBtn, s.tipStream, 'B');
   chrome.broadcastBtn.setAttribute('aria-label', s.broadcastButtonTitle);
   chrome.broadcastBtn.classList.toggle('bw-btn-active', st.viewMode === 'broadcast');
+  const live=LIVE_COPY[st.locale];
+  chrome.liveSceneBtn.textContent=live.live;
+  setTooltip(chrome.liveSceneBtn,live.tip);
+  chrome.liveConsoleBtn.setAttribute('aria-label',live.controls);
+  setTooltip(chrome.liveConsoleBtn,live.controlsTip);
 
   setButtonContent(
     chrome.atmoBtn,
