@@ -1,3 +1,4 @@
+import {OfficeRenderRecovery,type OfficeFault} from './office-render-recovery.ts';
 import {qqMusicLook,safeQqMusic,type QqMusicDisplay} from './qq-music.ts';
 import type {CaptureVisualLayer} from './live-visual-contract.ts';
 import {isRecordPlayerPoint,recordGesture} from './record-player.ts';
@@ -348,7 +349,9 @@ export class StageRenderer {
   private readonly captureOutput?:Readonly<{width:number;height:number;frameMs:number}>;
   private captureVisual:CaptureVisualLayer|null=null;
   private qqMusic:QqMusicDisplay={state:'offline'};
-  private readonly ctx: CanvasRenderingContext2D;
+  private ctx: CanvasRenderingContext2D|null;
+  private readonly recovery:OfficeRenderRecovery;
+  private backdropWait:ReturnType<typeof setTimeout>|null=null;
   private readonly verticalWalk = new VerticalWalkFrames();
   private readonly imageCache = new Map<string, HTMLImageElement>();
   private readonly failedImagePaths = new Set<string>();
@@ -415,6 +418,7 @@ export class StageRenderer {
     canvas: HTMLCanvasElement,
     options: {
       onRecordPlayer?:()=>void;
+      readOnlyDisplay?:boolean;
       onSelectBot: (botId: string) => void;
       onHoverBot?: (botId: string | null) => void;
       onMoveBot?: (botId: string, pos: DeskCoordinate, clearOverride?: boolean, swap?: DeskPlacement['swap']) => void;
@@ -429,11 +433,11 @@ export class StageRenderer {
   ) {
     this.canvas = canvas;
     this.captureOutput=options.captureOutput;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      throw new Error('2D canvas context unavailable');
-    }
-    this.ctx = ctx;
+    this.ctx = this.canvasContext();
+    this.recovery=new OfficeRenderRecovery(canvas,!options.readOnlyDisplay&&!options.captureOutput,
+      ()=>this.repairOfficeFrame(),()=>this.active&&this.pageVisible&&!this.destroyed);
+    canvas.addEventListener('contextlost',this.handleContextLoss);
+    canvas.addEventListener('contextrestored',this.handleContextRestore);
     this.onSelectBot = options.onSelectBot;
     this.onRecordPlayer=options.onRecordPlayer;
     this.onHoverBot = options.onHoverBot;
@@ -478,6 +482,49 @@ export class StageRenderer {
       this.reduceStudioMotion.addEventListener?.('change', this.handleScreenMotionPreference);
     }
     this.resizeCanvas();
+  }
+
+  private canvasContext(){
+    try{return this.canvas.getContext('2d');}catch{return null;}
+  }
+  private readonly handleContextLoss=(event:Event)=>{
+    event.preventDefault();this.ctx=null;
+    if(this.active&&this.pageVisible)this.failOfficeFrame('graphics');
+  };
+  private readonly handleContextRestore=()=>{
+    this.recovery.healthy();
+    if(this.active&&this.pageVisible&&!this.destroyed)this.repairOfficeFrame();
+  };
+  private failOfficeFrame(reason:OfficeFault){
+    if(this.destroyed||!this.active||!this.pageVisible)return;
+    this.cancelScreenWake();
+    if(this.rafId!==null){cancelAnimationFrame(this.rafId);this.rafId=null;}
+    this.recovery.fail(reason,this.lastInput?.locale??'zh-CN');
+  }
+  private watchBackdrop(loaded:boolean){
+    if(loaded){
+      if(this.backdropWait!==null)clearTimeout(this.backdropWait);
+      this.backdropWait=null;
+    }else if(this.backdropWait===null){
+      this.backdropWait=setTimeout(()=>{
+        this.backdropWait=null;this.failOfficeFrame('asset');
+      },1600);
+    }
+  }
+  clearRenderRecovery(){this.recovery.healthy();}
+  private repairOfficeFrame(){
+    const input=this.lastInput;
+    if(!input||this.destroyed||!this.active||!this.pageVisible)return;
+    this.ctx=this.canvasContext();
+    if(!this.ctx||this.ctx.isContextLost?.()){this.failOfficeFrame('graphics');return;}
+    try{
+      this.ctx.reset?.();this.bgCacheKey='';
+      for(const path of [resolveThemeAssetPath(input.themeId),petalBackground('night'),petalBackground('sunset')]){
+        if(this.failedImagePaths.delete(path))this.imageCache.delete(path);
+      }
+      // Reapply the latest layout snapshot, not any private or serialized old frame.
+      this.update(input);
+    }catch{this.failOfficeFrame('graphics');}
   }
 
   private readonly handleScreenMotionPreference = (): void => {
@@ -637,6 +684,11 @@ export class StageRenderer {
   }
 
   update(input: StageRenderInput): void {
+    try{this.updateOffice(input);}
+    catch{this.lastInput=input;this.failOfficeFrame('graphics');}
+  }
+
+  private updateOffice(input:StageRenderInput):void{
     const previous = this.lastInput;
     this.lastInput = input;
     if (this.allowsStudioDeskProps(input)) input.officeLife?.syncWork(input.snapshot,input.motion);
@@ -833,7 +885,7 @@ export class StageRenderer {
   }
 
   private shouldAnimate(input: StageRenderInput): boolean {
-    if (!this.active || !this.pageVisible) return false;
+    if (!this.active || !this.pageVisible||this.recovery.blocked) return false;
     if(this.qqMusic.state==='playing'&&'until' in this.qqMusic&&this.qqMusic.until>Date.now()&&
       (!input.redactMode||input.publishRecordPlayer||this.captureOutput)&&!input.replay?.isReplay&&!this.reduceStudioMotion?.matches&&
       this.allowsStudioDeskProps(input))return true;
@@ -901,7 +953,11 @@ export class StageRenderer {
     }
   }
 
-  private readonly frameLoop = (nowMs: number): void => {
+  private readonly frameLoop=(nowMs:number):void=>{
+    try{this.advanceFrame(nowMs);}catch{this.failOfficeFrame('graphics');}
+  };
+
+  private advanceFrame(nowMs:number):void{
     this.rafId = null;
     if (this.destroyed || !this.lastInput) return;
     if(this.captureOutput&&nowMs-this.lastFrameMs<this.captureOutput.frameMs-2){
@@ -1384,19 +1440,26 @@ export class StageRenderer {
   setCaptureVisual(layer:CaptureVisualLayer|null):boolean{
     if(!this.captureOutput||!this.lastInput||!this.active||!this.pageVisible||this.destroyed)return false;
     if(layer&&this.lastInput.themeId!=='startup_office')return false;
-    this.captureVisual=layer;
-    this.renderNow();
-    return true;
+    const old=this.captureVisual;this.captureVisual=layer;
+    if(this.renderNow())return true;
+    this.captureVisual=old;return false;
   }
 
-  renderNow(sampledCrew?:StudioCrewFrame): void {
-    const input = this.lastInput;
-    if (!input) return;
+  renderNow(sampledCrew?:StudioCrewFrame):boolean{
+    if(!this.lastInput||this.destroyed||!this.active||!this.pageVisible||this.recovery.blocked)return false;
+    try{
+      if(!this.ctx||this.ctx.isContextLost?.()){this.failOfficeFrame('graphics');return false;}
+      const didDraw=this.renderOfficeFrame(this.ctx,this.lastInput,sampledCrew);
+      if(didDraw)this.recovery.healthy();
+      return didDraw;
+    }catch{this.failOfficeFrame('graphics');return false;}
+  }
+
+  private renderOfficeFrame(ctx:CanvasRenderingContext2D,input:StageRenderInput,sampledCrew?:StudioCrewFrame):boolean{
 
     const dpr = this.dpr;
     const cssW = this.cssW > 0 ? this.cssW : this.canvas.width / dpr;
     const cssH = this.cssH > 0 ? this.cssH : this.canvas.height / dpr;
-    const ctx = this.ctx;
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
@@ -1425,6 +1488,11 @@ export class StageRenderer {
     const customBgImg = customBgUrl ? this.loadImage(customBgUrl) : null;
     const chosenImg=customBgImg??this.loadImage(chosenBg);
     const bgImg=chosenImg??this.loadImage(resolveThemeAssetPath(input.themeId));
+    if(!bgImg&&this.failedImagePaths.has(chosenBg)&&this.failedImagePaths.has(resolveThemeAssetPath(input.themeId))){
+      ctx.restore();this.watchBackdrop(true);this.failOfficeFrame('asset');return false;
+    }
+    this.watchBackdrop(!!bgImg);
+    if(!bgImg&&this.recovery.recovering){ctx.restore();return false;}
     const bgImgDim = bgImg ? `${bgImg.naturalWidth}x${bgImg.naturalHeight}` : 'none';
     const bgKey = `${this.canvas.width}x${this.canvas.height}:${dpr}:${input.themeId}:${chosenImg ? chosenBg : 'fallback'}:${customBgUrl ?? ''}:${bgImgDim}:${vt.originX.toFixed(2)},${vt.originY.toFixed(2)},${vt.scale.toFixed(4)}`;
     const bgCtx = this.getBgCache(this.canvas.width, this.canvas.height);
@@ -3081,6 +3149,7 @@ export class StageRenderer {
     }
 
     ctx.restore();
+    return true;
   }
 
   private paintAtmosphereOverlay(
@@ -4288,6 +4357,10 @@ export class StageRenderer {
 
   dispose(): void {
     this.destroyed = true;
+    this.recovery.stop();
+    this.watchBackdrop(true);
+    this.canvas.removeEventListener('contextlost',this.handleContextLoss);
+    this.canvas.removeEventListener('contextrestored',this.handleContextRestore);
     this.cancelChristmas();
     this.abortGesture();
     this.canvas.style.touchAction = this.previousTouchAction;

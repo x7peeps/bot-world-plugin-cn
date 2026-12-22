@@ -1865,7 +1865,8 @@ export class BotWorldWorkerController {
       }),
       this.orca.panels.handle('botWorld.captureOutputStatus',(_input,ctx)=>{
         if(!canControlCapture(ctx?.panel))throw makeHostError('invalid_params','Private control panel only');
-        return this.captureOutput?.status()??closedCapture();
+        const s=this.captureOutput?.status()??closedCapture();
+        return s.phase==='ready'?{...s,canManage:ctx.panel.id===this.capturePanelId}:s;
       }),
       this.orca.panels.handle('botWorld.captureOutputStart',async(input,ctx)=>{
         if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted||
@@ -1875,7 +1876,7 @@ export class BotWorldWorkerController {
         if(this.captureStarting)return current??closedCapture();
         if(current?.phase==='ready'&&
           (input.rehearsal!==this.captureRehearsal||ctx.panel.id!==this.capturePanelId))
-          return current; // Do not reveal the original capture link to another tab.
+          return {...current,canManage:ctx.panel.id===this.capturePanelId}; // Never reveal the capability to another panel.
         if(current?.phase==='closing')return {...current,error:'closing'};
         if(!this.captureOutput||current?.phase==='stopped'){
           this.capturePanelId=ctx.panel.id;this.captureRehearsal=input.rehearsal;
@@ -1911,6 +1912,9 @@ export class BotWorldWorkerController {
       }),
       this.orca.panels.handle('botWorld.captureOutputStop',async(_input,ctx)=>{
         if(!canControlCapture(ctx?.panel))throw makeHostError('invalid_params','Private capture control only');
+        const current=this.captureOutput?.status();
+        if(this.capturePanelId!==null&&ctx.panel.id!==this.capturePanelId)
+          return {...(current??closedCapture()),canManage:false};
         this.captureGeneration++;this.captureCue=null;this.capturePanelId=null;this.captureRehearsal=false;
         return await this.captureOutput?.stop()??closedCapture();
       }),

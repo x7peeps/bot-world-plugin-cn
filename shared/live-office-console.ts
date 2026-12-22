@@ -23,6 +23,7 @@ export class OfficeLiveConsole{
   private voice=false;
   private generation=0;
   private testing=false;
+  private includeCapture=true;
   private companion:CompanionPreview|null=null;
   private previewPending=false;
   private previewQueried=false;
@@ -35,10 +36,10 @@ export class OfficeLiveConsole{
   constructor(
     mount:HTMLElement,
     private readonly production=new LiveRoomControl(),
-    private readonly options:{voiceAvailable?:boolean;read?:(signal:AbortSignal)=>Promise<unknown>;capture?:CaptureControlsApi;companion?:()=>Promise<CompanionPreview|null>;manual?:CompanionManualApi;onRehearsalCue?:(kind:LiveDraft['kind']|null)=>void}={},
+    private readonly options:{voiceAvailable?:boolean;read?:(signal:AbortSignal)=>Promise<unknown>;capture?:CaptureControlsApi;captureView?:LiveCaptureControls;companion?:()=>Promise<CompanionPreview|null>;manual?:CompanionManualApi;onRehearsalCue?:(kind:LiveDraft['kind']|null)=>void}={},
   ){
     this.current=this.production;
-    this.output=options.capture?new LiveCaptureControls(options.capture):null;
+    this.output=options.captureView??(options.capture?new LiveCaptureControls(options.capture):null);
     this.manual=options.manual?new CompanionManualControls(options.manual,()=>this.dialog.open&&this.testing&&
       !this.companion?.takeover&&(this.companion?.status==='ready'||this.companion?.status==='empty')):null;
     this.dialog.className='bw-live-console';
@@ -54,12 +55,12 @@ export class OfficeLiveConsole{
   private timer:ReturnType<typeof setTimeout>|null=null;
   get opened(){return this.dialog.open;}
   private get room(){return this.current;}
-  open(locale:UiLocale,trigger:HTMLElement|null=null){
+  open(locale:UiLocale,trigger:HTMLElement|null=null,includeCapture=true){
     if(this.dialog.open)return;
-    this.locale=locale;this.trigger=trigger;this.room.open();this.status=null;this.voice=false;
+    this.locale=locale;this.trigger=trigger;this.includeCapture=includeCapture;this.room.open();this.status=null;this.voice=false;
     this.generation++;
     this.render();this.dialog.showModal();
-    void this.output?.refresh(locale);void this.read();
+    if(this.includeCapture)void this.output?.refresh(locale);void this.read();
   }
   private async read(){
     if(!this.options.read||this.testing||document.hidden||!this.dialog.open||this.reading)return;
@@ -84,7 +85,7 @@ export class OfficeLiveConsole{
     this.generation++;this.room.close();this.voice=false;
     if(this.testing)this.manual?.close();
     if(this.testing)this.options.onRehearsalCue?.(null);
-    this.testing=false;this.companion=null;this.previewQueried=false;this.previewPending=false;this.current=this.production;this.reviews=[];this.lastApproved=null;this.output?.close();
+    this.testing=false;this.companion=null;this.previewQueried=false;this.previewPending=false;this.current=this.production;this.reviews=[];this.lastApproved=null;if(this.includeCapture)this.output?.close(true);
     this.reading?.abort();this.reading=null;if(this.timer)clearTimeout(this.timer);this.timer=null;
     this.dialog.replaceChildren();
     const anchor=this.trigger;this.trigger=null;
@@ -176,7 +177,7 @@ export class OfficeLiveConsole{
     const state=node('p',this.room.mode==='fixture'?s.fixture:this.room.mode==='offline'?s.offline:undefined);
     state.className='bw-live-connection-msg';
     layout.append(header,caution,state);
-    if(this.output){this.output.setLocale(this.locale);layout.append(this.output.root);}
+    if(this.output&&this.includeCapture){this.output.compact(false);this.output.setLocale(this.locale);layout.append(this.output.root);}
     // Preview is explicit and separate. It never pulls, logs or transmits real viewer data.
     layout.append(button(this.testing?q.stop:q.enable,()=>this.changeTesting(!this.testing)));
     if(this.testing){

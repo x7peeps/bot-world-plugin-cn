@@ -1,3 +1,4 @@
+import {OFFICE_RECOVERY_COPY} from '../shared/i18n-office-recovery.ts';
 import {QQ_MUSIC_INTERVAL} from '../shared/qq-music.ts';
 import {CaptureVisualBuffer} from './capture-visual-buffer.ts';
 import {VISUAL_ACK_URL} from '../shared/live-visual-contract.ts';
@@ -9,6 +10,8 @@ import {
 
 const main=document.querySelector<HTMLElement>('#capture')!;
 const canvas=main.querySelector('canvas')!;
+const boot=main.querySelector<HTMLElement>('#boot-scene')!;
+const health=main.querySelector<HTMLElement>('#capture-status')!;
 const hud=main.querySelector<HTMLElement>('#hud')!;
 const question=main.querySelector<HTMLElement>('#hud-question')!;
 const answer=main.querySelector<HTMLElement>('#hud-answer')!;
@@ -57,7 +60,7 @@ function paint(state:CaptureState){
   preview.textContent=state.rehearsal ? (state.locale==='ko'?'리허설 · 실제 방송 아님':state.locale==='en'?'Rehearsal · Not live':'试播预览 · 非真实直播'):'';
 }
 function blackout(){
-  visuals.close();painter.setActive(false);hud.hidden=true;preview.hidden=true;
+  visuals.close();painter.protect();hud.hidden=true;preview.hidden=true;health.hidden=true;boot.hidden=true;
   question.textContent='';answer.textContent='';
   const c=canvas.getContext('2d');
   if(c){c.resetTransform();c.fillStyle='#070b0e';c.fillRect(0,0,canvas.width,canvas.height);}
@@ -69,6 +72,7 @@ function schedule(ms:number){
 function unavailable(){
   const now=Date.now(),old=previous;
   main.dataset.transport='retrying';
+  health.textContent=OFFICE_RECOVERY_COPY[currentLocale()].connection;health.hidden=false;
   if(old){
     // Keep the room quietly alive, but never imply work is still running after loss.
     const scene=now-lastSeen<12_000?old.scene:idleOfflineScene(old.scene);
@@ -96,7 +100,7 @@ async function poll(){
       if(previous?.visual&&previous.scene.theme==='startup_office')visuals.observe(previous.visual);
       if(previous?.qqMusic)delay=QQ_MUSIC_INTERVAL;
       if(previous?.visual?.candidate)delay=300;
-      main.dataset.transport='ready';return;
+      health.hidden=true;boot.hidden=true;main.dataset.transport='ready';return;
     }
     if(!r.ok||!r.headers.get('content-type')?.startsWith('application/json'))throw Error();
     const len=Number(r.headers.get('content-length'));if(!Number.isFinite(len)||len<10||len>CAPTURE_STATE_MAX_BYTES)throw Error();
@@ -104,7 +108,7 @@ async function poll(){
     const state=safeCaptureState(JSON.parse(new TextDecoder().decode(bytes)),Date.now(),true);
     if(controller.signal.aborted||closed)return;
     lastSeen=Date.now();previous=state;etag=r.headers.get('etag')??'';
-    main.dataset.transport='ready';delay=retries.success();paint(state);
+    health.hidden=true;boot.hidden=true;main.dataset.transport='ready';delay=retries.success();paint(state);
     if(state.visual&&state.scene.theme==='startup_office')visuals.observe(state.visual);
     if(state.qqMusic)delay=QQ_MUSIC_INTERVAL;
     if(state.visual?.candidate)delay=300;

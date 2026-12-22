@@ -14,7 +14,7 @@ const encode=new TextEncoder();
 type VisualOwner=Readonly<{owner:string;rehearsal:boolean}>;
 type Stats={stateHits:number;notModified:number;refused:number;staticHits:number;errors:number};
 type Activity={readonly at:number;readonly kind:'open'|'closing'|'denied'|'projection-failed'};
-export type CaptureOutputStatus={phase:'stopped'|'ready'|'closing';width:1920;height:1080;seenAt:number|null;startedAt:number|null};
+export type CaptureOutputStatus={phase:'stopped'|'ready'|'closing';width:1920;height:1080;seenAt:number|null;startedAt:number|null;canManage?:boolean};
 export type CaptureStartResult=CaptureOutputStatus&{url?:string;error?:'occupied'|'unavailable'|'closing'};
 
 function authMatches(header:unknown,key:string){

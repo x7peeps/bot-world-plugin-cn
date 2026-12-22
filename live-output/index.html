@@ -10,9 +10,11 @@
 </head>
 <body>
 <main id="capture">
+  <div id="boot-scene" aria-label="Bot World"></div>
   <canvas aria-label="Bot World office" width="1920" height="1080"></canvas>
   <div id="hud" hidden aria-live="off"><p id="hud-question"></p><p id="hud-answer"></p></div>
   <div id="rehearsal" hidden></div>
+  <p id="capture-status" role="status" hidden></p>
 </main>
 <script type="module" src="/live-output/capture-entry.ts"></script>
 </body>

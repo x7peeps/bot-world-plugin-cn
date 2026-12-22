@@ -8,6 +8,8 @@
 
 - 普通场景与采集源均改为只读 QQ 音乐跟随；移除内置选歌、试听和音轨。 / Both views now mirror read-only QQ Music; no built-in picker or playback. / 두 화면 모두 QQ 뮤직을 읽기만 하며 내장 선곡 및 재생을 제거합니다.
 
+- 主人控制栏常显；匿名采集不含控件。渲染错误用匿名静态地图和有限重试恢复。 / Always-visible owner controls and clean capture. Render faults use a static anonymous scene and bounded retries. / 소유자 제어판을 상시 표시합니다. 그림 오류 시 익명 정적 화면과 제한된 재시도를 사용합니다.
+
 ## 1.6.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
 
 - 休息区新增唱片机，显示待机、私下曲名和同步歌词预览；空闲同事偶尔会来拨唱针，只表演不切歌；采集画面默认静音，不含候选歌词。

@@ -36,11 +36,17 @@ export class LiveCaptureControls{
   constructor(private readonly client:CaptureControlsApi){
     this.root.className='bw-live-capture-controls';this.hot=client.visual?new CaptureVisualControls(client.visual):null;
   }
-  close(){this.hot?.hide();this.epoch++;this.reveal=false;this.link=null;this.copied=false;this.running=false;this.root.replaceChildren();}
+  close(preserveActive=false){
+    this.hot?.hide();this.epoch++;this.reveal=false;
+    if(!preserveActive||this.result?.phase!=='ready')this.link=null;
+    this.copied=false;this.running=false;this.root.replaceChildren();
+  }
+  compact(next:boolean){this.root.classList.toggle('bw-live-capture-compact',next);}
+  clearLinkPresentation(){this.reveal=false;this.copied=false;this.paint();}
   async refresh(locale:UiLocale){
     this.locale=locale;this.paint();
     const stamp=this.epoch;
-    try{const s=await this.client.status();if(stamp===this.epoch){this.result=s;this.paint();}}catch{}
+    try{const s=await this.client.status();if(stamp===this.epoch){this.result=s;if(s.phase!=='ready'||s.canManage===false){this.link=null;this.reveal=false;}this.paint();}}catch{}
   }
   setLocale(locale:UiLocale){if(this.locale!==locale){this.locale=locale;this.paint();}}
   private async change(start:boolean,event:MouseEvent){
@@ -60,19 +66,19 @@ export class LiveCaptureControls{
     const phase=this.result?.phase??'stopped';
     const badge=q('p',this.trouble?this.trouble==='occupied'?c.occupied:this.trouble==='closing'?c.closing:c.error:
       phase==='ready'?c.ready:phase==='closing'?c.closing:c.off);
-    badge.setAttribute('role','status');this.root.replaceChildren(header,note,badge);
+    badge.className='bw-capture-source-phase';badge.setAttribute('role','status');this.root.replaceChildren(header,note,badge);
     if(phase!=='ready'){
       const line=q('label'),box=q('input');
       box.type='checkbox';box.checked=this.rehearsal;box.disabled=this.running||phase==='closing';
       box.addEventListener('change',()=>{this.rehearsal=box.checked;});line.append(box,document.createTextNode(c.rehearsal));
       this.root.append(line);
     }
-    const b=q('button',phase==='ready'?c.stop:c.start);
-    b.type='button';b.disabled=this.running||phase==='closing';
+    const b=q('button',phase==='ready'?c.stop:c.start);b.dataset.captureAction=phase==='ready'?'stop':'start';
+    b.type='button';b.disabled=this.running||phase==='closing'||this.result?.canManage===false;
     b.addEventListener('click',e=>void this.change(phase!=='ready',e));
     this.root.append(b);
     if(phase==='closing'){
-      const refresh=q('button',c.refresh);refresh.type='button';
+      const refresh=q('button',c.refresh);refresh.type='button';refresh.dataset.captureAction='refresh';
       refresh.addEventListener('click',()=>void this.refresh(this.locale));this.root.append(refresh);
     }
     if(this.hot&&phase==='ready'&&this.rehearsal){
@@ -80,11 +86,16 @@ export class LiveCaptureControls{
     }else this.hot?.hide();
     if(phase!=='ready'||!this.link)return;
     const copy=q('button',this.copied?c.copied:c.copy);copy.type='button';
+    copy.dataset.captureAction='copy';
     copy.addEventListener('click',event=>{
-      if(!event.isTrusted||!this.link)return;
-      if(navigator.clipboard?.writeText){
-        void navigator.clipboard.writeText(this.link).then(()=>{this.copied=true;this.paint();},()=>{this.reveal=true;this.paint();});
-      }else{this.reveal=true;this.paint();}
+      if(!event.isTrusted||!this.link||document.hidden)return;
+      const gen=this.epoch,link=this.link;
+      const result=(wasCopied:boolean)=>{
+        if(gen!==this.epoch||link!==this.link||document.hidden)return;
+        this.copied=wasCopied;this.reveal=!wasCopied;this.paint();
+      };
+      if(navigator.clipboard?.writeText)void navigator.clipboard.writeText(link).then(()=>result(true),()=>result(false));
+      else result(false);
     });
     const show=q('button',this.reveal?c.hide:c.show);show.type='button';
     show.addEventListener('click',ev=>{if(ev.isTrusted){this.reveal=!this.reveal;this.paint();}});

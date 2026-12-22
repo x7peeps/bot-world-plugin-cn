@@ -1,3 +1,4 @@
+import {LiveCaptureControls} from '../shared/live-capture-controls.ts';
 import {QqMusicPanelPoll} from '../shared/qq-music.ts';
 import {OfficeLiveConsole} from '../shared/live-office-console.ts';
 import {OfficeLiveSceneOverlay} from '../shared/live-office-scene.ts';
@@ -380,10 +381,16 @@ const toolbarChrome = createToolbarChrome('panel', initialLocale, {
 const toolbar = toolbarChrome.root;
 const refreshBtn = toolbarChrome.refreshBtn;
 let companionFestivePaused=false;
+const ownerCapture=new LiveCaptureControls({
+  status:()=>orca.plugin.request('botWorld.captureOutputStatus'),
+  visual:input=>orca.plugin.request('botWorld.captureVisual',input),
+  start:rehearsal=>orca.plugin.request('botWorld.captureOutputStart',{rehearsal}),
+  stop:()=>orca.plugin.request('botWorld.captureOutputStop'),
+});
 const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),scene:projectOfficeForLive(state.payload.snapshot,{
   theme:state.payload.activeTheme,atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
   festivePaused:companionFestivePaused,
-})}),document.body);
+})}),document.body,{capture:ownerCapture,privateConsole:(locale,anchor)=>liveConsole.open(locale,anchor,false)});
 const liveConsole=new OfficeLiveConsole(document.body,new LiveRoomControl(),{
   companion:async()=>{
     const result=await orca.plugin.request('botWorld.companionPreview');
@@ -393,12 +400,7 @@ const liveConsole=new OfficeLiveConsole(document.body,new LiveRoomControl(),{
     return result;
   },
   manual:input=>orca.plugin.request('botWorld.companionTestAction',input),
-  capture:{
-    status:()=>orca.plugin.request('botWorld.captureOutputStatus'),
-    visual:input=>orca.plugin.request('botWorld.captureVisual',input),
-    start:(rehearsal)=>orca.plugin.request('botWorld.captureOutputStart',{rehearsal}),
-    stop:()=>orca.plugin.request('botWorld.captureOutputStop'),
-  },
+  captureView:ownerCapture,
   onRehearsalCue:(kind)=>void orca.plugin.request('botWorld.captureRehearsalCue',{kind}).catch(()=>{}),
 });
 
