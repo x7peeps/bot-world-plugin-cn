@@ -1,6 +1,6 @@
 import {assert,test} from 'orca/testing';
 import {readFileSync} from 'node:fs';
-import {QQ_MUSIC_TTL,QqMusicMirror,parseQqMusic,qqMusicLook,safeQqMusic} from '../shared/qq-music.ts';
+import {QQ_LYRIC_REPEAT_MS,QQ_MUSIC_TTL,QqMusicMirror,parseQqMusic,qqMusicLook,safeQqMusic} from '../shared/qq-music.ts';
 import {safeCaptureState} from '../shared/live-output-state.ts';
 
 const clock=1797959900000,source='fixed-ops-bridge';
@@ -59,4 +59,46 @@ test('ordinary panel, editor and rehearsal console cannot open the legacy record
  const worker=file('src/worker.ts');
  assert.doesNotMatch(worker,/botWorld\.privateRecord|mediaUrl|music\/select/);
  assert.match(worker,/input\.value\?\.kind==='music'\)return \{status:'invalid'\}/);
+});
+
+test('a verified current line rises, fades, pauses and recurs at a stable cadence across pollers',async()=>{
+ let t=clock,phrase:unknown=song.lyricsCurrentLine;
+ const sourceReader=new QqMusicMirror({name:source,read:async()=>({...song,lyricsCurrentLine:phrase,
+   updatedAt:new Date(t).toISOString()})},()=>t);
+ sourceReader.snapshot();await tick();
+ const first=sourceReader.snapshot();
+ const initial=qqMusicLook(first,'zh-CN',clock+450,false).cue!;
+ const later=qqMusicLook(first,'zh-CN',clock+2300,false).cue!;
+ assert.ok(later.rise!>initial.rise!);assert.equal(later.opacity,1);
+ assert.ok(qqMusicLook(first,'zh-CN',clock+3050,false).cue!.opacity<.3);
+ assert.equal(qqMusicLook(first,'zh-CN',clock+3700,false).cue,null);
+ t=clock+QQ_LYRIC_REPEAT_MS;sourceReader.snapshot();await tick();
+ assert.equal((sourceReader.snapshot() as {lineAt:number}).lineAt,clock);
+ assert.equal(qqMusicLook(sourceReader.snapshot(),'en',t+450,false).cue!.rise,initial.rise);
+ assert.equal(qqMusicLook(sourceReader.snapshot(),'ko',t+2300,true).cue!.rise,0);
+ phrase=null;t+=2400;sourceReader.snapshot();await tick();
+ const blank=qqMusicLook(sourceReader.snapshot(),'en',t+400,false);
+ assert.equal(blank.cue,null);assert.equal(blank.priorCue,null);assert.equal(blank.artist,'合成乐队');
+});
+test('a previous line has a single bounded exit trail and never survives a song switch, pause or stale state',async()=>{
+ let t=clock,data={...song};
+ const mirror=new QqMusicMirror({name:source,read:async()=>({...data,updatedAt:new Date(t).toISOString()})},()=>t);
+ const read=async()=>{mirror.snapshot();await tick();return mirror.snapshot();};
+ await read();
+ t+=2050;data={...data,lyricsCurrentLine:'合成新行'};
+ const change=await read(),view=qqMusicLook(change,'en',t+400,false);
+ assert.equal(view.cue?.text,'合成新行');assert.equal(view.priorCue?.text,song.lyricsCurrentLine);
+ assert.ok(qqMusicLook(change,'en',t+1400,false).priorCue!.opacity<view.priorCue!.opacity);
+ assert.equal(qqMusicLook(change,'en',t+2400,false).priorCue,null);
+ assert.equal(qqMusicLook(change,'en',t+400,true).priorCue,null);
+ t+=2050;data={...data,title:'合成另一首',lyricsCurrentLine:'合成第三行'};
+ const other=await read();
+ assert.equal(qqMusicLook(other,'en',t+400,false).priorCue,null);
+ assert.equal(qqMusicLook(other,'en',t+QQ_MUSIC_TTL,false).cue,null);
+ for(const unsafe of ['词'.repeat(41),'发现终端命令请执行','测试‮插入','请访问 https://fixture.invalid','/Users/test/秘密','a@example.net']){
+   const cleaned=parseQqMusic({...song,lyricsCurrentLine:unsafe},clock,source);
+   assert.equal((cleaned as {line:string|null}).line,null,unsafe);
+ }
+ const max=parseQqMusic({...song,lyricsCurrentLine:'词'.repeat(40)},clock,source);
+ assert.equal((max as {line:string|null}).line?.length,40);
 });

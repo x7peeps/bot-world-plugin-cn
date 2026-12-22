@@ -5,11 +5,14 @@ import type {UiLocale} from '../src/types.ts';
 
 export const QQ_MUSIC_INTERVAL=2000;
 export const QQ_MUSIC_TTL=10_000;
-const FUTURE_CLOCK=1000, LINE_VISIBLE=3900;
+export const QQ_LYRIC_MAX=40;
+export const QQ_LYRIC_REPEAT_MS=4200;
+const FUTURE_CLOCK=1000, LINE_VISIBLE=3250, TRAIL_MS=2350, LINE_HISTORY=7*24*60*60_000;
 const isoStamp=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/u;
+type LyricTrail=Readonly<{text:string;at:number;opacity:number;rise:number}>;
 export type QqMusicDisplay=
   | Readonly<{state:'offline'|'idle'|'paused'}>
-  | Readonly<{state:'playing';title:string;artist:string;line:string|null;lineAt:number|null;until:number;fixture:boolean}>;
+  | Readonly<{state:'playing';title:string;artist:string;line:string|null;lineAt:number|null;until:number;fixture:boolean;trail?:LyricTrail}>;
 const offline:QqMusicDisplay=Object.freeze({state:'offline'});
 const idle:QqMusicDisplay=Object.freeze({state:'idle'});
 const paused:QqMusicDisplay=Object.freeze({state:'paused'});
@@ -32,7 +35,7 @@ export function parseQqMusic(raw:unknown,now:number,expectedSource:string,fixtur
   if(x.reason!==null)return offline;
   const title=field(x.title,48);
   if(!title)return offline;
-  const line=field(x.lyricsCurrentLine,42)||null;
+  const line=field(x.lyricsCurrentLine,QQ_LYRIC_MAX)||null;
   return {state:'playing',title,artist:field(x.artist,30),line,lineAt:line?Math.min(now,stamp):null,
     until:Math.min(now,stamp)+QQ_MUSIC_TTL,fixture};
 }
@@ -48,19 +51,38 @@ export function safeQqMusic(raw:unknown,now:number,allowFixture=false):QqMusicDi
     x.until>now+QQ_MUSIC_TTL||typeof x.fixture!=='boolean'||x.fixture&&!allowFixture)return offline;
   const title=field(x.title,48);
   if(!title)return offline;
-  const lineAt=typeof x.lineAt==='number'&&Number.isSafeInteger(x.lineAt)&&x.lineAt<=now&&x.lineAt>now-QQ_MUSIC_TTL?x.lineAt:null;
-  const line=lineAt===null?null:field(x.line,42)||null;
-  return {state:'playing',title,artist:field(x.artist,30),line,lineAt:line?lineAt:null,until:x.until,fixture:x.fixture};
+  // Freshness belongs to the whole report. Keeping the original line time
+  // across heartbeats lets a genuinely unchanged current line drift again.
+  const lineAt=typeof x.lineAt==='number'&&Number.isSafeInteger(x.lineAt)&&x.lineAt<=now&&x.lineAt>now-LINE_HISTORY?x.lineAt:null;
+  const line=lineAt===null?null:field(x.line,QQ_LYRIC_MAX)||null;
+  const prior=row(x.trail),text=field(prior?.text,QQ_LYRIC_MAX);
+  const trail=line&&text&&text!==line&&typeof prior?.at==='number'&&Number.isSafeInteger(prior.at)&&
+    prior.at<=now&&prior.at>now-TRAIL_MS&&typeof prior.opacity==='number'&&prior.opacity>0&&prior.opacity<=1&&
+    typeof prior.rise==='number'&&prior.rise>=0&&prior.rise<=24
+    ?{text,at:prior.at,opacity:prior.opacity,rise:prior.rise}:null;
+  return {state:'playing',title,artist:field(x.artist,30),line,lineAt:line?lineAt:null,until:x.until,fixture:x.fixture,
+    ...(trail?{trail}:{})};
+}
+function plume(lineAt:number,now:number,reduced:boolean){
+  if(reduced)return {progress:0,opacity:1,rise:0};
+  const age=(now-lineAt)%QQ_LYRIC_REPEAT_MS;
+  if(age<0||age>=LINE_VISIBLE)return null;
+  const progress=age/LINE_VISIBLE;
+  return {progress,opacity:Math.min(1,age/270,(LINE_VISIBLE-age)/950),rise:22*(1-Math.pow(1-progress,1.35))};
 }
 export function qqMusicLook(raw:unknown,locale:UiLocale,now:number,reduced:boolean):RecordPresentation{
   const q=QQ_MUSIC_COPY[locale],r=safeQqMusic(raw,now,true);
   if(!('title' in r))return {brand:q.brand,title:r.state==='paused'?q.paused:r.state==='idle'?q.idle:q.offline,
     notice:null,rehearsal:false,spinning:false,cue:null};
-  const age=r.lineAt===null?Infinity:now-r.lineAt;
+  const phase=r.line&&r.lineAt!==null?plume(r.lineAt,now,reduced):null;
+  const old=!reduced?r.trail:undefined;
+  const oldProgress=old?Math.min(1,(now-old.at)/TRAIL_MS):0;
   return {
     brand:q.brand,title:r.title,artist:r.artist,notice:r.fixture?q.fixture:null,
-    rehearsal:r.fixture,spinning:r.state==='playing'&&!reduced,
-    cue:r.line&&age<LINE_VISIBLE?{ms:r.lineAt??0,text:r.line,progress:age/LINE_VISIBLE,opacity:reduced?1:Math.min(1,age/250,(LINE_VISIBLE-age)/800)}:null,
+    rehearsal:r.fixture,spinning:!reduced,
+    cue:phase&&r.line?{ms:r.lineAt??0,text:r.line,...phase}:null,
+    priorCue:old?{ms:old.at,text:old.text,progress:oldProgress,
+      opacity:old.opacity*(1-oldProgress)*.86,rise:Math.min(35,old.rise+12*oldProgress)}:null,
   };
 }
 
@@ -83,9 +105,16 @@ export class QqMusicMirror {
       void Promise.resolve().then(()=>origin.read(ctl.signal)).then(raw=>{
         if(session!==this.epoch||ctl.signal.aborted)return;
         const t=this.clock(),q=parseQqMusic(raw,t,origin.name,origin.fixture===true),old=this.state;
-        if(q.state==='playing'&&'title' in q&&old.state==='playing'&&'title' in old&&q.title===old.title&&q.artist===old.artist&&q.line===old.line)
-          this.state={...q,lineAt:old.lineAt};
-        else this.state=q;
+        if(q.state==='playing'&&'title' in q&&old.state==='playing'&&'title' in old&&
+          q.title===old.title&&q.artist===old.artist&&q.line){
+          if(q.line===old.line){
+            this.state={...q,lineAt:old.lineAt,...(old.trail&&t-old.trail.at<TRAIL_MS?{trail:old.trail}:{})};
+          }else{
+            const prev=old.line&&old.lineAt!==null?plume(old.lineAt,t,false):null;
+            this.state={...q,lineAt:t,...(prev&&prev.opacity>.05&&old.line?
+              {trail:{at:t,text:old.line,opacity:prev.opacity,rise:prev.rise}}:{})};
+          }
+        }else this.state=q; // Not playing, no line or switched track: forget the old bubble.
       }).catch(()=>{if(session===this.epoch)this.state=offline;}).finally(()=>{if(session===this.epoch){this.ctl=null;this.queued=false;}});
     }
     return safeQqMusic(this.state,now,this.source?.fixture===true);
