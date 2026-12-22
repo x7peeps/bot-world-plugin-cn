@@ -1,0 +1,116 @@
+import {LiveScenePainter} from '../shared/live-office-scene.ts';
+import {
+  CAPTURE_TOKEN_PATTERN,CAPTURE_STATE_MAX_BYTES,CAPTURE_WIDTH,CAPTURE_HEIGHT,RetryCadence,safeCaptureState,publicHud,idleOfflineScene,
+  type CaptureState,
+} from '../shared/live-output-state.ts';
+
+const main=document.querySelector<HTMLElement>('#capture')!;
+const canvas=main.querySelector('canvas')!;
+const hud=main.querySelector<HTMLElement>('#hud')!;
+const question=main.querySelector<HTMLElement>('#hud-question')!;
+const answer=main.querySelector<HTMLElement>('#hud-answer')!;
+const preview=main.querySelector<HTMLElement>('#rehearsal')!;
+const retries=new RetryCadence();
+const cacheKey='bw24:source-capability';
+let key='';
+try{
+  const offered=new URLSearchParams(location.hash.slice(1)).get('key');
+  if(offered&&CAPTURE_TOKEN_PATTERN.test(offered))sessionStorage.setItem(cacheKey,offered);
+  key=offered&&CAPTURE_TOKEN_PATTERN.test(offered)?offered:sessionStorage.getItem(cacheKey)??'';
+}catch{}
+if(location.hash)history.replaceState(null,'','/capture/');
+if(!CAPTURE_TOKEN_PATTERN.test(key))key='';
+
+const painter=new LiveScenePainter(canvas,true);
+let previous:CaptureState|null=null,etag='',signature='',closed=false,lastSeen=0;
+let timer:ReturnType<typeof setTimeout>|null=null,hudTimer:ReturnType<typeof setTimeout>|null=null;
+let active:AbortController|null=null;
+function currentLocale(){return previous?.locale??'zh-CN';}
+function fit(){
+  const s=Math.min(innerWidth/CAPTURE_WIDTH,innerHeight/CAPTURE_HEIGHT)||1;
+  main.style.setProperty('--capture-scale',String(Math.max(.1,Math.min(3,s))));
+}
+function paint(state:CaptureState){
+  const sceneKey=JSON.stringify([state.scene,state.locale]);
+  if(signature!==sceneKey){signature=sceneKey;painter.render(state.scene,state.locale);}
+  if(hudTimer!==null)clearTimeout(hudTimer);
+  hudTimer=null;
+  const fresh=state.cue&&state.cue.expiresAt>Date.now();
+  hud.hidden=!fresh;
+  question.textContent='';answer.textContent='';
+  if(state.cue&&fresh){
+    const words=publicHud(state.cue,state.locale);
+    question.textContent=words.question;answer.textContent=words.answer;
+    hudTimer=setTimeout(()=>{hud.hidden=true;question.textContent='';answer.textContent='';},Math.max(1,state.cue.expiresAt-Date.now()));
+  }
+  preview.hidden=!state.rehearsal;
+  preview.textContent=state.rehearsal ? (state.locale==='ko'?'리허설 · 실제 방송 아님':state.locale==='en'?'Rehearsal · Not live':'试播预览 · 非真实直播'):'';
+}
+function blackout(){
+  painter.setActive(false);hud.hidden=true;preview.hidden=true;
+  question.textContent='';answer.textContent='';
+  const c=canvas.getContext('2d');
+  if(c){c.resetTransform();c.fillStyle='#070b0e';c.fillRect(0,0,canvas.width,canvas.height);}
+}
+function schedule(ms:number){
+  if(timer!==null)clearTimeout(timer);
+  if(!closed&&!document.hidden&&key)timer=setTimeout(()=>void poll(),ms);
+}
+function unavailable(){
+  const now=Date.now(),old=previous;
+  main.dataset.transport='retrying';
+  if(old){
+    // Keep the room quietly alive, but never imply work is still running after loss.
+    const scene=now-lastSeen<12_000?old.scene:idleOfflineScene(old.scene);
+    paint({...old,scene,feed:'retrying',cue:null});
+  }else paint(safeCaptureState(null,now));
+}
+async function poll(){
+  if(closed||document.hidden||!key||active)return;
+  const controller=new AbortController();
+  active=controller;
+  let delay=4000;
+  try{
+    const headers:Record<string,string>={Authorization:'Bearer '+key};
+    if(etag)headers['If-None-Match']=etag;
+    const r=await fetch('/capture-state',{headers,redirect:'error',cache:'no-store',
+      signal:AbortSignal.any([controller.signal,AbortSignal.timeout(3800)])});
+    if(controller.signal.aborted||closed)return;
+    if(r.status===401||r.status===410){
+      key='';try{sessionStorage.removeItem(cacheKey);}catch{}
+      previous=null;main.dataset.transport='stopped';blackout();return;
+    }
+    if(r.status===304){
+      lastSeen=Date.now();delay=retries.success();
+      if(main.dataset.transport!=='ready'&&previous)paint(previous);
+      main.dataset.transport='ready';return;
+    }
+    if(!r.ok||!r.headers.get('content-type')?.startsWith('application/json'))throw Error();
+    const len=Number(r.headers.get('content-length'));if(!Number.isFinite(len)||len<10||len>CAPTURE_STATE_MAX_BYTES)throw Error();
+    const bytes=await r.arrayBuffer();if(bytes.byteLength!==len||bytes.byteLength>CAPTURE_STATE_MAX_BYTES)throw Error();
+    const state=safeCaptureState(JSON.parse(new TextDecoder().decode(bytes)),Date.now(),true);
+    if(controller.signal.aborted||closed)return;
+    lastSeen=Date.now();previous=state;etag=r.headers.get('etag')??'';
+    main.dataset.transport='ready';delay=retries.success();paint(state);
+  }catch{
+    if(!controller.signal.aborted&&!closed){delay=retries.failed();unavailable();}
+  }finally{
+    if(active===controller)active=null;
+    schedule(delay);
+  }
+}
+window.addEventListener('resize',fit);
+window.addEventListener('pagehide',()=>{
+  closed=true;active?.abort();if(timer!==null)clearTimeout(timer);if(hudTimer!==null)clearTimeout(hudTimer);blackout();painter.dispose();
+},{once:true});
+document.addEventListener('visibilitychange',()=>{
+  if(closed)return;
+  if(document.hidden){
+    active?.abort();if(timer!==null)clearTimeout(timer);timer=null;painter.setActive(false);
+  }else if(key){
+    painter.setActive(true);void poll();
+  }
+});
+fit();
+if(key){paint(safeCaptureState({locale:currentLocale()},Date.now()));void poll();}
+else{main.dataset.transport='stopped';blackout();}

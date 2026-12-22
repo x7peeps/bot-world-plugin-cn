@@ -1,0 +1,42 @@
+import {LIVE_REVIEW_COPY,REPLY_LINES} from './i18n-live-office.ts';
+import {safeOfficeScene,type LiveOfficeScene,type ReplyKind} from './live-office-model.ts';
+import type {UiLocale} from '../src/types.ts';
+
+export const CAPTURE_WIDTH=1920;
+export const CAPTURE_HEIGHT=1080;
+export const CAPTURE_STEP_MS=50;
+export const CAPTURE_STATE_MAX_BYTES=6144;
+export const CAPTURE_HUD_MS=22_000;
+export type CaptureLink='offline'|'connected'|'retrying';
+export type CaptureCue={readonly kind:ReplyKind;readonly expiresAt:number;readonly scope:'verified'|'rehearsal'};
+export type CaptureState={readonly version:1;readonly locale:UiLocale;readonly scene:LiveOfficeScene;
+  readonly feed:CaptureLink;readonly cue:CaptureCue|null;readonly rehearsal:boolean};
+const isObj=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
+const allowed=new Set<ReplyKind>(['thanks','office','boundary']);
+export const CAPTURE_TOKEN_PATTERN=/^[a-f0-9]{48}$/;
+export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false):CaptureState{
+  const v=isObj(raw)?raw:{},c=isObj(v.cue)?v.cue:null;
+  const locale= v.locale==='en'||v.locale==='ko'?v.locale:'zh-CN';
+  const feed=v.feed==='connected'||v.feed==='retrying'?v.feed:'offline';
+  const rehearsal=rehearsalAllowed&&v.rehearsal===true;
+  let cue:CaptureCue|null=null;
+  if(c&&(c.scope==='verified'&&feed==='connected'||rehearsal&&c.scope==='rehearsal')&&
+    typeof c.kind==='string'&&allowed.has(c.kind as ReplyKind)&&typeof c.expiresAt==='number'&&
+    Number.isSafeInteger(c.expiresAt)&&c.expiresAt>now&&c.expiresAt<=now+CAPTURE_HUD_MS){
+    cue={kind:c.kind as ReplyKind,expiresAt:c.expiresAt,scope:c.scope as CaptureCue['scope']};
+  }
+  return {version:1,locale,scene:safeOfficeScene(v.scene),feed,cue,rehearsal};
+}
+export function publicHud(cue:CaptureCue,locale:UiLocale){
+  return {question:LIVE_REVIEW_COPY[locale].publicQuestions[cue.kind],answer:REPLY_LINES[locale][cue.kind]};
+}
+/** Transport loss is never an excuse to show stale work or send again. */
+export function idleOfflineScene(previous:LiveOfficeScene):LiveOfficeScene{
+  return {...previous,coworkers:previous.coworkers.map(p=>({character:p.character,status:'Idle'}))};
+}
+export class RetryCadence{
+  private attempt=0;
+  get failures(){return this.attempt;}
+  success(){this.attempt=0;return 4000;}
+  failed(){return Math.min(30_000,2000*2**Math.min(4,this.attempt++));}
+}

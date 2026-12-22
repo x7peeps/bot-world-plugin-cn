@@ -2904,3 +2904,8 @@ html.light .bw-rpg-level-pill {
 .bw-live-content-preview figcaption,.bw-live-content-preview p { margin:5px 8px;line-height:1.35; }
 .bw-live-content-preview figcaption { font-weight:650; }
 .bw-live-content-preview p { color:#d4ebe5; }
+.bw-live-capture-controls{padding:9px;border:1px solid #39675d;border-radius:9px;margin:8px 0;background:#0e1c19;line-height:1.35;}
+.bw-live-capture-controls p{font-size:12px;color:#b6d3c9;}
+.bw-live-capture-controls label{display:flex;gap:6px;line-height:1.35;margin:5px 0;}
+.bw-live-capture-controls button{margin:4px 4px 0 0;}
+.bw-live-capture-controls input[readonly]{display:block;box-sizing:border-box;width:100%;margin-top:6px;background:#091512;color:#ddf3e8;border:1px solid #537d71;border-radius:6px;padding:5px;}

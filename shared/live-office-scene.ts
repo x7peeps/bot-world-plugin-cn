@@ -1,3 +1,4 @@
+import {CAPTURE_WIDTH,CAPTURE_HEIGHT,CAPTURE_STEP_MS} from './live-output-state.ts';
 import {currentHoliday} from './holiday-menu.ts';
 import {LIVE_COPY} from './i18n-live-office.ts';
 import {liveSceneSnapshot,safeOfficeScene,type LiveOfficeScene} from './live-office-model.ts';
@@ -13,8 +14,8 @@ export type SceneReader=()=>Promise<SceneEnvelope>;
 export class LiveScenePainter{
   private readonly motion=new MotionDirector();
   private readonly stage:StageRenderer;
-  constructor(readonly canvas:HTMLCanvasElement){
-    this.stage=new StageRenderer(canvas,{onSelectBot:()=>{}});
+  constructor(readonly canvas:HTMLCanvasElement,dedicatedOutput=false){
+    this.stage=new StageRenderer(canvas,{onSelectBot:()=>{},captureOutput:dedicatedOutput?{width:CAPTURE_WIDTH,height:CAPTURE_HEIGHT,frameMs:CAPTURE_STEP_MS}:undefined});
   }
   render(scene:LiveOfficeScene,locale:UiLocale){
     const clean=safeOfficeScene(scene),{snapshot,appearances}=liveSceneSnapshot(clean);

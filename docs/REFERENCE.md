@@ -192,7 +192,7 @@ orca plugin test . --json
 
 ## Release History (`v0.1.0` → `v1.5.0`)
 
-- **`v1.5.0`**: [Live Mode · 直播模式 · 라이브 모드](releases/1.5.0.md). The capture pane consumes an anonymous projection only; the private console has no task bridge.
+- **`v1.5.0`**: [Live Mode · 直播模式 · 라이브 모드](releases/1.5.0.md). The capture pane and separate 1080p loopback source consume anonymous projections only; the private console has no task bridge. See the [24-hour capture runbook](live-office-24h.md).
 - **`v1.4.0`**: [Holiday decor · 节日装饰 · 기념일 장식](releases/1.4.0.md)
 - **`v1.3.1`**: [Three-language update](releases/1.3.1.md) for owner activities, encounters, accessibility and send confirmation. Local candidate.
 - **`v1.3.0`**: Live work monitors, typing and mouse hands, body outlines, furniture occlusion, rotating breaks, prop carrying, owner activities and confirmed briefings. See [release notes](releases/1.3.0.md).

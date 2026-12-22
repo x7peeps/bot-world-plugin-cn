@@ -8,6 +8,10 @@
 - Live Mode next to OBS shows only the anonymous office and blacks out on exit. The old OBS bar and B remain. Separate chat controls fail closed without a verified adapter.
 - OBS 옆 라이브 모드는 익명 사무실만 표시하고 나갈 때 화면을 가립니다. 기존 OBS와 B는 유지합니다. 로컬 연결이 없으면 별도 제어판에서 채팅이나 음성을 보내지 않습니다.
 
+- 中文：新增独立 1920×1080 回环采集源（约 20 FPS），和控台、回复、真实身份隔离；异常暂时保留办公室，停止撤销先遮黑。18765 v1 只读契约做过合成验证，真实发送与语音仍锁定。
+- English: Added a separate 1920×1080, capped loopback capture source with clean output, revocation blackout, and offline office animation. The 18765 v1 read adapter is covered by synthetic tests; real sending and speech stay disabled.
+- 한국어: 1920×1080 로컬 캡처 소스가 사무실만 보여 주며 일시 연결 장애에도 움직임을 유지합니다. 18765 v1 읽기는 시험 데이터로 검증했고 실제 전송과 음성은 비활성 상태입니다.
+
 ## 1.4.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
 
 - 工作优先，空闲轮换活动；气泡固定头顶，同事斜上方可查看已核实的本机产物。

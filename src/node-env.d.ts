@@ -77,6 +77,8 @@ declare module 'node:fs' {
 
 declare module 'node:path' {
   export const delimiter:string;
+  export const sep:string;
+  export const posix:{join(...parts:string[]):string;dirname(path:string):string};
   export function extname(p:string):string;
   export function isAbsolute(p:string):boolean;
   export function dirname(p: string): string;
@@ -101,11 +103,14 @@ declare module 'node:sqlite' {
 
 declare module 'node:crypto' {
   export function randomUUID():string;
+  export function randomBytes(size:number):Uint8Array & {toString(encoding?:string):string};
+  export function timingSafeEqual(a:Uint8Array,b:Uint8Array):boolean;
   export function createHash(name:string):{update(data:string|Uint8Array):{digest(encoding:string):string}};
 }
 declare module 'node:fs/promises' {
   import type {Stats} from 'node:fs';
   export function lstat(path:string):Promise<Stats>;
+  export function readFile(path:string):Promise<Uint8Array>;
   export function realpath(path:string):Promise<string>;
   export function open(path:string,flags:number):Promise<{
     stat():Promise<Stats>;
@@ -116,4 +121,32 @@ declare module 'node:fs/promises' {
     read():Promise<{name:string;isDirectory():boolean;isFile():boolean}|null>;
     close():Promise<void>;
   }>;
+}
+
+declare module 'node:module' {
+  export function stripTypeScriptTypes(source:string,opts?:{mode?:'transform'|'strip'}):string;
+}
+declare module 'node:url' {
+  export function fileURLToPath(url:URL|string):string;
+}
+declare module 'node:http' {
+  export type IncomingMessage={
+    method?:string;url?:string;socket:{remoteAddress?:string};
+    headers:Record<string,string|string[]|undefined>;
+  };
+  export type ServerResponse={
+    statusCode:number;headersSent:boolean;setHeader(name:string,value:string|number):void;end(body?:Uint8Array):void;destroy():void;
+  };
+  export type Server={
+    maxConnections:number;
+    address():{address:string;port:number}|string|null;
+    listen(opts:{host:string;port:number;exclusive:boolean}):void;
+    close():void;closeAllConnections():void;
+    on(name:'clientError',fn:(e:Error,conn:{destroy:()=>void})=>void):void;
+    on(name:'error'|'listening',fn:(e:Error)=>void):void;
+    once(name:'error'|'listening',fn:(e:Error)=>void):void;
+    off(name:'error'|'listening',fn:(e:Error)=>void):void;
+  };
+  export function createServer(options:{maxHeaderSize:number;requestTimeout:number;headersTimeout:number;keepAliveTimeout:number},
+    listener:(request:IncomingMessage,response:ServerResponse)=>void):Server;
 }

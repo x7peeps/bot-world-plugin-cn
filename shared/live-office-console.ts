@@ -1,3 +1,4 @@
+import {LiveCaptureControls,type CaptureControlsApi} from './live-capture-controls.ts';
 import {LIVE_COPY,LIVE_REVIEW_COPY} from './i18n-live-office.ts';
 import {displayText,LiveRoomControl,type LiveDraft,type LiveReceipt} from './live-office-model.ts';
 import type {UiLocale} from '../src/types.ts';
@@ -11,6 +12,7 @@ const button=(label:string,onClick:()=>void)=>{
 /** This is never mounted inside the capture view and has no route to the task bridge. */
 export class OfficeLiveConsole{
   readonly dialog=node('dialog');
+  private readonly output:LiveCaptureControls|null;
   private locale:UiLocale='zh-CN';
   private trigger:HTMLElement|null=null;
   private status:LiveReceipt|null=null;
@@ -26,9 +28,10 @@ export class OfficeLiveConsole{
   constructor(
     mount:HTMLElement,
     private readonly production=new LiveRoomControl(),
-    private readonly options:{voiceAvailable?:boolean;read?:(signal:AbortSignal)=>Promise<unknown>}={},
+    private readonly options:{voiceAvailable?:boolean;read?:(signal:AbortSignal)=>Promise<unknown>;capture?:CaptureControlsApi;onRehearsalCue?:(kind:LiveDraft['kind']|null)=>void}={},
   ){
     this.current=this.production;
+    this.output=options.capture?new LiveCaptureControls(options.capture):null;
     this.dialog.className='bw-live-console';
     this.dialog.addEventListener('cancel',ev=>{ev.preventDefault();this.close();});
     this.dialog.addEventListener('keydown',ev=>ev.stopPropagation());
@@ -47,7 +50,7 @@ export class OfficeLiveConsole{
     this.locale=locale;this.trigger=trigger;this.room.open();this.status=null;this.voice=false;
     this.generation++;
     this.render();this.dialog.showModal();
-    void this.read();
+    void this.output?.refresh(locale);void this.read();
   }
   private async read(){
     if(!this.options.read||this.testing||document.hidden||!this.dialog.open||this.reading)return;
@@ -70,7 +73,8 @@ export class OfficeLiveConsole{
   setLocale(locale:UiLocale){if(this.locale!==locale){this.locale=locale;if(this.dialog.open)this.render();}}
   private clear(){
     this.generation++;this.room.close();this.voice=false;
-    this.testing=false;this.current=this.production;this.reviews=[];this.lastApproved=null;
+    if(this.testing)this.options.onRehearsalCue?.(null);
+    this.testing=false;this.current=this.production;this.reviews=[];this.lastApproved=null;this.output?.close();
     this.reading?.abort();this.reading=null;if(this.timer)clearTimeout(this.timer);this.timer=null;
     this.dialog.replaceChildren();
     const anchor=this.trigger;this.trigger=null;
@@ -81,6 +85,7 @@ export class OfficeLiveConsole{
   private changeTesting(active:boolean){
     this.generation++;this.room.close();this.status=null;this.voice=false;
     this.reading?.abort();this.reading=null;if(this.timer)clearTimeout(this.timer);this.timer=null;
+    if(this.testing&&!active)this.options.onRehearsalCue?.(null);
     this.testing=active;this.reviews=[];this.lastApproved=null;
     this.current=active?new LiveRoomControl(Date.now,{mode:'fixture',async commit(){return 'preview-only';}}):this.production;
     this.room.open();
@@ -98,7 +103,7 @@ export class OfficeLiveConsole{
     if(!item)return;
     this.reviews.unshift({at:Date.now(),original:item.text,reply:draft.body,accepted});
     this.reviews=this.reviews.slice(0,20);
-    if(accepted)this.lastApproved={kind:draft.kind,reply:draft.body};
+    if(accepted){this.lastApproved={kind:draft.kind,reply:draft.body};this.options.onRehearsalCue?.(draft.kind);}
   }
   private async approve(draft:LiveDraft,event:MouseEvent){
     if(!event.isTrusted||document.hidden||!this.dialog.open||!this.room.mayConfirm())return;
@@ -117,6 +122,7 @@ export class OfficeLiveConsole{
     const state=node('p',this.room.mode==='fixture'?s.fixture:this.room.mode==='offline'?s.offline:undefined);
     state.className='bw-live-connection-msg';
     layout.append(header,caution,state);
+    if(this.output){this.output.setLocale(this.locale);layout.append(this.output.root);}
     // Preview is explicit and separate. It never pulls, logs or transmits real viewer data.
     layout.append(button(this.testing?q.stop:q.enable,()=>this.changeTesting(!this.testing)));
     if(this.testing){

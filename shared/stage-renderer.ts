@@ -332,6 +332,7 @@ type PanDragState = {
 export class StageRenderer {
   private readonly actorNames = new ActorNameMetrics();
   private readonly canvas: HTMLCanvasElement;
+  private readonly captureOutput?:Readonly<{width:number;height:number;frameMs:number}>;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly verticalWalk = new VerticalWalkFrames();
   private readonly imageCache = new Map<string, HTMLImageElement>();
@@ -403,9 +404,11 @@ export class StageRenderer {
       deliveryIds?:()=>ReadonlySet<string>;
       onDeliveryAnchors?:(anchors:readonly DeliverableAnchor[])=>void;
       camera?: CameraController;
+      captureOutput?:Readonly<{width:number;height:number;frameMs:number}>;
     }
   ) {
     this.canvas = canvas;
+    this.captureOutput=options.captureOutput;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
       throw new Error('2D canvas context unavailable');
@@ -568,12 +571,12 @@ export class StageRenderer {
   }
 
   private resizeCanvas(contentRect?: { width: number; height: number }): void {
-    const rect =
+    const rect = this.captureOutput ?? (
       contentRect && contentRect.width > 0 && contentRect.height > 0
         ? contentRect
-        : this.canvas.getBoundingClientRect();
+        : this.canvas.getBoundingClientRect());
     const rawDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    const dpr = Math.max(1, Math.min(2, rawDpr));
+    const dpr = this.captureOutput?1:Math.max(1, Math.min(2, rawDpr));
     this.dpr = dpr;
     if (rect.width > 0 && rect.height > 0) {
       this.cssW = rect.width;
@@ -854,6 +857,12 @@ export class StageRenderer {
   private readonly frameLoop = (nowMs: number): void => {
     this.rafId = null;
     if (this.destroyed || !this.lastInput) return;
+    if(this.captureOutput&&nowMs-this.lastFrameMs<this.captureOutput.frameMs-2){
+      // Keep the prior simulation timestamp across skipped display refreshes. Calling
+      // ensureAnimationLoopIfNeeded() here would reset it, starving every paced frame.
+      if(this.shouldAnimate(this.lastInput))this.rafId=requestAnimationFrame(this.frameLoop);
+      return;
+    }
 
     const dtMs = Math.max(0, Math.min(250, nowMs - this.lastFrameMs));
     this.lastFrameMs = nowMs;

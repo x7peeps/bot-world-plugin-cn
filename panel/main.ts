@@ -1,6 +1,6 @@
 import {OfficeLiveConsole} from '../shared/live-office-console.ts';
 import {OfficeLiveSceneOverlay} from '../shared/live-office-scene.ts';
-import {projectOfficeForLive} from '../shared/live-office-model.ts';
+import {LiveRoomControl,projectOfficeForLive} from '../shared/live-office-model.ts';
 import {DeliverablesView} from '../shared/deliverables-view.ts';
 import { HolidayMenu, currentHoliday } from '../shared/holiday-menu.ts';
 import {OfficeMenu} from '../shared/office-menu.ts';
@@ -381,7 +381,14 @@ const refreshBtn = toolbarChrome.refreshBtn;
 const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),scene:projectOfficeForLive(state.payload.snapshot,{
   theme:state.payload.activeTheme,atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
 })}),document.body);
-const liveConsole=new OfficeLiveConsole(document.body);
+const liveConsole=new OfficeLiveConsole(document.body,new LiveRoomControl(),{
+  capture:{
+    status:()=>orca.plugin.request('botWorld.captureOutputStatus'),
+    start:(rehearsal)=>orca.plugin.request('botWorld.captureOutputStart',{rehearsal}),
+    stop:()=>orca.plugin.request('botWorld.captureOutputStop'),
+  },
+  onRehearsalCue:(kind)=>void orca.plugin.request('botWorld.captureRehearsalCue',{kind}).catch(()=>{}),
+});
 
 
 const boardHintText = el('span', null, initialStrings.boardHint);

@@ -1,3 +1,6 @@
+import {fileURLToPath} from 'node:url';
+import {LiveOutputServer} from './live-output-server.ts';
+import {CAPTURE_HEIGHT,CAPTURE_WIDTH,type CaptureCue} from '../shared/live-output-state.ts';
 import {projectOfficeForLive} from '../shared/live-office-model.ts';
 import {BotDeliverableStore,defaultDeliveryRoots,type DeliverableAccess,type LocalBotIdentity} from './bot-deliverables.ts';
 import { localOwnerHistory, ownerContacts } from './owner-contacts.ts';
@@ -676,6 +679,11 @@ export function formatStatusBarParams(
 /** Longest frame error line kept for the plugin logs. */
 const MAX_UI_ERROR_LOG_CHARS = 600;
 
+const closedCapture=()=>({phase:'stopped' as const,width:CAPTURE_WIDTH,height:CAPTURE_HEIGHT,seenAt:null,startedAt:null});
+function canControlCapture(c:{id:string;surface:string;contributionId:string}|undefined):boolean{
+  return !!c?.id&&(c.surface==='panel'&&c.contributionId==='bot-world'||c.surface==='editor'&&c.contributionId==='bot-world-stage');
+}
+
 export class BotWorldWorkerController {
   private readonly orca: OrcaWorkerApi;
   private readonly cli: OrcaClient;
@@ -701,6 +709,12 @@ export class BotWorldWorkerController {
   private readonly watchdogTracker = new StuckWatchdogTracker();
   private readonly gitRepoRegistry: GitRepoRegistry;
   private readonly deliverables: BotDeliverableStore;
+  private captureOutput:LiveOutputServer|null=null;
+  private captureRehearsal=false;
+  private capturePanelId:string|null=null;
+  private captureCue:CaptureCue|null=null;
+  private captureGeneration=0;
+  private captureStarting=false;
   private localDeliverableRoster:{scope:DeliverableAccess;until:number}|null=null;
   private localRosterInFlight:Promise<void>|null=null;
 
@@ -1807,12 +1821,57 @@ export class BotWorldWorkerController {
     finally{if(this.localRosterInFlight===job)this.localRosterInFlight=null;}
   }
 
+  private currentLiveProjection(){
+    return {locale:this.currentLocale(),scene:projectOfficeForLive(this.session.snapshot,{
+      theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
+    })};
+  }
+
   private registerHandlers(): void {
     this.disposables.push(
-      this.orca.panels.handle('botWorld.liveOfficeScene',()=>{
-        return {locale:this.currentLocale(),scene:projectOfficeForLive(this.session.snapshot,{
-          theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
-        })};
+      this.orca.panels.handle('botWorld.liveOfficeScene',()=>this.currentLiveProjection()),
+      this.orca.panels.handle('botWorld.captureOutputStatus',(_input,ctx)=>{
+        if(!canControlCapture(ctx?.panel))throw makeHostError('invalid_params','Private control panel only');
+        return this.captureOutput?.status()??closedCapture();
+      }),
+      this.orca.panels.handle('botWorld.captureOutputStart',async(input,ctx)=>{
+        if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted||
+          !input||typeof input.rehearsal!=='boolean'||Object.keys(input).length!==1)
+          throw makeHostError('invalid_params','Private capture control only');
+        const current=this.captureOutput?.status();
+        if(this.captureStarting)return current??closedCapture();
+        if(current?.phase==='ready'&&
+          (input.rehearsal!==this.captureRehearsal||ctx.panel.id!==this.capturePanelId))
+          return current; // Do not reveal the original capture link to another tab.
+        if(current?.phase==='closing')return {...current,error:'closing'};
+        if(!this.captureOutput||current?.phase==='stopped'){
+          this.capturePanelId=ctx.panel.id;this.captureRehearsal=input.rehearsal;
+          this.captureCue=null;
+        }
+        const output=(this.captureOutput??=new LiveOutputServer(fileURLToPath(new URL('../',import.meta.url)),()=>({
+          ...this.currentLiveProjection(),feed:'offline',rehearsal:this.captureRehearsal,cue:this.captureCue,
+        }),{rehearsalFixtures:true}));
+        const generation=++this.captureGeneration;this.captureStarting=true;
+        try{
+          const result=await output.start();
+          if(generation!==this.captureGeneration)return output.status();
+          if(ctx.signal?.aborted){await output.stop();return output.status();}
+          return result;
+        }finally{this.captureStarting=false;}
+      }),
+      this.orca.panels.handle('botWorld.captureOutputStop',async(_input,ctx)=>{
+        if(!canControlCapture(ctx?.panel))throw makeHostError('invalid_params','Private capture control only');
+        this.captureGeneration++;this.captureCue=null;this.capturePanelId=null;this.captureRehearsal=false;
+        return await this.captureOutput?.stop()??closedCapture();
+      }),
+      this.orca.panels.handle('botWorld.captureRehearsalCue',(input,ctx)=>{
+        if(!canControlCapture(ctx?.panel)||ctx.panel.id!==this.capturePanelId||!this.captureRehearsal||
+          this.captureOutput?.status().phase!=='ready'||!input||Object.keys(input).length!==1)return false;
+        if(input.kind===null){this.captureCue=null;return true;}
+        if(input.kind!=='thanks'&&input.kind!=='office'&&input.kind!=='boundary')return false;
+        // The only local writable HUD is explicitly marked rehearsal and uses preset safe IDs.
+        this.captureCue={kind:input.kind,expiresAt:Date.now()+18_000,scope:'rehearsal'};
+        return true;
       }),
       this.orca.panels.handle('botWorld.deliveryCatalog',async()=>(
         await this.refreshDeliveryAccess()?this.deliverables.catalog():[])),
@@ -2705,6 +2764,7 @@ export class BotWorldWorkerController {
   dispose(): void {
     this.disposed = true;
     this.deliverables.clear();
+    this.captureOutput?.dispose();this.captureOutput=null;this.captureCue=null;this.capturePanelId=null;
     this.localDeliverableRoster=null;
     if (this.pollTimer) {
       clearTimeout(this.pollTimer);

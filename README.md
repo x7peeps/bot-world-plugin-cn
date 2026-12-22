@@ -28,6 +28,8 @@
 
 Next to OBS, Live Mode shows only the anonymous office, with no task details, speech or deliverables. Exit blacks it out first. The original OBS pet bar and B shortcut are unchanged. Use the separate Live Office Scene or its own capture window when supported, not the entire Orca window. The private console stays disconnected until a local adapter is verified. [Usage and safety](docs/live-office.md) · [1.5.0 notes](docs/releases/1.5.0.md)
 
+Use **Start local capture source** (1080p) in the private console and open its loopback link in a separate Chrome app window. Capture that window only, not all of Orca. See the [24-hour capture runbook](docs/live-office-24h.md).
+
 ## 1.4.0 · Holiday decor
 
 The office now celebrates 23 occasions across China, Korea, the US and the international calendar. Holiday outfits and decorations appear three calendar days before each occasion and come down at midnight after it ends.

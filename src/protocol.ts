@@ -1,3 +1,5 @@
+import type {CaptureOutputStatus,CaptureStartResult} from './live-output-server.ts';
+import type {ReplyKind} from '../shared/live-office-model.ts';
 import type {LiveOfficeScene} from '../shared/live-office-model.ts';
 import type { DeliverableEntry, DeliverableChunk } from '../shared/deliverable-types.ts';
 import type {
@@ -31,6 +33,10 @@ export type { DeliveryMode, ItemReplyResponse, QuickSendResponse };
 
 declare module 'orca' {
   interface PluginRequests {
+    'botWorld.captureOutputStatus': {input?:undefined;output:CaptureOutputStatus};
+    'botWorld.captureOutputStart': {input:{rehearsal:boolean};output:CaptureStartResult};
+    'botWorld.captureOutputStop': {input?:undefined;output:CaptureOutputStatus};
+    'botWorld.captureRehearsalCue': {input:{kind:ReplyKind|null};output:boolean};
     'botWorld.liveOfficeScene': {input?:undefined;output:{scene:LiveOfficeScene;locale:UiLocale}};
 
     'botWorld.deliveryCatalog': {input?:undefined;output:string[]};
