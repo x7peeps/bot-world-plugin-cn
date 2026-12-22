@@ -124,3 +124,13 @@ test('owner sees unconfigured, offline, idle, pause and playing without exposing
  assert.equal(safeCaptureState({qqMusic:{state:'offline',note:'SECRET-A'}},clock).qqMusic?.state,'idle');
  assert.equal(safeCaptureState({qqMusic:parseQqMusic(song,clock,source)},clock).qqMusic?.state,'playing');
 });
+
+test('the setup hint is attached to the privately rendered scene and accessible without a pointer',()=>{
+ const f=(s:string)=>readFileSync(new URL('../'+s,import.meta.url),'utf8');
+ assert.match(f('shared/stage-renderer.ts'),/options.qqStatusHelp&&!options.readOnlyDisplay&&!options.captureOutput/);
+ assert.match(f('shared/live-office-scene.ts'),/qqStatusHelp:privateRecovery/);
+ assert.doesNotMatch(f('live-output/capture-entry.ts'),/QQ_MUSIC_COPY|bridgeUrl|qqStatusHelp|QqRecordStatusHint/);
+ const controls=f('shared/qq-record-status-hint.ts');
+ assert.match(controls,/aria-describedby/);assert.match(controls,/addEventListener\('focus'/);
+ assert.match(controls,/addEventListener\('click'/);assert.match(controls,/ev.key==='Escape'/);
+});

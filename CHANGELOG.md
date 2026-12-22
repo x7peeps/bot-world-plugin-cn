@@ -6,6 +6,8 @@
 
 - 唱片机区分未配置、桥离线、待机、暂停和播放；可用鼠标、键盘或触摸查看简短设置提示。独立采集不显示提示、配置或地址；可选桥接仍须主动启用。 / The turntable distinguishes setup, offline, idle, paused and playback. Help is reachable by mouse, keyboard and touch, stays out of capture, and never enables a bridge. / 턴테이블이 미설정, 오프라인, 대기, 일시 정지, 재생을 구분합니다. 마우스, 키보드, 터치로 도움말을 열 수 있으며 캡처에는 나오지 않습니다.
 
+- 修复没有 Node 转译接口时 Orca 内置 Bun 宿主无法启用插件的问题。 / The plugin can start on Orca’s bundled Bun hosts that lack Node’s TypeScript compiler export. / Node 컴파일러가 없는 Orca 내장 Bun 호스트에서도 플러그인을 시작할 수 있습니다.
+
 ## 1.6.5 — 办公室小互动与采集保活 · Office reactions and capture continuity · 사무실 반응과 캡처 유지
 
 - 私有小菜单可手动测试办公室表情。真正互动默认关闭，启用本机只读桥并确认开播后才读取；只用预设动作和短句，不公开原话、不发弹幕、不播放语音。 / The private menu previews office gestures. Real-room responses are off by default and require a manually confirmed live room and a read-only loopback bridge. Only fixed local visuals; no raw chat, sends or voice. / 비공개 메뉴에서 반응을 미리 봅니다. 실제 반응은 기본 꺼짐이며 수동 방송 확인과 읽기 전용 브리지가 필요합니다. 원문이나 채팅을 보내거나 음성을 재생하지 않습니다.

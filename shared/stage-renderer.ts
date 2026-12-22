@@ -1734,7 +1734,7 @@ export class StageRenderer {
     const timeForRecord=Date.now();
     const status=canPaintRecord&&privateRecord&&this.windowVisible?qqMusicHint(this.qqMusic,locale,timeForRecord):null;
     if(this.qqStatusHelp){
-      const [px,py]=designToScreen(vt,RECORD_POSITION.x+59,RECORD_POSITION.y+20);
+      const [px,py]=designToScreen(vt,RECORD_POSITION.x+57,RECORD_POSITION.y-27);
       this.qqStatusHelp.place(status,px,py,cssW,cssH);
     }
     motion.setOfficeConversationPaused(Boolean(this.dragCandidate?.isDragging || life?.party || reducedPetal));

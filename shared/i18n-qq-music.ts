@@ -1,6 +1,6 @@
 export const QQ_MUSIC_COPY={
   'zh-CN':{brand:'QQ 音乐',idle:'待机 · 未播放',unconfigured:'音乐桥未启用',offline:'音乐桥离线',
-    setupTip:'QQ 音乐桥未启用或未配置。请在 Orca 设置 → Plugins → Bot World 启用 QQ 音乐只读桥，并填写本机桥地址。',
+    setupTip:'QQ 音乐桥未启用或地址未填。Orca 设置 → Plugins → Bot World：启用只读桥并填写本机地址。',
     offlineTip:'QQ 音乐桥离线。请核对 Bot World 设置中的本机桥地址，并确认桥服务正在运行。',paused:'已暂停',fixture:'合成歌曲 · 非真实播放',
     voiceTip:'需要时在 QQ 音乐里手动调低音量。'},
   en:{brand:'QQ Music',idle:'Idle · Nothing playing',unconfigured:'Bridge not set up',offline:'Bridge offline',
