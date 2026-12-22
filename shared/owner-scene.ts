@@ -1,3 +1,5 @@
+import type { HolidayTheme } from './holiday-art.ts';
+import { paintOwnerOutfit } from './holiday-outfit.ts';
 import type { PartyFrame, PartyKind, PartyPose } from './office-party.ts';
 
 /** Walkable point behind the north desk. Align with the center of the tabletop. */
@@ -70,7 +72,7 @@ export function paintOwnerFurniture(ctx:CanvasRenderingContext2D, x:number, y:nu
 
 /** Screen-space foot anchor, design-to-screen scale and action-local clock (zero for reduced motion). */
 export function paintOwnerDesk(ctx: CanvasRenderingContext2D, fx: number, fy: number, scale: number,
-    action: OwnerDeskAction, elapsedMs: number, light = 1): void {
+    action: OwnerDeskAction, elapsedMs: number, light = 1, holiday?: HolidayTheme): void {
   ctx.save();
   ctx.translate(fx, fy);
   ctx.scale(scale, scale);
@@ -87,10 +89,15 @@ export function paintOwnerDesk(ctx: CanvasRenderingContext2D, fx: number, fy: nu
     for (const y of [-23, -16, -9]) box(brass, x, y, 2, 2);
   }
   box(ink, -14, -15, 28, 20);
-  box('#427793', -12, -14, 24, 16);
-  box('#1d3657', -10, -12, 20, 17);
+  box(holiday?.secondary ?? '#427793', -12, -14, 24, 16);
+  box(holiday?.primary ?? '#1d3657', -10, -12, 20, 17);
   box('#f9f2ce', -6, -14, 12, 6);
-  box(brass, -2, -10, 4, 13);
+  box(holiday?.light ?? brass, -2, -10, 4, 13);
+  if (holiday) {
+    box(holiday.dark, -10, -1, 20, 4);
+    box(holiday.accent, -3, -2, 6, 5);
+    box(holiday.dark, -1, -1, 2, 3);
+  }
 
   ctx.save();
   ctx.translate(0, bob);
@@ -104,11 +111,15 @@ export function paintOwnerDesk(ctx: CanvasRenderingContext2D, fx: number, fy: nu
   const gaze = action === 'phone' ? 2 : 0;
   for (const x of [-6, 3]) box(ink, x + gaze, -25 + gaze, 3, t % 4.6 > 4.4 ? 1 : 4);
   box('#9e5043', -2, -19, 4, 2);
-  // Gold three-point crown matches the roaming avatar.
-  box('#84462b', -10, -43, 20, 7);
-  box(brass, -9, -44, 18, 6);
-  for (const x of [-9, -2, 5]) box(gold, x, x === -2 ? -51 : -48, 4, x === -2 ? 10 : 7);
-  box('#3ccadc', -2, -43, 4, 4);
+  if (holiday) {
+    paintOwnerOutfit(ctx, holiday, 0, 0, 1, true);
+  } else {
+    // Gold three-point crown matches the roaming avatar.
+    box('#84462b', -10, -43, 20, 7);
+    box(brass, -9, -44, 18, 6);
+    for (const x of [-9, -2, 5]) box(gold, x, x === -2 ? -51 : -48, 4, x === -2 ? 10 : 7);
+    box('#3ccadc', -2, -43, 4, 4);
+  }
   ctx.restore();
 
   box(ink, -17, -4, 12, 9);

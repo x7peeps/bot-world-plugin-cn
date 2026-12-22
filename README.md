@@ -4,7 +4,7 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.3.1](https://img.shields.io/badge/version-1.3.1-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.4.0](https://img.shields.io/badge/version-1.4.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
 ![Bot World live preview](assets/showcase/preview.gif)
 
@@ -22,7 +22,15 @@
 2. **Open a view**: Click **Bot World** in the Orca status bar (Sidebar Panel) or create **New File → New Bot World Board (`.botworld`)** for the full-screen 2-column stage and 24h timeline.
 3. **Preview instantly**: Click **Try Demo Office** on an empty workspace (or **Demo** in the toolbar) to test live animations, RPG props, Pocket Pet toys, Broadcast Chroma Bar, and Creator Studio with zero CLI writes.
 
-> 1.3.1 is a local candidate. The catalog and public repository may still offer an earlier build. To test this checkout, run `orca plugin dev load .` from its root.
+> 1.4.0 is a local candidate. The catalog and public repository may still offer an earlier build. To test this checkout, run `orca plugin dev load .` from its root.
+
+## 1.4.0 · Holiday decor
+
+The office now celebrates 23 occasions across China, Korea, the US and the international calendar. Holiday outfits and decorations appear three calendar days before each occasion and come down at midnight after it ends.
+
+Open **Holiday decor** in the office to switch decorations on or off, choose regions, change the time zone or preview a theme. Select **Automatic** to resume the calendar. Try Christmas for red hats, snowflakes and gift boxes. All artwork ships with the plugin.
+
+[Calendar and artwork](docs/holidays.md) · [Release notes](docs/releases/1.4.0.md)
 
 ## 1.3.1 · One office in three languages
 

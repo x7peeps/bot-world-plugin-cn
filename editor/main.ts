@@ -1,3 +1,4 @@
+import { HolidayMenu, currentHoliday } from '../shared/holiday-menu.ts';
 import {OfficeMenu} from '../shared/office-menu.ts';
 import { OfficeMapAccess, requestOfficeFacility, requestOfficeSeat } from '../shared/office-access.ts';
 import { deskPreferencesAfterDrop } from '../shared/petal-seats.ts';
@@ -1409,6 +1410,8 @@ const officeMenu=new OfficeMenu({
   send:(botIds,message)=>orca.plugin.request('botWorld.sendConfirmedBrief',{botIds,message,confirmed:true},{timeoutMs:10000+botIds.length*5000}),
 });
 stageWrap.appendChild(officeMenu.root);
+const holidayMenu = new HolidayMenu(() => renderUi());
+stageWrap.appendChild(holidayMenu.root);
 
 const petRenderer = new PetTerrariumRenderer(petCanvasEl, {
   onSelectAndPet: (botId) => {
@@ -1671,6 +1674,7 @@ function syncOwnerRoamLoop(): void {
             rpgProfiles: activeRpgProfiles(),
             deskKeepsakes: isDemoMode()
               ? (demoDeskKeepsakes=awardDeskKeepsakes(demoDeskKeepsakes,snap.bots)) : state.payload.deskKeepsakes,
+            holiday: currentHoliday(new Date()),
             officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
             ownerAvatar: {
               roaming: ownerAvatar.roaming,
@@ -2893,6 +2897,7 @@ function renderStageFrame(
         : state.payload.deskKeepsakes,
       customDeskPositions: activeCustomPositions(),
       rpgProfiles: activeRpgProfiles(),
+      holiday: currentHoliday(new Date()),
       officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
       ownerAvatar: {
         roaming: ownerAvatar.roaming,
@@ -3170,6 +3175,7 @@ function syncReplayLoop(): void {
         renderStageFrame(themeId, redactMode, appearances, snap, selectedId, locale);
   officeMenu.refresh();
   officeMap.refresh();
+  holidayMenu.refresh(currentLocale(), activeViewMode() === 'office');
         renderSidePanelsIfNeeded(snap, selectedId, redactMode, appearances, locale, false);
         if ((replay.isPlaying || timelapse.active) && visibilityWatcher.isVisible()) {
           replayTimerId = requestAnimationFrame(tick);
@@ -3202,6 +3208,7 @@ function renderUi(forceSidePanels = false): void {
   renderStageFrame(themeId, redactMode, appearances, snap, selectedId, locale);
   officeMenu.refresh();
   officeMap.refresh();
+  holidayMenu.refresh(currentLocale(), activeViewMode() === 'office');
   renderSidePanelsIfNeeded(snap, selectedId, redactMode, appearances, locale, forceSidePanels);
   renderShortcutsHelp();
   renderReportModal();
@@ -4030,7 +4037,7 @@ const handleGestureUnlock = (): void => {
 };
 
 const handleKeyDown = (ev: KeyboardEvent): void => {
-  if(officeMap.open||officeMenu.open)return;
+  if(officeMap.open||officeMenu.open||holidayMenu.open)return;
   handleGestureUnlock();
   const modalOpen = state.shortcutsOpen || state.reportOpen || state.raidOpen || state.zonesOpen || state.creatorOpen;
   if (shouldIgnoreShortcutEvent(ev, { modalOpen })) return;
@@ -4312,6 +4319,7 @@ function cleanup(): void {
   broadcastBar.dispose();
   docSession?.dispose();
   petRenderer.dispose();
+  holidayMenu.destroy();
   renderer.dispose();
 }
 

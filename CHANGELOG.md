@@ -2,6 +2,22 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.4.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
+
+### English
+
+The office now celebrates 23 occasions across China, Korea, the US and the international calendar. Holiday outfits and decorations appear three calendar days before each occasion and come down at midnight after it ends. Open **Holiday decor** in the office to switch decorations on or off, choose regions, change the time zone or preview a theme. Select **Automatic** to resume the calendar. Try Christmas for red hats, snowflakes and gift boxes. All artwork ships with the plugin.
+
+### 简体中文
+
+办公室新增 23 套中国、韩国、美国和国际节日主题。服饰与装饰在节日前三个自然日开始展示，节日结束后的零点撤下。 在办公室打开**节日装饰**，可开关装饰、多选地区、切换时区或预览主题。选择**自动**恢复日历。试试圣诞的红帽、窗花和礼盒。所有素材均随插件离线提供。
+
+### 한국어
+
+중국, 한국, 미국과 국제 기념일을 아우르는 23가지 테마가 추가됐습니다. 기념일 3일 전부터 의상과 장식이 나타나고 기념일이 끝나면 자정에 사라집니다. 사무실의 **기념일 장식**에서 장식을 켜거나 끄고 여러 지역과 시간대를 선택하거나 테마를 미리 볼 수 있습니다. **자동**을 선택하면 달력으로 돌아갑니다. 크리스마스의 빨간 모자와 눈꽃, 선물 상자를 찾아보세요. 모든 그림은 플러그인에 포함됩니다.
+
+[1.4.0 · zh-CN / en / ko](docs/releases/1.4.0.md) · [Calendar · 日历 · 달력](docs/holidays.md)
+
 ## 1.3.1 — 本地候选版 · Local candidate · 로컬 검토용 버전
 
 ### English

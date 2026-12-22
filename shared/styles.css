@@ -2758,6 +2758,12 @@ html.light .bw-rpg-level-pill {
 .bw-rpg-exhibit-stored { color: var(--bw-warn-fg); }
 
 .bw-life { bottom: 77px; }
+.bw-office-access.bw-holiday { bottom: 111px; }
+.bw-holiday-sample { display:flex; align-items:center; gap:10px; margin:8px 0; font-weight:600; }
+.bw-holiday-sample canvas { position:static; width:33px; height:33px; pointer-events:none; }
+.bw-holiday-sample canvas[hidden] { display:none; }
+.bw-holiday .bw-life-dialog .bw-life-grid:first-of-type { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.bw-office-access .bw-office-tip { bottom:102px; }
 .bw-life-dialog { width:min(392px, calc(100vw - 20px)); overflow-wrap:anywhere; }
 .bw-life-dialog .bw-life-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
 .bw-life-dialog .bw-life-grid:first-of-type { grid-template-columns:repeat(4,1fr); }

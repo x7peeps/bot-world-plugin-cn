@@ -4,7 +4,7 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.3.1](https://img.shields.io/badge/version-1.3.1-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.4.0](https://img.shields.io/badge/version-1.4.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
 ![Bot World live preview](assets/showcase/preview.gif)
 
@@ -22,7 +22,15 @@
 2. **화면 실행**: Orca 상태 표시줄의 **Bot World**를 눌러 사이드바 패널을 표시하거나, **새 파일 → 새 봇 월드 보드(`.botworld`)**로 2단 전체 오피스와 24시간 타임라인을 실행합니다.
 3. **즉시 체험**: 봇이 없는 워크스페이스에서 **데모 오피스 체험**(또는 상단 **데모** 버튼)을 누르면 CLI 쓰기 없이 애니메이션, RPG 책상 소품, 포켓 펫, 방송용 크로마키 바, 크리에이터 스튜디오를 바로 시험할 수 있습니다.
 
-> 1.3.1은 로컬 검토용 버전입니다. 카탈로그와 공개 저장소에는 이전 버전이 표시될 수 있습니다. 이 작업 트리를 시험하려면 루트에서 `orca plugin dev load .`을 실행하세요.
+> 1.4.0은 로컬 검토용 버전입니다. 카탈로그와 공개 저장소에는 이전 버전이 표시될 수 있습니다. 이 작업 트리를 시험하려면 루트에서 `orca plugin dev load .`을 실행하세요.
+
+## 1.4.0 · 기념일 장식
+
+중국, 한국, 미국과 국제 기념일을 아우르는 23가지 테마가 추가됐습니다. 기념일 3일 전부터 의상과 장식이 나타나고 기념일이 끝나면 자정에 사라집니다.
+
+사무실의 **기념일 장식**에서 장식을 켜거나 끄고 여러 지역과 시간대를 선택하거나 테마를 미리 볼 수 있습니다. **자동**을 선택하면 달력으로 돌아갑니다. 크리스마스의 빨간 모자와 눈꽃, 선물 상자를 찾아보세요. 모든 그림은 플러그인에 포함됩니다.
+
+[연간 달력 및 장식 목록](docs/holidays.md) · [버전 안내](docs/releases/1.4.0.md)
 
 ## 1.3.1 · 하나의 사무실, 세 가지 언어
 

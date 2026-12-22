@@ -4,7 +4,7 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.3.1](https://img.shields.io/badge/version-1.3.1-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.4.0](https://img.shields.io/badge/version-1.4.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
 ![Bot World live preview](assets/showcase/preview.gif)
 
@@ -24,7 +24,15 @@
 2. **打开视图**：点击 Orca 状态栏中的 **Bot World**（侧边栏面板），或创建 **新文件 → 新 Bot World 看板 (`.botworld`)** 以获得全屏双栏舞台和 24 小时时间线。
 3. **立即预览**：在空工作区点击 **试用演示办公室**（或工具栏中的 **Demo**），无需任何 CLI 写入即可测试实时动画、RPG 道具、口袋宠物玩具、广播色度栏和创作者工作室。
 
-> 1.3.1 是本地候选版。插件目录和公开仓库可能仍提供旧版本。要测试此工作树，请在根目录执行 `orca plugin dev load .`。
+> 1.4.0 是本地候选版。插件目录和公开仓库可能仍提供旧版本。要测试此工作树，请在根目录执行 `orca plugin dev load .`。
+
+## 1.4.0 · 节日装饰
+
+办公室新增 23 套中国、韩国、美国和国际节日主题。服饰与装饰在节日前三个自然日开始展示，节日结束后的零点撤下。
+
+在办公室打开**节日装饰**，可开关装饰、多选地区、切换时区或预览主题。选择**自动**恢复日历。试试圣诞的红帽、窗花和礼盒。所有素材均随插件离线提供。
+
+[全年日历与资产清单](docs/holidays.md) · [版本说明](docs/releases/1.4.0.md)
 
 ## 1.3.1 · 一个办公室，三种语言
 

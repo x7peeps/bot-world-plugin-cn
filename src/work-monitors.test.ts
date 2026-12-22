@@ -286,3 +286,23 @@ test('standby locks after one continuous minute, resets for new activity, return
   screens.sync(s,true);
   assert.equal(locked(184000),false);
 });
+
+test('holiday art stays inside locked panels and never repaints alerts, active work or powered-off screens',async()=>{
+  const {HOLIDAY_ART}=await import('../shared/holiday-art.ts');
+  function draw(state:PetalMonitorState['state'],holiday?:typeof HOLIDAY_ART.christmas){
+    const {ctx,texts,fills}=recordingCtx();
+    paintPetalMonitors(ctx,[{seat:'desk',screen:[100,100,40,18],state,frame:0}],view,500,500,null,{holiday});
+    assert.deepEqual(texts,[]);
+    return fills;
+  }
+  const ordinary=draw('locked');
+  for(const theme of Object.values(HOLIDAY_ART)){
+    for(const state of ['error','working','needsOwner','off','idle'] as const){
+      assert.deepEqual(draw(state,theme),draw(state));
+    }
+    const festive=draw('locked',theme);
+    assert.notDeepEqual(festive,ordinary);
+    assert.deepEqual(festive.slice(0,7),ordinary.slice(0,7),'padlock stays visible');
+    assert.ok(festive.every(({rect:[x,y,w,h]})=>x>=100 && y>=100 && x+w<=140 && y+h<=118));
+  }
+});

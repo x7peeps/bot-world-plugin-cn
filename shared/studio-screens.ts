@@ -1,3 +1,4 @@
+import { paintHolidayIcon, type HolidayTheme } from './holiday-art.ts';
 import type { OfficeScreen } from './assets-catalog.ts';
 import type { ViewportTransform } from './camera.ts';
 import type { StageLayout } from './motion.ts';
@@ -259,7 +260,7 @@ function paintWorkingFallback(
 // The authored screens are about 41 x 18 design pixels. Use a fixed grid so
 // even the smallest windows scale with their own glass and never leak text.
 function paintPanel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number,
-  state: WorkMonitorState, frame: number): void {
+  state: WorkMonitorState, frame: number, holiday?: HolidayTheme): void {
   function box(ink: string, left: number, top: number, width: number, height: number) {
     ctx.fillStyle = ink;
     ctx.fillRect(x + w * left/40, y + h * top/18, w * width/40, h * height/18);
@@ -272,16 +273,32 @@ function paintPanel(ctx: CanvasRenderingContext2D, x: number, y: number, w: numb
     // Draw an opaque sleeping panel even before the film atlas is ready.
     box('#10182e',0,0,40,18);
     const pulse = 1-Math.abs(6-frame)/6;
-    const x = 14+Math.round(2*pulse);
+    const lockLeft = 14+Math.round(2*pulse);
     const ink = `rgba(190,216,255,${.65+.3*pulse})`;
-    box(ink,x+3,2,5,2);
-    box(ink,x+1,4,2,4);
-    box(ink,x+8,4,2,4);
-    box(ink,x,8,11,7);
-    box('#273350',x+4,9,3,3);
-    box('#273350',x+5,12,1,2);
-    box('#6478ae',6,8,2,2);
-    box('#6478ae',31,5,2,2);
+    box(ink,lockLeft+3,2,5,2);
+    box(ink,lockLeft+1,4,2,4);
+    box(ink,lockLeft+8,4,2,4);
+    box(ink,lockLeft,8,11,7);
+    box('#273350',lockLeft+4,9,3,3);
+    box('#273350',lockLeft+5,12,1,2);
+    // Keep the padlock intact. The two side bays each have 11 x 12 pixels.
+    if (holiday) {
+      if (holiday.id === 'christmas') {
+        for (const [cx,cy] of [[6,9],[33,7]]) {
+          box(holiday.light,cx-4,cy-1,9,2);
+          box(holiday.light,cx-1,cy-4,2,9);
+          for (const dx of [-3,2]) for (const dy of [-3,2]) box('#92e1ff',cx+dx,cy+dy,2,2);
+        }
+      } else {
+        paintHolidayIcon(ctx, holiday, x+w*.17, y+h*.5, Math.min(w*.27,h*.72));
+        box(holiday.accent,32,4,2,7);
+        box(holiday.accent,30,6,6,2);
+        box(holiday.secondary,28,12,2,2);
+      }
+    } else {
+      box('#6478ae',6,8,2,2);
+      box('#6478ae',31,5,2,2);
+    }
     box(ink,36,15,3,2);
     return;
   }
@@ -341,6 +358,7 @@ function paintPanel(ctx: CanvasRenderingContext2D, x: number, y: number, w: numb
 }
 
 export interface PaintPetalMonitorOptions {
+  holiday?: HolidayTheme;
   /** True when the working film atlas has already been painted on these glass rects. */
   workingFilmsPainted?: boolean;
 }
@@ -371,7 +389,7 @@ export function paintPetalMonitors(
     if (monitor.state === 'working' && !options?.workingFilmsPainted) {
       paintWorkingFallback(ctx, x, y, w, h, monitor.frame);
     }
-    paintPanel(ctx, x, y, w, h, monitor.state, monitor.frame);
+    paintPanel(ctx, x, y, w, h, monitor.state, monitor.frame, options?.holiday);
     ctx.restore();
   }
   ctx.restore();

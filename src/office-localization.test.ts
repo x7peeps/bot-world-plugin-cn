@@ -1,3 +1,4 @@
+import { HOLIDAY_STRINGS } from '../shared/i18n-holiday.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { assert, test } from 'orca/testing';
@@ -12,7 +13,7 @@ import type { UiLocale } from './types.ts';
 
 const root = decodeURIComponent(new URL('../',import.meta.url).pathname);
 const tables: Record<string,Record<UiLocale,unknown>> = {
-  BOT_STATUS_STRINGS, KEEPSAKE_STRINGS, OFFICE_CANVAS, OFFICE_MENU_STRINGS, OFFICE_ACTIVITIES, OFFICE_DETAIL_STRINGS,
+  HOLIDAY_STRINGS, BOT_STATUS_STRINGS, KEEPSAKE_STRINGS, OFFICE_CANVAS, OFFICE_MENU_STRINGS, OFFICE_ACTIVITIES, OFFICE_DETAIL_STRINGS,
 };
 
 // Compare leaf paths, including array indices. A missing answer or a missing

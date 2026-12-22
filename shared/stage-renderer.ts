@@ -1,3 +1,7 @@
+import { HOLIDAY_ART, type HolidayTheme } from './holiday-art.ts';
+import type { HolidayId } from './holiday-calendar.ts';
+import { paintHolidayRoom } from './holiday-room.ts';
+import { paintBotOutfit, paintOwnerOutfit } from './holiday-outfit.ts';
 import { shortToolName } from './i18n-office-canvas.ts';
 import { VerticalWalkFrames, walkFacing, walkFlip } from './walk-facing.ts';
 import { speechFont, speechLayout, placeSpeechBubble } from './speech-layout.ts';
@@ -267,6 +271,8 @@ export type StageOwnerAvatarInput = {
 };
 
 export type StageRenderInput = {
+  /** Derived from the device calendar, never the replay or task timestamp. */
+  holiday?: HolidayId | null;
   snapshot: WorldSnapshot;
   themeId: ThemeId;
   atmosphereMode?: AtmosphereMode;
@@ -1381,6 +1387,12 @@ export class StageRenderer {
       (ownerVisit && a!==ownerVisit && ownerVisit.kind===a.kind) ||
       officeVisits.some(v=>v!==a && v.phase==='action' && v.kind===a.kind));
     const reducedPetal=Boolean(this.reduceStudioMotion?.matches);
+    const holiday = input.holiday && !input.replay?.isReplay && !input.timelapseActive && !input.gitTheater?.isActive()
+      ? HOLIDAY_ART[input.holiday] : undefined;
+    if (holiday && !customBgUrl) {
+      paintHolidayRoom(ctx, vt, input.themeId, holiday,
+        reducedPetal || this.handAnimationsDegraded ? 0 : motion.elapsedSecs);
+    }
     motion.setOfficeConversationPaused(Boolean(this.dragCandidate?.isDragging || life?.party || reducedPetal));
     const greeting=motion.bubbles.find(b=>b.encounter);
     const speaker=greeting?.anchorActorKey?.slice(4);
@@ -1994,7 +2006,7 @@ export class StageRenderer {
     }
     if(seatedOwner){
       const [x,y]=designToScreen(vt,...OWNER_DESK_FOOT);
-      paintOwnerDesk(ctx,x,y,vt.scale,life.action,reducedPetal?0:elapsedSecs*1000,petalNight?.86:1);
+      paintOwnerDesk(ctx,x,y,vt.scale,life.action,reducedPetal?0:elapsedSecs*1000,petalNight?.86:1,holiday);
     }
     if (host || input.ownerAvatar?.roaming) {
       const ownerFootX = host?.footX ?? input.ownerAvatar!.x * theme.designSize[0];
@@ -2102,8 +2114,9 @@ export class StageRenderer {
       if (petalScene) {
         const locked = this.studioScreens.lockedSeats(layout,snapshot,awaySeats,animations,screenClock);
         const monitors = petalMonitorStates(layout, snapshot, screenClock, reducedScreens, animations, locked)
-          .filter(m => !atlas || !animations.some(p => p.seat !== null && p.seat === m.seat && (p.film === 'game' || p.film === 'lock')));
+          .filter(m => !atlas || !animations.some(p => p.seat !== null && p.seat === m.seat && (p.film === 'game' || (!holiday && p.film === 'lock'))));
         paintPetalMonitors(ctx, monitors, vt, cssW, cssH, filterSet, {
+          holiday,
           workingFilmsPainted: Boolean(atlas && animations.length),
         });
         this.studioScreenVisible ||= monitors.some(({state, screen:[x,y,w,h]}) =>
@@ -2159,7 +2172,7 @@ export class StageRenderer {
           ctx.save();
           ctx.translate(vt.originX,vt.originY);
           ctx.scale(vt.scale,vt.scale);
-          paintFitness(ctx,fitness,'owner',()=>this.paintOwnerAvatar(ctx,0,11,1,actor.facing,'',1,0,1,true));
+          paintFitness(ctx,fitness,'owner',()=>this.paintOwnerAvatar(ctx,0,11,1,actor.facing,'',1,0,1,true,holiday));
           ctx.restore();
           const [nx,ny]=designToScreen(vt,...fitness.neck);
           this.paintOwnerTag(ctx,nx,ny-38*vt.scale-15*uiScale,s.ownerTag,uiScale);
@@ -2173,6 +2186,7 @@ export class StageRenderer {
           uiScale,
           reducedPetal ? 0 : (actor.officeMotion?.turn??0)*.65,
           petalNight ? .81+.20*petalLocalWarmth(actor.footX,actor.footY) : 1,
+          false, holiday,
         );
         ctx.restore();
         continue;
@@ -2259,6 +2273,7 @@ export class StageRenderer {
             if(!custom && (fitness.equipment==='bike' ? !/(personal_assist|internal_tools|cve)\//.test(actor.spritePath) : actor.spriteFlip==='horizontal'))ctx.scale(-1,1);
             if(outline)stampOutline(ctx,x,y,size,size);
             ctx.drawImage(spriteImg,x,y,size,size);
+            if (holiday) paintBotOutfit(ctx, holiday, custom ? 'custom' : spriteKey, x, y, size, outline?.color);
           },outline?.color);
           ctx.restore();
         } else if (actor.isCustomAvatar) {
@@ -2288,6 +2303,7 @@ export class StageRenderer {
           ctx.clip();
           ctx.drawImage(spriteImg, bx, by, bw, bh);
           ctx.restore();
+          if (holiday) paintBotOutfit(ctx, holiday, 'custom', bx, by, bw);
 
           drawRoundedRect(ctx, bx, by, bw, bh, rad);
           ctx.lineWidth = Math.max(1.2, 1.8 * vt.scale);
@@ -2317,6 +2333,7 @@ export class StageRenderer {
               if (outline.dashed && typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
             }
             ctx.drawImage(spriteImg, localX, localY, sb[2], sb[3]);
+            if (holiday) paintBotOutfit(ctx, holiday, spriteKey, localX, localY, sb[2], outline?.color);
             ctx.restore();
           } else {
             if (outline && !stampOutline(ctx, sb[0], sb[1], sb[2], sb[3])) {
@@ -2327,6 +2344,7 @@ export class StageRenderer {
               if (outline.dashed && typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
             }
             ctx.drawImage(spriteImg, sb[0], sb[1], sb[2], sb[3]);
+            if (holiday) paintBotOutfit(ctx, holiday, spriteKey, sb[0], sb[1], sb[2], outline?.color);
           }
         }
       } else {
@@ -3963,6 +3981,7 @@ export class StageRenderer {
     turn=0,
     light=1,
     exerciseBody=false,
+    holiday?: HolidayTheme,
   ): void {
     const s = Math.max(0.55, scale);
     const dir = facing === 'Left' ? -1 : facing==='Right'?1:0;
@@ -3978,14 +3997,26 @@ export class StageRenderer {
     ctx.fillRect(fx + 2 * s, fy - 12 * s, 6 * s, 10 * s);
     // Coat / torso
     drawRoundedRect(ctx, fx - 12 * s, fy - 33 * s, 24 * s, 22 * s, 5 * s);
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = holiday?.primary ?? '#0f172a';
     ctx.fill();
-    ctx.strokeStyle = '#38bdf8';
+    ctx.strokeStyle = holiday?.secondary ?? '#38bdf8';
     ctx.lineWidth = 1.4 * s;
     ctx.stroke();
     // Tie / collar accent
-    ctx.fillStyle = facing==='Up'?'#0f172a':'#facc15';
+    ctx.fillStyle = facing==='Up' ? holiday?.primary ?? '#0f172a' : holiday?.light ?? '#facc15';
     ctx.fillRect(fx - 2 * s, fy - 31 * s, 4 * s, 11 * s);
+    if (holiday) {
+      ctx.fillStyle = holiday.dark;
+      ctx.fillRect(fx-12*s, fy-20*s, 24*s, 4*s);
+      ctx.fillStyle = holiday.light;
+      ctx.fillRect(fx-9*s, fy-14*s, 18*s, 3*s);
+      if (facing !== 'Up') {
+        ctx.fillStyle = holiday.accent;
+        ctx.fillRect(fx-3*s, fy-21*s, 6*s, 6*s);
+        ctx.fillStyle = holiday.dark;
+        ctx.fillRect(fx-s, fy-19*s, 2*s, 2*s);
+      }
+    }
     // Head
     drawRoundedRect(ctx, fx - 11 * s, fy - 53 * s, 22 * s, 20 * s, 7 * s);
     ctx.fillStyle = facing==='Up'?'#334155':'#fde68a';
@@ -4001,22 +4032,25 @@ export class StageRenderer {
     ctx.fillStyle = facing==='Up'?'#334155':'#0f172a';
     ctx.fillRect(fx + (dir * 2 - 4) * s, fy - 44 * s, 2.5 * s, 3.2 * s);
     ctx.fillRect(fx + (dir * 2 + 2) * s, fy - 44 * s, 2.5 * s, 3.2 * s);
-    // Golden crown accent on top
-    ctx.fillStyle = '#facc15';
-    ctx.beginPath();
-    ctx.moveTo(fx - 7 * s, fy - 55 * s);
-    ctx.lineTo(fx - 7 * s, fy - 63 * s);
-    ctx.lineTo(fx - 3 * s, fy - 59 * s);
-    ctx.lineTo(fx, fy - 65 * s);
-    ctx.lineTo(fx + 3 * s, fy - 59 * s);
-    ctx.lineTo(fx + 7 * s, fy - 63 * s);
-    ctx.lineTo(fx + 7 * s, fy - 55 * s);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#b45309';
-    ctx.lineWidth = 1 * s;
-    ctx.stroke();
-
+    if (holiday) {
+      paintOwnerOutfit(ctx, holiday, fx, fy, s, false);
+    } else {
+      // Golden crown accent on top
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.moveTo(fx - 7 * s, fy - 55 * s);
+      ctx.lineTo(fx - 7 * s, fy - 63 * s);
+      ctx.lineTo(fx - 3 * s, fy - 59 * s);
+      ctx.lineTo(fx, fy - 65 * s);
+      ctx.lineTo(fx + 3 * s, fy - 59 * s);
+      ctx.lineTo(fx + 7 * s, fy - 63 * s);
+      ctx.lineTo(fx + 7 * s, fy - 55 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 1 * s;
+      ctx.stroke();
+    }
     ctx.restore();
     ctx.restore();
     if(!exerciseBody)this.paintOwnerTag(ctx,fx,fy-82*s,ownerTag,uiScale);

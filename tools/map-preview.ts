@@ -1,3 +1,4 @@
+import { HOLIDAYS } from '../shared/holiday-calendar.ts';
 import { computeBotRpgProfile } from '../shared/bot-rpg.ts';
 import { buildDeskDisplays } from '../shared/desk-display.ts';
 import type { BotRpgProfile,DeskPropId } from '../src/types.ts';
@@ -16,6 +17,7 @@ import { StageRenderer, type StageRenderInput } from '../shared/stage-renderer.t
 import { createEmptySnapshot, isValidThemeId, type AtmosphereMode, type WeatherMode, type BotState, type DeskCoordinate, type WorkerState, type UiLocale } from '../src/types.ts';
 
 const query = new URLSearchParams(location.search);
+const holidayPreview = HOLIDAYS.find(h => h.id === query.get('holiday'))?.id;
 const n = Number(query.get('count') ?? 20);
 const count = Number.isInteger(n) && n >= 0 && n <= 26 ? n : 20;
 const requestedTheme = query.get('theme');
@@ -254,6 +256,7 @@ const renderer = new StageRenderer(canvas, {
 });
 // Keep a preview frame still, while actual Canvas and resources may render asynchronously.
 const input: StageRenderInput = {
+  holiday: holidayPreview,
   snapshot, themeId, locale: 'zh-CN', atmosphereMode: light, weatherMode: wantedWeather,
   selectedBotId: null, redactMode: false, botAppearances, motion,
   timelapseActive: !scene && !leisureProof && !groupProof && !propsEnabled && !crewEnabled && !helpersEnabled && !screensEnabled && !skyProof,
@@ -556,6 +559,7 @@ async function capture() {
     }
   }
   const proof = {
+    holiday: input.holiday,
     ...(showcase==='concurrent' || showcase==='wave' ? {positions:motion.officeVisits.map(v=>v.position)} : {}),
     ...(showcase==='names'?{names:labels.slice(0,count)}:{}), ...(showcase?{showcase,visits:motion.officeVisits.map(v=>v.kind)}:{}), idleCoffeeBadges, overlapPairs, renderedBoxes: renderedBoxes.length, count, themeId, visited, drawn: { ...drawn },
     hitCount: hits.length, clicked, backgroundDecoded: true, ...(labelProbe ? {

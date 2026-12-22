@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.3.1`)
+# Bot World Technical Reference (`v1.4.0`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history.
 
@@ -143,6 +143,14 @@ Bot World is built as a **read-only-polling**, zero-egress plugin: the only writ
 
 ---
 
+## 1.4.0 [Holiday decor · 节日装饰 · 기념일 장식](holidays.md)
+
+The office now celebrates 23 occasions across China, Korea, the US and the international calendar. Holiday outfits and decorations appear three calendar days before each occasion and come down at midnight after it ends.
+
+办公室新增 23 套中国、韩国、美国和国际节日主题。服饰与装饰在节日前三个自然日开始展示，节日结束后的零点撤下。
+
+중국, 한국, 미국과 국제 기념일을 아우르는 23가지 테마가 추가됐습니다. 기념일 3일 전부터 의상과 장식이 나타나고 기념일이 끝나면 자정에 사라집니다.
+
 ## 1.3.1 Localization
 
 Every feature and release must include Simplified Chinese (`zh-CN`), English (`en`) and Korean (`ko`) together. Keep dictionary keys and scripted dialogue turns aligned. Update all three READMEs, release notes, and regression coverage in the same change. See the [localization audit](i18n-audit-1.3.1.md).
@@ -181,8 +189,9 @@ orca plugin test . --json
 
 ---
 
-## Release History (`v0.1.0` → `v1.3.1`)
+## Release History (`v0.1.0` → `v1.4.0`)
 
+- **`v1.4.0`**: [Holiday decor · 节日装饰 · 기념일 장식](releases/1.4.0.md)
 - **`v1.3.1`**: [Three-language update](releases/1.3.1.md) for owner activities, encounters, accessibility and send confirmation. Local candidate.
 - **`v1.3.0`**: Live work monitors, typing and mouse hands, body outlines, furniture occlusion, rotating breaks, prop carrying, owner activities and confirmed briefings. See [release notes](releases/1.3.0.md).
 - **`v1.2.1`**: **Keyboard office access, warm local lighting, pre-rendered work screens & optional facility sounds** — the Petal Cluster map can be browsed from the keyboard (Tab / arrow keys / Enter / Esc; focus restores when closing): the panel lists desks and facilities read-only, while seat changes happen in the `.botworld` editor and only accept available seats; returning to the home seat clears the override and restores facing. Assistants are marked only while viewed and, after forming a group, leave through separate collision-checked corridors in single file at the doorway. Desk keepsakes (`bot-world:desk-keepsakes:v1`) and RPG equipment (`botWorld.rpg.v1`) remain separate ledgers, matching items are displayed once, and an item with no safe slot stays recorded (`没空位，仍在册`). Working assistants are explained by seven pre-rendered fictional work-screen categories without real task text, commands or file names; desk mini screens are static display props. Registered day/sunset/night lighting refines local warm pools (desk lamp, coffee bar, sofa) while keeping the blue night windows, nine weather combinations, and five idle easter eggs. Optional synthesized facility cues (coffee, bookshelf, sofa, exercise bike, yoga, arcade) stay off by default: they require `soundMode` `chimes` or `ambient`, a user-gesture unlock, active visible focus, live non-replay stage, no reduced-motion preference, proximity within 160 px and a 1850 ms gap; hidden/blocked/muted periods do not replay missed cues. Chrome/editor previews and real Orca dev-host panel/editor shots were verified; native old-document upgrade, VoiceOver/screen-reader and real-device audio remain explicitly unverified, and no host performance promise is made.

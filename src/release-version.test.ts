@@ -37,6 +37,7 @@ describe('release version is the same everywhere', () => {
     const releaseNotes = fs.readFileSync(releaseNotesPath, 'utf8');
     assert.ok(releaseNotes.includes(version), 'release notes name the manifest version');
 
+    assert.ok(changelog.includes('## 1.3.1 '), 'retain 1.3.1 localization history');
     assert.ok(changelog.includes('## 1.3.0 '), 'retain the published 1.3.0 history');
     const current = changelog.split('## '+version+' ')[1].split('\n## ')[0];
     for (const section of [current, releaseNotes]) {

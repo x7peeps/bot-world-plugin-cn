@@ -10,7 +10,9 @@ import subprocess
 from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 
-SCENES = ['i18n', 'heading', 'coffee-chat', 'walk-chat', 'mixed', 'breaks', 'sit', 'smoke', 'drink', 'phone', 'game', 'meeting', 'talk', 'dispatch', 'security', 'walking', 'drag', 'menu', 'names', 'monitors', 'fitness', 'concurrent', 'wave', 'lock']
+HOLIDAY_SCENES = {'christmas':'mixed', 'newYear':'mixed', 'lunarNewYear':'mixed', 'seollal':'mixed',
+                  'holiday-hits':'baseline', 'holiday-brief':'dispatch', 'holiday-break':'concurrent'}
+SCENES = [*HOLIDAY_SCENES, 'i18n', 'heading', 'coffee-chat', 'walk-chat', 'mixed', 'breaks', 'sit', 'smoke', 'drink', 'phone', 'game', 'meeting', 'talk', 'dispatch', 'security', 'walking', 'drag', 'menu', 'names', 'monitors', 'fitness', 'concurrent', 'wave', 'lock']
 
 
 def exercise_menu(page, destination):
@@ -143,8 +145,13 @@ def detail(page, path, x, y, width, height, scale=3):
 
 def capture(page, url, destination, scene):
     query = dict(count={'heading': 1, 'coffee-chat': 10, 'walk-chat': 10, 'monitors': 8, 'wave': 11, 'concurrent': 13}.get(scene, 14), screens=1)
-    if scene != 'baseline':
-        query['showcase'] = scene
+    scenario = HOLIDAY_SCENES.get(scene, scene)
+    if scenario != 'baseline':
+        query['showcase'] = scenario
+    if scene in HOLIDAY_SCENES:
+        query['holiday'] = 'christmas' if scene.startswith('holiday-') else scene
+        if scene == 'holiday-break':
+            query['count'] = 13
     errors = []
     page.on('pageerror', lambda exc: errors.append(str(exc)))
     page.on('response', lambda resp: errors.append(resp.url) if resp.status >= 400 else None)
@@ -155,6 +162,13 @@ def capture(page, url, destination, scene):
         raise RuntimeError((errors, state.get('renderError')))
     proof = json.loads(state['proof'])
     assert 'PRIVATE_FIXTURE' not in str(proof['visibleStrings'])
+    if scene in HOLIDAY_SCENES:
+        assert proof['holiday'] == query['holiday']
+        if scene == 'holiday-hits':
+            assert proof['hitCount'] == query['count']
+        if scene == 'christmas':
+            detail(page, destination / 'christmas-desk.png', 570, 0, 350, 208, 3)
+            detail(page, destination / 'christmas-bots.png', 100, 204, 450, 192, 3)
     if scene == 'sit':
         detail(page, destination / 'owner-desk.png', 560, 40, 255, 180, 4)
     if scene in ('coffee-chat', 'walk-chat'):
