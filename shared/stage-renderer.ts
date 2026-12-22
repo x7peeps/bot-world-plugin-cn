@@ -2304,11 +2304,15 @@ export class StageRenderer {
       };
       ctx.save();
       const visualDim = !actor.isDragging && (actor.grayscale || runtimeDimmed) ? ' grayscale(90%) opacity(75%)' : '';
-      if(petalNight){
+      if(petalNight&&!this.captureOutput){
         const bounce=bouncedLight(actor.footX,actor.footY-28);
         const warm=petalLocalWarmth(actor.footX,actor.footY);
         const light=Math.min(1.12,.84+.20*warm+.63*bounce);
         ctx.filter=`brightness(${light.toFixed(2)}) saturate(${(.90+warm*.1).toFixed(2)})${visualDim}`;
+      } else if(this.captureOutput){
+        // Independent capture retains the baked night room and stage layering;
+        // avoid 20 tiled filter intermediates on capture-only software canvases.
+        ctx.globalAlpha*=petalNight?.91:1;
       } else if(visualDim) ctx.filter=visualDim.trim();
       if (spriteImg) {
         if(fitness){
@@ -2438,7 +2442,7 @@ export class StageRenderer {
         ctx.restore();
       }
       if (actor.carryProp) {
-        if(petalNight) ctx.filter=`brightness(${(.77+.22*petalLocalWarmth(actor.footX,actor.footY)).toFixed(2)})`;
+        if(petalNight&&!this.captureOutput) ctx.filter=`brightness(${(.77+.22*petalLocalWarmth(actor.footX,actor.footY)).toFixed(2)})`;
         const dir = actor.facing === 'Left' ? -1 : 1;
         const [cx, cy] = designToScreen(vt, actor.footX + dir * 24, actor.footY - 30);
         this.paintCarryProp(ctx, actor.carryProp, cx, cy + actor.yBobPx, vt.scale);
