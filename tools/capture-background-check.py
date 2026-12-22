@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Real Chromium with injected hidden+RAF starvation, not a physical occlusion claim. No recording."""
-import argparse, json, os, pathlib, statistics, subprocess, tempfile, time
+import argparse, json, pathlib, subprocess, tempfile, time
 from playwright.sync_api import sync_playwright, expect
 PACK=pathlib.Path(__file__).resolve().parents[1]
 HOOK="""(() => {
@@ -24,6 +24,13 @@ def paint(page):
   light:document.querySelector('canvas').getContext('2d').getImageData(925,500,1,1).data.slice(0,3).join(','),
   usage:window.__frameTexts.includes('1'),track:window.__frameTexts.includes('Synthetic test two')
  })""")
+def until(page, fn, seconds):
+ until_time=time.monotonic()+seconds
+ while time.monotonic()<until_time:
+  if page.evaluate(fn):
+   return
+  page.wait_for_timeout(100)
+ raise RuntimeError('Synthetic scene prerequisite missing: '+fn+' '+str(paint(page)))
 def main():
  ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('destination',type=pathlib.Path)
  ap.add_argument('--seconds',type=int,default=42)
@@ -62,9 +69,9 @@ def main():
     page.evaluate('window.fixtureHide()')
     before=paint(page);pm=metrics(cs);n=count;start=time.monotonic()
     page.wait_for_timeout(2600);send('step','changed')
-    page.wait_for_function("window.__frameTexts.includes('你好呀！')&&window.__frameTexts.includes('测试 · 非真实观众')",timeout=5_000)
+    until(page,"()=>window.__frameTexts.includes('你好呀！')&&window.__frameTexts.includes('测试 · 非真实观众')",5)
     page.screenshot(path=str(a.destination/'01-试播合成挥手及办公室.png'))
-    page.wait_for_function("window.__frameTexts.includes('1')&&window.__frameTexts.includes('Synthetic test two')",timeout=12_000)
+    until(page,"()=>window.__frameTexts.includes('1')&&window.__frameTexts.includes('Synthetic test two')",12)
     page.wait_for_timeout(max(0,(a.seconds-(time.monotonic()-start))*1000))
     wall=time.monotonic()-start;after=paint(page);metrics2=metrics(cs)
     assert document_ready(after) and after['frames']>before['frames']+20 and count>n+7 and after['track'] and after['usage'],(before,after,count-n)

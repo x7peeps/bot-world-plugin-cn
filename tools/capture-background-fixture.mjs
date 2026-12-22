@@ -13,7 +13,7 @@ const server=new LiveOutputServer(fileURLToPath(new URL('../',import.meta.url)),
    tokenBoard:{point:[649,730],readout:{today:phase,total:4000000002,asOf:now-(now%60000)}},
    coworkers:Array.from({length:20},(_,n)=>({status:(n+phase)%4===0?'Working':'Idle',character:['ddochi','iac','cloud_ops','cost'][n%4]}))},
   qqMusic:{state:'playing',title:phase?'Synthetic test two':'Synthetic test one',artist:'Fixture',
-   line:null,lineAt:null,until:now-(now%2000)+6000}};
+   line:null,lineAt:null,fixture:true,until:now-(now%2000)+6000}};
 },{port:0,rehearsalFixtures:true});
 const result=await server.start({owner:'synthetic-generation',rehearsal:true});
 if(!result.url)throw Error('Could not start ephemeral capture');

@@ -207,8 +207,9 @@ orca plugin test . --json
 
 ## Release History (`v0.1.0` → `v1.6.5`)
 
-- **`v1.6.5`**: 只读可选办公室互动与后台渲染；原弹幕不进采集、日志或任务。
-- **`v1.6.4`**: [Owner sofa rest](releases/1.6.4.md).
+- **`v1.6.5`**: [Optional read-only office reactions and background rendering](releases/1.6.5.md). Incoming chat never becomes a task, log entry or capture caption.
+- **`v1.6.4`**: [Optional token board and live operator movement](releases/1.6.4.md).
+- **`v1.6.3`**: [Opt-in local integrations, owner sofa rest and clean Live Mode exit](releases/1.6.3.md).
 - **`v1.6.2`**: [Original toolbar on demand and small capture menu](releases/1.6.2.md).
 - **`v1.6.1`**: [Local visual rehearsal candidate](releases/1.6.1.md).
 - **`v1.6.0`**: [Lounge record player](releases/1.6.0.md), private timed lyric preview and a muted capture projection.

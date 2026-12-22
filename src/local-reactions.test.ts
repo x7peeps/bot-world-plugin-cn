@@ -25,7 +25,7 @@ test('numeric explicit HTTP /danmu only; GET checks bounded responses and same r
  }
  assert.equal(localReactionUrl(url),url);
  assert.equal(await readReactionBatch(url,valid.signal,async()=>Response.redirect('https://example.org')),null);
- assert.equal(await readReactionBatch(url,valid.signal,async()=>json({payload:'x'.repeat(24_000)})),null);
+ assert.equal(await readReactionBatch(url,valid.signal,async()=>json({payload:'x'.repeat(32_000)})),null);
  assert.deepEqual(await readReactionBatch(url,valid.signal,async(a,b)=>{
   assert.equal(a,url);assert.equal(b.method,'GET');assert.equal(b.credentials,'omit');assert.equal(b.redirect,'error');assert.equal(Object.keys(b.headers as object).length,1);
   return json(room(now));
@@ -80,4 +80,20 @@ test('public capture excludes raw content and cross-mode effects; retry removes 
  assert.equal(safeCaptureState({scene:{...scene,reaction:{...r,scope:'live'}},rehearsal:true},now,true).scene.reaction,undefined);
  assert.equal(safeCaptureState({scene:{...scene,reaction:{...r,scope:'live'}}},now,true).scene.reaction?.kind,'heart');
  assert.equal(safeCaptureState({scene:{...scene,theme:'cozy_cafe'},rehearsal:true},now,true).scene.reaction,undefined);
+});
+test('bridge reconnect remembers shown or discarded IDs; never sends an old or replayed effect',async()=>{
+ let t=now,payload:unknown=room(t);
+ const c=new LocalReactionChannel(async()=>json(payload),()=>t);
+ c.configure(opts);assert.ok(c.arm('test-host',true));
+ async function step(items:unknown[]=[],status='live'){
+  t+=REACTION_POLL_MS+3;c.lease('test-host',true);
+  payload=room(t,items,status);c.read();await tick();return c.read();
+ }
+ assert.equal(await step(),null);
+ assert.equal((await step([event(2,'你好',t+REACTION_POLL_MS+3)]))?.kind,'wave');
+ assert.equal(await step([],'idle'),null);
+ for(let i=0;i<5;i++)await step([],'idle');
+ assert.equal(await step([event(1,'谢谢',t+REACTION_POLL_MS+3)]),null);
+ assert.equal(await step([event(2,'你好',t+REACTION_POLL_MS+3)]),null);
+ assert.equal((await step([event(3,'好可爱',t+REACTION_POLL_MS+3)]))?.kind,'heart');
 });

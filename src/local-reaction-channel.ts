@@ -1,7 +1,7 @@
 import {classifyLocalReaction,LOCAL_REACTION_KINDS,localReactionUrl,REACTION_DURATION_MS,safeLocalReaction,
  type LocalReaction, type LocalReactionKind} from '../shared/local-reaction-policy.ts';
 
-const BODY_LIMIT=16_384, EVENT_LIMIT=50, KNOWN_IDS=512, FRESH_MS=6500, FUTURE_MS=1500;
+const BODY_LIMIT=24_576, EVENT_LIMIT=50, KNOWN_IDS=512, FRESH_MS=6500, FUTURE_MS=1500;
 export const REACTION_POLL_MS=2000;
 export const REACTION_COOLDOWN_MS=9750;
 export const REACTION_LEASE_MS=12_000;
@@ -112,11 +112,11 @@ export class LocalReactionChannel{
  }
  stop(){
   this.holder=this.previewHolder=null;this.pending?.abort();this.pending=null;
-  this.cue=null;this.nextCue=0;this.nextPoll=0;this.holdUntil=0;this.clearWindow();
+  this.cue=null;this.nextCue=0;this.nextPoll=0;this.holdUntil=0;this.recent.clear();this.clearWindow();
  }
  private clearWindow(){
   if(this.cue?.scope==='live')this.cue=null;
-  this.bridgeReady=false;this.recent.clear();this.watermark=-1;this.lastPacket=-1;
+  this.bridgeReady=false;this.watermark=-1;this.lastPacket=-1;
  }
  preview(owner:string,allowed:boolean):LocalReaction|null{
   const now=this.now();this.expire(now);
@@ -132,22 +132,26 @@ export class LocalReactionChannel{
   this.expire(this.now());return {configured:!!this.address,armed:!!this.holder,
     mode:this.holder?(this.bridgeReady?'live':'waiting'):this.cue?.scope==='preview'?'preview':'off'};
  }
+ private remember(id:string){
+  if(this.recent.has(id))return false;
+  if(this.recent.size>=KNOWN_IDS){const oldest=this.recent.values().next().value;if(oldest)this.recent.delete(oldest);}
+  this.recent.add(id);
+  return true;
+ }
  private apply(data:unknown,now:number){
   const b=parse(data,now);
   if(!b||b.mode!=='live'){this.clearWindow();return;}
   const highest=b.items[b.items.length-1]?.seq??-1;
   if(!this.bridgeReady||b.at<this.lastPacket||highest>=0&&this.watermark>=0&&highest<this.watermark){
    this.clearWindow();this.bridgeReady=true;this.lastPacket=b.at;
-   for(const i of b.items){this.recent.add(i.id);this.watermark=Math.max(this.watermark,i.seq);}
+   for(const i of b.items){this.remember(i.id);this.watermark=Math.max(this.watermark,i.seq);}
    return;
   }
   let best:LocalReactionKind|null=null;this.lastPacket=b.at;
   for(const i of b.items){
    if(i.seq<=this.watermark)continue;
    this.watermark=i.seq;
-   if(this.recent.has(i.id))continue;
-   if(this.recent.size>=KNOWN_IDS){const oldest=this.recent.values().next().value;if(oldest)this.recent.delete(oldest);}
-   this.recent.add(i.id);
+   if(!this.remember(i.id))continue;
    if(!best&&i.at>=this.armedAt&&i.kind)best=i.kind;
   }
   // Discard excess events, even during cooldown. Never store a pending reply.
