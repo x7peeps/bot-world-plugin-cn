@@ -7,7 +7,7 @@ import {
   applyInboxBackfill,
   applyRunList,
   applyStatus,
-  applyWorkerList,
+  reconcileWorkerRoster,
   applyWorktreePs,
   pruneSnapshotState,
   rebaselineSnapshot,
@@ -382,22 +382,23 @@ async function pollFastTier(cli: OrcaClient, snapshot: WorldSnapshot): Promise<v
     }
   }
 
-  applyWorkerList(snapshot, firstWorkers);
-  let cursor = extractNextWorkerCursor(firstWorkers);
-  for (let page = 1; page < 5 && cursor !== null; page++) {
-    if (cli.isStopped()) throw new OrcaCliError('stopped', 'Poller stopped');
-    let workers: Awaited<ReturnType<OrcaClient['orchestrationWorkerList']>>;
-    try {
-      workers = await cli.orchestrationWorkerList(100, cursor);
-    } catch (err) {
-      if (err instanceof OrcaCliError && err.code === 'invalid_argument') {
-        break;
-      }
+  const pages=[firstWorkers], seenCursors=new Set<string>();
+  let latest=firstWorkers;
+  for(let page=1;page<5;page++){
+    const cursor=extractNextWorkerCursor(latest);
+    if(!cursor||seenCursors.has(cursor)||!latest.ok)break;
+    seenCursors.add(cursor);
+    if(cli.isStopped())throw new OrcaCliError('stopped','Poller stopped');
+    try{latest=await cli.orchestrationWorkerList(100,cursor);}
+    catch(err){
+      if(err instanceof OrcaCliError&&err.code==='invalid_argument')break;
       throw err;
     }
-    applyWorkerList(snapshot, workers);
-    cursor = extractNextWorkerCursor(workers);
+    pages.push(latest);
   }
+  const latestPage=latest.result&&typeof latest.result==='object'?(latest.result as {page?:{hasMore?:unknown}}).page:null;
+  const declaredComplete=!latestPage||latestPage.hasMore===false;
+  reconcileWorkerRoster(snapshot,pages,declaredComplete,Date.now());
 
   applyWorktreePs(snapshot, worktrees);
   snapshot.runtime.connected = true;

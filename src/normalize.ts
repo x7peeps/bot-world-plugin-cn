@@ -13,6 +13,7 @@ import {
   isSafeKey,
   isWorkerActive,
   isWorkerVisibleOnStage,
+  workerStagePresence,
 } from './types.ts';
 
 const MAX_SEEN_IDS = 256;
@@ -618,16 +619,18 @@ export function applyWorktreePs(snapshot: WorldSnapshot, env: CliEnvelope<unknow
   recomputeBotStatuses(snapshot, parentAgentsByBot);
 }
 
-export function applyWorkerList(snapshot: WorldSnapshot, env: CliEnvelope<unknown>): void {
+export function applyWorkerList(snapshot: WorldSnapshot, env: CliEnvelope<unknown>,
+  batch?:{seen:Set<string>;nowMs:number}): void {
   applyRuntimeMeta(snapshot, env._meta?.runtimeId ?? null);
   const res = asObj(env.result);
-  if (!res) return;
+  if (!env.ok||!res||!Array.isArray(res.workers)) return;
 
   for (const rawW of asArray(res.workers)) {
     const raw = asObj(rawW);
     if (!raw) continue;
     const dispatchId = asStr(raw.dispatchId);
-    if (!dispatchId || !isSafeKey(dispatchId)) continue;
+    if (!dispatchId || !isSafeKey(dispatchId)||batch?.seen.has(dispatchId)) continue;
+    batch?.seen.add(dispatchId);
 
     const proj = asObj(raw.projection);
     const prov = proj ? asObj(proj.provider) : null;
@@ -657,13 +660,16 @@ export function applyWorkerList(snapshot: WorldSnapshot, env: CliEnvelope<unknow
       (evidence ? asNum(evidence.lastObservedAt) : null) ??
       (livenessObj ? asNum(livenessObj.observedAt) : null);
 
-    const existing = safeGet(snapshot.workers, dispatchId);
-    const state: WorkerState = {
+    const existing=safeGet(snapshot.workers,dispatchId);
+    const runId=asStr(raw.runId);
+    const previous=existing&&(!runId||!existing.runId||runId===existing.runId)?existing:undefined;
+    const nowMs=batch?.nowMs??Date.now();
+    const state:WorkerState={
       dispatchId,
       taskId: asStr(raw.taskId),
-      runId: asStr(raw.runId),
-      parentBotId: existing ? existing.parentBotId : null,
-      parentBotName: existing ? existing.parentBotName : null,
+      runId,
+      parentBotId: previous ? previous.parentBotId : null,
+      parentBotName: previous ? previous.parentBotName : null,
       provider,
       model,
       workerState,
@@ -673,15 +679,35 @@ export function applyWorkerList(snapshot: WorldSnapshot, env: CliEnvelope<unknow
       worktreeId,
       liveness,
       activity,
-      toolName: existing ? existing.toolName : null,
-      taskTitle: existing ? existing.taskTitle : null,
+      toolName: previous ? previous.toolName : null,
+      taskTitle: previous ? previous.taskTitle : null,
       updatedAt,
     };
-    safeSet(snapshot.workers, dispatchId, state);
+    if(liveness==='Unverifiable'&&updatedAt===null){
+      state.stageUnverifiedSince=previous?.liveness==='Unverifiable'?previous.stageUnverifiedSince??previous.updatedAt??nowMs:nowMs;
+    }
+    const current=workerStagePresence(state,nowMs);
+    if(!current&&workerStagePresence(state))state.stageExpired=true;
+    if(current||existing&&isWorkerVisibleOnStage(existing)||state.stageExpired&&existing?.stageExpired){
+      // Preserve exactly one observed transition for the event log. Cold
+      // accounting rows are never reinserted as live state.
+      safeSet(snapshot.workers,dispatchId,state);
+    }else if(existing)safeDelete(snapshot.workers,dispatchId);
   }
 
+  if(!batch){resolveWorkerParents(snapshot);recomputeBotStatuses(snapshot,null);}
+}
+
+/** Reconcile only complete and valid pages. Network/backfill gaps do not
+ * manufacture job completions or remove genuinely active waiting workers. */
+export function reconcileWorkerRoster(snapshot:WorldSnapshot,pages:readonly CliEnvelope<unknown>[],complete:boolean,nowMs:number):void{
+  const seen=new Set<string>();
+  for(const env of pages)applyWorkerList(snapshot,env,{seen,nowMs});
+  if(complete&&pages.length&&pages.every(env=>env.ok&&Array.isArray(asObj(env.result)?.workers))){
+    for(const id of Object.keys(snapshot.workers))if(!seen.has(id))safeDelete(snapshot.workers,id);
+  }
   resolveWorkerParents(snapshot);
-  recomputeBotStatuses(snapshot, null);
+  recomputeBotStatuses(snapshot,null);
 }
 
 export function applyRunList(snapshot: WorldSnapshot, env: CliEnvelope<unknown>): void {
@@ -940,11 +966,11 @@ export function applyAutomations(
 }
 
 export function resolveWorkerParents(snapshot: WorldSnapshot): void {
-  const nameToId = new Map<string, string>();
-  const idToName = new Map<string, string>();
-  for (const bot of Object.values(snapshot.bots)) {
-    nameToId.set(bot.name, bot.id);
-    idToName.set(bot.id, bot.name);
+  const nameToId=new Map<string,string|null>();
+  const idToName=new Map<string,string>();
+  for(const bot of Object.values(snapshot.bots)){
+    nameToId.set(bot.name,nameToId.has(bot.name)?null:bot.id);
+    idToName.set(bot.id,bot.name);
   }
 
   const runToBot = new Map<string, [string, string]>();

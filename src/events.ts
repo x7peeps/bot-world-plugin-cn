@@ -11,6 +11,8 @@ import {
   isSafeKey,
   isWorkerActive,
   isWorkerVisibleOnStage,
+  isWorkerTerminalReleased,
+  workerCompletionOutcome,
   safeJsonParse,
 } from './types.ts';
 
@@ -1194,9 +1196,9 @@ export function diffSnapshots(
     }
 
     if (
-      nextW.workerState === 'succeeded' &&
-      prevW &&
-      prevW.workerState !== 'succeeded' &&
+      workerCompletionOutcome(nextW)==='done' &&
+      prevW && isWorkerVisibleOnStage(prevW) &&
+      workerCompletionOutcome(prevW)!=='done' &&
       !emittedWorkerDone.has(dispatchId)
     ) {
       emittedWorkerDone.add(dispatchId);
@@ -1208,8 +1210,8 @@ export function diffSnapshots(
         subject: nextW.taskTitle !== null ? scrubAll(nextW.taskTitle) : '',
       });
     } else if (
-      (nextW.workerState === 'failed' || nextW.dispatchStatus === 'dispatch_failed') &&
-      (!prevW || (prevW.workerState !== 'failed' && prevW.dispatchStatus !== 'dispatch_failed')) &&
+      workerCompletionOutcome(nextW)==='failed' &&
+      prevW && isWorkerVisibleOnStage(prevW) && workerCompletionOutcome(prevW)!=='failed' &&
       !emittedWorkerFailed.has(dispatchId)
     ) {
       emittedWorkerFailed.add(dispatchId);
@@ -1249,9 +1251,9 @@ export function diffSnapshots(
     }
 
     if (
-      nextW.terminalState === 'released' &&
-      prevW &&
-      prevW.terminalState !== 'released'
+      isWorkerTerminalReleased(nextW) &&
+      prevW && isWorkerVisibleOnStage(prevW) &&
+      !isWorkerTerminalReleased(prevW)
     ) {
       events.push({
         kind: 'WorkerReleased',

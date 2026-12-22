@@ -28,6 +28,10 @@
 - Petal Christmas adds frosted arches, footprints, a lit tree, team hats and occasional window sleigh deliveries. Tasks and sleep take priority; reduced motion keeps static decor.
 - 꽃잎 사무실에 창 서리, 발자국, 트리, 산타 모자와 썰매 선물을 추가합니다. 업무와 수면이 우선이며 동작 줄이기에서는 장식만 표시합니다.
 
+- 修复子助手堆在门口：任务完结优先于终端存活；完整列表会清理消失项，每位同事仅显示两名助手，门槛单行，卡住时只回收画面。真正活跃的等待者不按旧活动时间误清。
+- Fixed doorway ghost helpers. Completed records do not spawn actors, complete pages reconcile missing records, and each coworker can show two helpers. Doorway traffic is single-file. Confirmed live waiting workers are kept.
+- 완료된 기록으로 도우미가 출입구에 쌓이는 문제를 수정했습니다. 동료당 최대 두 명을 표시하고 한 명씩 출입합니다. 실제 대기 중인 도우미는 유지합니다.
+
 ## 1.5.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
 
 - OBS 旁新增纯办公室直播画面，隐藏名字、任务、气泡和产物；退出先遮黑。保留原 OBS/B。弹幕控台独立、未接入时不读不发。

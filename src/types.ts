@@ -803,23 +803,54 @@ export type WorkerState = {
   toolName: string | null;
   taskTitle: string | null;
   updatedAt: number | null;
+  /** The stage no longer has a current observation; Orca states are unchanged. */
+  stageExpired?:true;
+  stageUnverifiedSince?:number;
 };
 
+const workerDone=new Set(['succeeded','success','complete','completed','finished','done']);
+const workerFailed=new Set(['failed','error','dispatch_failed','cancelled','canceled','stopped','terminated','abandoned','rejected']);
+const workerGone=new Set(['closed','closing','exited','expired','released','release_pending','release_unknown','reclaimable','retained',
+  'unsupervised','disconnected','inactive','terminated','stopped','settled','historical','not_running']);
+const workerWaiting=new Set(['wait','waiting','queue','queued','pending','starting','dispatching','assigned','requested','preparing',
+  'provisioning','initializing','blocked','paused','waiting_for_input','waiting_for_approval','needs_owner','needs_you','idle']);
+const workerRunning=new Set(['ready','working','running','active','in_progress','processing','thinking','tool_running','started']);
+const dispatched=new Set(['dispatched','active','working','running','in_progress','started']);
+const terminalActive=new Set(['active','attached','open','running','live']);
+const workerWord=(v:string|null)=>typeof v==='string'?v.trim().replace(/([a-z])([A-Z])/g,'$1_$2').replace(/[- ]+/g,'_').toLowerCase():'';
+export const WORKER_UNVERIFIED_STAGE_LEASE_MS=60*60*1000;
+export const STAGE_HELPERS_PER_BOT=2;
+
+export function workerCompletionOutcome(w:WorkerState):'done'|'failed'|null{
+  const words=[w.workerState,w.dispatchStatus,w.activity].map(workerWord);
+  if(words.some(x=>workerFailed.has(x)))return 'failed';
+  return words.some(x=>workerDone.has(x))?'done':null;
+}
+export function isWorkerTerminalReleased(w:WorkerState):boolean{
+  return /^(released|closed|reclaimable|release_pending|release_unknown|retained)$/u.test(workerWord(w.terminalState));
+}
+/** Task/dispatch/stage terminal evidence overrides an open terminal's process liveness. */
+export function workerStagePresence(w: WorkerState,nowMs=0): 'working'|'waiting'|null {
+  const state=workerWord(w.workerState),dispatch=workerWord(w.dispatchStatus),terminal=workerWord(w.terminalState),activity=workerWord(w.activity);
+  const words=[state,dispatch,terminal,activity];
+  if(w.stageExpired||w.liveness==='Exited'||words.some(x=>workerDone.has(x)||workerFailed.has(x)||workerGone.has(x)))return null;
+  const waiting=workerWaiting.has(state)||workerWaiting.has(dispatch)||workerWaiting.has(activity);
+  const running=workerRunning.has(state)&&dispatched.has(dispatch);
+  if(terminal&&!terminalActive.has(terminal)||!running&&!waiting)return null;
+  // A long-running process with explicit live/current evidence is not stale just
+  // because it has been quietly waiting for a response. Expire unverified data only.
+  const observed=w.updatedAt??w.stageUnverifiedSince;
+  if(w.liveness!=='Live'&&nowMs>0&&typeof observed==='number'&&Number.isFinite(observed)&&observed>0&&
+    nowMs-observed>=WORKER_UNVERIFIED_STAGE_LEASE_MS)return null;
+  if(!running&&waiting&&(!workerWaiting.has(state)&&!workerWaiting.has(dispatch)))return null;
+  return waiting?'waiting':'working';
+}
 export function isWorkerActive(w: WorkerState): boolean {
-  return (
-    w.workerState === 'ready' &&
-    w.dispatchStatus === 'dispatched' &&
-    w.terminalState !== 'released'
-  );
+  return workerStagePresence(w)!==null;
 }
-
 export function isWorkerVisibleOnStage(w: WorkerState): boolean {
-  return (
-    isWorkerActive(w) ||
-    (w.workerState === 'ready' && w.terminalState === 'retained')
-  );
+  return workerStagePresence(w)!==null;
 }
-
 export function isWorkerUnverifiableWarning(w: WorkerState): boolean {
   return isWorkerActive(w) && w.liveness === 'Unverifiable';
 }

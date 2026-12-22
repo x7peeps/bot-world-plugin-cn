@@ -20,6 +20,8 @@ import {
   createEmptySnapshot,
   isSafeKey,
   isWorkerVisibleOnStage,
+  STAGE_HELPERS_PER_BOT,
+  workerStagePresence,
 } from '../src/types.ts';
 import { type OfficePoint, type OfficeScreen, type ThemeConfig, deskPosition } from './assets-catalog.ts';
 import { tStrings } from './i18n.ts';
@@ -572,7 +574,8 @@ export class StageLayout {
         keepsakePoint: physical ? theme.officeInteractions?.keepsakePoints?.[slot]
           : !binding&&dx===defaultX&&dy===defaultY?theme.officeInteractions?.keepsakePoints?.[idx]:undefined,
       });
-      layout.botNameToId.set(bot.name, bot.id);
+      if(!layout.botNameToId.has(bot.name))layout.botNameToId.set(bot.name,bot.id);
+      else layout.botNameToId.set(bot.name,'');
     });
 
     const designW = Math.max(100, theme.designSize[0]);
@@ -581,8 +584,10 @@ export class StageLayout {
     const maxWorkerY = Math.max(minWorkerY, designH - 18);
     const workersPerBot = new Map<string, number>();
 
-    for (const worker of Object.values(snapshot.workers)) {
-      if (!isWorkerVisibleOnStage(worker)) continue;
+    const accepted=Object.values(snapshot.workers).filter(w=>workerStagePresence(w,snapshot.capturedAt))
+      .sort((a,b)=>Number(workerStagePresence(b,snapshot.capturedAt)==='working')-
+        Number(workerStagePresence(a,snapshot.capturedAt)==='working')||a.dispatchId.localeCompare(b.dispatchId));
+    for(const worker of accepted){
       const pid =
         worker.parentBotId ??
         (worker.parentBotName ? (layout.botNameToId.get(worker.parentBotName) ?? null) : null);
@@ -590,7 +595,8 @@ export class StageLayout {
       const desk = layout.botDesks.get(pid);
       if (!desk) continue;
 
-      const slotIdx = workersPerBot.get(pid) ?? 0;
+      const slotIdx=workersPerBot.get(pid)??0;
+      if(slotIdx>=STAGE_HELPERS_PER_BOT)continue;
       const stackDx = slotIdx * (desk.workerOffset[0] < 0 ? -26 : 26);
       const stackDy = slotIdx * 14;
       workersPerBot.set(pid, slotIdx + 1);
@@ -647,7 +653,9 @@ export class MotionDirector {
   private readonly officeBreaks = new OfficeBreaks();
   private readonly longSleepClock:LongOfficeSleepClock;
   private dueForSleep:ReadonlySet<string>=new Set();
-  constructor({now=Date.now,sleepAfterMs=LONG_OFFICE_IDLE_MS}:{now?:()=>number;sleepAfterMs?:number}={}){
+  private readonly historicalWorkers:boolean;
+  constructor({now=Date.now,sleepAfterMs=LONG_OFFICE_IDLE_MS,historicalWorkers=false}:{now?:()=>number;sleepAfterMs?:number;historicalWorkers?:boolean}={}){
+    this.historicalWorkers=historicalWorkers;
     this.longSleepClock=new LongOfficeSleepClock(now,sleepAfterMs);
   }
   private prioritizeDeskWork = false;
@@ -755,8 +763,8 @@ export class MotionDirector {
     customDeskPositions?: Readonly<Record<string, DeskCoordinate>>
   ): void {
     const workerKeys = Object.values(snapshot.workers)
-      .filter((w) => isWorkerVisibleOnStage(w))
-      .map((w) => `${w.dispatchId}:${w.parentBotId ?? ''}`)
+      .filter(w=>workerStagePresence(w,snapshot.capturedAt))
+      .map(w=>`${w.dispatchId}:${w.parentBotId??''}:${workerStagePresence(w,snapshot.capturedAt)}`)
       .join(',');
     const customFp = customDeskPositions
       ? Object.entries(customDeskPositions)
@@ -978,7 +986,15 @@ export class MotionDirector {
     const seatWork = theme.id === 'startup_office' && (this.prioritizeDeskWork || liveStudio);
     if (liveStudio) this.studioAssistants.events(events, snapshot, this.layout);
     for (const ev of events) {
-      if (liveStudio && isStudioWorkerLifecycle(ev)) continue;
+      if(isStudioWorkerLifecycle(ev)){
+        if(liveStudio)continue;
+        if(!this.historicalWorkers){
+          // An inbox status or replayed completion is not an actor by itself.
+          const liveSeat=this.layout.workerSeats.has(ev.dispatchId);
+          const wasPresent=prevWorkerSeats.has(ev.dispatchId)||this.activeWalks.some(w=>w.workerMotion?.dispatchId===ev.dispatchId);
+          if(ev.kind==='WorkerStart'?!liveSeat:!wasPresent)continue;
+        }
+      }
       this.enqueueSingleEvent(ev, snapshot, prevWorkerSeats, seatWork);
     }
     this.drainActorQueues();
@@ -2193,7 +2209,7 @@ export class ReplayController {
   speed: ReplaySpeed = 1;
   cursorMs = 0;
   snapshot: WorldSnapshot = createEmptySnapshot();
-  motion = new MotionDirector();
+  motion = new MotionDirector({historicalWorkers:true});
 
   constructor() {
     this.motion.banterEnabled = false;

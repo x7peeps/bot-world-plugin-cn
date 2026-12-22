@@ -1,5 +1,5 @@
 import { walkFacing, type WalkFacing } from './walk-facing.ts';
-import { isWorkerActive, type WorkerState, type WorldEvent, type WorldSnapshot } from '../src/types.ts';
+import { STAGE_HELPERS_PER_BOT, WORKER_UNVERIFIED_STAGE_LEASE_MS, workerStagePresence, type WorkerState, type WorldEvent, type WorldSnapshot } from '../src/types.ts';
 import { OFFICE_ADJACENT_HELPER_SCALE, OFFICE_MONITOR_SEAT_SCALE } from './assets-catalog.ts';
 import { petalClosestFloor, petalWalkRoute, officeWalkRoute, petalExitRoute, petalFloorSegmentClear, PETAL_FLOOR_OBSTACLES, type PetalExitLane } from './map-navigation.ts';
 import type { StageLayout } from './motion.ts';
@@ -19,7 +19,7 @@ export function studioQueueInkBounds([x,y]: Point): Bounds {
 }
 
 type Intent = 'working' | 'waiting';
-export type StudioAssistantPhase = 'working' | 'waiting' | 'entering' | 'moving' | 'leaving' | 'threshold';
+export type StudioAssistantPhase = 'working' | 'waiting' | 'entering' | 'moving' | 'leaving' | 'threshold' | 'fading';
 export type StudioAssistantActor = {
   id: string;
   parentBotId: string;
@@ -67,6 +67,14 @@ type Track = {
   repathAt?: number;
   nextHopAt: number;
   exitRoute?: Point[];
+  entryPending?:true;
+  fallbackFade?:true;
+  exitAge:number;
+  gateWait:number;
+  verified:boolean;
+  unverifiedAge:number;
+  runId:string|null;
+  entryAge:number;
 };
 
 
@@ -76,17 +84,11 @@ const THRESHOLD_SECONDS = .34;
 const HOP_DURATION = .56;
 const HOP_FIRST_AT = 28;
 const HOP_MIN_WORKING_AGE = 12;
-const TERMINAL_STATE = /^(succeeded|completed|done|failed|cancelled|canceled|released|exited|stopped|terminated|expired)$/i;
-const WAIT_ACTIVITY = /^(queued|queue|waiting|pending|starting|dispatching|idle|blocked|paused|waiting_for_input|needs[_ -]?owner)$/i;
-const WAIT_DISPATCH = /^(queued|queue|pending|waiting|dispatching|assigned|starting|requested|preparing)$/i;
-
-export function studioAssistantIntent(w: WorkerState): Intent | null {
-  if (w.liveness === 'Exited' || w.terminalState === 'released' || TERMINAL_STATE.test(w.workerState) ||
-      w.dispatchStatus === 'dispatch_failed') return null;
-  if (WAIT_ACTIVITY.test(w.activity) || WAIT_DISPATCH.test(w.workerState) || WAIT_DISPATCH.test(w.dispatchStatus)) return 'waiting';
-  if (isWorkerActive(w)) return 'working';
-  return null;
-}
+const VISUAL_EXIT_DEADLINE=48;
+const STUCK_EXIT_SECONDS=6;
+const ENTRY_INTERVAL=.26;
+const TOMBSTONE_SECONDS=60*60;
+export function studioAssistantIntent(w:WorkerState,nowMs=0):Intent|null{return workerStagePresence(w,nowMs);}
 
 function hash(s: string): number {
   let n = 2166136261;
@@ -174,11 +176,14 @@ export function isStudioWorkerLifecycle(event: WorldEvent): event is Lifecycle {
 export class StudioAssistants {
   enabled = false;
   private tracks = new Map<string, Track>();
-  private finished = new Map<string, string | null>();
+  private finished = new Map<string,{runId:string|null;until:number}>();
+  private expiredUnverified=new Map<string,string|null>();
   private syncedLayout: StageLayout | null = null;
   private syncedKeys = '';
   private exitSerial = 0;
   private thresholdOwner: Track | null = null;
+  private entryOwner:Track|null=null;
+  private nextEntryAt=0;
   private crewTime = 0;
   private nextHopAt = HOP_FIRST_AT;
   private hopSerial = 0;
@@ -188,10 +193,12 @@ export class StudioAssistants {
     this.enabled = false;
     this.tracks.clear();
     this.finished.clear();
+    this.expiredUnverified.clear();
     this.syncedLayout = null;
     this.syncedKeys = '';
     this.exitSerial = 0;
     this.thresholdOwner = null;
+    this.entryOwner=null;this.nextEntryAt=0;
     this.crewTime = 0;
     this.nextHopAt = HOP_FIRST_AT;
     this.hopSerial = 0;
@@ -199,7 +206,7 @@ export class StudioAssistants {
   }
 
   get hasAnimation(): boolean {
-    return [...this.tracks.values()].some(t => t.exit || t.path.length > 0);
+    return [...this.tracks.values()].some(t => t.exit || t.entryPending || t.path.length > 0);
   }
 
   get hasWorkingMembers(): boolean {
@@ -208,7 +215,7 @@ export class StudioAssistants {
   }
 
   actors(): StudioAssistantActor[] {
-    return [...this.tracks.values()].map(({actor}) => actor);
+    return [...this.tracks.values()].filter(t=>!t.entryPending).map(({actor})=>actor);
   }
 
   exitRoutes(): Array<{ id: string; lane: StudioAssistantActor['exitLane']; points: readonly Point[] }> {
@@ -221,7 +228,7 @@ export class StudioAssistants {
       x: point[0], y: point[1], bob: 0, facing, alpha: 1, warning: w.liveness === 'Unverifiable', age:0, phaseAge:0,
     };
     const record:Track = { actor, intent, target: point, path: [], exit: false, threshold: 0, distance: 0,
-      delay:0, blocked:0, following:false, nextHopAt:0 };
+      delay:0,blocked:0,following:false,nextHopAt:0,exitAge:0,gateWait:0,verified:w.liveness==='Live',unverifiedAge:0,runId:w.runId,entryAge:0 };
     this.tracks.set(w.dispatchId, record);
     return record;
   }
@@ -245,9 +252,29 @@ export class StudioAssistants {
     if (!t.path.length && !t.exit) t.actor.phase = t.intent;
   }
 
+  private remove(t:Track):void{
+    if(this.thresholdOwner===t)this.thresholdOwner=null;
+    if(this.entryOwner===t)this.entryOwner=null;
+    this.tracks.delete(t.actor.id);
+  }
+  private remember(id:string,runId:string|null):void{
+    if(this.finished.has(id))return;
+    if(this.finished.size>=512){const key=this.finished.keys().next().value;if(key!==undefined)this.finished.delete(key);}
+    this.finished.set(id,{runId,until:this.crewTime+TOMBSTONE_SECONDS});
+  }
+  private fallback(t:Track):void{
+    if(t.entryPending){this.remove(t);return;}
+    if(this.entryOwner===t)this.entryOwner=null;
+    if(this.thresholdOwner===t)this.thresholdOwner=null;
+    t.exit=true;t.fallbackFade=true;t.exitRoute=undefined;t.path=[];t.delay=0;t.threshold=0;
+    t.actor.phase='fading';t.actor.bob=0;t.actor.hopProgress=undefined;t.following=false;
+  }
   private exit(t: Track, layout: StageLayout): void {
-    if (t.exit) return;
-    t.exit = true;
+    if(t.exit)return;
+    if(t.entryPending){this.remove(t);return;}
+    if(this.entryOwner===t)this.entryOwner=null;
+    t.exit=true;t.exitAge=0;
+    t.actor.hopProgress=undefined;
     // Start from the displayed position, not the old chair; subsequent completion messages do not replay it.
     const from:Point=[t.actor.x,t.actor.y], door=layout.officeDoor;
     const choice = hash(t.actor.id) + this.exitSerial++;
@@ -298,9 +325,15 @@ export class StudioAssistants {
       t.actor.exitLane=route.lane;
       t.exitRoute=[...route.points,[door[0],door[1]-17]];
       t.path=this.legs(t.exitRoute);
+    } else if(nav?.storageDivider){
+      // No defensible floor route: fade where the actor actually is. Never
+      // add a synthetic last leg from a door the actor did not reach.
+      this.fallback(t);return;
     } else {
       this.move(t,layout,door,'leaving');
-      t.path.push({ from:door,to:[door[0],door[1]-17],length:17,walked:0 });
+      const last=t.path.at(-1)?.to??from;
+      if(last[0]!==door[0]||last[1]!==door[1]){this.fallback(t);return;}
+      t.path.push({from:door,to:[door[0],door[1]-17],length:17,walked:0});
     }
     t.delay=this.reserveExit(t,(choice%6)*.13);
     t.following=false;
@@ -359,26 +392,39 @@ export class StudioAssistants {
     const initializing = !this.enabled;
     this.enabled = true;
     const workers = Object.values(snapshot.workers);
-    const keys = JSON.stringify(workers.map(w => [w.dispatchId, w.runId, w.parentBotId, w.parentBotName,
-      w.provider, w.activity, w.workerState, w.dispatchStatus, w.terminalState, w.liveness]));
+    const candidateAt=snapshot.capturedAt>0?snapshot.capturedAt:0;
+    const keys=JSON.stringify(workers.map(w=>[w.dispatchId,w.runId,w.parentBotId,w.parentBotName,
+      w.provider,w.activity,w.workerState,w.dispatchStatus,w.terminalState,w.liveness,studioAssistantIntent(w,candidateAt)]));
     if (!initializing && this.syncedLayout === layout && this.syncedKeys === keys && !startIds.size) return;
     this.syncedLayout = layout;
     this.syncedKeys = keys;
     const desired = new Set<string>();
     const workersByParent = new Map<string, { w: WorkerState; intent: Intent }[]>();
-    for (const [id, run] of this.finished) {
-      const w = Object.hasOwn(snapshot.workers, id) ? snapshot.workers[id] : null;
-      if (!w || w.runId && run !== w.runId) this.finished.delete(id);
+    for(const [id,entry] of this.finished){
+      const w=Object.hasOwn(snapshot.workers,id)?snapshot.workers[id]:null;
+      if(this.crewTime>=entry.until||w?.runId&&entry.runId&&w.runId!==entry.runId)this.finished.delete(id);
+    }
+    for(const [id,runId] of this.expiredUnverified){
+      const w=Object.hasOwn(snapshot.workers,id)?snapshot.workers[id]:null;
+      if(!w||w.liveness==='Live'||w.runId!==runId)this.expiredUnverified.delete(id);
     }
     for (const w of workers) {
-      if (this.finished.has(w.dispatchId)) continue;
+      if(this.finished.has(w.dispatchId)||this.expiredUnverified.has(w.dispatchId))continue;
       const pid = w.parentBotId ?? (w.parentBotName ? layout.botNameToId.get(w.parentBotName) : null);
       if (!pid || !layout.botDesks.has(pid)) continue;
-      const intent = studioAssistantIntent(w);
+      const intent=studioAssistantIntent(w,candidateAt);
       if (!intent) continue;
       const items = workersByParent.get(pid) ?? [];
       items.push({w,intent});
       workersByParent.set(pid, items);
+    }
+    const budgeted=new Set<string>();
+    for(const [pid,rows] of workersByParent){
+      rows.sort((a,b)=>Number(b.intent==='working')-Number(a.intent==='working')||
+        Number(this.tracks.has(b.w.dispatchId))-Number(this.tracks.has(a.w.dispatchId))||
+        a.w.dispatchId.localeCompare(b.w.dispatchId));
+      for(const row of rows.slice(STAGE_HELPERS_PER_BOT))budgeted.add(row.w.dispatchId);
+      workersByParent.set(pid,rows.slice(0,STAGE_HELPERS_PER_BOT));
     }
     const staticMasks: Bounds[] = [...(layout.officeInteractions?.screens ?? [])];
     if (layout.officeInteractions) staticMasks.push(layout.officeInteractions.bossScreen);
@@ -448,14 +494,20 @@ export class StudioAssistants {
         if (!t) {
           const entering = !initializing || startIds.has(w.dispatchId);
           t = this.make(w, pid, intent, entering ? layout.officeDoor : target, facing);
-          if (entering) this.move(t, layout, target, 'entering');
+          if(entering){
+            t.entryPending=true;t.actor.alpha=0;
+            this.move(t,layout,target,'entering');
+            if(!t.path.length)this.remove(t);
+          }
           continue;
         }
         if (t.exit) continue;
         t.actor.parentBotId = pid;
         t.actor.provider = w.provider;
         t.actor.activity = w.activity;
-        t.actor.warning = w.liveness === 'Unverifiable';
+        t.actor.warning=w.liveness==='Unverifiable';
+        t.verified=w.liveness==='Live';
+        if(t.verified)t.unverifiedAge=0;
         if (t.intent !== intent || t.target[0] !== target[0] || t.target[1] !== target[1]) {
           const close = Math.hypot(t.actor.x-target[0],t.actor.y-target[1]) < 42;
           t.intent = intent;
@@ -467,7 +519,13 @@ export class StudioAssistants {
     // When a batch completes together, reserve passage downstream-first;
     // otherwise workers beside the aisle can step in front of already routed queues.
     const completed=[...this.tracks.values()].filter(t=>!t.exit&&!desired.has(t.actor.id));
-    for (const t of this.exitOrder(completed)) this.exit(t,layout);
+    for(const t of this.exitOrder(completed)){
+      const w=Object.hasOwn(snapshot.workers,t.actor.id)?snapshot.workers[t.actor.id]:null;
+      if(budgeted.has(t.actor.id)){this.fallback(t);continue;}
+      if(w&&!studioAssistantIntent(w,candidateAt)&&!w.stageExpired)this.remember(t.actor.id,w.runId);
+      t.actor.activity='left';
+      this.exit(t,layout);
+    }
   }
 
   private exitOrder(tracks: Track[]): Track[] {
@@ -485,13 +543,8 @@ export class StudioAssistants {
         continue;
       }
       const w = Object.hasOwn(snapshot.workers , e.dispatchId) ? snapshot.workers[e.dispatchId] : null;
-      if (w) {
-        if (this.finished.size >= 512 && !this.finished.has(e.dispatchId)) {
-          const first = this.finished.keys().next().value;
-          if (first !== undefined) this.finished.delete(first);
-        }
-        this.finished.set(e.dispatchId, w.runId);
-      }
+      if(w)this.remember(e.dispatchId,w.runId);
+      else if(this.tracks.has(e.dispatchId))this.remember(e.dispatchId,null);
       const t = this.tracks.get(e.dispatchId);
       if (t) {
         t.actor.activity = e.kind === 'WorkerFailed' ? 'failed' : e.kind === 'WorkerDone' ? 'done' : 'left';
@@ -513,6 +566,42 @@ export class StudioAssistants {
     };
     for (const [id,t] of this.tracks) {
       const a=t.actor;
+      if(!t.exit&&!t.verified){
+        t.unverifiedAge+=capacity;
+        if(t.unverifiedAge>=WORKER_UNVERIFIED_STAGE_LEASE_MS/1000){
+          if(this.expiredUnverified.size>=512){
+            const oldest=this.expiredUnverified.keys().next().value;
+            if(oldest!==undefined)this.expiredUnverified.delete(oldest);
+          }
+          this.expiredUnverified.set(id,t.runId);this.exit(t,layout);
+          if(t.entryPending)continue;
+        }
+      }
+      if(t.exit){t.exitAge+=capacity;if(!t.fallbackFade&&t.exitAge>=VISUAL_EXIT_DEADLINE)this.fallback(t);}
+      if(t.fallbackFade){
+        // Local fade never affects the queue or claims that Orca ended a task.
+        t.threshold+=capacity;a.alpha=Math.max(0,1-t.threshold/.32);
+        if(a.alpha===0)this.remove(t);
+        continue;
+      }
+      if(t.entryPending){
+        const [dx,dy]=layout.officeDoor;
+        const others=[...this.tracks.values()].filter(o=>o!==t&&o.actor.alpha>.18);
+        const family=others.filter(o=>o.actor.parentBotId===a.parentBotId).length;
+        const occupied=others.some(o=>Math.abs(o.actor.x-dx)<=15&&o.actor.y>=dy-18&&o.actor.y<=dy+11)||
+          botFeet.some(([x,y])=>Math.abs(x-dx)<=13&&Math.abs(y-dy)<9);
+        if(family>=STAGE_HELPERS_PER_BOT)continue;
+        t.entryAge+=capacity;
+        if(this.thresholdOwner||this.entryOwner||occupied||this.crewTime<this.nextEntryAt){
+          if(t.entryAge<35)continue;
+          // An occupied doorway is not a new work-state claim. Only an already
+          // confirmed live actor can quietly appear at its valid chair instead.
+          if(!t.verified){this.remove(t);continue;}
+          [a.x,a.y]=t.target;t.path=[];a.phase=t.intent;a.alpha=1;t.entryPending=undefined;
+        }else{
+          t.entryPending=undefined;t.actor.alpha=1;this.entryOwner=t;this.nextEntryAt=this.crewTime+ENTRY_INTERVAL;
+        }
+      }
       a.age=(a.age??0)+capacity;
       a.phaseAge=(a.phaseAge??0)+capacity;
       const parent=layout.botDesks.get(a.parentBotId);
@@ -545,12 +634,13 @@ export class StudioAssistants {
           // Every route merges here. Forecast offsets can drift when a walker yields to
           // a bot; the actual final leg remains exclusive through its owner's fade.
           const [doorX, doorY] = layout.officeDoor;
-          const doorway = t.path.length === 1 ||
-            (Math.abs(next[0]-doorX) < 11 && next[1] >= doorY-3 && next[1] <= doorY);
-          if (doorway && this.thresholdOwner && this.thresholdOwner !== t) {
-            a.bob = 0;
+          const doorway=t.path.length===1||(Math.abs(next[0]-doorX)<=14&&next[1]>=doorY-18&&next[1]<=doorY+11);
+          if(doorway&&(this.entryOwner||this.thresholdOwner&&this.thresholdOwner!==t)){
+            a.bob=0;t.gateWait+=capacity;
+            if(t.gateWait>STUCK_EXIT_SECONDS)this.fallback(t);
             break;
           }
+          t.gateWait=0;
           const here:Point=[a.x,a.y];
           const blocked = botFeet.some(p=>hitAlong(here,next,p,14,5.2)) ||
             [...this.tracks.values()].some(o=>o!==t && o.actor.alpha>.18 &&
@@ -559,7 +649,8 @@ export class StudioAssistants {
             a.bob=0;
             t.blocked += capacity;
             // If a stationary actor is parked ahead, try a short, checked sidestep, never through furniture.
-            if(t.blocked>.38) this.detour(t,leg,botFeet);
+            if(t.blocked>STUCK_EXIT_SECONDS)this.fallback(t);
+            else if(t.blocked>.38)this.detour(t,leg,botFeet);
             break;
           }
           t.blocked=0;
@@ -569,11 +660,13 @@ export class StudioAssistants {
         t.distance += travel;
         budget -= travel;
         a.x=next[0];a.y=next[1];
+        if(this.entryOwner===t&&Math.hypot(a.x-layout.officeDoor[0],a.y-layout.officeDoor[1])>24)this.entryOwner=null;
         a.facing=walkFacing(leg.to[0]-leg.from[0],leg.to[1]-leg.from[1]);
         a.bob=-Math.abs(Math.sin(t.distance * .12))*2.2*Math.min(1, t.distance/8);
         if (ratio >= 1-1e-9) t.path.shift();
       }
-      if (t.path.length) continue;
+      if(t.fallbackFade||t.path.length)continue;
+      if(this.entryOwner===t)this.entryOwner=null;
       a.bob=0;
       if (escort) { a.phase='moving'; continue; }
       if (t.exit) {
@@ -581,8 +674,7 @@ export class StudioAssistants {
         t.threshold+=budget/SPEED;
         a.alpha=Math.max(0,1-t.threshold/THRESHOLD_SECONDS);
         if (a.alpha===0) {
-          if (this.thresholdOwner === t) this.thresholdOwner = null;
-          this.tracks.delete(id);
+          this.remove(t);
         }
       } else {
         const desk = layout.botDesks.get(a.parentBotId);

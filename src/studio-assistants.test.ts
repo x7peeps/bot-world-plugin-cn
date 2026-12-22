@@ -47,8 +47,8 @@ test('studio intends working seats and queued standing without mutating runtime 
   const [working,...queue]=m.studioAssistants.actors();
   assert.equal(working.phase,'working');
   assert.ok(queue.every(a=>a.phase==='waiting' && Math.hypot(a.x-173,a.y-313)<51));
-  const [left,right]=queue.map(a=>studioQueueInkBounds([a.x,a.y]));
-  assert.ok(hits(left,right),'waiters can intentionally form a short overlapping cluster');
+  assert.equal(queue.length,1,'one seated and one waiting helper use the two visible places');
+  assert.equal(m.layout.workerSeats.size,2);
   for(const a of queue){
     const ink=studioQueueInkBounds([a.x,a.y]);
     assert.ok(theme.officeInteractions!.screens.every(r=>!hits(r,ink)));
@@ -236,7 +236,7 @@ test('a tightly fanned waiting sibling peels sideways and gets past the group to
   const snap=crew(20), old=snap.botOrder[2];
   delete snap.bots[old];snap.botOrder[2]='qa-2';
   snap.bots['qa-2']={...snap.bots['bot-0'],id:'qa-2',name:'qa-2'};
-  for(let i=0;i<4;i++)snap.workers['crew-'+i]=worker('crew-'+i,'qa-2',i===0?'working':'waiting');
+  for(const id of ['crew-1','crew-2'])snap.workers[id]=worker(id,'qa-2','waiting');
   const m=seed(snap);
   const leaving=()=>m.studioAssistants.actors().find(a=>a.id==='crew-2');
   // Fix the once-blocked geometry independently of how the current scatter chooses coordinates.
@@ -278,17 +278,10 @@ test('crowded queues use genuinely varied two-dimensional positions while retain
     const id='bot-'+k,d=m.layout.botDesks.get(id)!;
     const a=m.studioAssistants.actors().filter(a=>a.parentBotId===id);
     const offsets=a.map(a=>[a.x-d.x,a.y-d.y]);
-    assert.equal(a.length,6);
-    const ys=offsets.map(v=>v[1]), radii=offsets.map(dist);
-    assert.ok(Math.max(...ys)-Math.min(...ys)>=17,`vertical spread ${id}: ${JSON.stringify(offsets)}`);
-    assert.ok(Math.max(...ys)>=3&&Math.min(...ys)<=-9,`must use both front and rear ${id}`);
-    assert.ok(new Set(ys.map(y=>Math.round(y/2))).size>=4,`vertical strips must differ ${id}`);
-    assert.ok(Math.max(...radii)-Math.min(...radii)>=6,`radii should differ ${id}`);
-    for(const side of [-1,1]){
-      const dx=offsets.filter(v=>Math.sign(v[0])===side).map(v=>v[0]);
-      assert.ok(dx.length>=2&&Math.max(...dx)-Math.min(...dx)>=4,
-        `not a single column on side ${side} of ${id}: ${JSON.stringify(offsets)}`);
-    }
+    assert.equal(a.length,2);
+    const ys=offsets.map(v=>v[1]);
+    assert.ok(Math.max(...ys)-Math.min(...ys)>=3,`not a horizontal row ${id}: ${JSON.stringify(offsets)}`);
+    assert.ok(Math.abs(offsets[0][0]-offsets[1][0])>=4,`not a vertical pile ${id}`);
     assert.ok(offsets.every(v=>dist(v)>=29&&dist(v)<=46));
     for(const row of a) {
       const box=studioQueueInkBounds([row.x,row.y]);
@@ -301,7 +294,7 @@ test('crowded queues use genuinely varied two-dimensional positions while retain
   }
 });
 
-test('forty waiting assistants remain attached to the same family in a re-ordered snapshot for ten studio minutes', async () => {
+test('up to forty waiting assistants remain attached to the same family in a re-ordered snapshot for ten studio minutes', async () => {
   const {studioCrewFamily} = await import('../shared/studio-assistants.ts');
   for (const count of [15, 20]) {
     const s=crew(count);
@@ -309,7 +302,7 @@ test('forty waiting assistants remain attached to the same family in a re-ordere
     const m=seed(s);
     const map=()=>m.studioAssistants.actors().map(a=>[a.id,a.parentBotId,a.x,a.y]).sort();
     const before=map();
-    assert.equal(before.length,40);
+    assert.equal(before.length,Math.min(40,count*2));
     const reverse=structuredClone(s);
     reverse.workers=Object.fromEntries(Object.entries(reverse.workers).reverse());
     assert.deepEqual(seed(reverse).studioAssistants.actors().map(a=>[a.id,a.parentBotId,a.x,a.y]).sort(),before);
@@ -383,4 +376,65 @@ test('visits and helper arrivals project invalid foot offsets before routing', (
     assert.deepEqual(route.at(-1),petalClosestFloor(to));
     assert.ok(route.every((p,i)=>petalFloorSegmentClear(route[Math.max(i-1,0)],p)),JSON.stringify(route));
   }
+});
+
+test('cold historical terminal rows never paint, even if a retained terminal still reports ready or live',()=>{
+  const snap=crew(20);
+  snap.capturedAt=3_600_000*40;
+  const history=['finished','closed','exited','failed','expired','released','done'];
+  for(let i=0;i<180;i++){
+    const w=worker('old-'+i,'bot-'+i%20,history[i%history.length]);
+    if(i%4===0)w.terminalState='retained';
+    snap.workers[w.dispatchId]=w;
+  }
+  snap.workers.guess={...worker('guess'),liveness:'Unverifiable',updatedAt:1000};
+  snap.workers.live={...worker('live'),terminalState:'active',updatedAt:1000};
+  snap.workers.wait={...worker('wait','bot-1','waiting'),terminalState:'active',updatedAt:1000};
+  snap.workers.provision={...worker('provision','bot-2','starting'),workerState:'starting',dispatchStatus:'queued',terminalState:null,liveness:'Unverifiable',updatedAt:snap.capturedAt};
+  const m=seed(snap);
+  assert.deepEqual(m.studioAssistants.actors().map(x=>x.id).sort(),['live','provision','wait']);
+  for(let i=0;i<240;i++)m.studioAssistants.step(.25,m.layout);
+  assert.deepEqual(m.studioAssistants.actors().map(x=>x.id).sort(),['live','provision','wait']);
+});
+test('families only expose two actual helpers; burst arrivals share the door without stacking',()=>{
+  const before=crew(20), many=structuredClone(before),m=seed(before);
+  for(let i=0;i<84;i++){const w=worker('burst-'+i,'bot-'+i%20,i%4?'waiting':'working');many.workers[w.dispatchId]=w;}
+  m.studioAssistants.sync(many,m.layout,true);
+  const at=(a:ReturnType<typeof m.studioAssistants.actors>[number])=>Math.abs(a.x-1290)<=13&&a.y>=612&&a.y<=641;
+  let near=0;
+  for(let i=0;i<960;i++){
+    m.studioAssistants.step(.033,m.layout);
+    const shown=m.studioAssistants.actors();
+    near=Math.max(near,shown.filter(at).length);
+    assert.ok(shown.filter(a=>a.alpha>.18&&at(a)).length<=1);
+    for(const bot of many.botOrder)assert.ok(shown.filter(x=>x.parentBotId===bot&&x.alpha>.18).length<=2);
+  }
+  assert.equal(m.studioAssistants.actors().length,40);
+  assert.equal(near,1);
+});
+test('trapped orphan is visually reclaimed; duplicate terminal updates cannot resurrect it',()=>{
+  const initial=crew(20),current=structuredClone(initial);
+  initial.workers.a=worker('a','bot-0','waiting');
+  const m=seed(initial),a=m.studioAssistants.actors()[0];
+  [a.x,a.y]=[60,100]; // outside the floor graph
+  delete current.bots['bot-0'];current.botOrder.shift();
+  current.workers.a={...initial.workers.a,terminalState:'closed',activity:'done'};
+  m.syncLayout(current,theme);m.studioAssistants.sync(current,m.layout,true);
+  for(let i=0;i<175;i++)m.studioAssistants.step(.25,m.layout,undefined,[[1290,630]]);
+  assert.deepEqual(m.studioAssistants.actors(),[]);
+  assert.equal(m.studioAssistants.hasAnimation,false);
+  const absent=crew(20);m.studioAssistants.sync(absent,m.layout,true);
+  const replay=structuredClone(initial);
+  replay.workers.a={...replay.workers.a,activity:'done'};
+  m.syncLayout(replay,theme);m.studioAssistants.sync(replay,m.layout,true);
+  assert.deepEqual(m.studioAssistants.actors(),[]);
+});
+
+test('an inbox completion without any visible worker cannot spawn a mystery exit in a non-Petal room',()=>{
+  const s=crew();
+  const m=new MotionDirector();
+  const room=getThemeConfig('corporate_office');
+  m.syncLayout(s,room);
+  m.enqueueEvents([{kind:'WorkerDone',dispatchId:'history',parentBotId:'bot-0',parentBotName:'bot-0',subject:'Synthetic event'}],s,room);
+  assert.equal(m.activeWorkerMotions().length,0);
 });

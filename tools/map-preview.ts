@@ -16,7 +16,7 @@ import { getThemeConfig } from '../shared/assets-catalog.ts';
 import { OFFICE_BREAKS, deskActivity, type OfficeBreakKind } from '../shared/office-breaks.ts';
 import { MotionDirector, ReplayController } from '../shared/motion.ts';
 import { StageRenderer, type StageRenderInput } from '../shared/stage-renderer.ts';
-import { createEmptySnapshot, isValidThemeId, type AtmosphereMode, type WeatherMode, type BotState, type DeskCoordinate, type WorkerState, type UiLocale } from '../src/types.ts';
+import { createEmptySnapshot, isValidThemeId, STAGE_HELPERS_PER_BOT, type AtmosphereMode, type WeatherMode, type BotState, type DeskCoordinate, type WorkerState, type UiLocale } from '../src/types.ts';
 
 const query = new URLSearchParams(location.search);
 const holidayPreview = HOLIDAYS.find(h => h.id === query.get('holiday'))?.id;
@@ -302,6 +302,24 @@ function syncOwner(){
   renderer.update(input);
 }
 async function cueShowcase(kind:string) {
+  if(kind==='worker-door'){
+    const w=(id:string,parent:string,activity:string):WorkerState=>({dispatchId:id, taskId:null,runId:'run-'+id,parentBotId:parent,
+      parentBotName:null,provider:'fixture',model:null,workerState:'ready',dispatchStatus:'dispatched',
+      terminalState:'active',terminalHandle:null,worktreeId:null,liveness:'Live',activity,toolName:null,taskTitle:null,updatedAt:Date.now()});
+    snapshot.workers['working-fixture']=w('working-fixture','qa-0','working');
+    snapshot.workers['waiting-fixture']=w('waiting-fixture','qa-0','waiting');
+    motion.setOfficeAutoActivity(false);
+    renderer.update(input);
+    motion.step=()=>{};
+    for(let i=0;i<18;i++)snapshot.workers['retained-'+i]=w('retained-'+i,'qa-'+((i%9)+1),'done');
+    renderer.update(input);
+    const states=()=>motion.studioAssistants.actors().map(a=>({id:a.id,phase:a.phase,x:a.x,y:a.y,alpha:a.alpha}));
+    Object.assign(window,{qaWorkerDoor:states,
+      qaWorkerDone:()=>{snapshot.workers['waiting-fixture'].activity='done';renderer.update(input);},
+      qaWorkerAdvance:(n:number)=>{for(let i=0;i<n;i++)motion.studioAssistants.step(.033,motion.layout);renderer.update(input);},
+    });
+    return;
+  }
   if(kind==='christmas'){
     let clock=1_000_000;
     input.christmasClock=()=>clock;
@@ -735,7 +753,7 @@ async function capture() {
       .map((pose) => `../assets/characters/${look}/${pose}.png`)))];
   if (screensEnabled || scene) preload.push(STUDIO_SCREEN_ATLAS);
   if(skyProof && themeId==='startup_office') preload.push(petalBackground('night'),petalBackground('sunset'),PETAL_GLASS_PATH);
-  if (helpersEnabled || crewEnabled || groupProof) preload.push('../assets/characters/worker_helper/sit.png','../assets/characters/worker_helper/sit-back.png','../assets/characters/worker_helper/idle.png');
+  if (helpersEnabled || crewEnabled || groupProof || showcase==='worker-door') preload.push('../assets/characters/worker_helper/sit.png','../assets/characters/worker_helper/sit-back.png','../assets/characters/worker_helper/idle.png');
   await Promise.all(preload.map((src) => Object.assign(new Image(), { src }).decode()));
   await document.fonts.ready;
   if(showcase)await cueShowcase(showcase);
@@ -785,7 +803,10 @@ async function capture() {
   };
   document.documentElement.dataset.proof = JSON.stringify(proof);
   const expectedHits = !canCheckHits ? 0 : themeId === 'startup_office' ? count : Math.min(1, count);
-  if ((helpersEnabled||groupProof) && (drawn.helpers!==(helpersEnabled?count:0)+(groupProof?20:0)
+  const stagedPerParent = new Map<string,number>();
+  for(const w of Object.values(snapshot.workers))if(w.parentBotId)stagedPerParent.set(w.parentBotId,(stagedPerParent.get(w.parentBotId)??0)+1);
+  const expectedHelpers=[...stagedPerParent.values()].reduce((n,v)=>n+Math.min(v,STAGE_HELPERS_PER_BOT),0);
+  if ((helpersEnabled||groupProof) && (drawn.helpers!==expectedHelpers
     || (!waitingHelpers&&!groupProof&&overlapPairs.length>0))) {
     throw new Error(`Adjacent helper boxes collide or were missing: ${JSON.stringify({proof, collisions:overlapPairs.map(pair=>pair.map(i=>metrics[i]))})}`);
   }

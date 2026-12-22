@@ -171,7 +171,7 @@ describe('Bot World v0.2.0: Atmosphere, Couriers/Worker Motion, Shortcuts, and R
   });
 
   test('MotionDirector handles WorkerStart entrance and WorkerDone / WorkerExited / WorkerReleased departure walks', () => {
-    const motion = new MotionDirector();
+    const motion = new MotionDirector({historicalWorkers:true});
     const snap = makeBotSnapshot();
     const theme = getThemeConfig('startup_office', 'en');
 
