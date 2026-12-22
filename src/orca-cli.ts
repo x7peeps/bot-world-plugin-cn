@@ -22,6 +22,7 @@ const SAFE_ENV_KEYS: readonly string[] = [
   'LANG',
   'LC_ALL',
   'USER',
+  'ORCA_USER_DATA_PATH',
 ] as const;
 
 export const MAX_CLI_TIMEOUT_MS = 8_000;
@@ -102,6 +103,10 @@ export function buildMinimalSafeEnv(
     if (typeof val !== 'string' || val.length === 0 || val.includes('\0')) {
       continue;
     }
+    // The trusted Orca worker is given its host profile. Let that exact
+    // absolute path reach the CLI; otherwise it may query another local host.
+    if (key === 'ORCA_USER_DATA_PATH' &&
+      (!path.isAbsolute(val) || /[\u0000-\u001f\u007f]/.test(val))) continue;
     if (key === 'PATH') {
       const filtered = val
         .split(path.delimiter)

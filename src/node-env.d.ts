@@ -78,6 +78,7 @@ declare module 'node:fs' {
 declare module 'node:path' {
   export const delimiter:string;
   export function extname(p:string):string;
+  export function isAbsolute(p:string):boolean;
   export function dirname(p: string): string;
   export function join(...paths: string[]): string;
   export function resolve(...paths: string[]): string;

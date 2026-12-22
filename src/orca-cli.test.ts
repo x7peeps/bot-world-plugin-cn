@@ -89,6 +89,14 @@ describe('OrcaCli security & argument validation', () => {
     }
   });
 
+  test('routes the CLI to the Orca host profile provided to the worker, without passing tokens', () => {
+    const dir=path.resolve('QA Orca Profile');
+    assert.equal(buildMinimalSafeEnv({ORCA_USER_DATA_PATH:dir,ORCA_BOT_TOOLS_TOKEN:'secret'}).ORCA_USER_DATA_PATH,dir);
+    for(const invalid of ['qa/profile','--flag','/qa/\nother','/qa/\x00other'])
+      assert.equal(buildMinimalSafeEnv({ORCA_USER_DATA_PATH:invalid}).ORCA_USER_DATA_PATH,undefined);
+    assert.deepEqual(Object.keys(buildMinimalSafeEnv({ORCA_USER_DATA_PATH:dir,ORCA_PAIRING_CODE:'no'})),['ORCA_USER_DATA_PATH']);
+  });
+
   test('scrubs sensitive session & credential environment variables', () => {
     const env = buildMinimalSafeEnv({
       PATH: '/usr/bin:/bin',
