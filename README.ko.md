@@ -4,7 +4,7 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.5.0](https://img.shields.io/badge/version-1.5.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.6.0](https://img.shields.io/badge/version-1.6.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
 ![Bot World live preview](assets/showcase/preview.gif)
 
@@ -22,7 +22,11 @@
 2. **화면 실행**: Orca 상태 표시줄의 **Bot World**를 눌러 사이드바 패널을 표시하거나, **새 파일 → 새 봇 월드 보드(`.botworld`)**로 2단 전체 오피스와 24시간 타임라인을 실행합니다.
 3. **즉시 체험**: 봇이 없는 워크스페이스에서 **데모 오피스 체험**(또는 상단 **데모** 버튼)을 누르면 CLI 쓰기 없이 애니메이션, RPG 책상 소품, 포켓 펫, 방송용 크로마키 바, 크리에이터 스튜디오를 바로 시험할 수 있습니다.
 
-> 1.5.0은 로컬 검토용 버전입니다. 카탈로그와 공개 저장소에는 이전 버전이 표시될 수 있습니다. 이 작업 트리를 시험하려면 루트에서 `orca plugin dev load .`을 실행하세요.
+> 1.6.0은 로컬 검토용 버전입니다. 카탈로그와 공개 저장소에는 이전 버전이 표시될 수 있습니다. 이 작업 트리를 시험하려면 루트에서 `orca plugin dev load .`을 실행하세요.
+
+## 1.6.0 · Record player / 唱片机 / 턴테이블
+
+휴게실 턴테이블을 누르면 후보 곡 제목과 일부 싱크 가사를 로컬에서 확인할 수 있어요. QQ Music이나 실제 음악 재생은 시작하지 않으며 캡처는 음소거입니다. [Details](docs/releases/1.6.0.md)
 
 ## 1.5.0 · 라이브 모드
 

@@ -1,3 +1,4 @@
+import {privateRecordCatalog,privateRecordClip} from './record-local-library.ts';
 import {fileURLToPath} from 'node:url';
 import {LiveOutputServer} from './live-output-server.ts';
 import {CAPTURE_HEIGHT,CAPTURE_WIDTH,type CaptureCue} from '../shared/live-output-state.ts';
@@ -1830,6 +1831,9 @@ export class BotWorldWorkerController {
   private registerHandlers(): void {
     this.disposables.push(
       this.orca.panels.handle('botWorld.liveOfficeScene',()=>this.currentLiveProjection()),
+      this.orca.panels.handle('botWorld.privateRecordCatalog',(_input,ctx)=>canControlCapture(ctx?.panel)&&!ctx.signal?.aborted?privateRecordCatalog():[]),
+      this.orca.panels.handle('botWorld.privateRecordClip',(input,ctx)=>canControlCapture(ctx?.panel)&&!ctx.signal?.aborted&&input&&
+        Object.keys(input).length===1&&typeof input.id==='string'?privateRecordClip(input.id):null),
       this.orca.panels.handle('botWorld.captureOutputStatus',(_input,ctx)=>{
         if(!canControlCapture(ctx?.panel))throw makeHostError('invalid_params','Private control panel only');
         return this.captureOutput?.status()??closedCapture();

@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.6.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
+
+- 休息区新增唱片机，显示待机、私下曲名和同步歌词预览；采集画面默认静音，不含候选歌词。
+- Added the lounge turntable, a private timed lyric preview, and a muted capture presentation. Track metadata is separate from actual playback.
+- 휴게실 턴테이블에 로컬 싱크 가사 미리보기를 추가했습니다. 캡처는 음소거이며 후보 곡의 가사가 들어가지 않습니다.
+
 ## 1.5.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
 
 - OBS 旁新增纯办公室直播画面，隐藏名字、任务、气泡和产物；退出先遮黑。保留原 OBS/B。弹幕控台独立、未接入时不读不发。

@@ -1,3 +1,5 @@
+import {recordLook,isRecordPlayerPoint} from './record-player.ts';
+import {paintRecordPlayer} from './record-player-paint.ts';
 import {placeDeliverablePin,type DeliverableAnchor} from './deliverables-view.ts';
 import { HOLIDAY_ART, type HolidayTheme } from './holiday-art.ts';
 import type { HolidayId } from './holiday-calendar.ts';
@@ -283,6 +285,9 @@ export type StageRenderInput = {
   displayTimestampMs?: number;
   selectedBotId: string | null;
   redactMode: boolean;
+  /** Private presentation only; desktop capture cannot adopt this source. */
+  recordPlayer?:unknown;
+  publishRecordPlayer?:boolean;
   botAppearances: Record<string, CharacterId>;
   customDeskPositions?: Readonly<Record<string, DeskCoordinate>>;
   deskKeepsakes?: Readonly<Record<string, DeskKeepsake>>;
@@ -337,6 +342,7 @@ export class StageRenderer {
   private readonly verticalWalk = new VerticalWalkFrames();
   private readonly imageCache = new Map<string, HTMLImageElement>();
   private readonly failedImagePaths = new Set<string>();
+  private readonly onRecordPlayer?:()=>void;
   private readonly onSelectBot: (botId: string) => void;
   private readonly onHoverBot?: (botId: string | null) => void;
   private readonly onMoveBot?: (botId: string, pos: DeskCoordinate, clearOverride?: boolean, swap?: DeskPlacement['swap']) => void;
@@ -395,6 +401,7 @@ export class StageRenderer {
   constructor(
     canvas: HTMLCanvasElement,
     options: {
+      onRecordPlayer?:()=>void;
       onSelectBot: (botId: string) => void;
       onHoverBot?: (botId: string | null) => void;
       onMoveBot?: (botId: string, pos: DeskCoordinate, clearOverride?: boolean, swap?: DeskPlacement['swap']) => void;
@@ -415,6 +422,7 @@ export class StageRenderer {
     }
     this.ctx = ctx;
     this.onSelectBot = options.onSelectBot;
+    this.onRecordPlayer=options.onRecordPlayer;
     this.onHoverBot = options.onHoverBot;
     this.onMoveBot = options.onMoveBot;
     this.onCameraChange = options.onCameraChange;
@@ -792,6 +800,8 @@ export class StageRenderer {
 
   private shouldAnimate(input: StageRenderInput): boolean {
     if (!this.active || !this.pageVisible) return false;
+    if(input.recordPlayer&&!input.redactMode&&!input.replay?.isReplay&&!this.reduceStudioMotion?.matches&&
+      this.allowsStudioDeskProps(input))return true;
     if (this.dragCandidate?.isDragging && this.allowsDesktopMotion(input)) return true;
     if (input.officeLife?.active && this.allowsStudioDeskProps(input)) return true;
     if (this.camera.isAnimating()) return true;
@@ -1003,6 +1013,14 @@ export class StageRenderer {
       return;
     }
     const live = this.lastInput;
+    if(ev.isTrusted&&this.onRecordPlayer&&live&&this.allowsStudioDeskProps(live)&&!live.redactMode&&
+      !live.customBackground&&!live.replay?.isReplay&&!live.timelapseActive&&!live.gitTheater?.isActive()){
+      const n=this.screenClientToNormalized(ev.clientX,ev.clientY);
+      const s=getThemeConfig(live.themeId,live.locale).designSize;
+      if(n&&isRecordPlayerPoint(n[0]*s[0],n[1]*s[1])&&!pressed&&!this.findHitBotId(ev.clientX,ev.clientY)){
+        this.onRecordPlayer();return;
+      }
+    }
     if(this.onDoubleClickFloor&&live?.ownerAvatar?.roaming&&this.allowsStudioDeskProps(live)){
       const norm=this.screenClientToNormalized(ev.clientX,ev.clientY);
       const size=getThemeConfig(live.themeId,live.locale).designSize;
@@ -1418,6 +1436,12 @@ export class StageRenderer {
       ctx.translate(vt.originX, vt.originY);
       ctx.scale(vt.scale, vt.scale);
       if(layer==='below'&&petalScene)paintPetalFacilities(ctx,geometry,visits,petalNight,reducedPetal);
+      if(petalScene&&!input.replay?.isReplay&&!input.timelapseActive&&!input.gitTheater?.isActive()&&!customBgUrl){
+        const published=!!this.captureOutput||input.publishRecordPlayer===true;
+        paintRecordPlayer(ctx,atmospherePhase,recordLook(input.recordPlayer,{
+          privateAllowed:!redactMode,locale,published,reduced:reducedPetal,
+        }),motion.elapsedSecs,layer,reducedPetal);
+      }
       for(const visit of visits){
         if(visit.manual && (visit.cargoProgress??0)<1)continue;
         ctx.save();

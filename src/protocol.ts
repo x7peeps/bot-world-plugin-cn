@@ -1,3 +1,5 @@
+import type {PrivateRecordClip} from './record-local-library.ts';
+import type {RecordCandidate} from '../shared/record-player.ts';
 import type {CaptureOutputStatus,CaptureStartResult} from './live-output-server.ts';
 import type {ReplyKind} from '../shared/live-office-model.ts';
 import type {LiveOfficeScene} from '../shared/live-office-model.ts';
@@ -33,6 +35,8 @@ export type { DeliveryMode, ItemReplyResponse, QuickSendResponse };
 
 declare module 'orca' {
   interface PluginRequests {
+    'botWorld.privateRecordCatalog': {input?:undefined;output:readonly RecordCandidate[]};
+    'botWorld.privateRecordClip': {input:{id:string};output:PrivateRecordClip|null};
     'botWorld.captureOutputStatus': {input?:undefined;output:CaptureOutputStatus};
     'botWorld.captureOutputStart': {input:{rehearsal:boolean};output:CaptureStartResult};
     'botWorld.captureOutputStop': {input?:undefined;output:CaptureOutputStatus};

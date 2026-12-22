@@ -1,3 +1,4 @@
+import {RecordPreview} from '../shared/record-preview.ts';
 import {OfficeLiveConsole} from '../shared/live-office-console.ts';
 import {OfficeLiveSceneOverlay} from '../shared/live-office-scene.ts';
 import {LiveRoomControl,projectOfficeForLive} from '../shared/live-office-model.ts';
@@ -328,6 +329,7 @@ const toolbarChrome = createToolbarChrome('panel', initialLocale, {
   onToggleBroadcast: () => void toggleBroadcastMode().catch(() => {}),
   onLiveScene: () => {
     liveConsole.close();
+    recordPreview.stop();
     liveScene.open(currentLocale(),toolbarChrome.liveSceneBtn);
   },
   onLiveConsole: () => {
@@ -779,7 +781,13 @@ function syncDeliverables(locale:UiLocale,redact:boolean,replaying:boolean,offic
     :null);
 }
 
+const recordPreview=new RecordPreview(document.body,{
+  catalog:()=>orca.plugin.request('botWorld.privateRecordCatalog'),
+  clip:(id)=>orca.plugin.request('botWorld.privateRecordClip',{id}),
+},()=>renderUi());
+
 const renderer = new StageRenderer(canvasEl, {
+  onRecordPlayer:()=>{if(!liveScene.dialog.open&&!isPetMode())void recordPreview.open(currentLocale());},
   deliveryIds:()=>deliverables.ids,
   onDeliveryAnchors:(anchors)=>deliverables.anchors(anchors),
 
@@ -2823,8 +2831,10 @@ function renderUi(): void {
       redactMode,
     });
     updateTheaterHudNow(locale, redactMode);
+    if(redactMode||replay.isReplay||activeTheme!=='startup_office')recordPreview.stop();
     renderer.update({
       snapshot: snap,
+      recordPlayer:recordPreview.visual,
       deskKeepsakes: isDemoMode()
         ? (demoDeskKeepsakes = awardDeskKeepsakes(demoDeskKeepsakes, snap.bots))
         : state.payload.deskKeepsakes,
@@ -3809,6 +3819,7 @@ function cleanup(): void {
   tooltipController.dispose();
   liveScene.dispose();
   liveConsole.dispose();
+  recordPreview.destroy();
   broadcastBar.dispose();
   petRenderer.dispose();
   holidayMenu.destroy();

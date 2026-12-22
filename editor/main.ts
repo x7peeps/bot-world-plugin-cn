@@ -1,3 +1,4 @@
+import {RecordPreview} from '../shared/record-preview.ts';
 import {OfficeLiveConsole} from '../shared/live-office-console.ts';
 import {OfficeLiveSceneOverlay} from '../shared/live-office-scene.ts';
 import {LiveRoomControl,projectOfficeForLive} from '../shared/live-office-model.ts';
@@ -345,6 +346,7 @@ const toolbarChrome = createToolbarChrome('editor', initialLocale, {
   onToggleBroadcast: () => void toggleBroadcastMode().catch(() => {}),
   onLiveScene: () => {
     liveConsole.close();
+    recordPreview.stop();
     liveScene.open(currentLocale(),toolbarChrome.liveSceneBtn);
   },
   onLiveConsole: () => {
@@ -887,7 +889,13 @@ function syncDeliverables(locale:UiLocale,redact:boolean,replaying:boolean,offic
     :null);
 }
 
+const recordPreview=new RecordPreview(document.body,{
+  catalog:()=>orca.plugin.request('botWorld.privateRecordCatalog'),
+  clip:(id)=>orca.plugin.request('botWorld.privateRecordClip',{id}),
+},()=>renderUi());
+
 const renderer = new StageRenderer(canvasEl, {
+  onRecordPlayer:()=>{if(!liveScene.dialog.open&&!isPetMode())void recordPreview.open(currentLocale());},
   deliveryIds:()=>deliverables.ids,
   onDeliveryAnchors:(anchors)=>deliverables.anchors(anchors),
 
@@ -2927,8 +2935,10 @@ function renderStageFrame(
     });
     updateRaidHudBadge(locale);
     syncRaidLoop();
+    if(redactMode||replay.isReplay||themeId!=='startup_office')recordPreview.stop();
     renderer.update({
       snapshot: snap,
+      recordPlayer:recordPreview.visual,
       themeId,
       atmosphereMode: atmoMode,
       weatherMode: wMode,
@@ -4364,6 +4374,7 @@ function cleanup(): void {
   tooltipController.dispose();
   liveScene.dispose();
   liveConsole.dispose();
+  recordPreview.destroy();
   broadcastBar.dispose();
   docSession?.dispose();
   petRenderer.dispose();

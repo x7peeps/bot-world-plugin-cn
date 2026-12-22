@@ -2909,3 +2909,11 @@ html.light .bw-rpg-level-pill {
 .bw-live-capture-controls label{display:flex;gap:6px;line-height:1.35;margin:5px 0;}
 .bw-live-capture-controls button{margin:4px 4px 0 0;}
 .bw-live-capture-controls input[readonly]{display:block;box-sizing:border-box;width:100%;margin-top:6px;background:#091512;color:#ddf3e8;border:1px solid #537d71;border-radius:6px;padding:5px;}
+
+.bw-record-preview{width:min(440px,calc(100% - 28px));max-height:min(75vh,540px);padding:21px 23px;border:1px solid #a9875c;border-radius:15px;background:#2b261f;color:#f4e1bd;box-shadow:0 12px 42px #1310108a}
+.bw-record-preview::backdrop{background:#15131398}
+.bw-record-preview h2{margin:0 0 10px;font-size:17px;color:#ffdeb0}
+.bw-record-preview p{font-size:13px;line-height:1.5}
+.bw-record-preview ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));padding:0;gap:6px;list-style:none}
+.bw-record-preview button{background:#41372b;border:1px solid #766147;border-radius:8px;padding:6px 9px;color:inherit;cursor:pointer;text-align:left;width:100%}
+.bw-record-preview button:focus-visible{outline:2px solid #ffdaa0;outline-offset:2px}

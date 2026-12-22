@@ -21,7 +21,7 @@ export class LiveScenePainter{
     const clean=safeOfficeScene(scene),{snapshot,appearances}=liveSceneSnapshot(clean);
     this.motion.setLocale(locale);
     this.stage.update({themeId:clean.theme,atmosphereMode:clean.atmosphere,weatherMode:clean.weather,
-      snapshot,selectedBotId:null,redactMode:true,botAppearances:appearances,motion:this.motion,locale,
+      snapshot,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
       holiday:currentHoliday(new Date()),showZones:false,showCollabNetwork:false,bossRaidSuppressed:true});
   }
   setActive(active:boolean){this.stage.setActive(active);}

@@ -4,7 +4,7 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.5.0](https://img.shields.io/badge/version-1.5.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.6.0](https://img.shields.io/badge/version-1.6.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
 ![Bot World live preview](assets/showcase/preview.gif)
 
@@ -24,7 +24,11 @@
 2. **打开视图**：点击 Orca 状态栏中的 **Bot World**（侧边栏面板），或创建 **新文件 → 新 Bot World 看板 (`.botworld`)** 以获得全屏双栏舞台和 24 小时时间线。
 3. **立即预览**：在空工作区点击 **试用演示办公室**（或工具栏中的 **Demo**），无需任何 CLI 写入即可测试实时动画、RPG 道具、口袋宠物玩具、广播色度栏和创作者工作室。
 
-> 1.5.0 是本地候选版。插件目录和公开仓库可能仍提供旧版本。要测试此工作树，请在根目录执行 `orca plugin dev load .`。
+> 1.6.0 是本地候选版。插件目录和公开仓库可能仍提供旧版本。要测试此工作树，请在根目录执行 `orca plugin dev load .`。
+
+## 1.6.0 · Record player / 唱片机 / 턴테이블
+
+休息区唱片机常显待机状态，可点开本机候选曲目与短 LRC 字幕预览。不启动 QQ 音乐，不播放音频，采集画面始终静音。 [Details](docs/releases/1.6.0.md)
 
 ## 1.5.0 · 直播模式
 

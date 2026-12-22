@@ -38,6 +38,7 @@ const groupProof = query.get('groups') === '1';
 const crewEnabled = query.get('crew') === '1' && themeId === 'startup_office';
 const labelProbe = query.get('labels') === '1';
 const showcase = query.get('showcase');
+const recordProof=query.get('record');
 const screensEnabled = Boolean(showcase) || query.get('screens') === '1';
 const skyProof = query.get('skies') === '1';
 const lightPref = query.get('light');
@@ -278,9 +279,14 @@ const renderer = new StageRenderer(canvas, {
 // Keep a preview frame still, while actual Canvas and resources may render asynchronously.
 const input: StageRenderInput = {
   holiday: holidayPreview,
+  ...(recordProof==='quiet'||recordProof==='lesson'||recordProof==='capture' ? {
+    publishRecordPlayer:recordProof==='capture',
+    recordPlayer:recordProof==='quiet'?null:{scope:'fixture',title:'窗边夜曲（试音）',atMs:1480,active:true,
+      cues:[{ms:900,text:'让窗外的雨慢慢歇一会'}]},
+  }:{}),
   snapshot, themeId, locale: 'zh-CN', atmosphereMode: light, weatherMode: wantedWeather,
   selectedBotId: null, redactMode: false, botAppearances, motion,
-  timelapseActive: !scene && !leisureProof && !groupProof && !propsEnabled && !crewEnabled && !helpersEnabled && !screensEnabled && !skyProof,
+  timelapseActive: !recordProof && !scene && !leisureProof && !groupProof && !propsEnabled && !crewEnabled && !helpersEnabled && !screensEnabled && !skyProof,
   deskKeepsakes: qaRoles??(propsEnabled ? awardDeskKeepsakes({},snapshot.bots) : undefined),
   rpgProfiles:qaRpg,
 };
@@ -930,6 +936,8 @@ async function capture() {
         setTimeout(() => { if (media.state !== 'inactive') media.stop(); }, ms);
       });
   }
+  if(recordProof)document.documentElement.dataset.recordProof=JSON.stringify(visibleStrings.filter(t=>
+    ['♪ QQ 音乐','♪ 2_better Music','静音','待机'].includes(t)||t.includes('试音')||t.includes('雨慢慢')));
   document.documentElement.dataset.renderReady = 'true';
 }
 capture().catch((e) => { document.documentElement.dataset.renderError = String(e); console.error(e); });
