@@ -1,6 +1,7 @@
 import {isSafeLiveReply,LIVE_REPLY_MAX,liveReplyLength} from './live-reply-policy.ts';
 import type {CompanionPreview} from '../src/live-companion-preview.ts';
 import {LiveCaptureControls,type CaptureControlsApi} from './live-capture-controls.ts';
+import {CompanionManualControls,type CompanionManualApi} from './live-companion-manual-controls.ts';
 import {LIVE_COPY,LIVE_REVIEW_COPY,COMPANION_PREVIEW_COPY,COMPANION_DETAILS_COPY,LIVE_REPLY_COPY,approvedLivePreset} from './i18n-live-office.ts';
 import {displayText,LiveRoomControl,type LiveDraft,type LiveReceipt} from './live-office-model.ts';
 import type {UiLocale} from '../src/types.ts';
@@ -15,6 +16,7 @@ const button=(label:string,onClick:()=>void)=>{
 export class OfficeLiveConsole{
   readonly dialog=node('dialog');
   private readonly output:LiveCaptureControls|null;
+  private readonly manual:CompanionManualControls|null;
   private locale:UiLocale='zh-CN';
   private trigger:HTMLElement|null=null;
   private status:LiveReceipt|null=null;
@@ -33,10 +35,12 @@ export class OfficeLiveConsole{
   constructor(
     mount:HTMLElement,
     private readonly production=new LiveRoomControl(),
-    private readonly options:{voiceAvailable?:boolean;read?:(signal:AbortSignal)=>Promise<unknown>;capture?:CaptureControlsApi;companion?:()=>Promise<CompanionPreview|null>;onRehearsalCue?:(kind:LiveDraft['kind']|null)=>void}={},
+    private readonly options:{voiceAvailable?:boolean;read?:(signal:AbortSignal)=>Promise<unknown>;capture?:CaptureControlsApi;companion?:()=>Promise<CompanionPreview|null>;manual?:CompanionManualApi;onRehearsalCue?:(kind:LiveDraft['kind']|null)=>void}={},
   ){
     this.current=this.production;
     this.output=options.capture?new LiveCaptureControls(options.capture):null;
+    this.manual=options.manual?new CompanionManualControls(options.manual,()=>this.dialog.open&&this.testing&&
+      !this.companion?.takeover&&(this.companion?.status==='ready'||this.companion?.status==='empty')):null;
     this.dialog.className='bw-live-console';
     this.dialog.addEventListener('cancel',ev=>{ev.preventDefault();this.close();});
     this.dialog.addEventListener('keydown',ev=>ev.stopPropagation());
@@ -78,6 +82,7 @@ export class OfficeLiveConsole{
   setLocale(locale:UiLocale){if(this.locale!==locale){this.locale=locale;if(this.dialog.open)this.render();}}
   private clear(){
     this.generation++;this.room.close();this.voice=false;
+    if(this.testing)this.manual?.close();
     if(this.testing)this.options.onRehearsalCue?.(null);
     this.testing=false;this.companion=null;this.previewQueried=false;this.previewPending=false;this.current=this.production;this.reviews=[];this.lastApproved=null;this.output?.close();
     this.reading?.abort();this.reading=null;if(this.timer)clearTimeout(this.timer);this.timer=null;
@@ -89,6 +94,7 @@ export class OfficeLiveConsole{
   dispose(){this.close();document.removeEventListener('visibilitychange',this.visibility);window.removeEventListener('pagehide',this.leave);this.dialog.remove();}
   private changeTesting(active:boolean){
     this.generation++;this.room.close();this.status=null;this.voice=false;
+    if(this.testing&&!active)this.manual?.close();
     this.reading?.abort();this.reading=null;if(this.timer)clearTimeout(this.timer);this.timer=null;
     if(this.testing&&!active)this.options.onRehearsalCue?.(null);
     this.testing=active;this.companion=null;this.previewQueried=false;this.previewPending=false;this.reviews=[];this.lastApproved=null;
@@ -107,6 +113,7 @@ export class OfficeLiveConsole{
     this.previewPending=false;this.companion=result;
     if(result?.takeover){
       this.room.close();this.room.open();this.lastApproved=null;this.reviews=[];
+      this.manual?.close();
       this.options.onRehearsalCue?.(null);
     }else if(result?.batch){
       this.room.ingest({version:1,room:'local-preview',cursor:'companion-'+result.batch.cursor,
@@ -188,6 +195,7 @@ export class OfficeLiveConsole{
           layout.append(node('p',c.pending.replace('{total}',String(v.pending)).replace('{blocked}',String(v.blocked))),
             node('p',v.dalu==='ready'?c.dalu:c.daluOff));
           if(v.details)layout.append(this.renderDetails(v.details));
+          if(this.manual){this.manual.open(this.locale,v.details?.catalog??[]);layout.append(this.manual.root);}
         }
       }
       const form=node('form');

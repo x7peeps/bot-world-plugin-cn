@@ -1,3 +1,4 @@
+import type {CompanionTestCommand,CompanionTestResponse} from './live-companion-manual.ts';
 import type {PrivateRecordClip} from './record-local-library.ts';
 import type {RecordCandidate} from '../shared/record-player.ts';
 import type {CompanionPreview} from './live-companion-preview.ts';
@@ -39,6 +40,7 @@ declare module 'orca' {
     'botWorld.privateRecordCatalog': {input?:undefined;output:readonly RecordCandidate[]};
     'botWorld.privateRecordClip': {input:{id:string};output:PrivateRecordClip|null};
     'botWorld.companionPreview': {input?:undefined;output:CompanionPreview|null};
+    'botWorld.companionTestAction':{input:CompanionTestCommand;output:CompanionTestResponse};
     'botWorld.captureOutputStatus': {input?:undefined;output:CaptureOutputStatus};
     'botWorld.captureOutputStart': {input:{rehearsal:boolean};output:CaptureStartResult};
     'botWorld.captureOutputStop': {input?:undefined;output:CaptureOutputStatus};

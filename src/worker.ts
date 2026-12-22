@@ -1,6 +1,7 @@
 import {approvedLivePreset} from '../shared/i18n-live-office.ts';
 import {privateRecordCatalog,privateRecordClip} from './record-local-library.ts';
 import {CompanionPreviewReader} from './live-companion-preview.ts';
+import {CompanionManualWriter} from './live-companion-manual.ts';
 import {fileURLToPath} from 'node:url';
 import {LiveOutputServer} from './live-output-server.ts';
 import {CAPTURE_HEIGHT,CAPTURE_WIDTH,type CaptureCue} from '../shared/live-output-state.ts';
@@ -714,6 +715,7 @@ export class BotWorldWorkerController {
   private readonly deliverables: BotDeliverableStore;
   private captureOutput:LiveOutputServer|null=null;
   private readonly companionPreview=new CompanionPreviewReader();
+  private readonly companionManual=new CompanionManualWriter();
   private companionTakeover=false;
   private captureRehearsal=false;
   private capturePanelId:string|null=null;
@@ -1843,9 +1845,19 @@ export class BotWorldWorkerController {
         if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted)return null;
         const result=await this.companionPreview.read(ctx.signal??new AbortController().signal);
         if(ctx.signal?.aborted)return null;
-        if(result.takeover){this.companionTakeover=true;this.captureCue=null;}
-        else if(result.status==='ready'||result.status==='empty')this.companionTakeover=false;
+        if(result.takeover){this.companionTakeover=true;this.captureCue=null;this.companionManual.close(ctx.panel.id);}
+        else if(result.status==='ready'||result.status==='empty'){this.companionTakeover=false;this.companionManual.arm(ctx.panel.id);}
         return result;
+      }),
+      this.orca.panels.handle('botWorld.companionTestAction',(input,ctx)=>{
+        if(!canControlCapture(ctx?.panel)||!input||typeof input!=='object'||Array.isArray(input)||ctx.signal?.aborted)return null;
+        const id=ctx.panel.id,signal=ctx.signal??new AbortController().signal;
+        if(input.op==='close'&&Object.keys(input).length===1){this.companionManual.close(id);return null;}
+        if(this.companionTakeover)return {status:'locked'};
+        if(input.op==='prepare'&&Object.keys(input).length===2&&Object.hasOwn(input,'value'))return this.companionManual.prepare(id,input.value,signal);
+        if(input.op==='commit'&&Object.keys(input).length===2&&Object.hasOwn(input,'handle'))return this.companionManual.commit(id,input.handle,signal);
+        if(input.op==='voice'&&Object.keys(input).length===1)return this.companionManual.voice(id,signal);
+        return {status:'invalid'};
       }),
       this.orca.panels.handle('botWorld.captureOutputStatus',(_input,ctx)=>{
         if(!canControlCapture(ctx?.panel))throw makeHostError('invalid_params','Private control panel only');

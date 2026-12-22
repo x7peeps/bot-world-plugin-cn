@@ -2922,3 +2922,12 @@ html.light .bw-rpg-level-pill {
 .bw-live-console [data-live-reply-budget],.bw-live-console [data-live-reply-notice] { margin:4px 0 9px;font-size:.86em; }
 .bw-live-console [data-live-reply-notice] { color:#f4d09e; }
 .bw-live-console [data-live-reply][aria-invalid="true"] { border-color:#ffb887; }
+.bw-live-manual{border:1px solid #54786d;border-radius:9px;padding:9px;margin:8px 0;background:#132924}
+.bw-live-manual summary{cursor:pointer;font-weight:650;color:#e4f4eb}
+.bw-live-manual h4{margin:12px 0 5px}
+.bw-live-manual p{margin:5px 0;font-size:12px;color:#c5ded5;overflow-wrap:anywhere}
+.bw-live-manual button{margin:4px 6px 0 0}
+.bw-live-manual label{display:block;margin:7px 0 4px}
+.bw-live-manual input,.bw-live-manual select{color:#e9f5ef;background:#101e1b;border:1px solid #608277;border-radius:6px;box-sizing:border-box;display:block;width:100%;min-width:0;min-height:34px;padding:4px 6px}
+.bw-live-manual input[aria-invalid=true]{border-color:#ffb785}
+.bw-live-manual [data-v14=draft]{border-left:3px solid #92dabc;padding-left:9px}
