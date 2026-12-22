@@ -1,3 +1,5 @@
+import {CaptureVisualBuffer} from './capture-visual-buffer.ts';
+import {VISUAL_ACK_URL} from '../shared/live-visual-contract.ts';
 import {LiveScenePainter} from '../shared/live-office-scene.ts';
 import {
   CAPTURE_TOKEN_PATTERN,CAPTURE_STATE_MAX_BYTES,CAPTURE_WIDTH,CAPTURE_HEIGHT,RetryCadence,safeCaptureState,publicHud,idleOfflineScene,
@@ -22,6 +24,12 @@ if(location.hash)history.replaceState(null,'','/capture/');
 if(!CAPTURE_TOKEN_PATTERN.test(key))key='';
 
 const painter=new LiveScenePainter(canvas,true);
+const visuals=new CaptureVisualBuffer(material=>painter.setCaptureVisual(material),async report=>{
+  if(!key||closed||document.hidden)return false;
+  const r=await fetch(VISUAL_ACK_URL,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+    body:JSON.stringify(report),redirect:'error',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(1600)});
+  return r.status===204;
+},revision=>{main.dataset.visual=revision.id;main.dataset.visualRevision=String(revision.revision);});
 let previous:CaptureState|null=null,etag='',signature='',closed=false,lastSeen=0;
 let timer:ReturnType<typeof setTimeout>|null=null,hudTimer:ReturnType<typeof setTimeout>|null=null;
 let active:AbortController|null=null;
@@ -47,7 +55,7 @@ function paint(state:CaptureState){
   preview.textContent=state.rehearsal ? (state.locale==='ko'?'리허설 · 실제 방송 아님':state.locale==='en'?'Rehearsal · Not live':'试播预览 · 非真实直播'):'';
 }
 function blackout(){
-  painter.setActive(false);hud.hidden=true;preview.hidden=true;
+  visuals.close();painter.setActive(false);hud.hidden=true;preview.hidden=true;
   question.textContent='';answer.textContent='';
   const c=canvas.getContext('2d');
   if(c){c.resetTransform();c.fillStyle='#070b0e';c.fillRect(0,0,canvas.width,canvas.height);}
@@ -83,6 +91,8 @@ async function poll(){
     if(r.status===304){
       lastSeen=Date.now();delay=retries.success();
       if(main.dataset.transport!=='ready'&&previous)paint(previous);
+      if(previous?.visual&&previous.scene.theme==='startup_office')visuals.observe(previous.visual);
+      if(previous?.visual?.candidate)delay=300;
       main.dataset.transport='ready';return;
     }
     if(!r.ok||!r.headers.get('content-type')?.startsWith('application/json'))throw Error();
@@ -92,6 +102,8 @@ async function poll(){
     if(controller.signal.aborted||closed)return;
     lastSeen=Date.now();previous=state;etag=r.headers.get('etag')??'';
     main.dataset.transport='ready';delay=retries.success();paint(state);
+    if(state.visual&&state.scene.theme==='startup_office')visuals.observe(state.visual);
+    if(state.visual?.candidate)delay=300;
   }catch{
     if(!controller.signal.aborted&&!closed){delay=retries.failed();unavailable();}
   }finally{

@@ -3,11 +3,15 @@ import {createServer,type IncomingMessage,type Server,type ServerResponse} from 
 import {prepareCaptureAssets,type CaptureAssets} from './live-output-assets.ts';
 import {CAPTURE_HEIGHT,CAPTURE_WIDTH,CAPTURE_STATE_MAX_BYTES,safeCaptureState} from '../shared/live-output-state.ts';
 
+import {CaptureVisualRevisions} from './live-visual-revisions.ts';
+import {safeVisualAck,VISUAL_ACK_URL,VISUAL_PAYLOAD_MAX} from '../shared/live-visual-contract.ts';
+
 export const CAPTURE_PORT=18767;
 export const CAPTURE_USAGE_ID='bot-world-live-output';
 const LOOPBACK='127.0.0.1', DRAIN_MS=34000;
 const policy="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; frame-ancestors 'none'; form-action 'none'; media-src 'none'; worker-src 'none'";
 const encode=new TextEncoder();
+type VisualOwner=Readonly<{owner:string;rehearsal:boolean}>;
 type Stats={stateHits:number;notModified:number;refused:number;staticHits:number;errors:number};
 type Activity={readonly at:number;readonly kind:'open'|'closing'|'denied'|'projection-failed'};
 export type CaptureOutputStatus={phase:'stopped'|'ready'|'closing';width:1920;height:1080;seenAt:number|null;startedAt:number|null};
@@ -21,7 +25,7 @@ function authMatches(header:unknown,key:string){
 function emptyStats():Stats{return {stateHits:0,notModified:0,refused:0,staticHits:0,errors:0};}
 const reusableMime = new Set(['image/png','image/jpeg','text/javascript; charset=utf-8','text/css; charset=utf-8']);
 
-/** Local read-only source. No arbitrary reader path, POST, execution, network proxy or control route. */
+/** Read-only local projection. Its only POST is a bounded renderer receipt, not an operator control. */
 export class LiveOutputServer{
   private server:Server|null=null;
   private assets:CaptureAssets|null=null;
@@ -38,6 +42,12 @@ export class LiveOutputServer{
   private currentProjection:string|null=null;
   private currentProjectionBody:Uint8Array|null=null;
   private etag='';
+  private readonly revisions=new CaptureVisualRevisions(()=>this.now());
+  visualStatus(owner:string){return this.revisions.status(owner);}
+  visualPropose(owner:string,proposal:unknown){return this.revisions.propose(owner,proposal);}
+  visualCommit(owner:string,revision:unknown){return this.revisions.commit(owner,revision);}
+  visualCancel(owner:string,revision:unknown){return this.revisions.cancel(owner,revision);}
+  pauseVisualChanges(){this.revisions.suspend();}
   constructor(private readonly root:string,private readonly readProjection:()=>unknown,
     private readonly options:{port?:number;clock?:()=>number;rehearsalFixtures?:boolean}={}){}
   private now(){return (this.options.clock??Date.now)();}
@@ -50,19 +60,19 @@ export class LiveOutputServer{
   private add(kind:Activity['kind']){
     this.activities.push({at:this.now(),kind});if(this.activities.length>64)this.activities.shift();
   }
-  async start():Promise<CaptureStartResult>{
+  async start(visual?:VisualOwner):Promise<CaptureStartResult>{
     if(this.opening)return this.opening;
     if(this.activeKey)return this.withUrl();
     if(this.retiredKey)return {...this.status(),error:'closing'};
     if(this.disposed)return {...this.status(),error:'unavailable'};
-    const job=this.open();
+    const job=this.open(visual);
     this.opening=job;
     try{return await job;}finally{if(this.opening===job)this.opening=null;}
   }
   private withUrl():CaptureStartResult{
     return {...this.status(),url:'http://'+LOOPBACK+':'+this.currentPort+'/capture/#key='+this.activeKey};
   }
-  private async open():Promise<CaptureStartResult>{
+  private async open(visual?:VisualOwner):Promise<CaptureStartResult>{
     try{
       this.assets??=await prepareCaptureAssets(this.root);
       if(this.disposed)return {...this.status(),error:'unavailable'};
@@ -93,18 +103,20 @@ export class LiveOutputServer{
       this.server=server;this.activeKey=randomBytes(24).toString('hex');this.currentPort=address.port;
       this.stats=emptyStats();this.activities=[];
       this.startedAt=this.now();this.seenAt=null;this.currentProjection=null;this.currentProjectionBody=null;this.etag='';
+      this.revisions.begin(randomBytes(12).toString('hex'),visual?.owner??'',!!this.options.rehearsalFixtures&&visual?.rehearsal===true);
       this.add('open');return this.withUrl();
     }catch{this.stats.errors++;return {...this.status(),error:'unavailable'};}
   }
   async stop(){
     if(this.opening)await this.opening;
     if(!this.activeKey)return this.status();
-    this.retiredKey=this.activeKey;this.activeKey='';this.add('closing');
+    this.revisions.close();this.retiredKey=this.activeKey;this.activeKey='';this.add('closing');
     // An attached page can see the revoked capability and black out before the port closes.
     this.drain=setTimeout(()=>this.finishClose(),DRAIN_MS);
     return this.status();
   }
   private finishClose(){
+    this.revisions.close();
     if(this.drain!==null)clearTimeout(this.drain);
     this.drain=null;this.activeKey='';this.retiredKey='';this.startedAt=null;this.seenAt=null;this.currentPort=0;
     this.currentProjection=null;this.currentProjectionBody=null;
@@ -127,12 +139,39 @@ export class LiveOutputServer{
     res.end(head?undefined:body);
   }
   private deny(res:ServerResponse,code:number){this.stats.refused++;this.add('denied');this.end(res,code);}
+  private async acceptVisualReceipt(req:IncomingMessage,res:ServerResponse,origin:string){
+    if(req.method!=='POST'){this.deny(res,405);return;}
+    if(req.headers.origin!==origin||req.headers['sec-fetch-site']!==undefined&&req.headers['sec-fetch-site']!=='same-origin'){
+      this.deny(res,403);return;
+    }
+    const auth=req.headers.authorization;
+    if(this.retiredKey&&authMatches(auth,this.retiredKey)){this.end(res,410);return;}
+    if(!this.activeKey||!authMatches(auth,this.activeKey)){this.deny(res,401);return;}
+    const length=req.headers['content-length'];
+    if(req.headers['transfer-encoding']!==undefined||req.headers['content-type']!=='application/json'||
+      typeof length!=='string'||!/^\d{1,3}$/.test(length)||Number(length)<1||Number(length)>VISUAL_PAYLOAD_MAX){
+      this.deny(res,400);return;
+    }
+    const body=new Uint8Array(Number(length));
+    let offset=0;
+    for await(const bytes of req){
+      if(!(bytes instanceof Uint8Array)||offset+bytes.length>body.length){this.deny(res,400);return;}
+      body.set(bytes,offset);offset+=bytes.length;
+    }
+    let ack;
+    try{if(offset===body.length)ack=safeVisualAck(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(body)));}
+    catch{}
+    if(!ack){this.deny(res,400);return;}
+    if(!this.revisions.ack(ack)){this.deny(res,409);return;}
+    this.end(res,204);
+  }
   private async handle(req:IncomingMessage,res:ServerResponse){
     const host=LOOPBACK+':'+this.currentPort,path=req.url;
     if(req.socket.remoteAddress!==LOOPBACK||req.headers.host!==host||
        (req.headers.origin&&req.headers.origin!=='http://'+host)){
       this.deny(res,403);return;
     }
+    if(path===VISUAL_ACK_URL){await this.acceptVisualReceipt(req,res,'http://'+host);return;}
     if((req.method!=='GET'&&req.method!=='HEAD')||req.headers['transfer-encoding']||
       (req.headers['content-length']!==undefined&&req.headers['content-length']!=='0')){
       this.deny(res,405);return;
@@ -147,7 +186,10 @@ export class LiveOutputServer{
       if(!this.activeKey||!authMatches(auth,this.activeKey)){this.deny(res,401);return;}
       let raw:unknown=null;
       try{raw=this.readProjection();}catch{this.stats.errors++;this.add('projection-failed');}
-      const projection=JSON.stringify(safeCaptureState(raw,this.now(),!!this.options.rehearsalFixtures));
+      // Only the local controller can attach visual directives.
+      const {visual:_untrusted,...scene}=safeCaptureState(raw,this.now(),!!this.options.rehearsalFixtures);
+      const visual=this.revisions.projection();
+      const projection=JSON.stringify(visual?{...scene,visual}:scene);
       if(this.currentProjection!==projection){
         this.currentProjection=projection;this.currentProjectionBody=encode.encode(projection);
         this.etag='"'+createHash('sha256').update(projection).digest('hex').slice(0,24)+'"';

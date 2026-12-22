@@ -3,6 +3,8 @@ import { resolve, sep, posix } from 'node:path';
 import { stripTypeScriptTypes } from 'node:module';
 import { VALID_CHARACTER_IDS, VALID_THEME_IDS } from './types.ts';
 
+import {CAPTURE_VISUALS} from '../shared/live-visual-contract.ts';
+
 type FileSource={body:Uint8Array;mime:string};
 export type CaptureAssets={static:ReadonlyMap<string,FileSource>;images:ReadonlySet<string>;resolveImage:(path:string)=>Promise<FileSource|null>};
 const PATH_CAPTURE='/capture/';
@@ -16,6 +18,7 @@ function publicImagePaths(){
   for(const name of VALID_THEME_IDS)o.push('/assets/themes/'+name+'/bg.jpg');
   for(const filename of ['bg-night.jpg','bg-sunset.jpg','screen-atlas.png','weather-glass.png'])o.push('/assets/themes/startup_office/'+filename);
   for(const name of VALID_CHARACTER_IDS)for(const file of ['idle.png','sit.png','sit-back.png'])o.push('/assets/characters/'+name+'/'+file);
+  for(const art of Object.values(CAPTURE_VISUALS))if(art.file)o.push(art.file);
   return new Set(o);
 }
 async function readPublic(root:string,path:string,max:number):Promise<Uint8Array>{

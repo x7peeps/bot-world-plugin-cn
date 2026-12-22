@@ -2931,3 +2931,9 @@ html.light .bw-rpg-level-pill {
 .bw-live-manual input,.bw-live-manual select{color:#e9f5ef;background:#101e1b;border:1px solid #608277;border-radius:6px;box-sizing:border-box;display:block;width:100%;min-width:0;min-height:34px;padding:4px 6px}
 .bw-live-manual input[aria-invalid=true]{border-color:#ffb785}
 .bw-live-manual [data-v14=draft]{border-left:3px solid #92dabc;padding-left:9px}
+
+.bw-capture-visual{margin:10px 0 6px;padding:9px;border-radius:7px;background:#142525;}
+.bw-capture-visual[hidden]{display:none;}
+.bw-capture-visual h4{margin:0 0 4px;font-size:12px;}
+.bw-capture-visual select{max-width:100%;padding:4px 7px;color:#e4f4ef;background:#11201e;border:1px solid #518378;border-radius:5px;}
+.bw-capture-visual button:focus-visible,.bw-capture-visual select:focus-visible,.bw-capture-visual input:focus-visible{outline:2px solid #b1f1db;outline-offset:2px;}

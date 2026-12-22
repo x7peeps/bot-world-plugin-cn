@@ -34,3 +34,25 @@ export function safeVisualAck(v:unknown):CaptureVisualAck|null{
     x.stage!=='ready'&&x.stage!=='applied'&&x.stage!=='failed')return null;
   return {...revision,source:x.source,stage:x.stage};
 }
+
+export type CaptureVisualLayer=Readonly<{surface:CanvasImageSource;box:readonly [number,number,number,number]}>;
+export type CaptureVisualCommand=
+  | {action:'status'}
+  | {action:'propose';id:Exclude<CaptureVisualId,'base'>;reviewed:true}
+  | {action:'rollback';reviewed:true}
+  | {action:'commit';revision:number;confirmed:true}
+  | {action:'cancel';revision:number};
+/** This is carried by private native IPC only. There is no control HTTP endpoint. */
+export function safeVisualCommand(v:unknown):CaptureVisualCommand|null {
+  const x=row(v);
+  if(!x)return null;
+  const size=Object.keys(x).length;
+  if(x.action==='status'&&size===1)return {action:'status'};
+  if(x.action==='propose'&&size===3&&x.reviewed===true&&captureVisualId(x.id)&&x.id!=='base')
+    return {action:'propose',id:x.id,reviewed:true};
+  if(x.action==='rollback'&&size===2&&x.reviewed===true)return {action:'rollback',reviewed:true};
+  if(typeof x.revision!=='number'||!Number.isSafeInteger(x.revision)||x.revision<1||x.revision>65535)return null;
+  if(x.action==='commit'&&size===3&&x.confirmed===true)return {action:'commit',revision:x.revision,confirmed:true};
+  if(x.action==='cancel'&&size===2)return {action:'cancel',revision:x.revision};
+  return null;
+}

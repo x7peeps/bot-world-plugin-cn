@@ -1,3 +1,5 @@
+import type {CaptureVisualCommand} from '../shared/live-visual-contract.ts';
+import type {VisualStatus} from './live-visual-revisions.ts';
 import type {CompanionTestCommand,CompanionTestResponse} from './live-companion-manual.ts';
 import type {PrivateRecordClip} from './record-local-library.ts';
 import type {RecordCandidate} from '../shared/record-player.ts';
@@ -43,6 +45,7 @@ declare module 'orca' {
     'botWorld.companionTestAction':{input:CompanionTestCommand;output:CompanionTestResponse};
     'botWorld.captureOutputStatus': {input?:undefined;output:CaptureOutputStatus};
     'botWorld.captureOutputStart': {input:{rehearsal:boolean};output:CaptureStartResult};
+    'botWorld.captureVisual': {input:CaptureVisualCommand;output:VisualStatus|null};
     'botWorld.captureOutputStop': {input?:undefined;output:CaptureOutputStatus};
     'botWorld.captureRehearsalCue': {input:{kind:ReplyKind|null};output:boolean};
     'botWorld.liveOfficeScene': {input?:undefined;output:{scene:LiveOfficeScene;locale:UiLocale}};

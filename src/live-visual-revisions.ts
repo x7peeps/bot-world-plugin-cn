@@ -64,6 +64,10 @@ export class CaptureVisualRevisions{
       previous:this.rollbackAvailable?this.previous:null,expiresAt:this.pending?.until??this.settling?.until??null,
       audit:this.audit.filter(x=>x.source===this.source)};
   }
+  suspend(){
+    if(this.pending)this.failure(this.pending.revision,'source-owner-panel','failed');
+    else if(this.settling)this.failure(this.current,'source-owner-panel','failed');
+  }
   status(owner:string){this.expire();return this.report(owner);}
   projection():CaptureVisualState|null{
     this.expire();

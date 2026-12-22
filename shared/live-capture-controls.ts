@@ -1,9 +1,11 @@
+import {CaptureVisualControls,type CaptureVisualClient} from './live-visual-controls.ts';
 import {CAPTURE_TOKEN_PATTERN} from './live-output-state.ts';
 import {CAPTURE_CONTROL_COPY} from './i18n-live-office.ts';
 import type {UiLocale} from '../src/types.ts';
 import type {CaptureOutputStatus,CaptureStartResult} from '../src/live-output-server.ts';
 
 export type CaptureControlsApi={
+  visual?:CaptureVisualClient;
   status:()=>Promise<CaptureOutputStatus>;
   start:(rehearsal:boolean)=>Promise<CaptureStartResult>;
   stop:()=>Promise<CaptureOutputStatus>;
@@ -30,8 +32,11 @@ export class LiveCaptureControls{
   private trouble:CaptureStartResult['error'];
   private copied=false;
   private result:CaptureOutputStatus|null=null;
-  constructor(private readonly client:CaptureControlsApi){this.root.className='bw-live-capture-controls';}
-  close(){this.epoch++;this.reveal=false;this.link=null;this.copied=false;this.running=false;this.root.replaceChildren();}
+  private readonly hot:CaptureVisualControls|null;
+  constructor(private readonly client:CaptureControlsApi){
+    this.root.className='bw-live-capture-controls';this.hot=client.visual?new CaptureVisualControls(client.visual):null;
+  }
+  close(){this.hot?.hide();this.epoch++;this.reveal=false;this.link=null;this.copied=false;this.running=false;this.root.replaceChildren();}
   async refresh(locale:UiLocale){
     this.locale=locale;this.paint();
     const stamp=this.epoch;
@@ -70,6 +75,9 @@ export class LiveCaptureControls{
       const refresh=q('button',c.refresh);refresh.type='button';
       refresh.addEventListener('click',()=>void this.refresh(this.locale));this.root.append(refresh);
     }
+    if(this.hot&&phase==='ready'&&this.rehearsal){
+      this.root.append(this.hot.root);this.hot.show(this.locale);
+    }else this.hot?.hide();
     if(phase!=='ready'||!this.link)return;
     const copy=q('button',this.copied?c.copied:c.copy);copy.type='button';
     copy.addEventListener('click',event=>{

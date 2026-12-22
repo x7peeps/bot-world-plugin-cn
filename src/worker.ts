@@ -3,6 +3,7 @@ import {privateRecordCatalog,privateRecordClip} from './record-local-library.ts'
 import {CompanionPreviewReader} from './live-companion-preview.ts';
 import {CompanionManualWriter} from './live-companion-manual.ts';
 import {fileURLToPath} from 'node:url';
+import {safeVisualCommand} from '../shared/live-visual-contract.ts';
 import {LiveOutputServer} from './live-output-server.ts';
 import {CAPTURE_HEIGHT,CAPTURE_WIDTH,type CaptureCue} from '../shared/live-output-state.ts';
 import {projectOfficeForLive} from '../shared/live-office-model.ts';
@@ -1845,7 +1846,7 @@ export class BotWorldWorkerController {
         if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted)return null;
         const result=await this.companionPreview.read(ctx.signal??new AbortController().signal);
         if(ctx.signal?.aborted)return null;
-        if(result.takeover){this.companionTakeover=true;this.captureCue=null;this.companionManual.close(ctx.panel.id);}
+        if(result.takeover){this.companionTakeover=true;this.captureCue=null;this.captureOutput?.pauseVisualChanges();this.companionManual.close(ctx.panel.id);}
         else if(result.status==='ready'||result.status==='empty'){this.companionTakeover=false;this.companionManual.arm(ctx.panel.id);}
         return result;
       }),
@@ -1882,11 +1883,28 @@ export class BotWorldWorkerController {
         }),{rehearsalFixtures:true}));
         const generation=++this.captureGeneration;this.captureStarting=true;
         try{
-          const result=await output.start();
+          const result=await output.start({owner:ctx.panel.id,rehearsal:input.rehearsal});
           if(generation!==this.captureGeneration)return output.status();
           if(ctx.signal?.aborted){await output.stop();return output.status();}
           return result;
         }finally{this.captureStarting=false;}
+      }),
+      this.orca.panels.handle('botWorld.captureVisual',(input,ctx)=>{
+        const output=this.captureOutput;
+        if(!output||!canControlCapture(ctx?.panel)||ctx.signal?.aborted||ctx.panel.id!==this.capturePanelId||
+          !this.captureRehearsal||this.companionTakeover||output.status().phase!=='ready')return null;
+        const cmd=safeVisualCommand(input);
+        if(!cmd)return null;
+        if(cmd.action==='status')return output.visualStatus(ctx.panel.id);
+        // An unavailable layout cannot certify these coordinates. Rollback and
+        // cancellation remain available and can only remove an overlay.
+        if((cmd.action==='propose'||cmd.action==='commit')&&this.currentLiveProjection().scene.theme!=='startup_office'){
+          output.pauseVisualChanges();return null;
+        }
+        if(cmd.action==='propose')return output.visualPropose(ctx.panel.id,{id:cmd.id,reviewed:cmd.reviewed});
+        if(cmd.action==='rollback')return output.visualPropose(ctx.panel.id,{rollback:true,reviewed:cmd.reviewed});
+        if(cmd.action==='commit')return output.visualCommit(ctx.panel.id,cmd.revision);
+        return output.visualCancel(ctx.panel.id,cmd.revision);
       }),
       this.orca.panels.handle('botWorld.captureOutputStop',async(_input,ctx)=>{
         if(!canControlCapture(ctx?.panel))throw makeHostError('invalid_params','Private capture control only');

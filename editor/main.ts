@@ -413,6 +413,7 @@ const liveConsole=new OfficeLiveConsole(document.body,new LiveRoomControl(),{
   manual:input=>orca.plugin.request('botWorld.companionTestAction',input),
   capture:{
     status:()=>orca.plugin.request('botWorld.captureOutputStatus'),
+    visual:input=>orca.plugin.request('botWorld.captureVisual',input),
     start:(rehearsal)=>orca.plugin.request('botWorld.captureOutputStart',{rehearsal}),
     stop:()=>orca.plugin.request('botWorld.captureOutputStop'),
   },

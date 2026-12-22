@@ -1,3 +1,4 @@
+import type {CaptureVisualLayer} from './live-visual-contract.ts';
 import {CAPTURE_WIDTH,CAPTURE_HEIGHT,CAPTURE_STEP_MS} from './live-output-state.ts';
 import {currentHoliday,christmasPreviewSelected} from './holiday-menu.ts';
 import type {HolidayId} from './holiday-calendar.ts';
@@ -35,6 +36,7 @@ export class LiveScenePainter{
       snapshot,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
       holiday:this.observedHoliday,christmasPaused:clean.festivePaused,christmasPreview:christmasPreviewSelected(),showZones:false,showCollabNetwork:false,bossRaidSuppressed:true});
   }
+  setCaptureVisual(layer:CaptureVisualLayer|null){return this.stage.setCaptureVisual(layer);}
   setActive(active:boolean){this.active=active;this.stage.setActive(active);}
   dispose(){clearInterval(this.timer);this.scene=null;this.active=false;this.stage.dispose();}
 }

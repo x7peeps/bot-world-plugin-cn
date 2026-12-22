@@ -1,3 +1,4 @@
+import type {CaptureVisualLayer} from './live-visual-contract.ts';
 import {recordLook,isRecordPlayerPoint,recordGesture} from './record-player.ts';
 import {paintRecordPlayer} from './record-player-paint.ts';
 import {placeDeliverablePin,type DeliverableAnchor} from './deliverables-view.ts';
@@ -345,6 +346,7 @@ export class StageRenderer {
   private readonly actorNames = new ActorNameMetrics();
   private readonly canvas: HTMLCanvasElement;
   private readonly captureOutput?:Readonly<{width:number;height:number;frameMs:number}>;
+  private captureVisual:CaptureVisualLayer|null=null;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly verticalWalk = new VerticalWalkFrames();
   private readonly imageCache = new Map<string, HTMLImageElement>();
@@ -1367,6 +1369,15 @@ export class StageRenderer {
     }
   }
 
+  /** Only this already-mounted dedicated renderer can replace its visual layer. */
+  setCaptureVisual(layer:CaptureVisualLayer|null):boolean{
+    if(!this.captureOutput||!this.lastInput||!this.active||!this.pageVisible||this.destroyed)return false;
+    if(layer&&this.lastInput.themeId!=='startup_office')return false;
+    this.captureVisual=layer;
+    this.renderNow();
+    return true;
+  }
+
   renderNow(sampledCrew?:StudioCrewFrame): void {
     const input = this.lastInput;
     if (!input) return;
@@ -1487,6 +1498,13 @@ export class StageRenderer {
       if(!this.captureOutput&&!redactMode)paintChristmasCheer(ctx,vt,christmasFrame,locale);
     }
     this.scheduleChristmas(this.christmas.nextPaintAt,input);
+    if(this.captureOutput&&petalScene&&this.captureVisual&&!customBgUrl){
+      const {surface,box:[x,y,w,h]}=this.captureVisual;
+      ctx.save();
+      ctx.globalAlpha*=petalNight?.70:atmospherePhase==='sunset'?.84:1;
+      ctx.drawImage(surface,vt.originX+x*vt.scale,vt.originY+y*vt.scale,w*vt.scale,h*vt.scale);
+      ctx.restore();
+    }
     motion.setOfficeConversationPaused(Boolean(this.dragCandidate?.isDragging || life?.party || reducedPetal));
     const greeting=motion.bubbles.find(b=>b.encounter);
     const speaker=greeting?.anchorActorKey?.slice(4);

@@ -76,3 +76,33 @@ test('reconnect backoff is bounded across a deterministic accelerated 24 hours',
   }
   assert.ok(failures>1000);assert.ok(recoveries>500);
 });
+
+test('capture bearer may only attest ready/apply, never select or commit; same-owner rehearsal IPC is required',async()=>{
+ const s=new LiveOutputServer(root,()=>({...demo,visual:{malicious:'private'}}),{port:0,rehearsalFixtures:true});
+ try{
+  const info=await s.start({owner:'isolated-panel',rehearsal:true});assert.equal(info.phase,'ready');
+  const url=new URL(info.url!),base=url.origin,key=new URLSearchParams(url.hash.slice(1)).get('key')!;
+  const h={Authorization:'Bearer '+key},bodyHeaders={...h,Origin:base,'Content-Type':'application/json'};
+  const get=async()=>await(await fetch(base+'/capture-state',{headers:h})).json();
+  const initial=await get();assert.equal(initial.visual.active.id,'base');
+  assert.equal(s.visualPropose('another-panel',{id:'apricot-windows',reviewed:true}).phase,'denied');
+  assert.equal((await fetch(base+'/capture-visual-propose',{method:'POST',headers:bodyHeaders,body:'{}'})).status,405);
+  const p=s.visualPropose('isolated-panel',{id:'apricot-windows',reviewed:true});
+  assert.equal(p.phase,'preloading');assert.ok(p.candidate);
+  const body=JSON.stringify({...p.candidate,source:initial.visual.source,stage:'ready'});
+  assert.equal((await fetch(base+'/capture-visual-ack',{method:'POST',headers:{...bodyHeaders,Origin:'http://untrusted.invalid'},body})).status,403);
+  assert.equal((await fetch(base+'/capture-visual-ack',{method:'POST',headers:{...bodyHeaders,Authorization:'Bearer invalid'},body})).status,401);
+  assert.equal((await fetch(base+'/capture-visual-ack',{method:'GET',headers:h})).status,405);
+  assert.equal((await fetch(base+'/capture-visual-ack',{method:'POST',headers:bodyHeaders,body:JSON.stringify({action:'commit',revision:1})})).status,400);
+  assert.equal((await fetch(base+'/capture-visual-ack',{method:'POST',headers:bodyHeaders,body})).status,204);
+  assert.equal((await get()).visual.active.id,'base');
+  assert.equal(s.visualCommit('isolated-panel',p.candidate.revision).phase,'committing');
+  assert.equal((await get()).visual.active.id,'apricot-windows');
+  assert.equal((await fetch(base+'/capture-visual-ack',{method:'POST',headers:bodyHeaders,
+    body:JSON.stringify({...p.candidate,source:initial.visual.source,stage:'applied'})})).status,204);
+  assert.equal(s.visualStatus('isolated-panel').phase,'applied');
+  assert.ok(!JSON.stringify(s.visualStatus('isolated-panel')).includes(key));
+  assert.equal((await fetch(base+'/assets/capture-visuals/apricot-windows.png')).status,200);
+  assert.equal((await fetch(base+'/assets/capture-visuals/some-other.png')).status,404);
+ }finally{s.dispose();}
+});

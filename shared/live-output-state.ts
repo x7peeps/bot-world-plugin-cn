@@ -1,5 +1,6 @@
 import {LIVE_REVIEW_COPY,approvedLivePreset} from './i18n-live-office.ts';
 import {safeOfficeScene,type LiveOfficeScene,type ReplyKind} from './live-office-model.ts';
+import {safeVisualState,type CaptureVisualState} from './live-visual-contract.ts';
 import type {UiLocale} from '../src/types.ts';
 
 export const CAPTURE_WIDTH=1920;
@@ -10,7 +11,7 @@ export const CAPTURE_HUD_MS=22_000;
 export type CaptureLink='offline'|'connected'|'retrying';
 export type CaptureCue={readonly kind:ReplyKind;readonly expiresAt:number;readonly scope:'verified'|'rehearsal'};
 export type CaptureState={readonly version:1;readonly locale:UiLocale;readonly scene:LiveOfficeScene;
-  readonly feed:CaptureLink;readonly cue:CaptureCue|null;readonly rehearsal:boolean};
+  readonly feed:CaptureLink;readonly cue:CaptureCue|null;readonly rehearsal:boolean;readonly visual?:CaptureVisualState};
 const isObj=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
 export const CAPTURE_TOKEN_PATTERN=/^[a-f0-9]{48}$/;
 export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false):CaptureState{
@@ -24,7 +25,8 @@ export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false):
     Number.isSafeInteger(c.expiresAt)&&c.expiresAt>now&&c.expiresAt<=now+CAPTURE_HUD_MS){
     cue={kind:c.kind as ReplyKind,expiresAt:c.expiresAt,scope:c.scope as CaptureCue['scope']};
   }
-  return {version:1,locale,scene:safeOfficeScene(v.scene),feed,cue,rehearsal};
+  const visual=rehearsal?safeVisualState(v.visual):null;
+  return {version:1,locale,scene:safeOfficeScene(v.scene),feed,cue,rehearsal,...(visual?{visual}:{})};
 }
 export function publicHud(cue:CaptureCue,locale:UiLocale){
   return {question:LIVE_REVIEW_COPY[locale].publicQuestions[cue.kind],answer:approvedLivePreset(locale,cue.kind)??''};
