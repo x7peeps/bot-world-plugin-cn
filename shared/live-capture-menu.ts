@@ -1,0 +1,149 @@
+import {LIVE_CAPTURE_MENU_COPY} from './i18n-live-capture-menu.ts';
+import {LiveCaptureControls,type CaptureControlsApi} from './live-capture-controls.ts';
+import {CaptureVisualControls} from './live-visual-controls.ts';
+import type {UiLocale} from '../src/types.ts';
+import type {CaptureOutputStatus,CaptureStartResult} from '../src/live-output-server.ts';
+
+const e=<K extends keyof HTMLElementTagNameMap>(kind:K)=>document.createElement(kind);
+const popoverID='bw-office-capture-menu';
+
+/** Five small actions, private by placement and by the existing worker's
+ * panel-ownership policy. A read or a pointer hover never starts anything. */
+export class LiveCaptureMenu{
+  readonly root=e('section');
+  readonly visualTools:CaptureVisualControls|null;
+  private readonly state=e('p');
+  private readonly black=e('p');
+  private readonly hint=e('p');
+  private readonly feedback=e('p');
+  private readonly manualLink=e('input');
+  private readonly actions=['start','stop','copy','test','private'] as const;
+  private readonly buttons=this.actions.map(a=>{const b=e('button');b.type='button';b.dataset.captureAction=a;return b;});
+  private readonly privateHint=e('small');
+  private trigger:HTMLButtonElement|null=null;
+  private locale:UiLocale='zh-CN';
+  private status:CaptureOutputStatus|null=null;
+  private rehearsal=false;
+  private link:string|null=null;
+  private previewText=false;
+  private working=false;
+  private opened=false;
+  private epoch=0;
+  private statusTimer:ReturnType<typeof setTimeout>|null=null;
+  private message:'copied'|'manual'|'busy'|'failed'|'closing'|'occupied'|null=null;
+  constructor(private readonly client:CaptureControlsApi,private readonly privateRoom:(locale:UiLocale,trigger:HTMLElement)=>void,
+    private readonly visibleChange?:(open:boolean)=>void){
+    this.visualTools=client.visual?new CaptureVisualControls(client.visual):null;
+    this.root.id=popoverID;this.root.className='bw-office-capture-menu';this.root.hidden=true;
+    this.root.setAttribute('role','group');
+    this.state.setAttribute('role','status');this.feedback.setAttribute('role','status');
+    this.manualLink.type='text';this.manualLink.readOnly=true;this.manualLink.autocomplete='off';
+    this.manualLink.spellcheck=false;this.manualLink.hidden=true;
+    this.actions.forEach((action,i)=>this.buttons[i].addEventListener('click',ev=>void this.action(action,ev)));
+    this.root.append(this.state,this.black,...this.buttons,this.privateHint,this.hint,this.feedback,this.manualLink);
+    this.root.addEventListener('keydown',ev=>{
+      if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();this.close(true);}
+    });
+    document.addEventListener('pointerdown',this.outside,true);
+    document.addEventListener('visibilitychange',this.visibility);
+    window.addEventListener('resize',this.position);
+  }
+  get isOpen(){return this.opened;}
+  toggle(locale:UiLocale,trigger:HTMLButtonElement){
+    if(this.opened){this.close(true);return;}
+    this.locale=locale;this.trigger=trigger;this.epoch++;this.opened=true;this.message=null;
+    trigger.setAttribute('aria-controls',popoverID);trigger.setAttribute('aria-expanded','true');
+    (trigger.closest('dialog')??document.body).append(this.root);
+    this.root.hidden=false;this.visibleChange?.(true);
+    this.paint();this.position();requestAnimationFrame(this.position);
+    this.state.tabIndex=-1;this.state.focus({preventScroll:true});
+    void this.refresh();
+  }
+  setLocale(locale:UiLocale){this.locale=locale;if(this.opened)this.paint();}
+  close(focus=false){
+    if(!this.opened)return;
+    this.opened=false;this.epoch++;this.clearStatus();this.previewText=false;this.manualLink.value='';this.manualLink.hidden=true;
+    this.trigger?.setAttribute('aria-expanded','false');this.root.hidden=true;this.root.remove();
+    this.visibleChange?.(false);const anchor=this.trigger;this.trigger=null;
+    if(focus&&anchor?.isConnected)anchor.focus({preventScroll:true});
+  }
+  dispose(){this.close();this.visualTools?.hide();document.removeEventListener('pointerdown',this.outside,true);
+    document.removeEventListener('visibilitychange',this.visibility);window.removeEventListener('resize',this.position);}
+  private readonly outside=(event:PointerEvent)=>{
+    if(this.opened&&event.target instanceof Node&&!this.root.contains(event.target)&&!this.trigger?.contains(event.target))this.close();
+  };
+  private readonly visibility=()=>{if(document.hidden)this.close();};
+  private readonly position=()=>{
+    if(!this.opened||!this.trigger)return;
+    const r=this.trigger.getBoundingClientRect(),width=Math.min(316,innerWidth-16);
+    this.root.style.left=Math.max(8,Math.min(innerWidth-width-8,r.right-width))+'px';
+    this.root.style.top=Math.max(8,Math.min(innerHeight-100,r.bottom+7))+'px';
+    this.root.style.maxHeight=Math.max(100,innerHeight-r.bottom-15)+'px';
+  };
+  private clearStatus(){
+    if(this.statusTimer!==null)clearTimeout(this.statusTimer);this.statusTimer=null;
+  }
+  private async refresh(){
+    this.clearStatus();const gen=this.epoch;
+    try{
+      const status=await this.client.status();
+      if(!this.opened||gen!==this.epoch||this.working)return;
+      this.status=status;
+      if(status.phase!=='ready'||status.canManage===false){this.link=null;this.rehearsal=false;}
+    }catch{if(this.opened&&gen===this.epoch&&!this.working){this.status=null;this.link=null;}}
+    finally{
+      if(this.opened&&gen===this.epoch){
+        this.paint();this.statusTimer=setTimeout(()=>void this.refresh(),2000);
+      }
+    }
+  }
+  private async action(action:typeof this.actions[number],event:MouseEvent){
+    if(!event.isTrusted||document.hidden||!this.opened||this.working||!this.trigger)return;
+    const anchor=this.trigger;
+    if(action==='private'){this.close();this.privateRoom(this.locale,anchor);return;}
+    if(action==='copy'){await this.copy();return;}
+    const phase=this.status?.phase;
+    if(action==='stop'&&(phase!=='ready'||this.status?.canManage===false)||
+      (action==='start'||action==='test')&&phase!==undefined&&phase!=='stopped')return;
+    const gen=this.epoch;this.working=true;this.message='busy';this.paint();
+    try{
+      const ans=action==='stop'?await this.client.stop():await this.client.start(action==='test');
+      this.status=ans;
+      if(action==='stop'){this.link=null;this.rehearsal=false;this.visualTools?.hide();}
+      else{
+        this.link=LiveCaptureControls.privateLink((ans as CaptureStartResult).url);
+        this.rehearsal=action==='test'&&ans.phase==='ready'&&this.link!==null;
+      }
+      if(gen!==this.epoch)return;
+      const error=(ans as CaptureStartResult).error;
+      this.message=error==='occupied'?'occupied':error==='closing'?'closing':error?'failed':null;
+    }catch{if(gen===this.epoch)this.message='failed';}
+    finally{this.working=false;if(this.opened){this.paint();void this.refresh();}}
+  }
+  private async copy(){
+    if(this.status?.phase!=='ready'||!this.link||this.status.canManage===false)return;
+    const link=this.link,gen=this.epoch;
+    try{if(!navigator.clipboard?.writeText)throw Error();await navigator.clipboard.writeText(link);if(gen===this.epoch)this.message='copied';}
+    catch{if(gen===this.epoch&&this.link===link){this.previewText=true;this.message='manual';}}
+    if(gen===this.epoch){this.paint();if(this.previewText){this.manualLink.focus();this.manualLink.select();}}
+  }
+  private paint(){
+    const c=LIVE_CAPTURE_MENU_COPY[this.locale],phase=this.status?.phase;
+    this.root.setAttribute('aria-label',c.title);
+    this.state.textContent=phase==='ready'?c.running:c.stopped;
+    this.black.textContent=phase==='ready'&&this.rehearsal?c.test:c.black;
+    this.black.hidden=phase==='ready'&&!this.rehearsal;
+    this.privateHint.textContent=c.onlyYou;this.hint.textContent=c.note;
+    const msg=this.message?c[this.message]:phase==='closing'?c.closing:this.status===null?c.offline:'';
+    this.feedback.textContent=msg;this.feedback.hidden=!msg;
+    const disabled=[phase==='ready'||phase==='closing',phase!=='ready'||this.status?.canManage===false,
+      phase!=='ready'||!this.link||this.status?.canManage===false,phase==='ready'||phase==='closing',false];
+    for(let i=0;i<this.actions.length;i++){
+      this.buttons[i].textContent=c[this.actions[i]];
+      this.buttons[i].disabled=this.working||disabled[i];
+    }
+    this.manualLink.setAttribute('aria-label',c.manual);
+    this.manualLink.hidden=!(this.previewText&&this.link&&phase==='ready');
+    this.manualLink.value=this.manualLink.hidden?'':this.link??'';
+  }
+}

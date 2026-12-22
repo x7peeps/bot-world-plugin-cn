@@ -23,12 +23,12 @@ test('public capture retains only an anonymous placeholder/health notice, no own
  assert.match(entry,/paint\(\{\.\.\.old,scene,feed:'retrying',cue:null,qqMusic:\{state:'offline'\}\}\)/);
  assert.doesNotMatch(entry,/location\.reload|window\.open\(|clipboard|mediaDevices/);
 });
-test('owner tools live only in the private window, keep a visible toolbar, and host guard cross-panel revoke',()=>{
+test('quiet live toolbar preserves background recovery and the worker owner revoke guard',()=>{
  const scene=file('shared/live-office-scene.ts'),css=file('shared/styles.css'),worker=file('src/worker.ts');
- assert.match(scene,/this\.owner\?\.privateConsole\(this\.locale,this\.privateConsole\)/);
- assert.match(scene,/setActive\(!document\.hidden\)/);
- assert.doesNotMatch(scene,/document\.hidden&&this\.dialog\.open\)this\.mask\(\)/);
- assert.match(css,/\.bw-live-scene-controls\{z-index:6;[^\n]*opacity:1/);
- assert.match(worker,/this\.capturePanelId!==null&&ctx\.panel\.id!==this\.capturePanelId/);
- for(const name of ['panel','editor'])assert.match(file(name+'/main.ts'),/capture:ownerCapture,privateConsole:\(locale,anchor\)=>liveConsole\.open\(locale,anchor,false\)/);
+ assert.match(scene,/new QuietLiveToolbar\(this.dialog,owner.toolbar\)/);
+ assert.match(scene,/setActive\(!document.hidden\)/);
+ assert.doesNotMatch(scene,/document.hidden&&this.dialog.open\)this.mask\(\)/);
+ assert.match(css,/\.bw-live-quiet-toolbar\{position:absolute;[^\n]*transform:translateY\(calc\(-100%/);
+ assert.match(worker,/this.capturePanelId!==null&&ctx.panel.id!==this.capturePanelId/);
+ for(const name of ['panel','editor'])assert.match(file(name+'/main.ts'),/document.body,\{toolbar,closeMenu:\(\)=>captureMenu.close\(\)\}/);
 });

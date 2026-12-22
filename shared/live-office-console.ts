@@ -1,3 +1,5 @@
+import {LIVE_CAPTURE_MENU_COPY} from './i18n-live-capture-menu.ts';
+import type {CaptureVisualControls} from './live-visual-controls.ts';
 import {isSafeLiveReply,LIVE_REPLY_MAX,liveReplyLength} from './live-reply-policy.ts';
 import type {CompanionPreview} from '../src/live-companion-preview.ts';
 import {LiveCaptureControls,type CaptureControlsApi} from './live-capture-controls.ts';
@@ -36,7 +38,7 @@ export class OfficeLiveConsole{
   constructor(
     mount:HTMLElement,
     private readonly production=new LiveRoomControl(),
-    private readonly options:{voiceAvailable?:boolean;read?:(signal:AbortSignal)=>Promise<unknown>;capture?:CaptureControlsApi;captureView?:LiveCaptureControls;companion?:()=>Promise<CompanionPreview|null>;manual?:CompanionManualApi;onRehearsalCue?:(kind:LiveDraft['kind']|null)=>void}={},
+    private readonly options:{voiceAvailable?:boolean;read?:(signal:AbortSignal)=>Promise<unknown>;capture?:CaptureControlsApi;captureView?:LiveCaptureControls;rehearsalVisual?:CaptureVisualControls|null;companion?:()=>Promise<CompanionPreview|null>;manual?:CompanionManualApi;onRehearsalCue?:(kind:LiveDraft['kind']|null)=>void}={},
   ){
     this.current=this.production;
     this.output=options.captureView??(options.capture?new LiveCaptureControls(options.capture):null);
@@ -84,6 +86,7 @@ export class OfficeLiveConsole{
   private clear(){
     this.generation++;this.room.close();this.voice=false;
     if(this.testing)this.manual?.close();
+    this.options.rehearsalVisual?.hide();
     if(this.testing)this.options.onRehearsalCue?.(null);
     this.testing=false;this.companion=null;this.previewQueried=false;this.previewPending=false;this.current=this.production;this.reviews=[];this.lastApproved=null;if(this.includeCapture)this.output?.close(true);
     this.reading?.abort();this.reading=null;if(this.timer)clearTimeout(this.timer);this.timer=null;
@@ -95,7 +98,7 @@ export class OfficeLiveConsole{
   dispose(){this.close();document.removeEventListener('visibilitychange',this.visibility);window.removeEventListener('pagehide',this.leave);this.dialog.remove();}
   private changeTesting(active:boolean){
     this.generation++;this.room.close();this.status=null;this.voice=false;
-    if(this.testing&&!active)this.manual?.close();
+    if(this.testing&&!active){this.manual?.close();this.options.rehearsalVisual?.hide();}
     this.reading?.abort();this.reading=null;if(this.timer)clearTimeout(this.timer);this.timer=null;
     if(this.testing&&!active)this.options.onRehearsalCue?.(null);
     this.testing=active;this.companion=null;this.previewQueried=false;this.previewPending=false;this.reviews=[];this.lastApproved=null;
@@ -168,19 +171,26 @@ export class OfficeLiveConsole{
     return details;
   }
   private render(){
-    const s=LIVE_COPY[this.locale],q=LIVE_REVIEW_COPY[this.locale];
+    const s=LIVE_COPY[this.locale],q=LIVE_REVIEW_COPY[this.locale],menu=LIVE_CAPTURE_MENU_COPY[this.locale];
     this.dialog.setAttribute('aria-labelledby','bw-live-console-title');
     const layout=node('section');
-    const header=node('header');const title=node('h2',s.controls);title.id='bw-live-console-title';
+    const header=node('header');const title=node('h2',menu.privateTitle);title.id='bw-live-console-title';
     header.append(title,button(s.close,()=>this.close()));
-    const caution=node('p',s.captureNote);caution.className='bw-live-capture-note';
-    const state=node('p',this.room.mode==='fixture'?s.fixture:this.room.mode==='offline'?s.offline:undefined);
+    const state=node('p',this.room.mode==='fixture'?menu.test:this.room.mode==='offline'?menu.offline:undefined);
     state.className='bw-live-connection-msg';
-    layout.append(header,caution,state);
+    layout.append(header,state);
     if(this.output&&this.includeCapture){this.output.compact(false);this.output.setLocale(this.locale);layout.append(this.output.root);}
     // Preview is explicit and separate. It never pulls, logs or transmits real viewer data.
     layout.append(button(this.testing?q.stop:q.enable,()=>this.changeTesting(!this.testing)));
     if(this.testing){
+      if(this.options.rehearsalVisual){
+        const details=node('details');
+        details.append(node('summary',LIVE_CAPTURE_MENU_COPY[this.locale].test));
+        details.append(this.options.rehearsalVisual.root);
+        const visual=this.options.rehearsalVisual;visual.hide();
+        details.addEventListener('toggle',()=>{if(details.open)visual.show(this.locale);else visual.hide();});
+        layout.append(details);
+      }
       if(this.options.companion){
         const c=COMPANION_PREVIEW_COPY[this.locale],read=node('button',c.button);
         read.type='button';read.dataset.companionPreview='1';read.disabled=this.previewPending;

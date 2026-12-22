@@ -1,3 +1,4 @@
+import {LIVE_CAPTURE_MENU_COPY} from './i18n-live-capture-menu.ts';
 import {LIVE_COPY} from './i18n-live-office.ts';
 import {
   type AtmosphereMode,
@@ -211,10 +212,12 @@ export function createToolbarChrome(
   const liveSceneBtn=el('button',{type:'button',className:'bw-live-toolbar-btn',
     tooltip:LIVE_COPY[initialLocale].tip,onClick:()=>handlers.onLiveScene?.()},LIVE_COPY[initialLocale].live) as HTMLButtonElement;
   const liveConsoleBtn=el('button',{type:'button',className:iconBtnClass+' bw-live-console-btn',
-    tooltip:LIVE_COPY[initialLocale].controlsTip,ariaLabel:LIVE_COPY[initialLocale].controls,
+    tooltip:LIVE_CAPTURE_MENU_COPY[initialLocale].title,ariaLabel:LIVE_CAPTURE_MENU_COPY[initialLocale].title,
     onClick:()=>handlers.onLiveConsole?.()},svgIcon('bar-chart')) as HTMLButtonElement;
   liveSceneBtn.hidden=!handlers.onLiveScene;
   liveConsoleBtn.hidden=!handlers.onLiveConsole;
+  liveConsoleBtn.setAttribute('aria-expanded','false');
+  liveConsoleBtn.setAttribute('aria-controls','bw-office-capture-menu');
 
   const atmoBtn = el(
     'button',
@@ -619,8 +622,8 @@ export function syncToolbarChrome(chrome: ToolbarChrome, st: ToolbarSyncState): 
   const live=LIVE_COPY[st.locale];
   chrome.liveSceneBtn.textContent=live.live;
   setTooltip(chrome.liveSceneBtn,live.tip);
-  chrome.liveConsoleBtn.setAttribute('aria-label',live.controls);
-  setTooltip(chrome.liveConsoleBtn,live.controlsTip);
+  chrome.liveConsoleBtn.setAttribute('aria-label',LIVE_CAPTURE_MENU_COPY[st.locale].title);
+  setTooltip(chrome.liveConsoleBtn,LIVE_CAPTURE_MENU_COPY[st.locale].title);
 
   setButtonContent(
     chrome.atmoBtn,

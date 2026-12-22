@@ -1,4 +1,4 @@
-import {LiveCaptureControls} from '../shared/live-capture-controls.ts';
+import {LiveCaptureMenu} from '../shared/live-capture-menu.ts';
 import {QqMusicPanelPoll} from '../shared/qq-music.ts';
 import {OfficeLiveConsole} from '../shared/live-office-console.ts';
 import {OfficeLiveSceneOverlay} from '../shared/live-office-scene.ts';
@@ -330,10 +330,11 @@ const toolbarChrome = createToolbarChrome('panel', initialLocale, {
   onToggleBroadcast: () => void toggleBroadcastMode().catch(() => {}),
   onLiveScene: () => {
     liveConsole.close();
+    captureMenu.close();
     liveScene.open(currentLocale(),toolbarChrome.liveSceneBtn);
   },
   onLiveConsole: () => {
-    if(!liveScene.dialog.open)liveConsole.open(currentLocale(),toolbarChrome.liveConsoleBtn);
+    captureMenu.toggle(currentLocale(),toolbarChrome.liveConsoleBtn);
   },
   onCycleAtmosphere: () => void cycleAtmosphere().catch(() => {}),
   onCycleWeather: () => void cycleWeather().catch(() => {}),
@@ -381,16 +382,16 @@ const toolbarChrome = createToolbarChrome('panel', initialLocale, {
 const toolbar = toolbarChrome.root;
 const refreshBtn = toolbarChrome.refreshBtn;
 let companionFestivePaused=false;
-const ownerCapture=new LiveCaptureControls({
+const captureMenu=new LiveCaptureMenu({
   status:()=>orca.plugin.request('botWorld.captureOutputStatus'),
   visual:input=>orca.plugin.request('botWorld.captureVisual',input),
   start:rehearsal=>orca.plugin.request('botWorld.captureOutputStart',{rehearsal}),
   stop:()=>orca.plugin.request('botWorld.captureOutputStop'),
-});
+},(locale,anchor)=>liveConsole.open(locale,anchor,false),open=>liveScene.setCaptureMenuOpen(open));
 const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),scene:projectOfficeForLive(state.payload.snapshot,{
   theme:state.payload.activeTheme,atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
   festivePaused:companionFestivePaused,
-})}),document.body,{capture:ownerCapture,privateConsole:(locale,anchor)=>liveConsole.open(locale,anchor,false)});
+})}),document.body,{toolbar,closeMenu:()=>captureMenu.close()});
 const liveConsole=new OfficeLiveConsole(document.body,new LiveRoomControl(),{
   companion:async()=>{
     const result=await orca.plugin.request('botWorld.companionPreview');
@@ -400,7 +401,7 @@ const liveConsole=new OfficeLiveConsole(document.body,new LiveRoomControl(),{
     return result;
   },
   manual:input=>orca.plugin.request('botWorld.companionTestAction',input),
-  captureView:ownerCapture,
+  rehearsalVisual:captureMenu.visualTools,
   onRehearsalCue:(kind)=>void orca.plugin.request('botWorld.captureRehearsalCue',{kind}).catch(()=>{}),
 });
 
@@ -2492,6 +2493,7 @@ function toggleFollowCam(): void {
 let lastChromeLocale: UiLocale | null = null;
 
 function syncChromeLocale(locale: UiLocale): void {
+  captureMenu.setLocale(locale);
   const s = tStrings(locale);
   const snap = currentDisplayedSnapshot();
   const botCount = Object.keys(snap.bots).length;
@@ -3826,6 +3828,7 @@ function cleanup(): void {
   soundscape.dispose();
   tooltipController.dispose();
   liveScene.dispose();
+  captureMenu.dispose();
   liveConsole.dispose();
   broadcastBar.dispose();
   petRenderer.dispose();

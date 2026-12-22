@@ -2,6 +2,10 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.6.2 — 本地候选 · Local candidate · 로컬 후보
+
+- 移除常驻新增主人栏，直播操作窗默认收起原工具栏，顶部悬停、键盘或触摸可叫出。五项采集动作集中在小菜单，私有控台仅手动打开。 / Removes the added owner bar. The original toolbar reveals on demand, with five capture actions and a private console that opens only on request. / 추가 제어 막대를 제거하고 기존 도구 모음을 필요할 때 표시합니다. 캡처 메뉴는 다섯 항목만 제공하며 비공개 제어판은 수동으로 엽니다.
+
 ## 1.6.1 — 本地热切换候选 · Local visual rehearsal candidate · 시각 전환 리허설 후보
 
 - 隔离试播可在同一画布预载两张内置装饰，经二次人工确认切换；坏素材不覆盖，支持回退和限频。正式直播关闭。 / Two bundled accents preload offscreen and switch on the same canvas after a second confirmation, with failure retention, rollback and rate limits. Disabled in live mode. / 내장 장식 두 가지를 화면 밖에서 준비하고 두 번째 확인 후 같은 캔버스에서 전환합니다. 오류 시 기존 화면을 유지하며 되돌리기와 빈도 제한을 지원합니다. 실제 방송에서는 비활성화됩니다.

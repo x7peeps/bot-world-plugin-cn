@@ -22,6 +22,7 @@ const checkedUrl=(v:unknown)=>{
 };
 /** Only mounted in the private control panel. Never navigates, launches a window or starts a stream. */
 export class LiveCaptureControls{
+  static privateLink(url:unknown){return checkedUrl(url);}
   readonly root=q('section');
   private locale:UiLocale='zh-CN';
   private epoch=0;

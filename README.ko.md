@@ -4,7 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.6.1](https://img.shields.io/badge/version-1.6.1-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.6.2](https://img.shields.io/badge/version-1.6.2-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.6.2 로컬 후보**: 방송 창에는 기존 도구 모음을 필요할 때만 표시하며 캡처 메뉴에는 다섯 항목만 둡니다. 비공개 제어판은 직접 열어야 합니다. [사용 및 검토 안내](docs/live-office-quiet-controls.md)를 확인하세요.
 
 **1.6.1 로컬 후보**: 내장 장식을 미리 불러온 뒤 두 번씩 확인하면 같은 캡처 창 안에서 전환합니다. 문제가 생기면 기존 화면을 유지하며 수동으로 돌아갈 수 있습니다. 격리 리허설 전용이며 방송 중 플러그인 업데이트는 지원하지 않습니다. [리허설 안내](docs/live-office-hot-reload-plan.md)를 참고하세요.
 
