@@ -1,6 +1,6 @@
 # 可选本机联动 / Optional local integrations / 선택형 로컬 연동
 
-Nothing is linked on install. Integration switches are off and addresses are empty. No data is migrated from an older operator setup, and the plugin does not search for credentials, media, files, applications or ports.
+Nothing is linked on install. QQ Music, TokenTracker, office reactions/danmu and the local companion have separate switches and explicit addresses, all off and blank initially. Enabling one never enables or migrates another. No data is migrated from an older operator setup, and the plugin does not search for credentials, media, files, applications or ports.
 
 ## Local test companion · 本机直播伴随服务
 
@@ -14,11 +14,11 @@ Nothing is linked on install. Integration switches are off and addresses are emp
 
 ## QQ Music · QQ 音乐 · QQ 뮤직
 
-Enter your own HTTP `http://127.0.0.1:PORT/nowplaying` endpoint and enable the QQ bridge in Orca settings. The bridge must return at most 4 KiB of UTF-8 JSON. Bot World sends only a GET about every two seconds while displayed; no auth header, discovery, redirects or playback commands. It shows a validated title and artist, plus one optional current lyric line (40 characters maximum), and drops old data on pause, disconnect, switch or after ten seconds without a fresh timestamp. If you enable this bridge and start capture, its text can appear in the capture window; confirm your permissions before showing it publicly. Turn the bridge off to omit those details from all views.
+In **Orca → Settings → Plugins → Bot World**, turn on **Read-only QQ Music bridge** and enter your own HTTP `http://127.0.0.1:PORT/nowplaying` endpoint. Leaving it disabled or blank shows the private setup hint without a request. An invalid address or a failed configured bridge is offline; a fresh explicit pause or a non-running player is not a bridge failure. Hover, focus or tap the help icon by the turntable. Capture normalizes the private configuration and connection states to neutral idle, without the help, address or settings. The bridge must return at most 4 KiB of UTF-8 JSON. Bot World sends only a GET about every two seconds while displayed; no auth header, discovery, redirects or playback commands. It shows a validated title and artist, plus one optional current lyric line (40 characters maximum), and drops old data on pause, disconnect, switch or after ten seconds without a fresh timestamp. If you enable this bridge and start capture, its text can appear in the capture window; confirm your permissions before showing it publicly. Turn the bridge off to omit those details from all views.
 
 Schema: `{ "ok": true, "source": "ax", "playing": true, "updatedAt": "<ISO-8601 with timezone>", "title": "<current track>", "artist": "<artist or empty>", "lyricsCurrentLine": null, "reason": null }`. Use `playing:false` and `reason:"qqmusic_paused"` for pause, or `reason:"qqmusic_not_running"` for exit. An absent/invalid lyric stays absent. The plugin neither starts nor controls QQ, nor reads music or uploads text.
 
-中文：只使用你提供的只读环回桥接。需要在直播画面显示歌名或单行歌词时才启用，暂停/离开即清掉旧词。한국어: 읽기 전용 브리지 주소를 직접 제공한 경우에만 곡과 가사를 표시하며, 일시 정지나 연결 해제 시 이전 내용을 지웁니다.
+中文：只使用你提供的只读环回桥接。需要在直播画面显示歌名或单行歌词时才启用，暂停/离开即清掉旧词。한국어: 읽기 전용 브리지 주소를 직접 제공한 경우에만 곡과 가사를 표시하며, 일시 정지나 연결 해제 시 이전 내용을 지웁니다. 가이드와 연결 상태는 개인 화면에만 표시되고 캡처에는 들어가지 않습니다.
 
 ## Optional TokenTracker usage board
 

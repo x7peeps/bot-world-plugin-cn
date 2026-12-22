@@ -30,12 +30,12 @@ test('paused is distinct; stopping, stale, bridge loss and switches never retain
  assert.deepEqual(parseQqMusic(song,clock+QQ_MUSIC_TTL,source),{state:'offline'});
  const switched=parseQqMusic({...song,title:'合成晚风',lyricsCurrentLine:undefined,updatedAt:new Date(clock+2000).toISOString()},clock+2000,source);
  assert.deepEqual(switched,{state:'playing',title:'合成晚风',artist:'合成乐队',line:null,lineAt:null,until:clock+2000+QQ_MUSIC_TTL,fixture:false});
- assert.equal(qqMusicLook({state:'offline'},'zh-CN',clock,false).title,'未检测到 QQ 音乐');
+ assert.equal(qqMusicLook({state:'offline'},'zh-CN',clock,false).title,'音乐桥离线');
 });
 test('QQ capture strips test music from a non-rehearsal surface and rejects extra private payloads',()=>{
  const fake=parseQqMusic(song,clock,source,true);
  const body={scene:{theme:'startup_office'},rehearsal:true,qqMusic:{...fake,token:'SECRET-A',fullLrc:'SECRET-B'}};
- assert.equal(safeCaptureState(body,clock,false).qqMusic?.state,'offline');
+ assert.equal(safeCaptureState(body,clock,false).qqMusic?.state,'idle');
  const approved=safeCaptureState(body,clock,true);
  assert.equal(approved.qqMusic?.state,'playing');
  for(const denied of ['SECRET','/Users','PRIVATE_USER','positionSec','album'])assert.ok(!JSON.stringify(approved).includes(denied));
@@ -101,4 +101,26 @@ test('a previous line has a single bounded exit trail and never survives a song 
  }
  const max=parseQqMusic({...song,lyricsCurrentLine:'词'.repeat(40)},clock,source);
  assert.equal((max as {line:string|null}).line?.length,40);
+});
+
+test('owner sees unconfigured, offline, idle, pause and playing without exposing a setup hint on capture',async()=>{
+ const {qqMusicHint,publicQqMusic}=await import('../shared/qq-music.ts');
+ for(const locale of ['zh-CN','en','ko'] as const){
+  const missing=qqMusicLook({state:'unconfigured'},locale,clock,false);
+  const lost=qqMusicLook({state:'offline'},locale,clock,false);
+  const resting=qqMusicLook({state:'idle'},locale,clock,false);
+  assert.notEqual(missing.title,lost.title);assert.notEqual(lost.title,resting.title);
+  assert.ok(qqMusicHint({state:'unconfigured'},locale,clock)?.detail.includes('Bot World'));
+  assert.ok(qqMusicHint({state:'offline'},locale,clock)?.detail);
+  assert.equal(qqMusicHint({state:'paused'},locale,clock),null);
+  assert.equal(qqMusicHint(parseQqMusic(song,clock,source),locale,clock),null);
+  const failure=publicQqMusic({state:'unconfigured',address:'DO_NOT_SHOW'},clock);
+  assert.deepEqual(failure,{state:'idle'});
+  assert.equal(qqMusicLook({state:'unconfigured'},locale,clock,false,'capture').title,resting.title);
+ }
+ assert.deepEqual(parseQqMusic({...song,ok:true,playing:false,reason:'qqmusic_not_running'},clock,source),{state:'idle'});
+ assert.deepEqual(parseQqMusic({...song,ok:false,playing:false,reason:'qqmusic_not_running'},clock,source),{state:'idle'});
+ assert.deepEqual(parseQqMusic({...song,ok:false,playing:false,reason:'permission_denied'},clock,source),{state:'offline'});
+ assert.equal(safeCaptureState({qqMusic:{state:'offline',note:'SECRET-A'}},clock).qqMusic?.state,'idle');
+ assert.equal(safeCaptureState({qqMusic:parseQqMusic(song,clock,source)},clock).qqMusic?.state,'playing');
 });

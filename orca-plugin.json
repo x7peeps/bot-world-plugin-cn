@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.6.5",
-  "description": "像素办公室展示 Orca 同事、工作屏、活动与节日。1.6.5 改进独立采集被遮挡时的更新，并加上可选的只读本机办公室互动。所有本机桥接默认关闭；互动不发弹幕、不执行指令。支持中文、英语和韩语。 / A pixel office for Orca with animated desks, activities and holidays. Version 1.6.5 adds optional offline-first visual reactions and more resilient separate capture scheduling. Local bridges are off by default. It never sends chat or executes instructions from reactions. English, Simplified Chinese and Korean. / 작업과 휴식, 기념일을 담은 Orca 픽셀 사무실입니다. 1.6.5에서 선택형 읽기 전용 반응을 추가하고 별도 캡처가 가려져도 갱신을 유지합니다. 브리지는 기본으로 꺼지며 채팅을 보내거나 명령을 실행하지 않습니다. 영어, 중국어 간체, 한국어를 지원합니다.",
+  "version": "1.6.6",
+  "description": "像素办公室展示 Orca 同事、工作屏、活动与节日。1.6.6 区分 QQ 音乐桥未配置、离线、待机、暂停和播放。只有本机操作界面会显示设置提示；独立采集保持干净。所有本机桥接默认关闭。支持中文、英语和韩语。 / A pixel office for Orca, animated desks, activities and holidays. 1.6.6 gives QQ Music separate setup, offline, idle, paused and playing states. Setup help stays private; capture stays clean. Local bridges are off by default. English, Simplified Chinese and Korean. / Orca 동료의 일과 휴식, 기념일을 담은 픽셀 사무실입니다. 1.6.6은 QQ 뮤직의 설정 및 연결, 대기, 일시 정지와 재생을 구분합니다. 설정 도움말은 조작 창에만 표시되며 브리지는 기본 꺼짐입니다. 영어, 중국어 간체, 한국어를 지원합니다.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",
@@ -194,7 +194,7 @@
         "title": "启用 QQ 音乐只读桥接 / Enable read-only QQ Music bridge / QQ 뮤직 읽기 전용 브리지 켜기",
         "type": "boolean",
         "default": false,
-        "description": "默认关闭。不读取文件，不控制播放。 / Off by default. No file access or playback controls. / 기본 꺼짐입니다. 파일을 읽거나 재생을 제어하지 않습니다."
+        "description": "默认关闭。启用并填写本机环回地址才会读取；不会读取文件、启动或控制播放。 / Off by default. Reads only after opt-in and an explicit local URL; no file access, app launch or playback controls. / 기본 꺼짐입니다. 로컬 주소를 직접 설정하고 켠 뒤에만 읽습니다. 파일과 앱 실행, 재생은 제어하지 않습니다."
       },
       {
         "key": "qqMusicBridgeUrl",

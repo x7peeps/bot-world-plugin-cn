@@ -83,7 +83,7 @@ function unavailable(){
     // Keep the room quietly alive, but never imply work is still running after loss.
     const {reaction:_stale,...clean}=old.scene;
     const scene=now-lastSeen<12_000?clean:idleOfflineScene(clean);
-    paint({...old,scene,feed:'retrying',cue:null,qqMusic:{state:'offline'}});
+    paint({...old,scene,feed:'retrying',cue:null,qqMusic:{state:'idle'}});
   }else paint(safeCaptureState(null,now));
 }
 async function poll(){

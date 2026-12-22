@@ -49,7 +49,7 @@ test('default installs make zero integration I/O, even if stale or prefilled add
    const c=service.companion;c.manual.arm('private-panel');
    assert.equal((await c.preview.read(c.signal)).status,'blocked');
    assert.equal((await c.manual.prepare('private-panel',{kind:'reply',text:'Hello'},c.signal)).status,'invalid');
-   assert.deepEqual(service.music(),{state:'offline'});
+   assert.deepEqual(service.music(),{state:'unconfigured'});
  }
  await turn();assert.deepEqual(records,[]);assert.deepEqual(secretReads,[]);
 });
@@ -66,7 +66,7 @@ test('enabled services are distinct: encrypted plugin-only secret for the single
  assert.equal(records.at(-1)?.headers.has('x-local-token'),false);
  const before=records.length;
  service.configure({localCompanionUrl:companion,qqMusicBridgeUrl:qq});
- assert.ok(c.signal.aborted);assert.deepEqual(service.music(),{state:'offline'});
+ assert.ok(c.signal.aborted);assert.deepEqual(service.music(),{state:'unconfigured'});
  assert.equal((await service.companion.preview.read(signal())).status,'blocked');
  await turn();assert.equal(records.length,before);
 });
@@ -132,4 +132,19 @@ test('real loopback smoke: an unconfigured installation emits no traffic; the tw
   server.closeAllConnections();
   await new Promise<void>(done=>server.close(()=>done()));
  }
+});
+
+test('an absent bridge and an invalid configured address differ privately without either making a request',async()=>{
+ let calls=0;
+ const s=new ConfiguredLocalServices({host:{has:()=>false},secrets:{get:async()=>null},grantedCapabilities:[]} as never,
+  async()=>{calls++;return new Response(null,{status:503});});
+ assert.deepEqual(s.music(),{state:'unconfigured'});
+ s.configure({qqMusicBridgeEnabled:true,qqMusicBridgeUrl:''});
+ assert.deepEqual(s.music(),{state:'unconfigured'});
+ s.configure({qqMusicBridgeEnabled:true,qqMusicBridgeUrl:'https://example.invalid/nowplaying'});
+ assert.deepEqual(s.music(),{state:'offline'});
+ await turn();assert.equal(calls,0);
+ s.configure({qqMusicBridgeEnabled:false,qqMusicBridgeUrl:'http://127.0.0.1:29637/nowplaying'});
+ assert.deepEqual(s.music(),{state:'unconfigured'});
+ await turn();assert.equal(calls,0);s.dispose();
 });

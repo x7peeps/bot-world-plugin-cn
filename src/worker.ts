@@ -1,3 +1,4 @@
+import {publicQqMusic} from '../shared/qq-music.ts';
 import {LocalReactionChannel,readLocalReactionCommand} from './local-reaction-channel.ts';
 import {TokenUsageBridge} from './token-usage-bridge.ts';
 import {TOKEN_BOARD_DEFAULT,TOKEN_BOARD_STORE,exactTokenBoard,tokenBoardPoint,type TokenBoardDisplay} from '../shared/token-board.ts';
@@ -1864,7 +1865,7 @@ export class BotWorldWorkerController {
   }
 
   private currentLiveProjection(){
-    return {locale:this.currentLocale(),qqMusic:this.integrations.music(),scene:projectOfficeForLive(this.session.snapshot,{
+    return {locale:this.currentLocale(),qqMusic:publicQqMusic(this.integrations.music(),this.nowMs()),scene:projectOfficeForLive(this.session.snapshot,{
       theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
       festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
       owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard:this.currentTokenBoard(),reaction:this.currentReaction(),

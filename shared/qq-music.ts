@@ -11,10 +11,12 @@ const FUTURE_CLOCK=1000, LINE_VISIBLE=3250, TRAIL_MS=2350, LINE_HISTORY=7*24*60*
 const isoStamp=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/u;
 type LyricTrail=Readonly<{text:string;at:number;opacity:number;rise:number}>;
 export type QqMusicDisplay=
-  | Readonly<{state:'offline'|'idle'|'paused'}>
+  | Readonly<{state:'offline'|'idle'|'paused'|'unconfigured'}>
   | Readonly<{state:'playing';title:string;artist:string;line:string|null;lineAt:number|null;until:number;fixture:boolean;trail?:LyricTrail}>;
+export type QqMusicCaptureDisplay=Readonly<{state:'idle'}>|Extract<QqMusicDisplay,{state:'playing'}>;
+const unconfigured=Object.freeze({state:'unconfigured'} as const);
 const offline:QqMusicDisplay=Object.freeze({state:'offline'});
-const idle:QqMusicDisplay=Object.freeze({state:'idle'});
+const idle=Object.freeze({state:'idle'} as const);
 const paused:QqMusicDisplay=Object.freeze({state:'paused'});
 const row=(v:unknown):Record<string,unknown>|null=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
 const field=(v:unknown,max:number)=>{const t=recordText(v,max);return isSafeLiveReply(t,max)?t:'';};
@@ -25,14 +27,15 @@ export function parseQqMusic(raw:unknown,now:number,expectedSource:string,fixtur
   const x=row(raw);
   if(!x||x.source!==expectedSource||typeof x.updatedAt!=='string'||!isoStamp.test(x.updatedAt))return offline;
   const stamp=Date.parse(x.updatedAt);
-  if(!Number.isSafeInteger(stamp)||stamp>now+FUTURE_CLOCK||stamp<=now-QQ_MUSIC_TTL||x.ok!==true||typeof x.playing!=='boolean')return offline;
+  if(!Number.isSafeInteger(stamp)||stamp>now+FUTURE_CLOCK||stamp<=now-QQ_MUSIC_TTL||typeof x.playing!=='boolean')return offline;
   if(!x.playing){
+    if(x.reason==='qqmusic_not_running'&&(x.ok===true||x.ok===false))return idle;
+    if(x.ok!==true)return offline;
     if(x.reason==='qqmusic_paused')return paused;
-    if(x.reason==='qqmusic_not_running')return offline;
     if(x.reason!==null&&x.reason!=='qqmusic_idle'&&x.reason!=='qqmusic_stopped')return offline;
     return idle;
   }
-  if(x.reason!==null)return offline;
+  if(x.ok!==true||x.reason!==null)return offline;
   const title=field(x.title,48);
   if(!title)return offline;
   const line=field(x.lyricsCurrentLine,QQ_LYRIC_MAX)||null;
@@ -45,6 +48,7 @@ export function parseQqMusic(raw:unknown,now:number,expectedSource:string,fixtur
 export function safeQqMusic(raw:unknown,now:number,allowFixture=false):QqMusicDisplay{
   const x=row(raw);
   if(!x)return offline;
+  if(x.state==='unconfigured')return unconfigured;
   if(x.state==='idle')return idle;
   if(x.state==='paused')return paused;
   if(x.state!=='playing'||typeof x.until!=='number'||!Number.isSafeInteger(x.until)||x.until<=now||
@@ -70,9 +74,20 @@ function plume(lineAt:number,now:number,reduced:boolean){
   const progress=age/LINE_VISIBLE;
   return {progress,opacity:Math.min(1,age/270,(LINE_VISIBLE-age)/950),rise:22*(1-Math.pow(1-progress,1.35))};
 }
-export function qqMusicLook(raw:unknown,locale:UiLocale,now:number,reduced:boolean):RecordPresentation{
+/** The published canvas gets one neutral idle state. Configuration and
+ * failed connection diagnostics belong only to the private office. */
+export function publicQqMusic(raw:unknown,now:number,allowFixture=false):QqMusicCaptureDisplay{
+  const v=safeQqMusic(raw,now,allowFixture);
+  return v.state==='playing'?v:idle;
+}
+export function qqMusicHint(raw:unknown,locale:UiLocale,now:number){
   const q=QQ_MUSIC_COPY[locale],r=safeQqMusic(raw,now,true);
-  if(!('title' in r))return {brand:q.brand,title:r.state==='paused'?q.paused:r.state==='idle'?q.idle:q.offline,
+  return r.state==='unconfigured'?{label:q.brand+' · '+q.unconfigured,detail:q.setupTip}:
+    r.state==='offline'?{label:q.brand+' · '+q.offline,detail:q.offlineTip}:null;
+}
+export function qqMusicLook(raw:unknown,locale:UiLocale,now:number,reduced:boolean,surface:'office'|'capture'='office'):RecordPresentation{
+  const q=QQ_MUSIC_COPY[locale],r=surface==='capture'?publicQqMusic(raw,now,true):safeQqMusic(raw,now,true);
+  if(!('title' in r))return {brand:q.brand,title:r.state==='paused'?q.paused:r.state==='idle'?q.idle:r.state==='unconfigured'?q.unconfigured:q.offline,
     notice:null,rehearsal:false,spinning:false,cue:null};
   const phase=r.line&&r.lineAt!==null?plume(r.lineAt,now,reduced):null;
   const old=!reduced?r.trail:undefined;

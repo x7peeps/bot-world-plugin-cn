@@ -14,11 +14,14 @@ export class ConfiguredLocalServices{
   private preview=new CompanionPreviewReader(null,noSecret);
   private manual=new CompanionManualWriter(null,noSecret);
   private qq=new QqMusicMirror();
+  private qqMissingConfiguration=true;
   constructor(private readonly host:Host,private readonly transport:Fetch=fetch){}
   get companion(){return {preview:this.preview,manual:this.manual,signal:this.requests.signal};}
-  music(){return this.qq.snapshot();}
+  music(){return this.qqMissingConfiguration?({state:'unconfigured'} as const):this.qq.snapshot();}
   configure(raw:unknown){
     const next=localIntegrationSettings(raw),old=this.config;this.config=next;
+    const q=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw as Record<string,unknown>:null;
+    this.qqMissingConfiguration=q?.qqMusicBridgeEnabled!==true||typeof q.qqMusicBridgeUrl!=='string'||!q.qqMusicBridgeUrl.trim();
     if(next.companion!==old.companion)this.resetCompanion();
     if(next.qq!==old.qq){
       this.qq.reset();
@@ -43,5 +46,5 @@ export class ConfiguredLocalServices{
     this.preview=new CompanionPreviewReader(ownAccess?endpoint:null,credential,this.transport);
     this.manual=new CompanionManualWriter(ownAccess?endpoint:null,credential,this.transport);
   }
-  dispose(){this.config=localIntegrationSettings(null);this.resetCompanion();this.qq.reset();this.qq=new QqMusicMirror();}
+  dispose(){this.config=localIntegrationSettings(null);this.resetCompanion();this.qq.reset();this.qq=new QqMusicMirror();this.qqMissingConfiguration=true;}
 }

@@ -1,3 +1,4 @@
+import {QqRecordStatusHint} from './qq-record-status-hint.ts';
 import {OfficeFrameClock,OFFICE_TAB_FALLBACK_MS,CAPTURE_FALLBACK_MS,shouldKeepOfficeRendering} from './office-frame-clock.ts';
 import {paintLocalReaction} from './local-reaction-paint.ts';
 import {safeLocalReaction,type LocalReaction} from './local-reaction-policy.ts';
@@ -7,9 +8,9 @@ import {TOKEN_BOARD_COPY} from './i18n-token-board.ts';
 import {sampleLiveOwnerWalk} from './live-owner-pose.ts';
 import {paintOwnerSofaRest} from './owner-sofa-paint.ts';
 import {OfficeRenderRecovery,type OfficeFault} from './office-render-recovery.ts';
-import {qqMusicLook,safeQqMusic,type QqMusicDisplay} from './qq-music.ts';
+import {qqMusicHint,qqMusicLook,safeQqMusic,type QqMusicDisplay} from './qq-music.ts';
 import type {CaptureVisualLayer} from './live-visual-contract.ts';
-import {isRecordPlayerPoint,recordGesture} from './record-player.ts';
+import {isRecordPlayerPoint,recordGesture,RECORD_POSITION} from './record-player.ts';
 import {paintRecordPlayer} from './record-player-paint.ts';
 import {placeDeliverablePin,type DeliverableAnchor} from './deliverables-view.ts';
 import { HOLIDAY_ART, type HolidayTheme } from './holiday-art.ts';
@@ -362,7 +363,8 @@ export class StageRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly captureOutput?:Readonly<{width:number;height:number;frameMs:number}>;
   private captureVisual:CaptureVisualLayer|null=null;
-  private qqMusic:QqMusicDisplay={state:'offline'};
+  private qqMusic:QqMusicDisplay={state:'unconfigured'};
+  private readonly qqStatusHelp:QqRecordStatusHint|null;
   private ctx: CanvasRenderingContext2D|null;
   private readonly recovery:OfficeRenderRecovery;
   private backdropWait:ReturnType<typeof setTimeout>|null=null;
@@ -448,6 +450,7 @@ export class StageRenderer {
       liveOnlyControls?:boolean;
       keepAnimatingWhenHidden?:boolean;
       backgroundOffice?:boolean;
+      qqStatusHelp?:boolean;
       readOnlyDisplay?:boolean;
       onSelectBot: (botId: string) => void;
       onHoverBot?: (botId: string | null) => void;
@@ -463,6 +466,7 @@ export class StageRenderer {
   ) {
     this.canvas = canvas;
     this.captureOutput=options.captureOutput;
+    this.qqStatusHelp=options.qqStatusHelp&&!options.readOnlyDisplay&&!options.captureOutput?new QqRecordStatusHint(canvas):null;
     this.keepOfficeLive=shouldKeepOfficeRendering(!!options.captureOutput,options.keepAnimatingWhenHidden===true);
     this.pageVisible=this.keepOfficeLive||this.pageVisible;
     this.supportsBackgroundOffice=options.backgroundOffice===true;
@@ -604,7 +608,7 @@ export class StageRenderer {
 
   private readonly handleVisibilityChange = (): void => {
     if (typeof document !== 'undefined') {
-      if(document.hidden)this.abortGesture();
+      if(document.hidden){this.abortGesture();this.qqStatusHelp?.hide();}
       this.setPageVisible(!document.hidden);
     }
   };
@@ -613,6 +617,7 @@ export class StageRenderer {
     if (this.active === active) return;
     this.active = active;
     if (!active) {
+      this.qqStatusHelp?.hide();
       this.cancelChristmas();
       this.abortGesture();
       this.cancelScreenWake();
@@ -1724,6 +1729,14 @@ export class StageRenderer {
       ctx.drawImage(surface,vt.originX+x*vt.scale,vt.originY+y*vt.scale,w*vt.scale,h*vt.scale);
       ctx.restore();
     }
+    const canPaintRecord=petalScene&&!input.replay?.isReplay&&!input.timelapseActive&&!input.gitTheater?.isActive()&&!customBgUrl;
+    const privateRecord=Boolean(this.qqStatusHelp)&&(this.liveOnlyControls||!redactMode);
+    const timeForRecord=Date.now();
+    const status=canPaintRecord&&privateRecord&&this.windowVisible?qqMusicHint(this.qqMusic,locale,timeForRecord):null;
+    if(this.qqStatusHelp){
+      const [px,py]=designToScreen(vt,RECORD_POSITION.x+59,RECORD_POSITION.y+20);
+      this.qqStatusHelp.place(status,px,py,cssW,cssH);
+    }
     motion.setOfficeConversationPaused(Boolean(this.dragCandidate?.isDragging || life?.party || reducedPetal));
     const greeting=motion.bubbles.find(b=>b.encounter);
     const speaker=greeting?.anchorActorKey?.slice(4);
@@ -1736,9 +1749,10 @@ export class StageRenderer {
       ctx.translate(vt.originX, vt.originY);
       ctx.scale(vt.scale, vt.scale);
       if(layer==='below'&&petalScene)paintPetalFacilities(ctx,geometry,visits,petalNight,reducedPetal);
-      if(petalScene&&!input.replay?.isReplay&&!input.timelapseActive&&!input.gitTheater?.isActive()&&!customBgUrl){
+      if(canPaintRecord){
         const published=!!this.captureOutput||input.publishRecordPlayer===true;
-        paintRecordPlayer(ctx,atmospherePhase,qqMusicLook(published||!redactMode?this.qqMusic:null,locale,Date.now(),reducedPetal),
+        paintRecordPlayer(ctx,atmospherePhase,qqMusicLook(published||!redactMode?this.qqMusic:null,locale,timeForRecord,reducedPetal,
+          privateRecord?'office':'capture'),
           motion.elapsedSecs,layer,reducedPetal,recordGesture(visits.find(v=>v.kind==='records'&&v.phase==='action'),reducedPetal));
       }
       for(const visit of visits){
@@ -4522,6 +4536,7 @@ export class StageRenderer {
   }
 
   dispose(): void {
+    this.qqStatusHelp?.dispose();
     this.destroyed = true;
     this.recovery.stop();
     this.watchBackdrop(true);

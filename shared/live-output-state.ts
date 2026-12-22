@@ -1,5 +1,5 @@
 import {safeLocalReaction} from './local-reaction-policy.ts';
-import {safeQqMusic,type QqMusicDisplay} from './qq-music.ts';
+import {publicQqMusic,type QqMusicCaptureDisplay} from './qq-music.ts';
 import {LIVE_REVIEW_COPY,approvedLivePreset} from './i18n-live-office.ts';
 import {safeOfficeScene,type LiveOfficeScene,type ReplyKind} from './live-office-model.ts';
 import {safeVisualState,type CaptureVisualState} from './live-visual-contract.ts';
@@ -13,7 +13,7 @@ export const CAPTURE_HUD_MS=22_000;
 export type CaptureLink='offline'|'connected'|'retrying';
 export type CaptureCue={readonly kind:ReplyKind;readonly expiresAt:number;readonly scope:'verified'|'rehearsal'};
 export type CaptureState={readonly version:1;readonly locale:UiLocale;readonly scene:LiveOfficeScene;
-  readonly feed:CaptureLink;readonly cue:CaptureCue|null;readonly rehearsal:boolean;readonly visual?:CaptureVisualState;readonly qqMusic?:QqMusicDisplay};
+  readonly feed:CaptureLink;readonly cue:CaptureCue|null;readonly rehearsal:boolean;readonly visual?:CaptureVisualState;readonly qqMusic?:QqMusicCaptureDisplay};
 const isObj=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
 export const CAPTURE_TOKEN_PATTERN=/^[a-f0-9]{48}$/;
 export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false):CaptureState{
@@ -31,7 +31,7 @@ export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false):
   const {reaction,...scene}=safeOfficeScene(v.scene,now);
   const effect=safeLocalReaction(reaction,now,rehearsal?'preview':'live');
   return {version:1,locale,scene:effect?{...scene,reaction:effect}:scene,feed,cue,rehearsal,...(visual?{visual}:{}),
-    ...(Object.hasOwn(v,'qqMusic')?{qqMusic:safeQqMusic(v.qqMusic,now,rehearsal)}:{})};
+    ...(Object.hasOwn(v,'qqMusic')?{qqMusic:publicQqMusic(v.qqMusic,now,rehearsal)}:{})};
 }
 export function publicHud(cue:CaptureCue,locale:UiLocale){
   return {question:LIVE_REVIEW_COPY[locale].publicQuestions[cue.kind],answer:approvedLivePreset(locale,cue.kind)??''};

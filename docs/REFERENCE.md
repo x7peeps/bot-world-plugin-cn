@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.6.5`)
+# Bot World Technical Reference (`v1.6.6`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history.
 
@@ -205,8 +205,9 @@ orca plugin test . --json
 - [Visual rehearsal](live-office-hot-reload-plan.md): allowlisted PNG layers only; offscreen proof, operator confirmation, on-canvas receipt, and single manual rollback. No actual live deployment.
 - [QQ Music mirror](qq-music-mirror.md): read only, single bounded local source, no playback APIs, no internal song catalogue, stale and paused content excluded.
 
-## Release History (`v0.1.0` → `v1.6.5`)
+## Release History (`v0.1.0` → `v1.6.6`)
 
+- **`v1.6.6`**: [Private QQ Music setup, offline and playback states](releases/1.6.6.md). Optional bridges remain off and separately configured.
 - **`v1.6.5`**: [Optional read-only office reactions and background rendering](releases/1.6.5.md). Incoming chat never becomes a task, log entry or capture caption.
 - **`v1.6.4`**: [Optional token board and live operator movement](releases/1.6.4.md).
 - **`v1.6.3`**: [Opt-in local integrations, owner sofa rest and clean Live Mode exit](releases/1.6.3.md).

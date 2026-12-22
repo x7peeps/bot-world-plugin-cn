@@ -851,7 +851,7 @@ function syncDeliverables(locale:UiLocale,redact:boolean,replaying:boolean,offic
 const qqMusicView=new QqMusicPanelPoll(()=>orca.plugin.request('botWorld.qqMusicStatus'),q=>renderer.setQqMusic(q),true);
 
 const renderer = new StageRenderer(canvasEl, {
-  backgroundOffice:true,
+  backgroundOffice:true,qqStatusHelp:true,
   onMoveTokenBoard:moveTeamTokenBoard,
   deliveryIds:()=>deliverables.ids,
   onDeliveryAnchors:(anchors)=>deliverables.anchors(anchors),
