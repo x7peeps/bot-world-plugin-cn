@@ -18,11 +18,13 @@ export class QuietLiveToolbar {
     this.pocket.className='bw-live-quiet-toolbar';
     this.pocket.dataset.quietToolbar='1';
     this.hot.type='button';this.hot.className='bw-live-toolbar-hotzone';
-    this.hot.addEventListener('pointerenter',()=>{this.hover=true;this.reveal();});
+    // Inserting the pocket can synthesize a pointer-enter under a stationary cursor.
+    // Only movement over the hot spot (or an intentional click/key) opens it.
+    this.hot.addEventListener('pointermove',()=>{this.hover=true;this.reveal();});
     this.hot.addEventListener('pointerleave',(e)=>{if(!this.pocket.contains(e.relatedTarget as Node)){this.hover=false;this.schedule();}});
     this.hot.addEventListener('click',()=>{this.reveal();this.schedule();});
-    this.hot.addEventListener('focus',()=>{this.keyboard=true;this.reveal();});
-    this.pocket.addEventListener('pointerenter',()=>{this.hover=true;this.reveal();});
+    this.hot.addEventListener('focus',()=>{if(this.keyboard)this.reveal();});
+    this.pocket.addEventListener('pointerenter',()=>{if(this.pocket.dataset.open==='true'){this.hover=true;this.reveal();}});
     this.pocket.addEventListener('pointerleave',()=>{this.hover=false;this.schedule();});
     this.pocket.addEventListener('pointerdown',()=>{this.keyboard=false;});
     this.pocket.addEventListener('focusin',()=>{if(this.keyboard)this.reveal();});

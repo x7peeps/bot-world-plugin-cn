@@ -11,7 +11,7 @@ test('only the original toolbar can temporarily occupy the collapsed live drawer
   assert.match(drawer,/this\.marker\.replaceWith\(this\.toolbar\)/);
   assert.doesNotMatch(drawer,/cloneNode|replaceChildren\(/);
   assert.match(drawer,/this\.hide\(\)/);
-  for(const input of ["'pointerenter'","'pointerleave'","e.key==='Tab'","e.key==='Alt'","'focus'","'click'"])
+  for(const input of ["'pointermove'","'pointerleave'","e.key==='Tab'","e.key==='Alt'","'focus'","'click'"])
     assert.ok(drawer.includes(input),input);
 });
 test('capture menu is explicit and contains five actions; no default private console or automatic write path',()=>{

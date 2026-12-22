@@ -103,10 +103,10 @@ export class OfficeLiveSceneOverlay{
   open(locale:UiLocale,anchor:HTMLElement|null=null){
     if(this.dialog.open)return;
     this.locale=locale;this.anchor=anchor;this.blocked=false;this.generation++;this.reading=false;
-    this.owner?.closeMenu();this.drawer?.mount(locale);
+    this.owner?.closeMenu();
     this.repaintCopy();
     this.dialog.classList.remove('bw-live-no-popout');
-    this.dialog.showModal();
+    this.dialog.showModal();this.exit.focus({preventScroll:true});this.drawer?.mount(locale);
     this.painter=new LiveScenePainter(this.canvas,false,true);this.painter.render(fresh(),locale);
     if(document.hidden)this.painter.setActive(false);
     void this.sync();
