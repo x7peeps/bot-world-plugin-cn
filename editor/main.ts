@@ -3,7 +3,7 @@ import {OfficeLiveConsole} from '../shared/live-office-console.ts';
 import {OfficeLiveSceneOverlay} from '../shared/live-office-scene.ts';
 import {LiveRoomControl,projectOfficeForLive} from '../shared/live-office-model.ts';
 import {DeliverablesView} from '../shared/deliverables-view.ts';
-import { HolidayMenu, currentHoliday } from '../shared/holiday-menu.ts';
+import { HolidayMenu, currentHoliday, christmasPreviewSelected } from '../shared/holiday-menu.ts';
 import {OfficeMenu} from '../shared/office-menu.ts';
 import { OfficeMapAccess, requestOfficeFacility, requestOfficeSeat } from '../shared/office-access.ts';
 import { deskPreferencesAfterDrop } from '../shared/petal-seats.ts';
@@ -397,11 +397,19 @@ const toolbarChrome = createToolbarChrome('editor', initialLocale, {
 });
 const toolbar = toolbarChrome.root;
 const refreshBtn = toolbarChrome.refreshBtn;
+let companionFestivePaused=false;
 const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),scene:projectOfficeForLive(state.payload.snapshot,{
   theme:activeThemeId(),atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
+  festivePaused:companionFestivePaused,
 })}),document.body);
 const liveConsole=new OfficeLiveConsole(document.body,new LiveRoomControl(),{
-  companion:()=>orca.plugin.request('botWorld.companionPreview'),
+  companion:async()=>{
+    const result=await orca.plugin.request('botWorld.companionPreview');
+    if(result?.takeover)companionFestivePaused=true;
+    else if(result?.status==='ready'||result?.status==='empty')companionFestivePaused=false;
+    if(result?.takeover)renderUi();
+    return result;
+  },
   capture:{
     status:()=>orca.plugin.request('botWorld.captureOutputStatus'),
     start:(rehearsal)=>orca.plugin.request('botWorld.captureOutputStart',{rehearsal}),
@@ -1726,7 +1734,7 @@ function syncOwnerRoamLoop(): void {
             rpgProfiles: activeRpgProfiles(),
             deskKeepsakes: isDemoMode()
               ? (demoDeskKeepsakes=awardDeskKeepsakes(demoDeskKeepsakes,snap.bots)) : state.payload.deskKeepsakes,
-            holiday: currentHoliday(new Date()),
+            holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
             officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
             ownerAvatar: {
               roaming: ownerAvatar.roaming,
@@ -2952,7 +2960,7 @@ function renderStageFrame(
         : state.payload.deskKeepsakes,
       customDeskPositions: activeCustomPositions(),
       rpgProfiles: activeRpgProfiles(),
-      holiday: currentHoliday(new Date()),
+      holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
       officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
       ownerAvatar: {
         roaming: ownerAvatar.roaming,

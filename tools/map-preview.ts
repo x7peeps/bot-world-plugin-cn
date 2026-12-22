@@ -177,6 +177,7 @@ let glassLayers = 0;
 let glassOrder = -1;
 let framePaints = 0;
 let litActors = 0;
+let christmasHats=0;
 const displayTiles: Array<{film:string;frame:number;x:number;y:number;w:number;h:number;alpha:number}> = [];
 const visibleStrings: string[] = [];
 let deliverySpeechAt:readonly [number,number]|null=null;
@@ -210,7 +211,7 @@ function sampleSeatedFrame() {
 }
 ctx.clearRect = (...args) => {
   if(calmProof&&!calmQueued){calmQueued=true;queueMicrotask(sampleSeatedFrame);}
-  idleCoffeeBadges=0; metrics.length=0; paintedNames.length=0; displayTiles.length=0; visibleStrings.length=0; deliverySpeechAt=null; darkPlates=0; crewStickers=0; glassLayers=0; glassOrder=-1; framePaints=0; litActors=0; return nativeClear(...args);};
+  idleCoffeeBadges=0; metrics.length=0; paintedNames.length=0; displayTiles.length=0; visibleStrings.length=0; deliverySpeechAt=null; darkPlates=0; crewStickers=0; glassLayers=0; glassOrder=-1; framePaints=0; litActors=0; christmasHats=0; return nativeClear(...args);};
 if (labelProbe || screensEnabled || crewEnabled || crewFxEnabled || leisureProof || groupProof) {
   const paintFill = ctx.fill.bind(ctx);
   ctx.fill = ((...args: unknown[]) => {
@@ -236,6 +237,8 @@ const countDraw = (...args: unknown[]) => {
     if(!src&&source.width===PETAL_GLASS_W&&source.height===PETAL_GLASS_H){glassLayers++;glassOrder=framePaints;}
     if(src.includes('/characters/')&&ctx.filter.includes('brightness('))litActors++;
   }
+  const buf=args[0] as HTMLCanvasElement;
+  if(showcase==='christmas'&&!src&&buf.width===144&&buf.height===120)christmasHats++;
   const helper = src.includes('/characters/worker_helper/');
   if (src.endsWith('/screen-atlas.png') && args.length === 9) {
     const [sx,sy,_sw,_sh,x,y,w,h] = args.slice(1) as number[];
@@ -281,6 +284,7 @@ const renderer = new StageRenderer(canvas, {
 // Keep a preview frame still, while actual Canvas and resources may render asynchronously.
 const input: StageRenderInput = {
   holiday: holidayPreview,
+  christmasPreview: showcase==='christmas',
   ...(recordProof==='quiet'||recordProof==='lesson'||recordProof==='capture' ? {
     publishRecordPlayer:recordProof==='capture',
     recordPlayer:recordProof==='quiet'?null:{scope:'fixture',title:'窗边夜曲（试音）',atMs:1480,active:true,
@@ -298,6 +302,22 @@ function syncOwner(){
   renderer.update(input);
 }
 async function cueShowcase(kind:string) {
+  if(kind==='christmas'){
+    let clock=1_000_000;
+    input.christmasClock=()=>clock;
+    motion.setOfficeAutoActivity(false);
+    owner.configurePetalFloor(theme.designSize);
+    owner.setRoaming(true,[.601,.902]);
+    syncOwner();
+    const phase=(ms:number)=>{clock=1_000_000+ms;renderer.update(input);};
+    Object.assign(window,{
+      qaChristmasAt:phase,
+      qaChristmasPause:()=>{input.christmasPaused=true;renderer.update(input);},
+      qaChristmasDress:()=>({coworkers:snapshot.botOrder.length,assistants:Object.keys(snapshot.workers).length,owner:owner.roaming,hatDraws:christmasHats}),
+    });
+    return;
+  }
+
   if(kind==='menu'||kind==='i18n'){
     const {OfficeMenu}=await import('../shared/office-menu.ts');
     const css=document.createElement('link');

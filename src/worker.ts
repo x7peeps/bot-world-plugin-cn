@@ -714,6 +714,7 @@ export class BotWorldWorkerController {
   private readonly deliverables: BotDeliverableStore;
   private captureOutput:LiveOutputServer|null=null;
   private readonly companionPreview=new CompanionPreviewReader();
+  private companionTakeover=false;
   private captureRehearsal=false;
   private capturePanelId:string|null=null;
   private captureCue:CaptureCue|null=null;
@@ -1828,6 +1829,7 @@ export class BotWorldWorkerController {
   private currentLiveProjection(){
     return {locale:this.currentLocale(),scene:projectOfficeForLive(this.session.snapshot,{
       theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
+      festivePaused:this.companionTakeover,
     })};
   }
 
@@ -1837,8 +1839,14 @@ export class BotWorldWorkerController {
       this.orca.panels.handle('botWorld.privateRecordCatalog',(_input,ctx)=>canControlCapture(ctx?.panel)&&!ctx.signal?.aborted?privateRecordCatalog():[]),
       this.orca.panels.handle('botWorld.privateRecordClip',(input,ctx)=>canControlCapture(ctx?.panel)&&!ctx.signal?.aborted&&input&&
         Object.keys(input).length===1&&typeof input.id==='string'?privateRecordClip(input.id):null),
-      this.orca.panels.handle('botWorld.companionPreview',(_input,ctx)=>canControlCapture(ctx?.panel)&&!ctx.signal?.aborted
-        ?this.companionPreview.read(ctx.signal??new AbortController().signal):null),
+      this.orca.panels.handle('botWorld.companionPreview',async(_input,ctx)=>{
+        if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted)return null;
+        const result=await this.companionPreview.read(ctx.signal??new AbortController().signal);
+        if(ctx.signal?.aborted)return null;
+        if(result.takeover){this.companionTakeover=true;this.captureCue=null;}
+        else if(result.status==='ready'||result.status==='empty')this.companionTakeover=false;
+        return result;
+      }),
       this.orca.panels.handle('botWorld.captureOutputStatus',(_input,ctx)=>{
         if(!canControlCapture(ctx?.panel))throw makeHostError('invalid_params','Private control panel only');
         return this.captureOutput?.status()??closedCapture();
@@ -1877,6 +1885,7 @@ export class BotWorldWorkerController {
         if(!canControlCapture(ctx?.panel)||ctx.panel.id!==this.capturePanelId||!this.captureRehearsal||
           this.captureOutput?.status().phase!=='ready'||!input||Object.keys(input).length!==1)return false;
         if(input.kind===null){this.captureCue=null;return true;}
+        if(this.companionTakeover)return false;
         if(!approvedLivePreset(this.currentLiveProjection().locale,input.kind))return false;
         // The only local writable HUD is explicitly marked rehearsal and uses preset safe IDs.
         this.captureCue={kind:input.kind,expiresAt:Date.now()+18_000,scope:'rehearsal'};

@@ -24,6 +24,10 @@
 - Private 18765 v1.3 preview checks health, test requests and suggestions, authorized tracks, and aggregate test archive counts. Playback, approval, publishing and exporting stay disabled.
 - 비공개 18765 v1.3 미리보기에서 연결 상태, 테스트 신청곡·제안, 허용 곡과 테스트 보관 집계를 읽습니다. 재생, 승인, 외부 전송, 내보내기는 비활성 상태입니다.
 
+- 花瓣圣诞：12/20–1/5 窗霜、雪脚印、灯树和全员帽，雪橇偶尔从拱窗掠过放礼物。上班/睡觉不动，减弱动态只显示装饰。
+- Petal Christmas adds frosted arches, footprints, a lit tree, team hats and occasional window sleigh deliveries. Tasks and sleep take priority; reduced motion keeps static decor.
+- 꽃잎 사무실에 창 서리, 발자국, 트리, 산타 모자와 썰매 선물을 추가합니다. 업무와 수면이 우선이며 동작 줄이기에서는 장식만 표시합니다.
+
 ## 1.5.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
 
 - OBS 旁新增纯办公室直播画面，隐藏名字、任务、气泡和产物；退出先遮黑。保留原 OBS/B。弹幕控台独立、未接入时不读不发。

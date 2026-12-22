@@ -1,5 +1,6 @@
 import {CAPTURE_WIDTH,CAPTURE_HEIGHT,CAPTURE_STEP_MS} from './live-output-state.ts';
-import {currentHoliday} from './holiday-menu.ts';
+import {currentHoliday,christmasPreviewSelected} from './holiday-menu.ts';
+import type {HolidayId} from './holiday-calendar.ts';
 import {LIVE_COPY} from './i18n-live-office.ts';
 import {liveSceneSnapshot,safeOfficeScene,type LiveOfficeScene} from './live-office-model.ts';
 import {MotionDirector} from './motion.ts';
@@ -14,18 +15,28 @@ export type SceneReader=()=>Promise<SceneEnvelope>;
 export class LiveScenePainter{
   private readonly motion=new MotionDirector();
   private readonly stage:StageRenderer;
+  private scene:SceneEnvelope|null=null;
+  private observedHoliday:HolidayId|null=null;
+  private readonly timer:ReturnType<typeof setInterval>;
+  private active=true;
   constructor(readonly canvas:HTMLCanvasElement,dedicatedOutput=false){
     this.stage=new StageRenderer(canvas,{onSelectBot:()=>{},captureOutput:dedicatedOutput?{width:CAPTURE_WIDTH,height:CAPTURE_HEIGHT,frameMs:CAPTURE_STEP_MS}:undefined});
+    this.timer=setInterval(()=>{
+      // A quiet scene can receive 304 indefinitely, including across midnight.
+      if(this.active&&this.scene&&this.observedHoliday!==currentHoliday(new Date()))this.render(this.scene.scene,this.scene.locale);
+    },15000);
   }
   render(scene:LiveOfficeScene,locale:UiLocale){
     const clean=safeOfficeScene(scene),{snapshot,appearances}=liveSceneSnapshot(clean);
+    this.scene={scene:clean,locale};
+    this.observedHoliday=currentHoliday(new Date());
     this.motion.setLocale(locale);
     this.stage.update({themeId:clean.theme,atmosphereMode:clean.atmosphere,weatherMode:clean.weather,
       snapshot,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
-      holiday:currentHoliday(new Date()),showZones:false,showCollabNetwork:false,bossRaidSuppressed:true});
+      holiday:this.observedHoliday,christmasPaused:clean.festivePaused,christmasPreview:christmasPreviewSelected(),showZones:false,showCollabNetwork:false,bossRaidSuppressed:true});
   }
-  setActive(active:boolean){this.stage.setActive(active);}
-  dispose(){this.stage.dispose();}
+  setActive(active:boolean){this.active=active;this.stage.setActive(active);}
+  dispose(){clearInterval(this.timer);this.scene=null;this.active=false;this.stage.dispose();}
 }
 type DocPiP={requestWindow(options:{width:number;height:number;disallowReturnToOpener:boolean}):Promise<Window>};
 const e=(tag:'button'|'div'|'p'|'dialog',cls:string)=>{const x=document.createElement(tag);x.className=cls;return x;};

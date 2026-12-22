@@ -12,6 +12,7 @@ export type LiveOfficeScene = {
   readonly atmosphere:AtmosphereMode;
   readonly weather:WeatherMode;
   readonly connected:boolean;
+  readonly festivePaused?:true;
   readonly coworkers:readonly {status:BotActivityStatus['kind'];character:CharacterId|null}[];
 };
 const statuses=new Set<BotActivityStatus['kind']>(['Idle','Working','Paused','NeedsOwner','WaitingAnswer','Blocked','Error']);
@@ -24,6 +25,7 @@ export function safeOfficeScene(value:unknown):LiveOfficeScene{
     atmosphere:isValidAtmosphereMode(row?.atmosphere)?row.atmosphere:'auto',
     weather:isValidWeatherMode(row?.weather)?row.weather:'auto',
     connected:row?.connected===true,
+    ...(row?.festivePaused===true?{festivePaused:true as const}:{}),
     coworkers:coworkers.flatMap(candidate=>{
       const c=record(candidate);if(!c)return [];
       const status=c.status;
@@ -33,7 +35,7 @@ export function safeOfficeScene(value:unknown):LiveOfficeScene{
   };
 }
 export function projectOfficeForLive(
-  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>},
+  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean},
 ):LiveOfficeScene{
   return safeOfficeScene({...preferences,connected:snapshot.runtime.connected,
     coworkers:snapshot.runtime.connected?snapshot.botOrder.slice(0,LIVE_MAX_COWORKERS).flatMap(id=>{

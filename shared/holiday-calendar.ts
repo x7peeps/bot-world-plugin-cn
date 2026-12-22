@@ -153,6 +153,10 @@ export function resolveHoliday(now:Date,settings:HolidaySettings):HolidayId|null
     const score=(remaining===0?1000:nextYear?500:0)-100*remaining+h.priority;
     if(score>best){best=score;id=h.id;}
   }
+  // The Petal office keeps its Christmas installation from Dec 20 through
+  // Jan 5. The existing New Year's countdown and actual daily themes still win.
+  if(!id&&((day>=Date.UTC(year,11,20))||day<=Date.UTC(year,0,5))&&
+    definitions.get('christmas')!.regions.some(r=>settings.regions.includes(r)))id='christmas';
   previous={day,mask,id};
   return id;
 }

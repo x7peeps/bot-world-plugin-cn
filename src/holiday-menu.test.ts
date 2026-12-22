@@ -71,13 +71,13 @@ test('holiday menu updates open controls, clears preview, respects storage event
     china.onclick();
     assert.equal(writes,2);
     assert.ok(!readHolidaySettings(raw).regions.includes('CN'));
-    const at = new Date('2026-12-21T23:59:59Z');
-    const windowStart = new Date('2026-12-22T00:00:00Z');
+    const at = new Date('2026-12-19T23:59:59Z');
+    const windowStart = new Date('2026-12-20T00:00:00Z');
     assert.equal(currentHoliday(at),null);
     const before = reads;
     for (let frame=0;frame<1000;frame++) assert.equal(currentHoliday(windowStart),'christmas');
     assert.equal(reads,before);
-    assert.equal(currentHoliday(new Date('2026-12-26T00:00:00Z')),null);
+    assert.equal(currentHoliday(new Date('2027-01-06T00:00:00Z')),null);
     preview.value = 'seollal';
     preview.onchange();
     assert.equal(writes,2);

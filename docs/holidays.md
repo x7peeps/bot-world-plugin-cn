@@ -135,3 +135,12 @@ Dates use MM-DD. Lunar rules skip leap months. The 2026 and 2027 lunar dates are
 |한 해의 마지막 날|전체|12-31|12-28 → 12-31|왕관 · 시계|`#5052b8` `#9548c5`|
 
 2027 · [Hong Kong Observatory · 香港天文台 · 홍콩 천문대](https://www.hko.gov.hk/en/gts/time/calendar/pdf/files/2027e.pdf) · [Korea Astronomy Calendar · 韩国月历要项 · 대한민국 월력요항](https://www.korea.kr/briefing/pressReleaseView.do?newsId=156768474)
+
+
+## 1.6.0 · Petal Christmas delivery / 花瓣群桌圣诞 / 크리스마스 선물
+
+- 圣诞期按照设备或已选时区，从 12 月 20 日到次年 1 月 5 日。12 月 28 日起原有跨年倒计时、跨年夜、元旦按原优先级显示，1 月 2 日恢复圣诞；也可在「节日装饰」手动选圣诞，在当前办公室立即看一次雪橇。普通节日仍沿用原周期。
+- 窗格挂霜、入口有雪和脚印，柜前有可见圣诞树和暖色灯珠。雪橇和两头驯鹿在拱窗边滑过，飞行仅显示在窗玻璃范围；彩纸包裹带布伞和雪尾落在已有家具表面/树边，不改地图底图、寻路和点按。最多三件、25 分钟后收起。工作、待主人、忙碌/暂停和长睡等不被叫醒或挪位。
+- 雪橇一般相隔 15–45 分钟；优先轮到空闲活动区同事或主人，超出可安全落地点附近时回树下。隐藏窗口后不补播已错过的雪橇；减弱动态只保留静态布置。捕获端只显示匿名季节画面，原有获审 HUD 最上层；私有控台观测到接管会清除测试 HUD 并暂停派礼。无音效、无播放、无外网、无录像。
+- December 20–January 5 in local civil time, with the existing New Year themes taking precedence. Test with Holiday decor → Christmas. Sleigh and reindeer are clipped to the window glass, parcels stay off walkable/clickable regions, and a delivery never changes task or sleep state. Reduced motion retains only static decor.
+- 현지 날짜 12월 20일~1월 5일에 장식하며 새해 테마가 우선입니다. 기념일 장식에서 크리스마스를 선택하면 썰매를 한 번 미리 볼 수 있어요. 선물은 통로가 아닌 안전한 자리에 내려오며 업무나 수면을 방해하지 않습니다. 동작 줄이기에서는 정적인 장식만 표시합니다.

@@ -4,6 +4,8 @@ import {placeDeliverablePin,type DeliverableAnchor} from './deliverables-view.ts
 import { HOLIDAY_ART, type HolidayTheme } from './holiday-art.ts';
 import type { HolidayId } from './holiday-calendar.ts';
 import { paintHolidayRoom } from './holiday-room.ts';
+import {StudioChristmas,type SantaTarget} from './studio-christmas.ts';
+import {paintStudioChristmas,paintChristmasCheer} from './studio-christmas-art.ts';
 import { paintBotOutfit, paintOwnerOutfit } from './holiday-outfit.ts';
 import { shortToolName } from './i18n-office-canvas.ts';
 import { VerticalWalkFrames, walkFacing, walkFlip } from './walk-facing.ts';
@@ -279,6 +281,10 @@ export type StageOwnerAvatarInput = {
 export type StageRenderInput = {
   /** Derived from the device calendar, never the replay or task timestamp. */
   holiday?: HolidayId | null;
+  christmasPreview?:boolean;
+  christmasPaused?:boolean;
+  /** Test harness may use an independent visual-only clock with no task authority. */
+  christmasClock?:()=>number;
   snapshot: WorldSnapshot;
   themeId: ThemeId;
   atmosphereMode?: AtmosphereMode;
@@ -355,6 +361,9 @@ export class StageRenderer {
   readonly camera: CameraController;
   readonly weather = new WeatherSystem();
   private readonly petalWeather = new PetalWindowWeather();
+  private readonly christmas = new StudioChristmas();
+  private christmasTimer:ReturnType<typeof setTimeout>|null=null;
+  private christmasWakeAt=Infinity;
   private petalWeatherVisible = false;
   private lastInput: StageRenderInput | null = null;
   private lastViewport: ViewportTransform | null = null;
@@ -480,6 +489,25 @@ export class StageRenderer {
     this.screenWake = null;
   }
 
+  private cancelChristmas(){
+    this.christmas.reset();
+    if(this.christmasTimer!==null)clearTimeout(this.christmasTimer);
+    this.christmasTimer=null;
+    this.christmasWakeAt=Infinity;
+  }
+  private scheduleChristmas(at:number,input:StageRenderInput){
+    if(input.christmasClock||this.christmasWakeAt===at)return;
+    if(this.christmasTimer!==null)clearTimeout(this.christmasTimer);
+    this.christmasWakeAt=at;
+    this.christmasTimer=Number.isFinite(at)&&!this.destroyed&&this.active&&this.pageVisible?setTimeout(()=>{
+      this.christmasTimer=null;this.christmasWakeAt=Infinity;
+      if(this.active&&this.pageVisible&&!this.destroyed){
+        this.renderNow();
+        this.ensureAnimationLoopIfNeeded();
+      }
+    },Math.max(1,at-Date.now())):null;
+  }
+
   private readonly handleWindowResize = (): void => {
     this.resizeCanvas();
     if (this.active && this.pageVisible) this.renderNow();
@@ -495,6 +523,7 @@ export class StageRenderer {
     if (this.active === active) return;
     this.active = active;
     if (!active) {
+      this.cancelChristmas();
       this.abortGesture();
       this.cancelScreenWake();
       if (this.rafId !== null) {
@@ -518,6 +547,7 @@ export class StageRenderer {
     if (this.pageVisible === visible) return;
     this.pageVisible = visible;
     if (!visible) {
+      this.cancelChristmas();
       this.abortGesture();
       this.cancelScreenWake();
       if (this.rafId !== null) {
@@ -803,6 +833,8 @@ export class StageRenderer {
     if (!this.active || !this.pageVisible) return false;
     if(input.recordPlayer&&!input.redactMode&&!input.replay?.isReplay&&!this.reduceStudioMotion?.matches&&
       this.allowsStudioDeskProps(input))return true;
+    if(input.holiday==='christmas'&&!input.christmasPaused&&!this.reduceStudioMotion?.matches&&
+      this.christmas.inFlight(input.christmasClock?.()??Date.now()))return true;
     if (this.dragCandidate?.isDragging && this.allowsDesktopMotion(input)) return true;
     if (input.officeLife?.active && this.allowsStudioDeskProps(input)) return true;
     if (this.camera.isAnimating()) return true;
@@ -940,7 +972,8 @@ export class StageRenderer {
     const crewFrame = throttle && petal && !this.reduceStudioMotion?.matches
       ? createStudioCrewFrame(input.motion.studioAssistants.actors(),input.locale ?? 'en',false) : undefined;
     const crewMoving = Boolean(crewFrame?.effects.length);
-    const minimumInterval = input.officeLife?.party ? 32 : quietPetalWeather ? crewMoving ? 45 : PETAL_WEATHER_MS
+    const santaFlying=input.holiday==='christmas'&&!input.christmasPaused&&this.christmas.inFlight(input.christmasClock?.()??Date.now());
+    const minimumInterval = santaFlying ? 49 : input.officeLife?.party ? 32 : quietPetalWeather ? crewMoving ? 45 : PETAL_WEATHER_MS
       : quietStudio ? crewMoving ? 45 : STUDIO_SCREEN_TICK_MS : isIdleOnlyAmbient ? crewMoving ? 45 : 80 : 0;
     if (nowMs - this.lastIdleAnimRenderMs >= minimumInterval) {
       this.lastIdleAnimRenderMs = nowMs;
@@ -1424,8 +1457,36 @@ export class StageRenderer {
       ? HOLIDAY_ART[input.holiday] : undefined;
     if (holiday && !customBgUrl) {
       paintHolidayRoom(ctx, vt, input.themeId, holiday,
-        reducedPetal || this.handAnimationsDegraded ? 0 : motion.elapsedSecs);
+        reducedPetal || input.christmasPaused || this.handAnimationsDegraded ? 0 : motion.elapsedSecs);
     }
+    const christmasOn=petalScene&&holiday?.id==='christmas';
+    const christmasFrame=this.christmas.step(input.christmasClock?.()??Date.now(),{
+      enabled:christmasOn&&!input.christmasPaused&&this.active&&this.pageVisible,
+      preview:input.christmasPreview===true,
+      reduced:reducedPetal,
+    },()=>{
+      const out:SantaTarget[]=[];
+      if(host||seatedOwner||input.ownerAvatar?.roaming){
+        const ownerFoot:[number,number]=host?[host.footX,host.footY]:seatedOwner?[...OWNER_DESK_FOOT]:
+          [input.ownerAvatar!.x*theme.designSize[0],input.ownerAvatar!.y*theme.designSize[1]];
+        out.push({key:'owner',foot:ownerFoot,mayReact:!life?.party&&!input.ownerAvatar?.isMoving,visit:true});
+      }
+      for(const id of snapshot.botOrder.slice(0,20)){
+        const bot=snapshot.bots[id],desk=layout.botDesks.get(id);
+        if(!bot||!desk||bot.status.kind!=='Idle'||bot.paused||bot.activeWorkerCount>0||bot.needsYouCount>0||
+          bot.currentTaskTitle||bot.currentTool||longSleep.has(id)||life?.party||social?.bots.has(id)||
+          this.dragCandidate?.isDragging&&this.dragCandidate.botId===id)continue;
+        const visit=officeVisits.find(v=>v.botId===id);
+        if(visit&&(visit.longSleep||visit.waking||visit.kind==='nap'||visit.phase!=='action'))continue;
+        out.push({key:id,foot:visit?visit.position:[desk.x,desk.y],mayReact:true,visit:!!visit});
+      }
+      return out;
+    });
+    if(christmasOn){
+      paintStudioChristmas(ctx,vt,atmospherePhase,christmasFrame);
+      if(!this.captureOutput&&!redactMode)paintChristmasCheer(ctx,vt,christmasFrame,locale);
+    }
+    this.scheduleChristmas(this.christmas.nextPaintAt,input);
     motion.setOfficeConversationPaused(Boolean(this.dragCandidate?.isDragging || life?.party || reducedPetal));
     const greeting=motion.bubbles.find(b=>b.encounter);
     const speaker=greeting?.anchorActorKey?.slice(4);
@@ -2411,6 +2472,7 @@ export class StageRenderer {
         drawRoundedRect(ctx, sb[0], sb[1], sb[2], sb[3], 10);
         ctx.fillStyle = '#334155';
         ctx.fill();
+        if(holiday?.id==='christmas')paintBotOutfit(ctx,holiday,'custom',sb[0],sb[1],sb[2]);
       }
       ctx.restore();
 
@@ -4198,6 +4260,7 @@ export class StageRenderer {
 
   dispose(): void {
     this.destroyed = true;
+    this.cancelChristmas();
     this.abortGesture();
     this.canvas.style.touchAction = this.previousTouchAction;
     this.canvas.removeEventListener('lostpointercapture', this.handlePointerCancel);

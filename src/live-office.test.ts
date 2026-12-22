@@ -127,3 +127,10 @@ test('capture entry has no access to the normal snapshot, viewer, task commands,
   assert.ok(!/innerHTML|insertAdjacentHTML|plugin\.request|fetch\(|getUserMedia|getDisplayMedia|commands\.|localStorage/.test(panel));
   assert.match(panel,/event\.isTrusted/);
 });
+
+test('only the boolean holiday pause projects to the anonymous capture scene',()=>{
+  const clean=safeOfficeScene({festivePaused:true,christmasPreview:true,secret:'hidden'});
+  assert.equal(clean.festivePaused,true);
+  assert.ok(!Object.hasOwn(clean,'christmasPreview')&&!Object.hasOwn(clean,'secret'));
+  assert.ok(!Object.hasOwn(safeOfficeScene({festivePaused:'true'}),'festivePaused'));
+});

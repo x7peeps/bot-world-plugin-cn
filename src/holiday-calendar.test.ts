@@ -7,23 +7,24 @@ import {
 const on=(instant:string,changes:Partial<HolidaySettings>={})=>
   resolveHoliday(new Date(instant),{...defaultHolidaySettings(),timeZone:'UTC',...changes});
 
-test('holiday calendar starts three days before Christmas and clears at midnight, in local civil time',()=>{
+test('Christmas opens December 20 to January 5 in local civil time and resets at midnight',()=>{
   const local=defaultHolidaySettings();
   assert.equal(local.timeZone,'');
-  assert.equal(resolveHoliday(new Date(2026,11,21,23,59,59,999),local),null);
-  assert.equal(resolveHoliday(new Date(2026,11,22,0,0,0),local),'christmas');
+  assert.equal(resolveHoliday(new Date(2026,11,19,23,59,59,999),local),null);
+  assert.equal(resolveHoliday(new Date(2026,11,20,0,0,0),local),'christmas');
   assert.equal(resolveHoliday(new Date(2026,11,25,23,59,59,999),local),'christmas');
-  assert.equal(resolveHoliday(new Date(2026,11,26,0,0,0),local),null);
-  assert.equal(resolveHoliday(new Date(2026,11,22),{...local,timeZone:'Not/A_Zone'}),'christmas');
+  assert.equal(resolveHoliday(new Date(2027,0,5,23,59,59,999),local),'christmas');
+  assert.equal(resolveHoliday(new Date(2027,0,6,0,0,0),local),null);
+  assert.equal(resolveHoliday(new Date(2026,11,20),{...local,timeZone:'Not/A_Zone'}),'christmas');
   assert.equal(resolveHoliday(new Date(NaN),local),null);
 });
 
 test('holiday calendar respects timezone changes, including elapsed hours across daylight saving',()=>{
-  const t='2026-12-21T15:30:00Z';
+  const t='2026-12-19T15:30:00Z';
   assert.equal(on(t,{timeZone:'Asia/Seoul'}),'christmas');
   assert.equal(on(t,{timeZone:'Asia/Shanghai'}),null);
-  assert.equal(on('2026-12-26T07:59:59Z',{timeZone:'America/Los_Angeles'}),'christmas');
-  assert.equal(on('2026-12-26T08:00:00Z',{timeZone:'America/Los_Angeles'}),null);
+  assert.equal(on('2027-01-06T07:59:59Z',{timeZone:'America/Los_Angeles'}),'christmas');
+  assert.equal(on('2027-01-06T08:00:00Z',{timeZone:'America/Los_Angeles'}),null);
   // March 8 2026 is a 23-hour Sunday in New York.
   const ny={timeZone:'America/New_York'};
   assert.equal(on('2026-03-05T04:59:59Z',ny),null);
@@ -34,7 +35,7 @@ test('holiday calendar respects timezone changes, including elapsed hours across
 
 test('holiday calendar keeps the cross-year countdown while actual festival days win',()=>{
   assert.deepEqual(['2026-12-27','2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02']
-    .map(t=>on(t)),[null,'eve','newYear','newYear','eve','newYear',null]);
+    .map(t=>on(t)),['christmas','eve','newYear','newYear','eve','newYear','christmas']);
   assert.equal(on('2027-02-06'),'lunarNewYear');
   assert.equal(on('2027-02-07'),'seollal');
   assert.equal(on('2027-09-15'),'midAutumn');
@@ -80,7 +81,7 @@ test('holiday calendar uses separate lunar systems, excludes leap months and sup
 });
 
 test('holiday calendar four-day windows include both endpoints for lunar, fixed and variable celebrations',()=>{
-  for(const id of ['lunarNewYear','seollal','dragonBoat','qixi','midAutumn','chuseok','christmas',
+  for(const id of ['lunarNewYear','seollal','dragonBoat','qixi','midAutumn','chuseok',
     'thanksgiving','usLabor','independence','hangul','liberation','women','valentine','lantern'] as const){
     const t=Date.parse(holidayDate(id,2027)!);
     const regions=[HOLIDAYS.find(h=>h.id===id)!.regions[0]];

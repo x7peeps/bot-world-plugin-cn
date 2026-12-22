@@ -61,6 +61,8 @@ export function currentHoliday(now: Date): HolidayId | null {
   return active;
 }
 
+export function christmasPreviewSelected():boolean {return settings().enabled&&settings().preview==='christmas';}
+
 function update(patch: Partial<HolidaySettings>) {
   preferences = { ...settings(), ...patch };
   if (!preferences.enabled) preferences.preview = null;
