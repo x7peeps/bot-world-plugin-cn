@@ -256,7 +256,7 @@ test('preview-tagged events and flagged answers from the real bridge never surfa
 
 test('replies are for actual questions or requests; only the dedicated stage can render an approved answer above the owner',()=>{
  for(const s of ['休息区在哪里？','请问怎么操作','Can I see the office?','이 방은 뭐예요?'])assert.equal(isRoomQuestionOrRequest(s),true);
- for(const s of ['晚上好','谢谢，挺好的','好看哦','点击链接领取','请问怎么买股票','你微信多少？'])assert.equal(isRoomQuestionOrRequest(s),false);
+ for(const s of ['?','晚上好','谢谢，挺好的','好看哦','点击链接领取','请问怎么买股票','你微信多少？'])assert.equal(isRoomQuestionOrRequest(s),false);
  const file=(n:string)=>readFileSync(new URL('../'+n,import.meta.url),'utf8');
  const stage=file('shared/stage-renderer.ts'),capture=file('live-output/capture-entry.ts');
  assert.match(stage,/setPublishedOwnerAnswer\(raw:unknown\)\{\s*if\(!this.captureOutput/);

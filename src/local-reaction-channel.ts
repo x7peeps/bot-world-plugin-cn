@@ -63,7 +63,11 @@ function parse(raw:unknown,now:number):DecodedBatch|null{
   if(i.type==='gift'||i.type==='like')effect={kind:i.type};
   else if(Object.hasOwn(i,'replyText')){
    const answer=safeRoomAnswer(i.replyText);
-   if(answer!==null&&isRoomQuestionOrRequest(i.text)&&(i.riskTags===undefined||Array.isArray(i.riskTags)&&i.riskTags.length===0))effect={kind:'answer',answer};
+   const clean=i.riskTags===undefined||Array.isArray(i.riskTags)&&i.riskTags.length===0;
+   if(answer!==null&&clean){
+    if(isRoomQuestionOrRequest(i.text))effect={kind:'answer',answer};
+    else if(classifyLocalReaction(i.text)==='wave')effect={kind:'wave'};
+   }
   }else{
    const kind=classifyLocalReaction(i.text);if(kind)effect={kind};
   }

@@ -65,7 +65,8 @@ export function isRoomQuestionOrRequest(value:unknown):boolean{
  const text=safeRoomAnswer(value);
  if(!text)return false;
  const normalized=text.normalize('NFKC').trim().toLowerCase();
- return /[?]$/u.test(normalized)||
+ if((normalized.match(/[\p{L}\p{N}]/gu)?.length??0)<2)return false;
+ return /[?]$|[吗嗎嘛]$/u.test(normalized)||
    /^(?:请问|想问|能否|可否|(?:可不可以|可以|能不能).+[吗麼么呢]|是否|怎么|怎样|如何|哪(?:里|个|一)|什么|为什么)/u.test(normalized)||
    /^(?:(?:can|could|would|will|how|what|where|why|who|when|is|are)\s+(?:you|we|i|this|that|the|it|does|do|should|we're|our|bots?|people)|please\s+(?:explain|tell|show|help))/u.test(normalized)||
    /(?:나요|예요|이에요|까요|습니까|주세요)[.!]?$/u.test(normalized);
