@@ -9,7 +9,7 @@ export type LyricCue=Readonly<{ms:number;text:string}>;
 export type RecordPresentation=Readonly<{title:string;brand:string;notice:string|null;rehearsal:boolean;spinning:boolean;cue:(LyricCue&{progress:number;opacity:number})|null}>;
 type Projection={privateAllowed:boolean;published:boolean;locale:UiLocale;reduced:boolean};
 const textUnsafe=/[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>]|(?:[a-z]+:\/\/)|(?:^|\s)\/(?:Users|home|tmp)\/|\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/iu;
-const itemId=/^[a-zA-Z0-9_:-]{1,64}$/;
+const itemId=/^[a-zA-Z0-9_:\p{Script=Han}-]{1,64}$/u;
 const object=(o:unknown):Record<string,unknown>|null=>!!o&&typeof o==='object'&&!Array.isArray(o)?o as Record<string,unknown>:null;
 export function recordText(value:unknown,max:number){
   if(typeof value!=='string'||value.length>max*2||textUnsafe.test(value))return '';
@@ -77,7 +77,7 @@ export function recordLook(raw:unknown,opt:Projection):RecordPresentation{
 }
 export type RecordCandidate=Readonly<{id:string;title:string;instrumental:boolean;lrcAvailable:boolean}>;
 /** Accepts a metadata inventory; strips absolute paths, hashes, filenames, and accounts. */
-export function localCandidateTracks(raw:unknown,source:'candidate'|'expanded'='candidate'):readonly RecordCandidate[]{
+export function localCandidateTracks(raw:unknown,source:'candidate'|'expanded'|'approved'='candidate'):readonly RecordCandidate[]{
   const top=object(raw), rows=source==='expanded'?top?.candidates:top?.tracks;
   if(!Array.isArray(rows)||rows.length>512)return [];
   const seen=new Set<string>();
@@ -93,7 +93,7 @@ export function verifiedLiveTrack(catalog:unknown,verifiedProof:unknown,id:strin
   if(!itemId.test(id)||!Array.isArray(list)||list.length>512||!list.some(x=>x===id)||!row||row.id!==id||
     row.licenseScope!=='2_better_owned'||row.liveAllowed!==true||typeof row.confirmedBy!=='string'||!itemId.test(row.confirmedBy)||
     typeof row.confirmedAt!=='number'||!Number.isSafeInteger(row.confirmedAt)||row.confirmedAt<=0||
-    !Array.isArray(row.scopes)||!['stream','replay24h','recording'].every(scope=>(row.scopes as string[]).includes(scope)))return null;
+    !Array.isArray(row.scopes)||!['stream','replay24h'].every(scope=>(row.scopes as string[]).includes(scope)))return null;
   const title=recordText(row.title,48);
   return title?{id,title}:null;
 }
@@ -104,4 +104,10 @@ export function recordGesture(visit:{phase:string;kind:string;progress:number;ti
   const p=visit.progress;
   const press=Math.max(0,1-Math.abs(p-.31)/.15)+.65*Math.max(0,1-Math.abs(p-.77)/.10);
   return {press,turn:p>.32&&p<.84?visit.time*3:0};
+}
+
+/** A manual suggestion only. Respect authored order, complete a pass, and stop after two uses. */
+export function suggestAuthorizedNext(ordered:readonly string[],counts:ReadonlyMap<string,number>){
+  const tracks=[...new Set(ordered.filter(s=>itemId.test(s)))].slice(0,512);
+  return tracks.find(id=>(counts.get(id)??0)===0)??tracks.find(id=>counts.get(id)===1)??null;
 }

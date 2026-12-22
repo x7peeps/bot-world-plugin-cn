@@ -61,3 +61,15 @@ test('expanded candidate records have independent lookup prefixes and cannot gra
   assert.equal(localCandidateTracks(expanded,'expanded')[0]?.id,'expanded-0');
   assert.equal(verifiedLiveTrack(expanded,null,'expanded-0'),null);
 });
+test('manual next suggestion completes each approved pass and stops after two plays per track',async()=>{
+  const {suggestAuthorizedNext}=await import('../shared/record-player.ts');
+  const list=['two','one','three','one'];
+  const used=new Map<string,number>();
+  const actual=[];
+  for(let i=0;i<7;i++){
+    const next=suggestAuthorizedNext(list,used);
+    actual.push(next);
+    if(next)used.set(next,(used.get(next)??0)+1);
+  }
+  assert.deepEqual(actual,['two','one','three','two','one','three',null]);
+});
