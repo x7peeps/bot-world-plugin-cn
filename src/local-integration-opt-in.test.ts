@@ -94,3 +94,42 @@ test('exact local origin and fixed path are required; no credentials in the URL 
   assert.equal(companionBase(bad),null,bad);assert.equal(qqReadUrl(bad),null,bad);
  }
 });
+
+test('real loopback smoke: an unconfigured installation emits no traffic; the two opt-in requests stay separate',async()=>{
+ const {createServer}=await import('node:http');
+ const seen:{route:string;key:string|null}[]=[];
+ const server=createServer((req,res)=>{
+  seen.push({route:req.url??'',key:String(req.headers['x-local-token']??'')||null});
+  res.setHeader('Content-Type','application/json');
+  if(req.url==='/nowplaying')res.end(JSON.stringify({source:'ax',updatedAt:current(),ok:true,playing:true,title:'Fictional track',
+   artist:'',lyricsCurrentLine:null,reason:null}));
+  else if(req.url?.endsWith('/health'))res.end(JSON.stringify(approvedHealth));
+  else res.end(JSON.stringify({ok:false}));
+ });
+ try{
+  await new Promise<void>((done,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',()=>done());});
+  const addr=server.address();if(!addr||typeof addr==='string')throw Error();
+  const base='http://127.0.0.1:'+addr.port;
+  const own=new ConfiguredLocalServices({
+   grantedCapabilities:['secrets:own'],
+   host:{has:()=>true,call:async()=>({status:'os-keyring'})},
+   secrets:{get:async(key:string)=>{assert.equal(key,COMPANION_SECRET);return token;}},
+  } as never);
+  assert.equal((await own.companion.preview.read(signal())).status,'blocked');
+  own.music();await turn();assert.deepEqual(seen,[]);
+  own.configure({qqMusicBridgeEnabled:true,qqMusicBridgeUrl:base+'/nowplaying'});
+  own.music();for(let i=0;i<30&&own.music().state==='offline';i++)await new Promise(r=>setTimeout(r,15));
+  assert.equal(own.music().state,'playing');
+  assert.deepEqual(seen,[{route:'/nowplaying',key:null}]);
+  own.configure({localCompanionEnabled:true,localCompanionUrl:base});
+  await own.companion.preview.read(signal());
+  assert.deepEqual(seen.map(r=>[r.route,r.key===token]),[
+   ['/nowplaying',false],['/api/botworld/v1/health',true],
+   ['/api/botworld/v1/danmu?room=preview-room&cursor=0&limit=20',true],
+  ]);
+  own.dispose();
+ }finally{
+  server.closeAllConnections();
+  await new Promise<void>(done=>server.close(()=>done()));
+ }
+});

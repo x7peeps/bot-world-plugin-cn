@@ -12,6 +12,8 @@ Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, s
 
 | Key | Type | Values / Range | Default | Description |
 | --- | --- | --- | --- | --- |
+| `localCompanionEnabled` / `localCompanionUrl` | boolean / string | literal IPv4 loopback HTTP | `false` / empty | Optional preview-only companion; encrypted plugin-owned credential, separately configured. |
+| `qqMusicBridgeEnabled` / `qqMusicBridgeUrl` | boolean / string | literal IPv4 loopback HTTP, fixed `/nowplaying` | `false` / empty | Optional read-only metadata; no filesystem or playback access. |
 | `defaultTheme` | `string` | `startup_office`, `corporate_office`, `cozy_cafe`, `cyber_ops` | `startup_office` | Default office canvas theme (`Startup Office`, `Corporate Office`, `Cozy Cafe`, or `Cyber Ops`). |
 | `redactMode` | `boolean` | `true` / `false` | `false` | Hide sensitive task titles, tool names, message bodies, and event summaries. |
 | `pollIntervalSec` | `integer` | `2` – `60` | `5` | Default status polling interval in seconds. |
@@ -19,7 +21,7 @@ Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, s
 | `atmosphereMode` | `string` | `auto`, `day`, `sunset`, `night` | `auto` | Time-of-day lighting (`auto` follows live or replay timestamp; `day` 07:00–16:59, `sunset` 17:00–19:59, `night` 20:00–06:59). |
 | `weatherMode` | `string` | `auto`, `clear`, `rain`, `snow`, `starlight` | `auto` | Ambient weather effect (`auto` matches active theme and time of day). |
 | `viewMode` | `string` | `office`, `pet`, `broadcast` | `office` | Default visualization mode (`Isometric Office`, `Pocket Pet Terrarium`, or `Broadcast Chroma Bar`). |
-| `allowQuickSend` | `boolean` | `true` / `false` | `true` | Allow sending messages and 1-click `Needs You` decision replies to Orca bots via direct agent send or chat-open + clipboard fallback (on by default; turn off in Settings for a fully read-only view). |
+| `allowQuickSend` | `boolean` | `true` / `false` | `true` | Allow sending messages and 1-click `Needs You` decision replies to Orca bots via direct agent send or chat-open + clipboard fallback (on by default; turn off in Settings to disable bot messages). |
 | `desktopNotifications` | `boolean` | `true` / `false` | `false` | Opt-in: OS desktop alerts when a bot enters `Needs You`, `Error`, or `Stuck Watchdog` state (disabled by default; Redact-safe). |
 | `stuckThresholdMin` | `integer` | `0` – `180` | `15` | Minutes without status, task, or tool change before flagging a `Working` bot or active sub-worker as stuck (`0` disables watchdog). |
 | `bossRaidMode` | `string` | `auto`, `off` | `auto` | Enable automatic office Boss Raid encounters and canvas rendering (`off` suppresses boss raid spawning and rendering). |
