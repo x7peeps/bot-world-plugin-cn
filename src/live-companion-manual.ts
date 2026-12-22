@@ -7,7 +7,7 @@ import {matchApprovedVoice} from '../shared/live-audio-player.ts';
 import {DALU_WAV_MAX,isDaluWav} from '../shared/live-wav.ts';
 
 const ROOT='http://127.0.0.1:18765/api/botworld/v1';
-const HEALTH='/health', QA='/qa-review/pending?includePreview=true', CATALOG='/music/catalog?mode=preview_offline';
+const HEALTH='/health', QA='/qa-review/pending?includePreview=true', QA_AUDIT='/qa-review/audit?limit=20', CATALOG='/music/catalog?mode=preview_offline';
 const REPLY_CHECK='/reply/preview', REPLY_SEND='/reply', MUSIC_CHECK='/music/select/preview', MUSIC_SEND='/music/select';
 const DALU_HEALTH='/tts/health', DALU_SPEAK='/tts/speak';
 const PANEL_LEASE=5*60_000, TICKET_MAX=60_000, QA_DRAFT_MAX=30_000, OWN_MUSIC_MAX=15*60_000;
@@ -20,7 +20,7 @@ const SENDER='\u4e3b\u4eba', REVIEWER='\u5c0f\u52a9\u7406\uff08\u4ee3\u4e3b\u4eb
 type QaId='qa-prev-001'|'qa-prev-002';
 type QaAction='approve'|'edit_and_approve'|'reject';
 type MusicAction='play_2better'|'stop';
-type Path=typeof HEALTH|typeof QA|typeof CATALOG|typeof REPLY_CHECK|typeof REPLY_SEND|typeof MUSIC_CHECK|typeof MUSIC_SEND|
+type Path=typeof HEALTH|typeof QA|typeof QA_AUDIT|typeof CATALOG|typeof REPLY_CHECK|typeof REPLY_SEND|typeof MUSIC_CHECK|typeof MUSIC_SEND|
   typeof DALU_HEALTH|typeof DALU_SPEAK|`/qa-review/${QaId}/decision`;
 type Row=Record<string,unknown>;
 type Requester=(url:string,options:RequestInit)=>Promise<Response>;
@@ -253,10 +253,21 @@ export class CompanionManualWriter{
         const res=await this.json(`/qa-review/${id}/decision`,key,signal,{action:decision,reviewer:REVIEWER,delegatedForOwner:true,
           idempotencyKey:idem,...(decision==='reject'?{}:{approvedAnswer:p.public.text})});
         if(res.status!==200)return fail(statusFor(res.status,res.r));
-        const r=res.r,item=obj(r?.item),expected=decision==='reject'?'rejected':decision==='approve'?'approved':'edited_approved';
-        if(r?.ok!==true||!item||item.id!==id||item.isPreview!==true||item.reviewer!==REVIEWER||item.status!==expected||
-          typeof r.pushedToR4!=='boolean'||decision==='reject'&&r.pushedToR4)return fail('unverified');
-        return {status:'accepted',kind:'qa',decision,previewHud:r.pushedToR4};
+        const r=res.r,item=obj(r?.item)??r,expected=decision==='reject'?'rejected':decision==='approve'?'approved':'edited_approved';
+        const verifies=(a:Row|null):a is Row&{pushedToR4:boolean}=>!!a&&a.id===id&&a.action===decision&&a.idempotencyKey===idem&&
+          a.reviewer===REVIEWER&&a.delegatedForOwner===true&&a.isPreview===true&&a.status===expected&&finiteDate(a.reviewedAt)&&
+          typeof a.pushedToR4==='boolean'&&(decision!=='reject'||!a.pushedToR4);
+        const direct=obj(r?.audit);
+        if(r?.ok===true&&item?.id===id&&item.isPreview===true&&item.reviewer===REVIEWER&&item.status===expected&&
+           verifies(direct)&&r.pushedToR4===direct.pushedToR4)return {status:'accepted',kind:'qa',decision,previewHud:direct.pushedToR4};
+        // The deployed v1.3 route is flat, while early v1.4 documentation
+        // described a nested item. Either way, only a correlated preview
+        // audit receipt can rescue an unverified success. Never resend a POST.
+        if(!this.valid(panel,s,signal))return fail('unverified');
+        const audit=await this.json(QA_AUDIT,key,signal);
+        const proof=audit.status===200&&audit.r?.ok===true&&Array.isArray(audit.r.items)&&audit.r.items.length<=20?
+          audit.r.items.map(obj).find(verifies):null;
+        return proof?{status:'accepted',kind:'qa',decision,previewHud:proof.pushedToR4}:fail('unverified');
       }
       const m=await this.allowMusic(p,key,signal);if(m.error)return m.error;
       if(!p.token||!current())return fail('expired');

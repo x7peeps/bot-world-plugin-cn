@@ -16,6 +16,7 @@ const tId='2better::fixture',sha='d'.repeat(64);
 function make(){
  const calls:{path:string;method:string;body:any}[]=[];
  let health:Record<string,unknown>={...activeHealth},play:Record<string,unknown>={muted:true,playing:false,currentTrackId:null,ownerSelectedActive:false},t=now;
+ const reviews:Record<string,unknown>[]=[];
  let qa:{id:string;status:string}[]= [{id:'qa-prev-001',status:'pending'},{id:'qa-prev-002',status:'pending'}];
  const w=new CompanionManualWriter(async()=>secret,async (url,opts)=>{
   assert.ok(url.startsWith(root+'/'));assert.equal(opts.redirect,'error');
@@ -43,8 +44,13 @@ function make(){
    case '/qa-review/qa-prev-001/decision':case '/qa-review/qa-prev-002/decision':{
     const id=path.split('/')[2], item=qa.find(x=>x.id===id)!;
     item.status=body.action==='reject'?'rejected':'edited_approved';
-    return ok({ok:true,item:{...item,isPreview:true,reviewer:'小助理（代主人）'},audit:{reason:'do not show me'},pushedToR4:body.action!=='reject'});
+    const audit={...item,action:body.action,idempotencyKey:body.idempotencyKey,isPreview:true,
+      reviewer:'小助理（代主人）',delegatedForOwner:true,reviewedAt:date,pushedToR4:body.action!=='reject',reason:'do not show me'};
+    reviews.push(audit);
+    // Compare the deployed flat receipt and an earlier response lacking its inline audit.
+    return body.action==='reject'?ok({ok:true,...audit,audit}):ok({ok:true,item:{...item,isPreview:true,reviewer:'小助理（代主人）'},pushedToR4:true});
    }
+   case '/qa-review/audit?limit=20':return ok({ok:true,items:reviews});
    default:throw Error('unexpected route '+path);
   }
  },()=>t,async()=>[{id:tId,title:'Verified synthetic track',sha256:sha}]);
@@ -102,6 +108,7 @@ test('only two named synthetic QA records can be decided, never approve the risk
   assert.equal((await w.prepare('one',action,abort())).status,'already');
  }
  assert.equal(calls.filter(x=>x.path.endsWith('/decision')).length,2);
+ assert.equal(calls.filter(x=>x.path.startsWith('/qa-review/audit')).length,1,'audit rescues a successful write without retry');
  assert.ok(calls.filter(x=>x.path.endsWith('/decision')).every(x=>x.body.reviewer==='小助理（代主人）'&&x.body.delegatedForOwner===true));
 });
 test('music permits one manually selected authorized track only while muted, then a separate confirmed stop; never unmute',async()=>{
