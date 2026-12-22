@@ -2,7 +2,7 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
-## 1.6.3
+## 1.6.3 — 直播与隐私 · Live Mode and privacy · 라이브 모드와 개인정보
 
 - 可选本机伴随和 QQ 桥接默认关闭；只用显式回环地址和 Orca 插件专属加密凭据，移除旧文件扫描和私有曲库。 / Optional loopback bridges default to off and require explicit settings; companion credentials use Orca's own encrypted storage. / 로컬 브리지는 기본 꺼짐이며 주소를 직접 설정합니다. 도우미 자격 증명은 Orca가 암호화해 보관합니다。
 - 主直播窗与独立采集镜像同一匿名主人；Esc 或原工具栏返回，只有「停止采集」撤销源。QQ 有当前歌词时才显示上飘。 / Both live views show the same anonymous owner. Escape returns; Stop alone revokes capture. QQ lyrics animate only when supplied. / 두 라이브 화면에 같은 익명 소유자가 보입니다. Esc는 돌아가기, 중지만 캡처를 해제합니다. 제공되는 QQ 가사만 움직입니다。
