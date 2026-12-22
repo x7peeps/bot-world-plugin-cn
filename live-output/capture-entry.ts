@@ -1,3 +1,4 @@
+import {PUBLISHED_ROOM_ANSWER_LABELS} from '../shared/i18n-local-reactions.ts';
 import {CAPTURE_POLL_MAX_MS} from '../shared/office-frame-clock.ts';
 import {LIVE_OWNER_ACTIVE_POLL_MS,LIVE_OWNER_IDLE_POLL_MS} from '../shared/live-owner-pose.ts';
 import {OFFICE_RECOVERY_COPY} from '../shared/i18n-office-recovery.ts';
@@ -19,6 +20,7 @@ const question=main.querySelector<HTMLElement>('#hud-question')!;
 const answer=main.querySelector<HTMLElement>('#hud-answer')!;
 const preview=main.querySelector<HTMLElement>('#rehearsal')!;
 const retries=new RetryCadence();
+
 const cacheKey='bw24:source-capability';
 let key='';
 try{
@@ -37,7 +39,7 @@ const visuals=new CaptureVisualBuffer(material=>painter.setCaptureVisual(materia
   return r.status===204;
 },{switched:revision=>{main.dataset.visual=revision.id;main.dataset.visualRevision=String(revision.revision);}});
 let previous:CaptureState|null=null,etag='',signature='',closed=false,lastSeen=0;
-let ownerSignature='';
+let ownerSignature='',discardedPublishedAt=-1;
 let timer:ReturnType<typeof setTimeout>|null=null,hudTimer:ReturnType<typeof setTimeout>|null=null;
 let active:AbortController|null=null;
 function currentLocale(){return previous?.locale??'zh-CN';}
@@ -54,13 +56,19 @@ function paint(state:CaptureState){
   painter.setQqMusic(state.qqMusic);
   if(hudTimer!==null)clearTimeout(hudTimer);
   hudTimer=null;
-  const fresh=state.cue&&state.cue.expiresAt>Date.now();
-  hud.hidden=!fresh;
+  const now=Date.now();
+  const fresh=state.cue&&state.cue.expiresAt>now?state.cue:null;
+  const publicAnswer=state.publicAnswer&&state.publicAnswer.expiresAt>now&&state.publicAnswer.publishedAt>discardedPublishedAt?
+    state.publicAnswer:null;
+  hud.hidden=!fresh&&!publicAnswer;
   question.textContent='';answer.textContent='';
-  if(state.cue&&fresh){
-    const words=publicHud(state.cue,state.locale);
+  if(fresh){
+    const words=publicHud(fresh,state.locale);
     question.textContent=words.question;answer.textContent=words.answer;
-    hudTimer=setTimeout(()=>{hud.hidden=true;question.textContent='';answer.textContent='';},Math.max(1,state.cue.expiresAt-Date.now()));
+    hudTimer=setTimeout(()=>{hud.hidden=true;question.textContent='';answer.textContent='';},Math.max(1,fresh.expiresAt-now));
+  }else if(publicAnswer){
+    question.textContent=PUBLISHED_ROOM_ANSWER_LABELS[state.locale];answer.textContent=publicAnswer.text;
+    hudTimer=setTimeout(()=>{hud.hidden=true;question.textContent='';answer.textContent='';},Math.max(1,publicAnswer.expiresAt-now));
   }
   preview.hidden=!state.rehearsal;
   preview.textContent=state.rehearsal ? (state.locale==='ko'?'리허설 · 실제 방송 아님':state.locale==='en'?'Rehearsal · Not live':'试播预览 · 非真实直播'):'';
@@ -83,7 +91,8 @@ function unavailable(){
     // Keep the room quietly alive, but never imply work is still running after loss.
     const {reaction:_stale,...clean}=old.scene;
     const scene=now-lastSeen<12_000?clean:idleOfflineScene(clean);
-    paint({...old,scene,feed:'retrying',cue:null,qqMusic:{state:'idle'}});
+    if(old.publicAnswer)discardedPublishedAt=Math.max(discardedPublishedAt,old.publicAnswer.publishedAt);
+    paint({...old,scene,feed:'retrying',cue:null,qqMusic:{state:'idle'},publicAnswer:undefined});
   }else paint(safeCaptureState(null,now));
 }
 async function poll(){

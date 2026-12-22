@@ -4,9 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.6.7](https://img.shields.io/badge/version-1.6.7-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.6.8](https://img.shields.io/badge/version-1.6.8-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
-**1.6.7**: 일반 사무실에서 화면이 느려져도 애니메이션 시간이 유지됩니다. 이전 대화 제목이 남아 있어도 동기화된 유휴 동료는 시설을 이용할 수 있습니다. 별도 캡처와 선택형 브리지의 개인정보 설정은 그대로입니다. [1.6.7](docs/releases/1.6.7.md).
+**1.6.8**: 선택형 좋아요와 선물 감사 효과를 제공합니다. 짧은 답변은 기본 비공개이고 개별 검토 후에만 캡처에 나옵니다. 조작 창에서 기존 봇 대화 도구를 사용할 수 있습니다. [1.6.8](docs/releases/1.6.8.md).
 
 **1.6.5**: 브라우저가 그릴 수 있으면 캡처가 가려져도 갱신합니다. 선택형 사무실 반응은 직접 켜는 읽기 전용 브리지만 사용하며 메시지를 보내지 않습니다. [1.6.5](docs/releases/1.6.5.md).
 

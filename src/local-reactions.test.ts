@@ -1,12 +1,14 @@
 import {assert,test} from 'orca/testing';
-import {LocalReactionChannel,readReactionBatch,REACTION_POLL_MS,REACTION_COOLDOWN_MS,REACTION_LEASE_MS} from './local-reaction-channel.ts';
-import {classifyLocalReaction,localReactionUrl,safeLocalReaction} from '../shared/local-reaction-policy.ts';
-import {LOCAL_REACTION_LINES} from '../shared/i18n-local-reactions.ts';
+import {LocalReactionChannel,readLocalReactionCommand,readReactionBatch,REACTION_POLL_MS,REACTION_COOLDOWN_MS,REACTION_LEASE_MS} from './local-reaction-channel.ts';
+import {classifyLocalReaction,localReactionUrl,safeLocalReaction,safeOperatorReaction,safeRoomAnswer,REACTION_DURATION_MS} from '../shared/local-reaction-policy.ts';
+import {readFileSync} from 'node:fs';
+import {paintLocalReaction,roomReactionLines} from '../shared/local-reaction-paint.ts';
+import {LOCAL_REACTION_LINES,PREVIEW_LOCAL_ANSWER} from '../shared/i18n-local-reactions.ts';
 const now=1770000800000;
 const url='http://127.0.0.1:29847/danmu';
 const opts={localRoomReactionsEnabled:true,localRoomReactionsUrl:url};
 const tick=()=>new Promise<void>(resolve=>setImmediate(resolve));
-const event=(seq:number,text:string,tsMs:number,type='danmu')=>({eventId:'ax-'+(type==='gift'?'gift':'dm')+'-'+String(seq).padStart(5,'0'),seq,tsMs,type,text,aliasHash:'0123456789ab',source:'webcast_mate_ax',giftName:'DO_NOT_PROJECT',giftCount:8});
+const event=(seq:number,text:string,tsMs:number,type='danmu')=>({eventId:'ax-'+(type==='danmu'?'dm':type)+'-'+String(seq).padStart(5,'0'),seq,tsMs,type,text,aliasHash:'0123456789ab',source:'webcast_mate_ax',giftName:'DO_NOT_PROJECT',giftCount:8});
 const room=(time:number,items:unknown[]=[],roomStatus='live')=>({ok:true,updatedAt:new Date(time).toISOString(),roomStatus,items,reason:null});
 const json=(raw:unknown)=>new Response(JSON.stringify(raw),{headers:{'content-type':'application/json; charset=utf-8'}});
 test('strict recognizers map only a closed vocabulary; unknown, instructions, mixed-in links and private details are ignored',()=>{
@@ -25,7 +27,7 @@ test('numeric explicit HTTP /danmu only; GET checks bounded responses and same r
  }
  assert.equal(localReactionUrl(url),url);
  assert.equal(await readReactionBatch(url,valid.signal,async()=>Response.redirect('https://example.org')),null);
- assert.equal(await readReactionBatch(url,valid.signal,async()=>json({payload:'x'.repeat(32_000)})),null);
+ assert.equal(await readReactionBatch(url,valid.signal,async()=>json({payload:'x'.repeat(37_000)})),null);
  assert.deepEqual(await readReactionBatch(url,valid.signal,async(a,b)=>{
   assert.equal(a,url);assert.equal(b.method,'GET');assert.equal(b.credentials,'omit');assert.equal(b.redirect,'error');assert.equal(Object.keys(b.headers as object).length,1);
   return json(room(now));
@@ -91,9 +93,161 @@ test('bridge reconnect remembers shown or discarded IDs; never sends an old or r
  }
  assert.equal(await step(),null);
  assert.equal((await step([event(2,'你好',t+REACTION_POLL_MS+3)]))?.kind,'wave');
- assert.equal(await step([],'idle'),null);
- for(let i=0;i<5;i++)await step([],'idle');
+ assert.equal(await step(()=>[],'idle'),null);
+ for(let i=0;i<5;i++)await step(()=>[],'idle');
  assert.equal(await step([event(1,'谢谢',t+REACTION_POLL_MS+3)]),null);
  assert.equal(await step([event(2,'你好',t+REACTION_POLL_MS+3)]),null);
  assert.equal((await step([event(3,'好可爱',t+REACTION_POLL_MS+3)]))?.kind,'heart');
+});
+test('live likes, prioritized gifts and a private short answer use one bounded cue without raw room metadata',async()=>{
+ let t=now,body:unknown=room(t),calls=0;
+ const c=new LocalReactionChannel(async()=>{calls++;return json(body);},()=>t);
+ c.configure(opts);assert.equal(c.arm('host',false),false);assert.equal(c.read(),null);assert.equal(calls,0);
+ assert.equal(c.arm('host',true),true);
+ async function step(items:(abs:number)=>unknown[]=()=>[],roomStatus='live',advance=REACTION_POLL_MS+1){
+  t+=advance;assert.equal(c.lease('host',true),true);
+  body=room(t,items(t),roomStatus);c.read();await tick();return c.read();
+ }
+ assert.equal(await step(ts=>[event(1,'private',ts,'like')]),null);
+ const like=await step(ts=>[{...event(2,'PRIVATE_RAW_NAME',ts,'like'),source:undefined,userId:'PRIVATE_UID',count:9000}]);
+ assert.equal(like?.kind,'like');
+ assert.deepEqual(Object.keys(like!).sort(),['endsAt','kind','scope','startsAt']);
+ assert.doesNotMatch(JSON.stringify(like),/ax-like|PRIVATE|9000|0123456789ab/);
+ // During cooldown a later gift is consumed, not queued or replayed.
+ assert.equal((await step(ts=>[event(3,'huge private gift',ts,'gift')]))?.kind,'like');
+ assert.equal(await step(ts=>[event(3,'huge private gift',ts,'gift')],'live',REACTION_COOLDOWN_MS),null);
+ const gift=await step(ts=>[event(4,'RAW',ts,'like'),{...event(5,'AMOUNT_AND_GIFT_NAME',ts,'gift'),
+  giftName:'PRIVATE_GIFT',giftMoney:199,replyText:'never read this'}]);
+ assert.equal(gift?.kind,'gift');
+ assert.doesNotMatch(JSON.stringify(gift),/AMOUNT|PRIVATE|199|replyText|ax-gift/);
+ const answer='下方休息区有咖啡台和街机。';
+ assert.equal(await step(ts=>[{...event(6,'这是什么插件？',ts),replyText:'密码是多少？'},
+  {...event(7,'这是什么插件？',ts),replyText:'好'.repeat(50)},
+  {...event(8,'这是什么插件？',ts),replyText:''}],'live',REACTION_COOLDOWN_MS),null);
+ const cue=await step(ts=>[{...event(9,'RAW_QUESTION_DO_NOT_SHOW',ts),replyText:answer}]);
+ assert.equal(cue?.kind,'answer');assert.equal(cue?.kind==='answer'&&cue.scope==='live'?cue.answer:null,answer);
+ assert.doesNotMatch(JSON.stringify(cue),/question|0123456789ab|ax-dm/i);
+ assert.equal(safeLocalReaction(cue,t),null);
+ assert.deepEqual(safeOperatorReaction(cue,t),cue);
+ assert.equal(await step(()=>[],'idle'),null);
+ assert.equal(c.pause('host'),true);
+ assert.equal(c.read(),null);
+});
+
+test('answers count UTF-16 like HUD: exact 49 accepted, 50+ or unsafe text rejected without repair',()=>{
+ for(const s of ['小'.repeat(49),'🙂'.repeat(24)+'呀','这就是小伙伴的办公室。','A cozy office.','家庭一起玩 👨‍👨‍👦'])assert.equal(safeRoomAnswer(s),s);
+ for(const s of ['', '  ', '小'.repeat(50), '小'.repeat(51), '🙂'.repeat(25),
+  'ᅟ\u200b','你好\u00ad呀','前面\n后面','https://sky.invalid/a','sky.test','联系我们：+86 135 0000 0000',
+  '加我微信','微信二维码', '平台 QQ', '读取密码', '公开用户隐私', '发账号','请执行命令','运行 rm -rf',
+  'sudo id','密码 123','<img src=x>','＜b＞私聊＜/b＞','&lt;b&gt;','Hi @tester','135-1234-5678','进群领返利']){
+  assert.equal(safeRoomAnswer(s),null,JSON.stringify(s));
+ }
+});
+
+test('synthetic previews cycle like, gift, answer without polling; public JSON cannot contain an operator answer',async()=>{
+ const {safeCaptureState}=await import('../shared/live-output-state.ts');
+ let t=now,calls=0;
+ const c=new LocalReactionChannel(async()=>{calls++;return json(null)},()=>t);
+ c.configure(opts);
+ for(const kind of ['like','gift','answer'] as const){
+  const rx=c.preview('host',true);
+  assert.equal(rx?.kind,kind);assert.equal(rx?.scope,'preview');assert.equal('answer' in rx!,false);
+  const scene={theme:'startup_office',reaction:rx};
+  assert.equal(safeCaptureState({scene},t).scene.reaction,undefined);
+  const rehearsal=safeCaptureState({scene,rehearsal:true},t,true);
+  assert.equal(rehearsal.scene.reaction?.kind,kind==='answer'?undefined:kind);
+  t+=REACTION_DURATION_MS+1;assert.equal(c.read(),null);
+ }
+ assert.equal(calls,0);
+ const r={kind:'answer',scope:'live',startsAt:t,endsAt:t+3000,answer:'欢迎来到办公室',aliasHash:'0123456789ab',amount:20};
+ assert.equal(safeCaptureState({scene:{theme:'startup_office',reaction:r}},t).scene.reaction,undefined);
+ assert.doesNotMatch(JSON.stringify(safeCaptureState({scene:{theme:'startup_office',reaction:r},answer:r.answer},t)),/欢迎|aliasHash|amount/);
+});
+
+test('canvas speech bubbles wrap the entire approved line and mark rehearsal; no raw audience fields are painted',()=>{
+ const long='这'.repeat(49),measure=(s:string)=>Array.from(s).length*14;
+ const lines=roomReactionLines(long,measure);
+ assert.ok(lines.length===3&&lines.every(l=>measure(l)<=266));assert.equal(lines.join(''),long);
+ const seen:string[]=[],noop=()=>{};
+ const ctx={save:noop,restore:noop,translate:noop,fillRect:noop,globalAlpha:1,
+  measureText:(s:string)=>({width:measure(s)}),fillText:(s:string)=>seen.push(s)} as unknown as CanvasRenderingContext2D;
+ paintLocalReaction(ctx,{kind:'like',scope:'live',startsAt:now-100,endsAt:now+2000},[960,420],'zh-CN',now,true);
+ paintLocalReaction(ctx,{kind:'gift',scope:'live',startsAt:now-100,endsAt:now+2000},[960,420],'zh-CN',now,false);
+ paintLocalReaction(ctx,{kind:'answer',scope:'live',startsAt:now-100,endsAt:now+2000,answer:long},[960,420],'zh-CN',now,true);
+ paintLocalReaction(ctx,{kind:'answer',scope:'preview',startsAt:now-100,endsAt:now+2000},[960,420],'zh-CN',now,true);
+ assert.deepEqual(seen,[LOCAL_REACTION_LINES['zh-CN'].like,LOCAL_REACTION_LINES['zh-CN'].gift,...lines,PREVIEW_LOCAL_ANSWER['zh-CN'],'测试 · 非真实观众']);
+});
+
+test('ordinary and private live windows share the explicit operation, with blur and mode switches dropping the cue; existing private tools remain isolated',()=>{
+ const file=(n:string)=>readFileSync(new URL('../'+n,import.meta.url),'utf8');
+ for(const f of ['panel/main.ts','editor/main.ts']){
+  const src=file(f);
+  assert.match(src,/renderUi\([^)]*\): void \{\s*syncReactionOperator\(\)/);
+  assert.match(src,/handleWindowBlur[^\n]*\n\s*captureMenu.reactions\?\.setOperator\(false\)/);
+  assert.match(src,/renderer.setOperatorReaction\(liveScene.dialog.open\?null:cue\)/);
+  assert.match(src,/liveScene.setOperatorReaction\(liveScene.dialog.open\?cue:null\)/);
+  assert.match(src,/paintOperatorReaction,\(\)=>quickSendBar.root/);
+  assert.match(src,/liveConsole.open\(locale,anchor,false\)/);
+ }
+ const menu=file('shared/live-capture-menu.ts'),controls=file('shared/local-reaction-controls.ts');
+ assert.match(menu,/host\?\.classList.contains\('bw-live-scene'\)/);
+ assert.match(menu,/this\.conversationHome\.replaceWith\(this\.movedConversation\)/);
+ assert.match(controls,/if\(!event\.isTrusted\|\|document\.hidden/);
+ assert.match(controls,/if\(op==='arm'&&!this\.confirming\)/);
+ assert.match(controls,/this\.clearWake\(\);this\.onChange\(null\)/);
+ assert.doesNotMatch(file('live-output/capture-entry.ts'),/setOperatorReaction|quickSendBar|bw-live-conversation-tool/);
+});
+test('public answer is default-off and requires the real owning session, a fresh current ID, and a single explicit approval',async()=>{
+ const {safeCaptureState}=await import('../shared/live-output-state.ts');
+ let t=now,b:unknown=room(t);
+ const c=new LocalReactionChannel(async()=>json(b),()=>t);
+ c.configure(opts);assert.equal(c.publicReviewEnabled,false);assert.equal(c.arm('host',true),true);
+ async function step(make:(ts:number)=>unknown[]=()=>[],advance=REACTION_POLL_MS+1){
+  t+=advance;c.lease('host',true);b=room(t,make(t));c.read();await tick();return c.read();
+ }
+ const row=(seq:number,ts:number)=>({...event(seq,'NEVER_PUBLISH_RAW_QUESTION',ts),replyText:'可以从菜单进入活动区。'});
+ await step();
+ assert.equal((await step(ts=>[row(1,ts)]))?.kind,'answer');
+ assert.equal(c.review('host'),null); // no public review, even though private answer was accepted
+ assert.equal(c.publishAnswer('host',t),false);assert.equal(c.publishedAnswer(),null);
+ c.configure({...opts,publicRoomAnswerReviewEnabled:true});
+ assert.equal(c.publicReviewEnabled,true);
+ assert.equal(c.review('host'),null); // does not retroactively expose a private answer
+ assert.equal((await step(ts=>[row(2,ts)],REACTION_COOLDOWN_MS))?.kind,'answer');
+ const review=c.review('host')!;
+ assert.equal(c.review('other'),null);
+ assert.equal(c.publishAnswer('host',review.reviewId-1),false);
+ assert.equal(c.publishAnswer('other',review.reviewId),false);
+ assert.equal(c.publishedAnswer(),null);
+ assert.equal(readLocalReactionCommand({op:'publishAnswer',reviewId:review.reviewId}),null);
+ assert.equal(readLocalReactionCommand({op:'publishAnswer',reviewId:review.reviewId,confirm:true,text:'invented'}),null);
+ assert.deepEqual(readLocalReactionCommand({op:'publishAnswer',reviewId:review.reviewId,confirm:true}),
+  {op:'publishAnswer',reviewId:review.reviewId,confirm:true});
+ assert.equal(c.publishAnswer('host',review.reviewId),true);
+ assert.equal(c.publishAnswer('host',review.reviewId),false);
+ assert.equal(c.review('host'),null);
+ const published=c.publishedAnswer()!;
+ const view=safeCaptureState({scene:{theme:'startup_office'},publicAnswer:{...published,question:'NEVER_SHOW_THIS'}},t);
+ assert.deepEqual(view.publicAnswer,published);
+ assert.doesNotMatch(JSON.stringify(view),/question|NEVER_SHOW_THIS|reviewId|aliasHash/);
+ assert.equal(safeCaptureState({scene:{theme:'startup_office'},publicAnswer:published,rehearsal:true},t,true).publicAnswer,undefined);
+ assert.equal(safeCaptureState({scene:{theme:'startup_office'},publicAnswer:published,feed:'retrying'},t,true).publicAnswer,undefined);
+ assert.equal(safeCaptureState({scene:{theme:'startup_office'},publicAnswer:{...published,text:'付费加我微信'}},t).publicAnswer,undefined);
+ assert.equal(safeCaptureState({scene:{theme:'startup_office'},publicAnswer:published},published.expiresAt).publicAnswer,undefined);
+ c.configure(opts);assert.equal(c.publishedAnswer(),null);
+ assert.equal(c.pause('host'),true);
+ assert.equal(c.review('host'),null);
+});
+
+test('preview-tagged events and flagged answers from the real bridge never surface or enter public review',async()=>{
+ let t=now,b:unknown=room(t);
+ const c=new LocalReactionChannel(async()=>json(b),()=>t);
+ c.configure({...opts,publicRoomAnswerReviewEnabled:true});assert.equal(c.arm('host',true),true);
+ async function step(make:(ts:number)=>unknown[]=()=>[]){
+  t+=REACTION_POLL_MS+1;c.lease('host',true);b=room(t,make(t));c.read();await tick();return c.read();
+ }
+ assert.equal(await step(),null);
+ assert.equal(await step(ts=>[{...event(1,'',ts,'like'),isPreview:true},
+  {...event(2,'',ts,'gift'),isPreview:true},{...event(3,'raw',ts),replyText:'谢谢你！',riskTags:['privacy']}]),null);
+ assert.equal(c.review('host'),null);
 });

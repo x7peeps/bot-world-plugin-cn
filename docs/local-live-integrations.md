@@ -38,3 +38,11 @@ In Bot World’s Orca settings, enable **Read-only chat bridge** and enter your 
 
 中文：默认不接弹幕。可在私有小菜单点测试，画面明示非真实观众。真正使用时在开播后再人工确认，收的是数据，只演预设办公室表情；不发送、不读出、不接任务。
 한국어: 채팅 연동은 기본 꺼짐입니다. 비공개 메뉴에서 실제 채팅 없이 테스트할 수 있습니다. 실제 방송에서는 직접 확인한 뒤 정해진 사무실 동작만 표시합니다. 채팅, 음성 및 명령을 보내지 않습니다.
+
+### Optional room likes, gifts and reviewed captions
+
+The explicitly configured read-only `/danmu` bridge may add `type: "like"` with a canonical `ax-like-` ID followed by 5–12 digits, the common numeric sequence and timestamp, and an anonymous 12-character alias hash. Like and gift events never project their payload text, sender, gifts, counts or amounts. The visible effect is fixed per language. Unsupported event types, room transitions and baseline/replayed events do not respond.
+
+For a prepared answer only, a `type: "danmu"` item may include an optional `replyText` string, maximum 49 UTF-16 units (omit the field when no answer is available). Empty, over-limit, risk-tagged, private, instruction-like, and linked text is dropped as-is rather than rewritten. Sticker/emoji characters count toward the same limit. A lexical filter is only a guardrail, not a guarantee of platform compliance.
+
+Valid short answers appear privately. The independent caption path requires **both** the default-off “Allow individual public answer review” setting and owner confirmation for **each** exact line. Configure and arm the normal room first, then open **Live Capture → Office reactions** for the current 20-second review. Confirmation grants only a seven-second capture caption, never platform chat or audio. No raw question, identifying information, or control is serialized to the capture. A pause, takeover, lost lease, stale data or transport loss clears the answer without replay. The separately configured companion remains the manual preview/voice and approval surface; this bridge reader does not synthesize speech, call a model, or submit replies.

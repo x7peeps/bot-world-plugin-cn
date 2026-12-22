@@ -1,4 +1,5 @@
 import {publicQqMusic} from '../shared/qq-music.ts';
+import {safeLocalReaction} from '../shared/local-reaction-policy.ts';
 import {LocalReactionChannel,readLocalReactionCommand} from './local-reaction-channel.ts';
 import {TokenUsageBridge} from './token-usage-bridge.ts';
 import {TOKEN_BOARD_DEFAULT,TOKEN_BOARD_STORE,exactTokenBoard,tokenBoardPoint,type TokenBoardDisplay} from '../shared/token-board.ts';
@@ -1868,7 +1869,7 @@ export class BotWorldWorkerController {
     return {locale:this.currentLocale(),qqMusic:publicQqMusic(this.integrations.music(),this.nowMs()),scene:projectOfficeForLive(this.session.snapshot,{
       theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
       festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
-      owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard:this.currentTokenBoard(),reaction:this.currentReaction(),
+      owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard:this.currentTokenBoard(),reaction:safeLocalReaction(this.currentReaction(),this.nowMs()),
     })};
   }
 
@@ -1946,9 +1947,12 @@ export class BotWorldWorkerController {
         if(cmd.op==='arm'&&!this.localReactions.arm(owner,cmd.confirmLive&&allowed))return null;
         if(cmd.op==='lease'&&!this.localReactions.lease(owner,allowed))return null;
         if(cmd.op==='pause'&&!this.localReactions.pause(owner))return null;
+        const published=cmd.op==='publishAnswer'&&allowed&&this.localReactions.publishAnswer(owner,cmd.reviewId);
         if(cmd.op==='preview'&&!this.localReactions.preview(owner,!this.companionTakeover&&
            this.prefs.activeTheme==='startup_office'&&(!phase||phase==='stopped'||phase==='ready'&&owns&&this.captureRehearsal)))return null;
-        return {reaction:this.currentReaction(),status:this.localReactions.status()};
+        return {reaction:this.currentReaction(),status:this.localReactions.status(),
+          ...(owns?{review:this.localReactions.review(owner),publicReviewEnabled:this.localReactions.publicReviewEnabled}:{}),
+          ...(cmd.op==='publishAnswer'?{published}:{})};
       }),
       this.orca.panels.handle('botWorld.captureOwnerPose',(input,ctx)=>{
         // An existing capability holder can mirror its own visuals. No viewer/HTTP
@@ -1979,6 +1983,7 @@ export class BotWorldWorkerController {
         }
         const output=(this.captureOutput??=new LiveOutputServer(fileURLToPath(new URL('../',import.meta.url)),()=>({
           ...this.currentLiveProjection(),feed:'offline',rehearsal:this.captureRehearsal,cue:this.captureCue,
+          publicAnswer:this.localReactions.publishedAnswer(),
         }),{rehearsalFixtures:true}));
         const generation=++this.captureGeneration;this.captureStarting=true;
         try{

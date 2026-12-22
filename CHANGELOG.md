@@ -2,6 +2,11 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.6.8 — 点赞、礼物与审阅短答 · Likes, gifts and reviewed captions · 좋아요, 선물과 검토 자막
+
+- 直播与普通办公室共用可选小互动：匿名点赞、固定礼物感谢与私有短答。直播私有菜单保留原 Bot 选择和对话工具。 / Optional likes, gift thanks and private short answers work in regular and Live Mode offices. The original bot picker and conversation controls remain in the private Live Mode menu. / 일반 사무실과 라이브 모드에서 선택형 좋아요, 선물 감사, 비공개 답변을 제공합니다. 라이브 조작 창에 기존 봇 선택과 대화 도구를 유지합니다.
+- 对外短答默认关闭，需另开启、逐条确认；最长 49 个 UTF-16 单元，不带原问题、昵称或金额，也不自动发公屏或播语音。 / Public captions are off by default and require each answer to be reviewed. Maximum 49 UTF-16 units. No source question, names, amounts, automatic posts or voice. / 공개 자막은 기본 꺼짐이고 답변별 확인이 필요합니다. UTF-16 49단위 이하이며 원문, 이름, 금액, 자동 채팅 전송이나 음성은 포함하지 않습니다.
+
 ## 1.6.7 — 普通办公室动画 · Regular office motion · 일반 사무실 움직임
 
 - 普通办公室在绘制变慢、窗口切焦后仍按正确时钟推进。不追赶长时间暂停，独立采集的停止与隐私设置不变。 / Regular office motion keeps time through slow frames and focus changes, without jumping after long pauses. Capture Stop and privacy are unchanged. / 일반 사무실에서 화면이 느려지거나 포커스가 바뀌어도 애니메이션 시간이 유지되며, 장시간 중단 뒤 동작이 뛰지 않습니다. 캡처 중지와 개인정보 설정은 그대로입니다.

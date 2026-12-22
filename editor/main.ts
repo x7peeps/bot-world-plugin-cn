@@ -1,3 +1,4 @@
+import type {OperatorReaction} from '../shared/local-reaction-policy.ts';
 import {liveOwnerControls} from '../shared/live-owner-controls.ts';
 import {LiveOwnerPublisher,projectLiveOwner} from '../shared/live-owner-pose.ts';
 import {OWNER_SOFA_SLOT,OwnerSofaPreference,ownerSofaFoot} from '../shared/owner-sofa-rest.ts';
@@ -356,7 +357,7 @@ const toolbarChrome = createToolbarChrome('editor', initialLocale, {
     liveScene.toggle(currentLocale(),toolbarChrome.liveSceneBtn);
   },
   onLiveConsole: () => {
-    captureMenu.toggle(currentLocale(),toolbarChrome.liveConsoleBtn);
+    syncReactionOperator();captureMenu.toggle(currentLocale(),toolbarChrome.liveConsoleBtn);
   },
   onCycleAtmosphere: () => void cycleAtmosphere().catch(() => {}),
   onCycleWeather: () => void cycleWeather().catch(() => {}),
@@ -447,11 +448,19 @@ const captureMenu=new LiveCaptureMenu({
     return result;
   },
 },(locale,anchor)=>liveConsole.open(locale,anchor,false),open=>liveScene.setCaptureMenuOpen(open),
-input=>orca.plugin.request('botWorld.localRoomReaction',input),()=>liveScene.refresh());
+input=>orca.plugin.request('botWorld.localRoomReaction',input),paintOperatorReaction,()=>quickSendBar.root);
 const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),scene:projectOfficeForLive(state.payload.snapshot,{
   theme:activeThemeId(),atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
-  festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:livePayload.tokenBoard,reaction:await captureMenu.reactions?.read(),
-})}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),visible:show=>captureMenu.reactions?.setOperator(show),operator:{...liveOwnerInput,moveTokenBoard:moveTeamTokenBoard}});
+  festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:livePayload.tokenBoard,
+})}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),visible:()=>{captureMenu.reactions?.setOperator(false);queueMicrotask(syncReactionOperator);},operator:{...liveOwnerInput,moveTokenBoard:moveTeamTokenBoard}});
+function syncReactionOperator(){
+  captureMenu.reactions?.setOperator(!document.hidden&&document.hasFocus()&&!isDemoMode()&&!isPetMode()&&
+    !replay.isReplay&&!timelapse.active&&!theaterEngine.isActive()&&!companionFestivePaused&&!activeRedactMode()&&activeThemeId()==='startup_office');
+}
+function paintOperatorReaction(cue:OperatorReaction|null){
+  renderer.setOperatorReaction(liveScene.dialog.open?null:cue);
+  liveScene.setOperatorReaction(liveScene.dialog.open?cue:null);
+}
 const liveOwnerObserver=setInterval(()=>{
   if(!document.hidden&&(liveScene.dialog.open||captureOwnerPublisher.active))sampleLiveOwner();
 },160);
@@ -3365,6 +3374,7 @@ function syncReplayLoop(): void {
 }
 
 function renderUi(forceSidePanels = false): void {
+  syncReactionOperator();
   alignOwnerSofa();
   sampleLiveOwner();
   const locale = currentLocale();
@@ -4415,11 +4425,13 @@ const handleKeyUp = (ev: KeyboardEvent): void => {
 };
 
 const handleWindowBlur = (): void => {
+  captureMenu.reactions?.setOperator(false);
   ownerAvatar.clearKeys();
 };
 
 const visibilityWatcher = watchDocumentVisibility((visible) => {
   reportUiActive(visible);
+  syncReactionOperator();
   if(!visible){ownerAvatar.clearKeys();deliverables.sync(null);}
   renderer.setPageVisible(visible);
   petRenderer.setPageVisible(visible);
@@ -4437,6 +4449,7 @@ const visibilityWatcher = watchDocumentVisibility((visible) => {
 window.addEventListener('keydown', handleKeyDown);
 window.addEventListener('keyup', handleKeyUp);
 window.addEventListener('blur', handleWindowBlur);
+window.addEventListener('focus', syncReactionOperator);
 window.addEventListener('pointerdown', handleGestureUnlock);
 
 let cleanedUp = false;
@@ -4489,6 +4502,7 @@ function cleanup(): void {
   window.removeEventListener('keydown', handleKeyDown);
   window.removeEventListener('keyup', handleKeyUp);
   window.removeEventListener('blur', handleWindowBlur);
+  window.removeEventListener('focus', syncReactionOperator);
   window.removeEventListener('pointerdown', handleGestureUnlock);
   studioSoundscape.dispose();
   soundscape.dispose();

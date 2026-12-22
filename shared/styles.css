@@ -2967,3 +2967,13 @@ canvas[data-office-fallback]{visibility:hidden;}
 .bw-qq-record-note{position:absolute;bottom:25px;right:-8px;box-sizing:border-box;width:min(215px,62vw);padding:8px 10px;font:500 12px/1.45 system-ui;color:#fcf1d7;background:#263931;border:1px solid #829581;border-radius:7px;box-shadow:0 3px 12px #17251b70;pointer-events:none}
 @media (pointer:coarse){.bw-qq-record-help,.bw-qq-record-help button{width:26px;height:26px}}
 @media (forced-colors:active){.bw-qq-record-help button,.bw-qq-record-note{color:CanvasText;background:Canvas;border-color:ButtonText}}
+
+.bw-live-conversation-tool[hidden]{display:none!important}
+.bw-live-conversation-tool summary{cursor:pointer;margin-top:6px;padding:5px 0}
+.bw-live-conversation-tool .bw-quicksend-bar{width:auto;margin:4px 0 0;padding:6px}
+.bw-live-conversation-tool .bw-quicksend-row{flex-wrap:wrap;min-width:0}
+.bw-live-conversation-tool .bw-quicksend-input{min-width:0;flex-basis:100%}
+
+.bw-room-answer-review[hidden]{display:none!important}
+.bw-room-answer-review{margin-top:6px;padding:6px;border-radius:6px;background:#6d867522;color:inherit}
+.bw-room-answer-review p{margin:4px 0;overflow-wrap:anywhere}

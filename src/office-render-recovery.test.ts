@@ -20,7 +20,7 @@ test('public capture retains only an anonymous placeholder/health notice, no own
  assert.match(page,/id="boot-scene"/);
  assert.match(page,/id="capture-status"/);
  assert.match(entry,/visuals\.close\(\);painter\.protect\(\);hud\.hidden=true;preview\.hidden=true;health\.hidden=true;boot\.hidden=true/);
- assert.match(entry,/paint\(\{\.\.\.old,scene,feed:'retrying',cue:null,qqMusic:\{state:'idle'\}\}\)/);
+ assert.match(entry,/paint\(\{\.\.\.old,scene,feed:'retrying',cue:null,qqMusic:\{state:'idle'\},publicAnswer:undefined\}\)/);
  assert.doesNotMatch(entry,/location\.reload|window\.open\(|clipboard|mediaDevices/);
 });
 test('quiet live toolbar preserves background recovery and the worker owner revoke guard',()=>{

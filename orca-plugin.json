@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.6.7",
-  "description": "像素办公室展示 Orca 同事、工作屏、活动与节日。1.6.7 修复普通办公室动画停滞和空闲同事不离座；独立采集保持干净，可选本机桥接默认关闭。支持中文、英语和韩语。 / A pixel office for Orca with working desks, activities and holidays. 1.6.7 restores regular office motion and idle facility visits. Separate capture stays clean; local bridges are off by default. English, Simplified Chinese and Korean. / Orca 동료의 일과 휴식, 기념일을 담은 픽셀 사무실입니다. 1.6.7은 일반 사무실의 느려진 움직임과 유휴 동료의 시설 이용을 개선합니다. 선택형 로컬 브리지는 기본 꺼짐입니다. 영어, 중국어 간체, 한국어를 지원합니다.",
+  "version": "1.6.8",
+  "description": "像素办公室展示 Orca 同事、工作屏、活动与节日。1.6.8 支持可选直播点赞、礼物感谢及审阅后上屏的短答，保留私人 Bot 对话工具；不自动发公屏或播语音。支持中文、英语和韩语。 / A pixel office for Orca, with optional live likes, gift thanks and reviewed short captions. Private bot conversation tools remain available. No automatic posts or speech. English, Simplified Chinese and Korean. / Orca 동료의 픽셀 사무실입니다. 선택형 좋아요, 선물 감사와 검토된 짧은 자막을 지원하며 개인 봇 대화 도구도 제공합니다. 채팅과 음성은 자동 전송하지 않습니다.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",
@@ -153,6 +153,13 @@
         "type": "string",
         "default": "",
         "description": "只支持显式 http://127.0.0.1:端口/danmu，不扫描端口或文件。 / Explicit http://127.0.0.1:PORT/danmu only; no port or file discovery. / http://127.0.0.1:포트/danmu만 허용하며 포트나 파일을 검색하지 않습니다."
+      },
+      {
+        "key": "publicRoomAnswerReviewEnabled",
+        "title": "允许逐条审阅直播短答 / Allow individual public answer review / 공개 답변 개별 검토 허용",
+        "type": "boolean",
+        "default": false,
+        "description": "默认关闭；每条答案在操作窗再次确认后才可上屏，不公开原问题、昵称或金额，不发公屏、不播放语音。 / Off by default. A separate operator confirmation is required for each public caption. No original question, names, amounts, chat posts or audio. / 기본 꺼짐입니다. 답변마다 별도 확인이 필요하며 원문, 이름, 금액, 채팅 전송 및 음성은 포함하지 않습니다."
       },
       {
         "key": "showTokenUsageBoard",

@@ -1,4 +1,5 @@
 import {LocalReactionControls,type LocalReactionClient} from './local-reaction-controls.ts';
+import type {OperatorReaction} from './local-reaction-policy.ts';
 import {LIVE_CAPTURE_MENU_COPY} from './i18n-live-capture-menu.ts';
 import {LiveCaptureControls,type CaptureControlsApi} from './live-capture-controls.ts';
 import {CaptureVisualControls} from './live-visual-controls.ts';
@@ -7,6 +8,7 @@ import type {CaptureOutputStatus,CaptureStartResult} from '../src/live-output-se
 
 const e=<K extends keyof HTMLElementTagNameMap>(kind:K)=>document.createElement(kind);
 const popoverID='bw-office-capture-menu';
+
 
 /** Five small actions, private by placement and by the existing worker's
  * panel-ownership policy. A read or a pointer hover never starts anything. */
@@ -22,6 +24,11 @@ export class LiveCaptureMenu{
   private readonly actions=['start','stop','copy','test','private'] as const;
   private readonly buttons=this.actions.map(a=>{const b=e('button');b.type='button';b.dataset.captureAction=a;return b;});
   private readonly privateHint=e('small');
+  private readonly conversation=e('details');
+  private readonly conversationLabel=e('summary');
+  private conversationHome:Comment|null=null;
+  private movedConversation:HTMLElement|null=null;
+
   private trigger:HTMLButtonElement|null=null;
   private locale:UiLocale='zh-CN';
   private status:CaptureOutputStatus|null=null;
@@ -35,7 +42,8 @@ export class LiveCaptureMenu{
   private message:'copied'|'manual'|'busy'|'failed'|'closing'|'occupied'|null=null;
   constructor(private readonly client:CaptureControlsApi,private readonly privateRoom:(locale:UiLocale,trigger:HTMLElement)=>void,
     private readonly visibleChange?:(open:boolean)=>void,
-    reactionClient?:LocalReactionClient,reactionChanged?:()=>void){
+    reactionClient?:LocalReactionClient,reactionChanged?:(cue:OperatorReaction|null)=>void,
+    private readonly conversationTool?:()=>HTMLElement){
     this.visualTools=client.visual?new CaptureVisualControls(client.visual):null;
     this.reactions=reactionClient?new LocalReactionControls(reactionClient,reactionChanged??(()=>{})):null;
     this.root.id=popoverID;this.root.className='bw-office-capture-menu';this.root.hidden=true;
@@ -46,6 +54,13 @@ export class LiveCaptureMenu{
     this.actions.forEach((action,i)=>this.buttons[i].addEventListener('click',ev=>void this.action(action,ev)));
     this.root.append(this.state,this.black,...this.buttons,this.privateHint,this.hint,this.feedback,this.manualLink);
     if(this.reactions)this.root.append(this.reactions.root);
+    this.conversation.className='bw-live-conversation-tool';this.conversation.hidden=true;
+    this.conversation.append(this.conversationLabel);
+    if(this.conversationTool)this.root.append(this.conversation);
+    this.conversation.addEventListener('toggle',()=>{
+      if(this.opened&&!this.conversation.hidden&&this.conversation.open)this.relocateConversation();
+      else this.restoreConversation();
+    });
     this.root.addEventListener('keydown',ev=>{
       if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();this.close(true);}
     });
@@ -58,7 +73,10 @@ export class LiveCaptureMenu{
     if(this.opened){this.close(true);return;}
     this.locale=locale;this.trigger=trigger;this.epoch++;this.opened=true;this.message=null;
     trigger.setAttribute('aria-controls',popoverID);trigger.setAttribute('aria-expanded','true');
-    (trigger.closest('dialog')??document.body).append(this.root);
+    const host=trigger.closest('dialog');
+    this.conversation.hidden=!this.conversationTool||!host?.classList.contains('bw-live-scene');
+    (host??document.body).append(this.root);
+
     this.root.hidden=false;this.visibleChange?.(true);
     this.paint();this.position();requestAnimationFrame(this.position);
     this.state.tabIndex=-1;this.state.focus({preventScroll:true});
@@ -67,13 +85,24 @@ export class LiveCaptureMenu{
   setLocale(locale:UiLocale){this.locale=locale;if(this.opened)this.paint();}
   close(focus=false){
     if(!this.opened)return;
-    this.opened=false;this.epoch++;this.clearStatus();this.previewText=false;this.manualLink.value='';this.manualLink.hidden=true;
+    this.opened=false;this.conversation.open=false;this.restoreConversation();this.epoch++;this.clearStatus();this.previewText=false;this.manualLink.value='';this.manualLink.hidden=true;
     this.trigger?.setAttribute('aria-expanded','false');this.root.hidden=true;this.root.remove();
     this.reactions?.setMenu(this.locale,false);this.visibleChange?.(false);const anchor=this.trigger;this.trigger=null;
     if(focus&&anchor?.isConnected)anchor.focus({preventScroll:true});
   }
   dispose(){this.close();this.reactions?.setOperator(false);this.visualTools?.hide();document.removeEventListener('pointerdown',this.outside,true);
     document.removeEventListener('visibilitychange',this.visibility);window.removeEventListener('resize',this.position);}
+  private relocateConversation(){
+    const control=this.conversationTool?.();
+    if(!control?.parentNode||this.movedConversation)return;
+    this.conversationHome=document.createComment('original-bot-conversation-slot');
+    this.movedConversation=control;
+    control.before(this.conversationHome);this.conversation.append(control);
+  }
+  private restoreConversation(){
+    if(this.conversationHome&&this.movedConversation)this.conversationHome.replaceWith(this.movedConversation);
+    this.movedConversation=null;this.conversationHome=null;
+  }
   private readonly outside=(event:PointerEvent)=>{
     if(this.opened&&event.target instanceof Node&&!this.root.contains(event.target)&&!this.trigger?.contains(event.target))this.close();
   };
@@ -134,6 +163,7 @@ export class LiveCaptureMenu{
   }
   private paint(){
     const c=LIVE_CAPTURE_MENU_COPY[this.locale],phase=this.status?.phase;
+    this.conversationLabel.textContent=c.botConversation;
     this.root.setAttribute('aria-label',c.title);this.reactions?.setMenu(this.locale,this.opened);
     this.state.textContent=phase==='ready'?c.running:c.stopped;
     this.black.textContent=phase==='ready'&&this.rehearsal?c.test:c.black;

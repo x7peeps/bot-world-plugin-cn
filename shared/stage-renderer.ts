@@ -1,7 +1,7 @@
 import {QqRecordStatusHint} from './qq-record-status-hint.ts';
 import {OfficeFrameClock,OFFICE_TAB_FALLBACK_MS,CAPTURE_FALLBACK_MS,shouldKeepOfficeRendering} from './office-frame-clock.ts';
 import {paintLocalReaction} from './local-reaction-paint.ts';
-import {safeLocalReaction,type LocalReaction} from './local-reaction-policy.ts';
+import {safeLocalReaction,safeOperatorReaction,type LocalReaction,type OperatorReaction} from './local-reaction-policy.ts';
 import {tokenBoardDisplay,snapTokenBoard,type TokenBoardDisplay} from './token-board.ts';
 import {paintTokenBoard,tokenBoardPart} from './token-board-paint.ts';
 import {TOKEN_BOARD_COPY} from './i18n-token-board.ts';
@@ -365,6 +365,8 @@ export class StageRenderer {
   private captureVisual:CaptureVisualLayer|null=null;
   private qqMusic:QqMusicDisplay={state:'unconfigured'};
   private readonly qqStatusHelp:QqRecordStatusHint|null;
+  private readonly operatorDisplay:boolean;
+  private operatorReaction:OperatorReaction|null=null;
   private ctx: CanvasRenderingContext2D|null;
   private readonly recovery:OfficeRenderRecovery;
   private backdropWait:ReturnType<typeof setTimeout>|null=null;
@@ -466,6 +468,7 @@ export class StageRenderer {
   ) {
     this.canvas = canvas;
     this.captureOutput=options.captureOutput;
+    this.operatorDisplay=!options.readOnlyDisplay&&!options.captureOutput;
     this.qqStatusHelp=options.qqStatusHelp&&!options.readOnlyDisplay&&!options.captureOutput?new QqRecordStatusHint(canvas):null;
     this.keepOfficeLive=shouldKeepOfficeRendering(!!options.captureOutput,options.keepAnimatingWhenHidden===true);
     this.pageVisible=this.keepOfficeLive||this.pageVisible;
@@ -938,8 +941,7 @@ export class StageRenderer {
 
   private shouldAnimate(input: StageRenderInput): boolean {
     if (!this.active || !this.pageVisible||this.recovery.blocked) return false;
-    if(input.publishRecordPlayer&&input.localReaction&&input.localReaction.endsAt>Date.now()&&
-       !this.reduceStudioMotion?.matches&&this.allowsStudioDeskProps(input))return true;
+    if(this.officeReaction(input,Date.now())&&!this.reduceStudioMotion?.matches)return true;
     if(input.ownerAvatar?.ownerSofaResting&&!this.reduceStudioMotion?.matches&&this.allowsStudioDeskProps(input))return true;
     if(this.qqMusic.state==='playing'&&'until' in this.qqMusic&&this.qqMusic.until>Date.now()&&
       (!input.redactMode||input.publishRecordPlayer||this.captureOutput)&&!input.replay?.isReplay&&!this.reduceStudioMotion?.matches&&
@@ -1576,6 +1578,23 @@ export class StageRenderer {
     const rest=avatar?.ownerLongSofa===true;
     input.motion.reserveStudioFacility(rest?'sofa':avatar?.facility,avatar?.facilitySlot,rest);
     if(this.active&&this.pageVisible&&!this.destroyed){this.renderNow();this.ensureAnimationLoopIfNeeded();}
+  }
+
+  setOperatorReaction(raw:unknown){
+    if(!this.operatorDisplay||this.destroyed)return;
+    const next=safeOperatorReaction(raw,Date.now()),old=this.operatorReaction;
+    if(next?.kind===old?.kind&&next?.scope===old?.scope&&next?.startsAt===old?.startsAt&&next?.endsAt===old?.endsAt)return;
+    this.operatorReaction=next;
+    if(this.lastInput&&this.active&&this.pageVisible){
+      this.renderNow();this.ensureAnimationLoopIfNeeded();
+    }
+  }
+  private officeReaction(input:StageRenderInput,now:number):OperatorReaction|null{
+    if(!this.allowsStudioDeskProps(input))return null;
+    if(this.operatorDisplay&&this.windowVisible&&(!input.redactMode||this.liveOnlyControls)&&this.operatorReaction){
+      return safeOperatorReaction(this.operatorReaction,now);
+    }
+    return input.publishRecordPlayer?safeLocalReaction(input.localReaction,now):null;
   }
 
   setQqMusic(raw:unknown){
@@ -2789,7 +2808,7 @@ export class StageRenderer {
 
     paintBreak('above');
     const rxNow=Date.now();
-    const reaction=petalScene&&input.publishRecordPlayer&&input.localReaction?safeLocalReaction(input.localReaction,rxNow):null;
+    const reaction=this.officeReaction(input,rxNow);
     if(reaction){
       const owner=actors.find(a=>a.isOwner);
       const spot:readonly [number,number]=owner?[owner.footX,owner.footY]:OWNER_DESK_FOOT;

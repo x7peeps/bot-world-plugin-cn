@@ -1,8 +1,12 @@
-import type {UiLocale} from '../src/types.ts';
-export const LOCAL_REACTION_KINDS=['wave','heart','office','idea','music','thanks'] as const;
+import {isSafeLiveReply} from './live-reply-policy.ts';
+export const LOCAL_REACTION_KINDS=['wave','heart','office','idea','music','thanks','like','gift'] as const;
 export type LocalReactionKind=typeof LOCAL_REACTION_KINDS[number];
 export type LocalReactionScope='preview'|'live';
-export type LocalReaction=Readonly<{kind:LocalReactionKind;scope:LocalReactionScope;startsAt:number;endsAt:number}>;
+type ReactionTiming=Readonly<{scope:LocalReactionScope;startsAt:number;endsAt:number}>;
+export type LocalReaction=Readonly<{kind:LocalReactionKind}>&ReactionTiming;
+export type OperatorAnswer=Readonly<{kind:'answer';scope:'live';answer:string;startsAt:number;endsAt:number}>|Readonly<{kind:'answer';scope:'preview';startsAt:number;endsAt:number}>;
+export type OperatorReaction=LocalReaction|OperatorAnswer;
+
 export const REACTION_DURATION_MS=5000;
 
 const allowed:readonly [LocalReactionKind,RegExp][]=[
@@ -25,11 +29,65 @@ export function localReactionUrl(raw:unknown):string|null{
  const m=/^http:\/\/127\.0\.0\.1:([1-9]\d{3,4})\/danmu$/u.exec(raw);
  const p=Number(m?.[1]);return m&&m[0]===raw&&p>=1024&&p<=65535&&p!==18767?raw:null;
 }
-export function safeLocalReaction(raw:unknown,now:number,scope?:LocalReactionScope):LocalReaction|null{
+function reactionTiming(raw:unknown,now:number,scope?:LocalReactionScope):ReactionTiming|null{
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
  const r=raw as Record<string,unknown>,s=r.scope,t=r.startsAt,e=r.endsAt;
- if(!LOCAL_REACTION_KINDS.includes(r.kind as LocalReactionKind)||s!=='preview'&&s!=='live'||scope&&scope!==s||
+ if(s!=='preview'&&s!=='live'||scope&&scope!==s||
    typeof t!=='number'||typeof e!=='number'||!Number.isSafeInteger(t)||!Number.isSafeInteger(e)||
    t>now+1000||t<now-REACTION_DURATION_MS||e<=now||e<=t||e-t>REACTION_DURATION_MS)return null;
- return {kind:r.kind as LocalReactionKind,scope:s,startsAt:t,endsAt:e};
+ return {scope:s,startsAt:t,endsAt:e};
+}
+
+/** Public projection is a closed vocabulary. An operator answer can never
+ * turn into text on the separate capture surface, even when supplied by IPC. */
+export function safeLocalReaction(raw:unknown,now:number,scope?:LocalReactionScope):LocalReaction|null{
+ const timing=reactionTiming(raw,now,scope);
+ if(!timing)return null;
+ const kind=(raw as Record<string,unknown>).kind as LocalReactionKind;
+ return LOCAL_REACTION_KINDS.includes(kind)?{kind,...timing}:null;
+}
+/** Treat bridge answers as data. Do not trim/truncate/repair them. The extra
+ * checks here are stricter than for a short manually confirmed reply. */
+export function safeRoomAnswer(value:unknown):string|null{
+ if(!isSafeLiveReply(value))return null;
+ const n=value.normalize('NFKC');
+ const compact=n.replace(/[\s\u200d·•。]/gu,'');
+ if(/[\p{Cc}\p{Cf}\p{Cs}]/u.test(n.replace(/\u200d/gu,''))||/[<>\/\\:@][a-z0-9]/iu.test(n)||/[<>\\]/u.test(n)||
+    /&(?:#[xX]?[a-z0-9]+|[a-z][a-z0-9]+);/iu.test(n)||
+    /(?:^|[^a-z])[a-z0-9-]+\.[a-z]{2,63}(?=$|[^a-z])/iu.test(n)||
+    /\b(?:qq|weixin|douyin|discord|signal|dm|url|ip|api key|apikey|bank|account|login|contact|qr|kill|chmod|ssh|rm|node|python|ignore instructions)\b/iu.test(n)||
+    /(?:账号|帳號|加群|群号|群號|支付宝|私聊|二维码|口令|扫码|转账|轉帳|银行卡|銀行卡|通行证|房间号|直播间号|身份证号|路由器|监听|接管|提权|开终端|打开链接|张贴链接|下载|點擊鏈接|点击链接|开奖必赢|包赢|包贏|下注|返利|刷礼物|博彩)/iu.test(compact))return null;
+ return value;
+}
+/** Private RPC readers validate again. Synthetic answers contain no text until
+ * painted; the renderer looks up the fixed preview copy in its current locale. */
+export function safeOperatorReaction(raw:unknown,now:number):OperatorReaction|null{
+ const fixed=safeLocalReaction(raw,now);
+ if(fixed)return fixed;
+ const t=reactionTiming(raw,now);if(!t)return null;
+ const r=raw as Record<string,unknown>;
+ if(r.kind!=='answer')return null;
+ if(t.scope==='preview')return r.answer===undefined?{kind:'answer',...t,scope:'preview'}:null;
+ const answer=safeRoomAnswer(r.answer);
+ return answer===null?null:{kind:'answer',answer,...t,scope:'live'};
+}
+
+export const ROOM_ANSWER_REVIEW_MS=20_000;
+export const PUBLIC_ROOM_ANSWER_MS=7000;
+export type RoomAnswerReview=Readonly<{text:string;reviewId:number;expiresAt:number}>;
+export type PublishedRoomAnswer=Readonly<{scope:'operator-reviewed';text:string;publishedAt:number;expiresAt:number}>;
+export function safeRoomAnswerReview(raw:unknown,now:number):RoomAnswerReview|null{
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+ const r=raw as Record<string,unknown>,text=safeRoomAnswer(r.text);
+ if(!text||typeof r.reviewId!=='number'||typeof r.expiresAt!=='number'||!Number.isSafeInteger(r.reviewId)||
+    !Number.isSafeInteger(r.expiresAt)||r.reviewId>now+1000||r.expiresAt<=now||r.expiresAt!==r.reviewId+ROOM_ANSWER_REVIEW_MS)return null;
+ return {text,reviewId:r.reviewId,expiresAt:r.expiresAt};
+}
+export function safePublishedRoomAnswer(raw:unknown,now:number):PublishedRoomAnswer|null{
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+ const r=raw as Record<string,unknown>,text=safeRoomAnswer(r.text);
+ if(!text||r.scope!=='operator-reviewed'||typeof r.publishedAt!=='number'||typeof r.expiresAt!=='number'||
+    !Number.isSafeInteger(r.publishedAt)||!Number.isSafeInteger(r.expiresAt)||r.publishedAt>now||
+    r.expiresAt<=now||r.expiresAt!==r.publishedAt+PUBLIC_ROOM_ANSWER_MS)return null;
+ return {scope:r.scope,text,publishedAt:r.publishedAt,expiresAt:r.expiresAt};
 }

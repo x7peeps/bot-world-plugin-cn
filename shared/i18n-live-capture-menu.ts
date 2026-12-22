@@ -6,7 +6,7 @@ export const LIVE_CAPTURE_MENU_COPY={
     note:'这里只给直播伴侣抓 Bot World 办公室画面；不会自动开播、不拍摄像头、不发弹幕、不播放语音。',
     offline:'未连接（开播测试时才有）',copied:'已复制链接',manual:'请手动复制采集链接',busy:'正在处理…',
     occupied:'另一个窗口正在使用采集。',failed:'没能完成，请重试。',closing:'画面已停止，稍后可以再启动。',
-    leave:'返回办公室',privateTitle:'弹幕/回复控台',
+    leave:'返回办公室',privateTitle:'弹幕/回复控台',botConversation:'Bot 对话（仅本机操作窗）',
   },
   en:{
     title:'Live capture',showTools:'Show the office toolbar',running:'Capture: Running',stopped:'Capture: Stopped',
@@ -15,7 +15,7 @@ export const LIVE_CAPTURE_MENU_COPY={
     note:'For your streaming app to capture the Bot World office. It won’t go live, use the camera, send chat or play voice automatically.',
     offline:'Not connected (available during a live test)',copied:'Link copied',manual:'Copy the capture link manually',busy:'Working…',
     occupied:'Another window is using capture.',failed:'Couldn’t complete. Try again.',closing:'Capture stopped. You can restart it shortly.',
-    leave:'Return to the office',privateTitle:'Chat / reply controls',
+    leave:'Return to the office',privateTitle:'Chat / reply controls',botConversation:'Bot conversation (private controls)',
   },
   ko:{
     title:'라이브 캡처',showTools:'사무실 도구 모음 표시',running:'캡처 화면: 실행 중',stopped:'캡처 화면: 중지됨',
@@ -24,6 +24,6 @@ export const LIVE_CAPTURE_MENU_COPY={
     note:'방송 앱에서 Bot World 사무실을 캡처하는 기능입니다. 자동 방송, 카메라, 채팅 전송 또는 음성 재생은 하지 않습니다.',
     offline:'연결되지 않음 (방송 테스트 중 사용 가능)',copied:'링크를 복사했습니다',manual:'캡처 링크를 직접 복사하세요',busy:'처리 중…',
     occupied:'다른 창에서 캡처를 사용 중입니다.',failed:'하지 못했습니다. 다시 시도하세요.',closing:'캡처를 중지했습니다. 잠시 뒤 다시 시작할 수 있습니다.',
-    leave:'사무실로 돌아가기',privateTitle:'채팅 및 답장 제어판',
+    leave:'사무실로 돌아가기',privateTitle:'채팅 및 답장 제어판',botConversation:'봇 대화 (개인 조작 창)',
   },
 } as const;

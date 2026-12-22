@@ -1,5 +1,7 @@
 # Independent live-room reaction plan
 
+This is the original 1.6.5 design. [1.6.8 changes](releases/1.6.8.md) add likes, private prepared answers and an explicitly enabled, individually approved public caption. The original boundaries below still apply to unapproved messages.
+
 **Goal:** let an operator opt into small anonymous office reactions without HUD, a model, platform writes, recording, or system controls.
 
 **Architecture:** a worker-owned, single-room loopback reader handles unknown JSON. A finite allowlist maps a new eligible item to a stock effect identifier. Live and synthetic rehearsals are isolated. The operator menu controls activation and interruption; all captured outputs are only locally generated enums and timestamps, not input messages.

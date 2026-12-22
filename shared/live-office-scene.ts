@@ -1,6 +1,7 @@
 import {paintLiveOfficeButton} from './live-office-button.ts';
 import {captureOwnerPresentation,type LiveOwnerPose} from './live-owner-pose.ts';
 import {QuietLiveToolbar} from './quiet-live-toolbar.ts';
+import type {OperatorReaction} from './local-reaction-policy.ts';
 import type {QqMusicDisplay} from './qq-music.ts';
 import type {CaptureVisualLayer} from './live-visual-contract.ts';
 import {CAPTURE_WIDTH,CAPTURE_HEIGHT,CAPTURE_STEP_MS} from './live-output-state.ts';
@@ -58,6 +59,7 @@ export class LiveScenePainter{
     this.stage.setLiveOwnerPose(avatar,desk);
   }
   setQqMusic(music:unknown){this.stage.setQqMusic(music);}
+  setOperatorReaction(cue:OperatorReaction|null){this.stage.setOperatorReaction(cue);}
   setCaptureVisual(layer:CaptureVisualLayer|null){return this.stage.setCaptureVisual(layer);}
   setActive(active:boolean){this.active=active;this.stage.setActive(active);}
   protect(){this.setActive(false);this.stage.clearRenderRecovery();}
@@ -147,6 +149,7 @@ export class OfficeLiveSceneOverlay{
     finally{if(gen===this.generation)this.reading=false;}
   }
   setOwnerPose(owner:LiveOwnerPose|null){if(this.dialog.open)this.painter?.setOwnerPose(owner);}
+  setOperatorReaction(cue:OperatorReaction|null){if(this.dialog.open)this.painter?.setOperatorReaction(cue);}
   refresh(){void this.sync();}
   setCaptureMenuOpen(open:boolean){this.drawer?.setMenuOpen(open);}
   close(){
