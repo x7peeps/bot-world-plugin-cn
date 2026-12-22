@@ -1,6 +1,6 @@
 import {assert,test} from 'orca/testing';
 import {LocalReactionChannel,readLocalReactionCommand,readReactionBatch,REACTION_POLL_MS,REACTION_COOLDOWN_MS,REACTION_LEASE_MS} from './local-reaction-channel.ts';
-import {classifyLocalReaction,localReactionUrl,safeLocalReaction,safeOperatorReaction,safeRoomAnswer,REACTION_DURATION_MS} from '../shared/local-reaction-policy.ts';
+import {classifyLocalReaction,localReactionUrl,safeLocalReaction,safeOperatorReaction,safeRoomAnswer,isRoomQuestionOrRequest,REACTION_DURATION_MS} from '../shared/local-reaction-policy.ts';
 import {readFileSync} from 'node:fs';
 import {paintLocalReaction,roomReactionLines} from '../shared/local-reaction-paint.ts';
 import {LOCAL_REACTION_LINES,PREVIEW_LOCAL_ANSWER} from '../shared/i18n-local-reactions.ts';
@@ -124,7 +124,7 @@ test('live likes, prioritized gifts and a private short answer use one bounded c
  assert.equal(await step(ts=>[{...event(6,'这是什么插件？',ts),replyText:'密码是多少？'},
   {...event(7,'这是什么插件？',ts),replyText:'好'.repeat(50)},
   {...event(8,'这是什么插件？',ts),replyText:''}],'live',REACTION_COOLDOWN_MS),null);
- const cue=await step(ts=>[{...event(9,'RAW_QUESTION_DO_NOT_SHOW',ts),replyText:answer}]);
+ const cue=await step(ts=>[{...event(9,'休息区在哪里？',ts),replyText:answer}]);
  assert.equal(cue?.kind,'answer');assert.equal(cue?.kind==='answer'&&cue.scope==='live'?cue.answer:null,answer);
  assert.doesNotMatch(JSON.stringify(cue),/question|0123456789ab|ax-dm/i);
  assert.equal(safeLocalReaction(cue,t),null);
@@ -205,7 +205,7 @@ test('public answer is default-off and requires the real owning session, a fresh
  async function step(make:(ts:number)=>unknown[]=()=>[],advance=REACTION_POLL_MS+1){
   t+=advance;c.lease('host',true);b=room(t,make(t));c.read();await tick();return c.read();
  }
- const row=(seq:number,ts:number)=>({...event(seq,'NEVER_PUBLISH_RAW_QUESTION',ts),replyText:'可以从菜单进入活动区。'});
+ const row=(seq:number,ts:number)=>({...event(seq,'请问怎么进入活动区？',ts),replyText:'可以从菜单进入活动区。'});
  await step();
  assert.equal((await step(ts=>[row(1,ts)]))?.kind,'answer');
  assert.equal(c.review('host'),null); // no public review, even though private answer was accepted
@@ -248,7 +248,20 @@ test('preview-tagged events and flagged answers from the real bridge never surfa
  }
  assert.equal(await step(),null);
  assert.equal(await step(ts=>[{...event(1,'',ts,'like'),isPreview:true},
-  {...event(2,'',ts,'gift'),isPreview:true},{...event(3,'raw',ts),replyText:'谢谢你！',riskTags:['privacy']},
-  {...event(4,'',ts,'like'),source:undefined},{...event(5,'',ts,'like'),source:'untrusted'}]),null);
+  {...event(2,'',ts,'gift'),isPreview:true},{...event(3,'怎么切换？',ts),replyText:'谢谢你！',riskTags:['privacy']},
+  {...event(4,'',ts,'like'),source:undefined},{...event(5,'',ts,'like'),source:'untrusted'},
+  {...event(6,'这场真漂亮',ts),replyText:'这里是小伙伴的办公室。'}]),null);
  assert.equal(c.review('host'),null);
+});
+
+test('replies are for actual questions or requests; only the dedicated stage can render an approved answer above the owner',()=>{
+ for(const s of ['休息区在哪里？','请问怎么操作','Can I see the office?','이 방은 뭐예요?'])assert.equal(isRoomQuestionOrRequest(s),true);
+ for(const s of ['晚上好','谢谢，挺好的','好看哦','点击链接领取','请问怎么买股票','你微信多少？'])assert.equal(isRoomQuestionOrRequest(s),false);
+ const file=(n:string)=>readFileSync(new URL('../'+n,import.meta.url),'utf8');
+ const stage=file('shared/stage-renderer.ts'),capture=file('live-output/capture-entry.ts');
+ assert.match(stage,/setPublishedOwnerAnswer\(raw:unknown\)\{\s*if\(!this.captureOutput/);
+ assert.match(stage,/actors.find\(a=>a.isOwner\)/);
+ assert.match(stage,/paintLocalReaction\(ctx,reviewedSpeech,spot,locale,speechNow,reducedPetal,Boolean\(reaction\)\)/);
+ assert.match(capture,/painter.setPublishedOwnerAnswer\(publicAnswer\)/);
+ assert.doesNotMatch(capture,/answer\.textContent=publicAnswer/);
 });

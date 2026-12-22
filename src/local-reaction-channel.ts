@@ -1,4 +1,4 @@
-import {classifyLocalReaction,LOCAL_REACTION_KINDS,localReactionUrl,REACTION_DURATION_MS,safeOperatorReaction,safeRoomAnswer,ROOM_ANSWER_REVIEW_MS,PUBLIC_ROOM_ANSWER_MS,safeRoomAnswerReview,safePublishedRoomAnswer,
+import {classifyLocalReaction,LOCAL_REACTION_KINDS,localReactionUrl,REACTION_DURATION_MS,safeOperatorReaction,safeRoomAnswer,isRoomQuestionOrRequest,ROOM_ANSWER_REVIEW_MS,PUBLIC_ROOM_ANSWER_MS,safeRoomAnswerReview,safePublishedRoomAnswer,
  type OperatorReaction,type LocalReactionKind,type RoomAnswerReview,type PublishedRoomAnswer} from '../shared/local-reaction-policy.ts';
 
 const BODY_LIMIT=36_864, EVENT_LIMIT=50, KNOWN_IDS=512, FRESH_MS=6500, FUTURE_MS=1500;
@@ -63,7 +63,7 @@ function parse(raw:unknown,now:number):DecodedBatch|null{
   if(i.type==='gift'||i.type==='like')effect={kind:i.type};
   else if(Object.hasOwn(i,'replyText')){
    const answer=safeRoomAnswer(i.replyText);
-   if(answer!==null&&(i.riskTags===undefined||Array.isArray(i.riskTags)&&i.riskTags.length===0))effect={kind:'answer',answer};
+   if(answer!==null&&isRoomQuestionOrRequest(i.text)&&(i.riskTags===undefined||Array.isArray(i.riskTags)&&i.riskTags.length===0))effect={kind:'answer',answer};
   }else{
    const kind=classifyLocalReaction(i.text);if(kind)effect={kind};
   }

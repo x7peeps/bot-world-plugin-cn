@@ -1,7 +1,7 @@
 import {QqRecordStatusHint} from './qq-record-status-hint.ts';
 import {OfficeFrameClock,OFFICE_TAB_FALLBACK_MS,CAPTURE_FALLBACK_MS,shouldKeepOfficeRendering} from './office-frame-clock.ts';
 import {paintLocalReaction} from './local-reaction-paint.ts';
-import {safeLocalReaction,safeOperatorReaction,type LocalReaction,type OperatorReaction} from './local-reaction-policy.ts';
+import {safeLocalReaction,safeOperatorReaction,safePublishedRoomAnswer,type LocalReaction,type OperatorReaction,type PublishedRoomAnswer} from './local-reaction-policy.ts';
 import {tokenBoardDisplay,snapTokenBoard,type TokenBoardDisplay} from './token-board.ts';
 import {paintTokenBoard,tokenBoardPart} from './token-board-paint.ts';
 import {TOKEN_BOARD_COPY} from './i18n-token-board.ts';
@@ -367,6 +367,7 @@ export class StageRenderer {
   private readonly qqStatusHelp:QqRecordStatusHint|null;
   private readonly operatorDisplay:boolean;
   private operatorReaction:OperatorReaction|null=null;
+  private publicOwnerAnswer:PublishedRoomAnswer|null=null;
   private ctx: CanvasRenderingContext2D|null;
   private readonly recovery:OfficeRenderRecovery;
   private backdropWait:ReturnType<typeof setTimeout>|null=null;
@@ -941,7 +942,8 @@ export class StageRenderer {
 
   private shouldAnimate(input: StageRenderInput): boolean {
     if (!this.active || !this.pageVisible||this.recovery.blocked) return false;
-    if(this.officeReaction(input,Date.now())&&!this.reduceStudioMotion?.matches)return true;
+    const now=Date.now();
+    if((this.officeReaction(input,now)||this.approvedOwnerSpeech(input,now))&&!this.reduceStudioMotion?.matches)return true;
     if(input.ownerAvatar?.ownerSofaResting&&!this.reduceStudioMotion?.matches&&this.allowsStudioDeskProps(input))return true;
     if(this.qqMusic.state==='playing'&&'until' in this.qqMusic&&this.qqMusic.until>Date.now()&&
       (!input.redactMode||input.publishRecordPlayer||this.captureOutput)&&!input.replay?.isReplay&&!this.reduceStudioMotion?.matches&&
@@ -1589,6 +1591,20 @@ export class StageRenderer {
       this.renderNow();this.ensureAnimationLoopIfNeeded();
     }
   }
+  setPublishedOwnerAnswer(raw:unknown){
+    if(!this.captureOutput||this.destroyed)return;
+    const next=safePublishedRoomAnswer(raw,Date.now()),previous=this.publicOwnerAnswer;
+    if(next?.publishedAt===previous?.publishedAt&&next?.expiresAt===previous?.expiresAt&&next?.text===previous?.text)return;
+    this.publicOwnerAnswer=next;
+    if(this.lastInput&&this.active&&this.pageVisible){
+      this.renderNow();this.ensureAnimationLoopIfNeeded();
+    }
+  }
+  private approvedOwnerSpeech(input:StageRenderInput,now:number):OperatorReaction|null{
+    if(!this.captureOutput||!this.allowsStudioDeskProps(input)||!this.publicOwnerAnswer)return null;
+    const answer=safePublishedRoomAnswer(this.publicOwnerAnswer,now);
+    return answer?{kind:'answer',scope:'live',answer:answer.text,startsAt:answer.publishedAt,endsAt:answer.expiresAt}:null;
+  }
   private officeReaction(input:StageRenderInput,now:number):OperatorReaction|null{
     if(!this.allowsStudioDeskProps(input))return null;
     if(this.operatorDisplay&&this.windowVisible&&(!input.redactMode||this.liveOnlyControls)&&this.operatorReaction){
@@ -1708,7 +1724,10 @@ export class StageRenderer {
     const social=life?.frame;
     const ownerSofa=petalScene&&input.ownerAvatar?.ownerLongSofa===true;
     const host=ownerSofa?undefined:social?.owner;
-    const seatedOwner=petalScene&&!host&&!input.ownerAvatar?.roaming?(life?.action??input.projectedOwnerDesk):undefined;
+    const speechNow=Date.now();
+    const reaction=this.officeReaction(input,speechNow),reviewedSpeech=this.approvedOwnerSpeech(input,speechNow);
+    const seatedOwner=petalScene&&!host&&!input.ownerAvatar?.roaming?
+      (life?.action??input.projectedOwnerDesk??(reaction||reviewedSpeech?'sit':undefined)):undefined;
     const ownerVisit = petalScene ? input.ownerAvatar?.recreation : undefined;
     const sharingFacility=(a:OfficeBreakVisual)=>a.phase==='action' && (
       (ownerVisit && a!==ownerVisit && ownerVisit.kind===a.kind) ||
@@ -2807,14 +2826,13 @@ export class StageRenderer {
     }
 
     paintBreak('above');
-    const rxNow=Date.now();
-    const reaction=this.officeReaction(input,rxNow);
-    if(reaction){
+    if(reaction||reviewedSpeech){
       const owner=actors.find(a=>a.isOwner);
       const spot:readonly [number,number]=owner?[owner.footX,owner.footY]:OWNER_DESK_FOOT;
       ctx.save();
       ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
-      paintLocalReaction(ctx,reaction,spot,locale,rxNow,reducedPetal);
+      if(reaction)paintLocalReaction(ctx,reaction,spot,locale,speechNow,reducedPetal);
+      if(reviewedSpeech)paintLocalReaction(ctx,reviewedSpeech,spot,locale,speechNow,reducedPetal,Boolean(reaction));
       ctx.restore();
     }
     if(social){

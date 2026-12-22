@@ -23,5 +23,3 @@ export const LOCAL_ANSWER_REVIEW_COPY={
  en:{label:'Answer to show (this line only)',open:'Review before showing',confirm:'Show this answer',published:'Caption approved',failed:'This answer expired or was withdrawn'},
  ko:{label:'공개할 답변 (이 한 문장만)',open:'검토 후 표시',confirm:'이 답변 표시',published:'자막을 승인했어요',failed:'답변이 만료되었거나 취소되었어요'},
 } as const;
-
-export const PUBLISHED_ROOM_ANSWER_LABELS={'zh-CN':'办公室回应',en:'Office reply',ko:'사무실 답변'} as const;

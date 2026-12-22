@@ -1,4 +1,3 @@
-import {PUBLISHED_ROOM_ANSWER_LABELS} from '../shared/i18n-local-reactions.ts';
 import {CAPTURE_POLL_MAX_MS} from '../shared/office-frame-clock.ts';
 import {LIVE_OWNER_ACTIVE_POLL_MS,LIVE_OWNER_IDLE_POLL_MS} from '../shared/live-owner-pose.ts';
 import {OFFICE_RECOVERY_COPY} from '../shared/i18n-office-recovery.ts';
@@ -60,15 +59,13 @@ function paint(state:CaptureState){
   const fresh=state.cue&&state.cue.expiresAt>now?state.cue:null;
   const publicAnswer=state.publicAnswer&&state.publicAnswer.expiresAt>now&&state.publicAnswer.publishedAt>discardedPublishedAt?
     state.publicAnswer:null;
-  hud.hidden=!fresh&&!publicAnswer;
+  painter.setPublishedOwnerAnswer(publicAnswer);
+  hud.hidden=!fresh;
   question.textContent='';answer.textContent='';
   if(fresh){
     const words=publicHud(fresh,state.locale);
     question.textContent=words.question;answer.textContent=words.answer;
     hudTimer=setTimeout(()=>{hud.hidden=true;question.textContent='';answer.textContent='';},Math.max(1,fresh.expiresAt-now));
-  }else if(publicAnswer){
-    question.textContent=PUBLISHED_ROOM_ANSWER_LABELS[state.locale];answer.textContent=publicAnswer.text;
-    hudTimer=setTimeout(()=>{hud.hidden=true;question.textContent='';answer.textContent='';},Math.max(1,publicAnswer.expiresAt-now));
   }
   preview.hidden=!state.rehearsal;
   preview.textContent=state.rehearsal ? (state.locale==='ko'?'리허설 · 실제 방송 아님':state.locale==='en'?'Rehearsal · Not live':'试播预览 · 非真实直播'):'';

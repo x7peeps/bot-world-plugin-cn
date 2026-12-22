@@ -37,10 +37,13 @@ export function roomReactionLines(text:string,measure:(line:string)=>number):str
  return words;
 }
 export function paintLocalReaction(ctx:CanvasRenderingContext2D,reaction:OperatorReaction,foot:OfficePoint,
-   locale:UiLocale,now:number,reduced:boolean):void{
+   locale:UiLocale,now:number,reduced:boolean,secondary=false):void{
  const age=Math.max(0,now-reaction.startsAt),remaining=reaction.endsAt-now;
  if(remaining<=0)return;
- const [x,y]=reactionPlacement(foot,age,reduced),color=tint[reaction.kind];
+ const [x,anchorY]=reactionPlacement(foot,age,reduced),color=tint[reaction.kind];
+ // A reviewed answer and a fixed gift can momentarily overlap in time. Keep
+ // both visually anchored to the same anonymous owner, with a separate lane.
+ const y=!secondary?anchorY:anchorY+(anchorY>=208?-88:88);
  const text=reaction.kind==='answer'?(reaction.scope==='preview'?PREVIEW_LOCAL_ANSWER[locale]:reaction.answer):LOCAL_REACTION_LINES[locale][reaction.kind];
  ctx.save();ctx.translate(Math.round(x),Math.round(y));ctx.textAlign='center';
  // Pixel motion belongs to the ornament, not the real actor, floor or task.

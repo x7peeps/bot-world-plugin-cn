@@ -59,6 +59,17 @@ export function safeRoomAnswer(value:unknown):string|null{
     /(?:账号|帳號|加群|群号|群號|支付宝|私聊|二维码|口令|扫码|转账|轉帳|银行卡|銀行卡|通行证|房间号|直播间号|身份证号|路由器|监听|接管|提权|开终端|打开链接|张贴链接|下载|點擊鏈接|点击链接|抽[奖獎]|开奖|開獎|彩票|中奖|中獎|包赢|包贏|下注|返利|刷礼物|博彩|赌博|賭博|股票|炒股|荐股|薦股|金融投资|金融投資|投资保本|投資保本|贷款|貸款|虚拟币|虛擬幣|医疗|醫療|诊断|診斷|治疗|治療|用药|用藥|药物剂量|藥物劑量|복권|도박|약물|금융)/iu.test(compact))return null;
  return value;
 }
+/** Use the original question only to recognize an actual question or request;
+ * it never leaves the worker, even when the bridge supplies a safe answer. */
+export function isRoomQuestionOrRequest(value:unknown):boolean{
+ const text=safeRoomAnswer(value);
+ if(!text)return false;
+ const normalized=text.normalize('NFKC').trim().toLowerCase();
+ return /[?]$/u.test(normalized)||
+   /^(?:请问|想问|能否|可否|(?:可不可以|可以|能不能).+[吗麼么呢]|是否|怎么|怎样|如何|哪(?:里|个|一)|什么|为什么)/u.test(normalized)||
+   /^(?:(?:can|could|would|will|how|what|where|why|who|when|is|are)\s+(?:you|we|i|this|that|the|it|does|do|should|we're|our|bots?|people)|please\s+(?:explain|tell|show|help))/u.test(normalized)||
+   /(?:나요|예요|이에요|까요|습니까|주세요)[.!]?$/u.test(normalized);
+}
 /** Private RPC readers validate again. Synthetic answers contain no text until
  * painted; the renderer looks up the fixed preview copy in its current locale. */
 export function safeOperatorReaction(raw:unknown,now:number):OperatorReaction|null{
