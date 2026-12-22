@@ -113,7 +113,7 @@ export class OfficeLiveConsole{
     this.render();this.dialog.querySelector<HTMLButtonElement>('[data-companion-preview]')?.focus();
   }
   private addExamples(lines:readonly string[]){
-    if(!this.testing||!this.dialog.open)return;
+    if(!this.testing||!this.dialog.open||this.companion?.takeover)return;
     const now=Date.now();
     const events=lines.map(text=>({id:'test-'+(++this.sequence),at:now,alias:'',text:displayText(text,240),kind:'message'})).filter(e=>e.text);
     if(events.length&&this.room.ingest({version:1,room:'local-preview',cursor:'batch-'+(++this.sequence),events}))this.render();
@@ -127,7 +127,7 @@ export class OfficeLiveConsole{
     if(accepted){this.lastApproved={kind:draft.kind,reply:draft.body};this.options.onRehearsalCue?.(draft.kind);}
   }
   private async approve(draft:LiveDraft,event:MouseEvent){
-    if(!event.isTrusted||document.hidden||!this.dialog.open||!this.room.mayConfirm())return;
+    if(!event.isTrusted||document.hidden||!this.dialog.open||this.companion?.takeover||!this.room.mayConfirm())return;
     const gen=this.generation;const request=this.room.confirm(draft,this.voice);
     this.render();
     const result=await request;
@@ -167,7 +167,9 @@ export class OfficeLiveConsole{
       const submit=node('button',q.add);submit.type='submit';
       form.append(input,submit);
       form.addEventListener('submit',(ev)=>{ev.preventDefault();this.addExamples([input.value]);});
-      layout.append(form,button(q.preset,()=>this.addExamples(q.examples)),node('h3',q.review));
+      const preset=button(q.preset,()=>this.addExamples(q.examples));
+      if(this.companion?.takeover)input.disabled=submit.disabled=preset.disabled=true;
+      layout.append(form,preset,node('h3',q.review));
       const figure=node('figure');figure.className='bw-live-content-preview';
       const image=node('img');image.alt=q.previewTitle;image.src=new URL('../assets/themes/startup_office/bg.jpg',import.meta.url).href;
       const label=node('figcaption',q.previewTitle);

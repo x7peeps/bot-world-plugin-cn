@@ -23,16 +23,16 @@ export async function companionPreviewToken(){
     const h=await realpath(userInfo().homedir);
     const path=join(h,'.orca','bots','bot-12','runtime','local_token');
     const s=await lstat(path);
-    if(!s.isFile()||s.isSymbolicLink()||s.nlink!==1||s.uid!==process.getuid?.()||(s.mode&0o777)!==0o600||
+    if(!s.isFile()||s.isSymbolicLink()||s.nlink!==1||s.uid!==process.getuid?.()||(s.mode&0o7777)!==0o600||
       s.size<24||s.size>256||await realpath(path)!==path)return null;
     const f=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
     try{
       const p=await f.stat();
-      if(p.ino!==s.ino||p.dev!==s.dev||p.size!==s.size||p.mtimeMs!==s.mtimeMs||(p.mode&0o777)!==0o600)return null;
+      if(p.ino!==s.ino||p.dev!==s.dev||p.size!==s.size||p.mtimeMs!==s.mtimeMs||(p.mode&0o7777)!==0o600)return null;
       const bytes=new Uint8Array(p.size);
       if((await f.read(bytes,0,bytes.length,0)).bytesRead!==p.size)return null;
       const done=await f.stat();
-      if(done.mtimeMs!==p.mtimeMs||done.size!==p.size||(done.mode&0o777)!==0o600)return null;
+      if(done.mtimeMs!==p.mtimeMs||done.size!==p.size||(done.mode&0o7777)!==0o600)return null;
       const key=new TextDecoder('utf-8',{fatal:true}).decode(bytes).replace(/\r?\n$/u,'');
       return TOKEN.test(key)?key:null;
     }finally{await f.close();}
