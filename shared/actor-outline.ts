@@ -8,6 +8,8 @@
  */
 
 export type ActorOutlineRole =
+  | 'error'
+  | 'working'
   | 'dragging'
   | 'selected'
   | 'needsOwner'
@@ -18,6 +20,8 @@ export type ActorOutlineRole =
 
 export interface ActorOutlineState {
   selected?: boolean;
+  error?: boolean;
+  working?: boolean;
   needsOwner?: boolean;
   filterHighlighted?: boolean;
   spotlighted?: boolean;
@@ -38,6 +42,8 @@ export interface ActorOutlineStyle {
 
 export const ACTOR_OUTLINE_COLORS = Object.freeze({
   selected: '#38bdf8',
+  error: '#ff6275',
+  working: '#52e3ba',
   filter: '#38bdf8',
   needsOwner: '#facc15',
   needsOwnerAlt: '#f59e0b',
@@ -80,6 +86,9 @@ export function resolveActorOutline(
       glow: true,
       pulse: false,
     };
+  }
+  if (state.error) {
+    return { role:'error', color:ACTOR_OUTLINE_COLORS.error, lineWidth:2.4, dashed:false, glow:true, pulse:false };
   }
   if (state.needsOwner) {
     return {
@@ -130,6 +139,9 @@ export function resolveActorOutline(
       glow: false,
       pulse: false,
     };
+  }
+  if (state.working) {
+    return { role:'working', color:ACTOR_OUTLINE_COLORS.working, lineWidth:1.65, dashed:false, glow:false, pulse:false };
   }
   return null;
 }

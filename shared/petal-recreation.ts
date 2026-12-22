@@ -29,8 +29,8 @@ export function petalOwnerFoot(o:OfficeInteractions, k:PetalFacility):OfficePoin
   return o.spots[k].hostFoot ?? o.spots[k].foot;
 }
 
-export function petalFacilityBusy(owner:PetalFacility|undefined, visiting:string|undefined,k:PetalFacility):boolean {
-  return k!=='arcade' && (owner===k || visiting===k);
+export function petalFacilityBusy(owner:PetalFacility|undefined, visiting:string|readonly string[]|undefined,k:PetalFacility):boolean {
+  return k!=='arcade' && (owner===k || (typeof visiting==="string"?visiting===k:!!visiting?.includes(k)));
 }
 
 export type PetalSocial = {
@@ -43,7 +43,7 @@ export function requestOfficeFacility(
 ):'started'|'occupied'|'current'|'unavailable'{
   if(!PETAL_FACILITIES.includes(kind))return 'unavailable';
   if(owner.facility===kind)return 'current';
-  if(petalFacilityBusy(owner.facility,motion.officeBreak?.kind,kind))return 'occupied';
+  if(petalFacilityBusy(owner.facility,motion.officeVisits.map(v=>v.kind),kind))return 'occupied';
   if(!owner.visitFacility(kind,petalOwnerFoot(g,kind)))return 'unavailable';
   if(kind==='arcade')motion.invitePetalArcade(snapshot);
   return 'started';

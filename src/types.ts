@@ -1197,6 +1197,7 @@ export type BotWorldStatePayload = {
   weatherMode?: WeatherMode;
   soundMode?: SoundMode;
   viewMode?: ViewMode;
+  ownerContacts?: { botId: string; count: number; historyCount: number; pluginCount: number }[];
   allowQuickSend?: boolean;
   desktopNotifications?: boolean;
   stuckThresholdMin?: number;

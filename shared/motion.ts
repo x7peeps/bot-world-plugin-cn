@@ -644,6 +644,12 @@ export class MotionDirector {
   readonly studioAssistants = new StudioAssistants();
 
   get officeBreak() { return this.officeBreaks.visual; }
+  get officeVisits() { return this.officeBreaks.visuals; }
+  private breakExclusions = new Set<string>();
+  excludeOfficeBreaks(ids: Iterable<string>): void {
+    this.breakExclusions = new Set(ids);
+    for (const id of this.breakExclusions) this.cancelOfficeBreakFor(id);
+  }
   ownerSocial:PetalSocial|null=null;
   reserveStudioFacility(kind?:PetalFacility):void { this.officeBreaks.reserveForOwner(kind); }
   invitePetalArcade(snapshot:WorldSnapshot):boolean {
@@ -651,6 +657,17 @@ export class MotionDirector {
     if(!nav?.storageDivider||!interactions)return false;
     return this.officeBreaks.inviteArcade(nav,interactions,[...botDesks].flatMap(([id,d])=>
       this.canTakeOfficeBreak(snapshot,id)?[{id,foot:[d.x,d.y] as [number,number],screen:d.screen}]:[]));
+  }
+  dropOfficeBot(snapshot: WorldSnapshot, botId: string, facility: PetalFacility): boolean {
+    const {officeNavigation,officeInteractions,botDesks} = this.layout;
+    const desk = botDesks.get(botId);
+    if (!snapshot.runtime.connected || !desk || !officeNavigation?.storageDivider || !officeInteractions ||
+        !Object.hasOwn(snapshot.bots,botId) || this.breakExclusions.has(botId)) return false;
+    const bot = snapshot.bots[botId];
+    // Explicit drops animate any status. The real status and outstanding work stay intact.
+    const key = 'bot:' + botId;
+    if (this.actorQueues.has(key) || this.activeWalks.some(w=>w.actorKey===key)) return false;
+    return this.officeBreaks.dropAt(facility, { id: botId, foot: [desk.x,desk.y], screen: desk.screen }, officeInteractions, bot);
   }
   cancelOfficeBreakFor(id: string): void { this.officeBreaks.cancelFor(id); }
   private actorQueues = new Map<string, QueuedMotion[]>();
@@ -1050,12 +1067,16 @@ export class MotionDirector {
 
   /** Render updates also call this, so Working, replay and timelapse win before the next frame. */
   syncOfficeBreak(snapshot: WorldSnapshot, allow: boolean): void {
-    this.officeBreaks.reconcile(allow, (id) => this.canTakeOfficeBreak(snapshot, id));
+    this.officeBreaks.reconcile(allow, (id, manualStatus) => {
+      if (manualStatus === undefined) return this.canTakeOfficeBreak(snapshot, id);
+      const bot = snapshot.bots[id];
+      return !!bot && bot.status.kind === manualStatus && !this.breakExclusions.has(id);
+    });
   }
 
   private canTakeOfficeBreak(snapshot: WorldSnapshot, id: string): boolean {
     const actorKey = `bot:${id}`;
-    return Object.hasOwn(snapshot.bots, id) && idleForOfficeBreak(snapshot.bots[id]) &&
+    return Object.hasOwn(snapshot.bots, id) && !this.breakExclusions.has(id) && idleForOfficeBreak(snapshot.bots[id], snapshot) &&
       !this.actorQueues.has(actorKey) && !this.activeWalks.some((w) => w.actorKey === actorKey);
   }
 
@@ -1064,7 +1085,7 @@ export class MotionDirector {
     if (!nav) return segments;
     return segments.flatMap((seg) => {
       const points = officeWalkRoute(nav, seg.from, seg.to);
-      return points.length < 2 ? [seg] : pathSegments(points, seg.duration, seg.carry, seg.onDoneBurst);
+      return points.length < 2 ? [{ ...seg, from: points[0] ?? seg.from, to: points[0] ?? seg.from }] : pathSegments(points, seg.duration, seg.carry, seg.onDoneBurst);
     });
   }
 

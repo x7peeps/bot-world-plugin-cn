@@ -2755,3 +2755,17 @@ html.light .bw-rpg-level-pill {
 .bw-rpg-gift { margin-top: 7px; border-top: 1px solid var(--bw-border); padding-top: 5px; }
 .bw-rpg-exhibit { margin: 3px 0 6px; color: var(--bw-muted); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
 .bw-rpg-exhibit-stored { color: var(--bw-warn-fg); }
+
+.bw-life { bottom: 77px; }
+.bw-life-dialog { width:min(392px, calc(100vw - 20px)); overflow-wrap:anywhere; }
+.bw-life-dialog .bw-life-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.bw-life-dialog .bw-life-grid:first-of-type { grid-template-columns:repeat(4,1fr); }
+.bw-life-dialog button[aria-pressed=true] { border-color:#40a58b; background:#40a58b22; font-weight:600; }
+.bw-life-dialog button:not(:disabled):hover { border-color:#40a58b; }
+.bw-life-dialog p { font-size:12px; line-height:1.55; margin:7px 0; }
+.bw-life-dialog p:empty { display:none; }
+.bw-life-dialog pre, .bw-life-dialog textarea {
+  box-sizing:border-box; width:100%; border:1px solid var(--bw-border); border-radius:6px;
+  background:var(--bw-surface); color:inherit; white-space:pre-wrap; font:inherit; font-size:13px;
+  padding:8px; margin:0 0 10px; resize:vertical;
+}

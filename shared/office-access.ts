@@ -19,7 +19,7 @@ export function requestOfficeSeat(theme:ThemeConfig,desks:Desks,id:string,slot:n
   const seat=choice?.state==='available'&&petalAuthoredSeats(theme)[slot];
   return seat?resolvePetalDrop(theme,desks,id,seat):null;
 }
-export function officeFacilityChoices(owner:PetalFacility|undefined,other:string|undefined){
+export function officeFacilityChoices(owner:PetalFacility|undefined,other:string|readonly string[]|undefined){
   return PETAL_FACILITIES.map(id=>({id,state:(owner===id?'current':petalFacilityBusy(owner,other,id)?'occupied':'available') as OfficeChoiceState}));
 }
 export { requestOfficeFacility } from './petal-recreation.ts';
@@ -42,7 +42,7 @@ const text={
  ko:{title:'자리와 시설',tip:'바닥을 두 번 클릭해 걷거나 자리와 시설에서 목적지를 고르세요.',dismiss:'알겠어요',close:'닫기',bot:'동료 선택',seat:'자리 선택',openBot:'동료 보기',move:'이 자리로 이동',facility:'시설 선택',go:'시설로 이동',stop:'활동 중지',readOnly:'여기서는 자리만 볼 수 있습니다. .botworld 편집기에서 자리를 옮기세요.',work:'일반석',overflow:'예비석',home:'원래 자리',available:'비어 있음',occupied:'사용 중',current:'현재',moving:'이동 중: ',moved:'새 자리를 선택했습니다.',unavailable:'지금 사용할 수 없습니다. 다시 선택하세요.',cancelled:'활동을 중지했습니다.',none:'동료가 없습니다'},
 } as const;
 type RequestModel={locale:UiLocale; botOptions:{id:string;label:string}[]; selected:string|null; desks:Desks;
- theme:ThemeConfig; writable:boolean; ownerFacility?:PetalFacility; botFacility?:string};
+ theme:ThemeConfig; writable:boolean; ownerFacility?:PetalFacility; botFacility?:string; botFacilities?:readonly string[]};
 type Actions={state:()=>RequestModel|null; select:(id:string)=>void; move:(id:string,slot:number)=>boolean;
  go:(id:PetalFacility)=>Promise<'started'|'occupied'|'current'|'unavailable'>; stop:()=>void; pauseKeys:()=>void};
 function element<K extends keyof HTMLElementTagNameMap>(tag:K,className?:string):HTMLElementTagNameMap[K]{
@@ -154,7 +154,7 @@ export class OfficeMapAccess {
    choiceOptions(this.seat,seats.map(c=>({value:String(c.slot),label:[
      (c.overflow?t.overflow:t.work)+' '+String(c.slot+1).padStart(2,'0'),...(c.home?[t.home]:[]),t[c.state],
    ].join(' · ')})),String(seats.find(c=>c.state==='current')?.slot??0));
-   const facilities=officeFacilityChoices(state.ownerFacility,state.botFacility);
+   const facilities=officeFacilityChoices(state.ownerFacility,state.botFacilities??state.botFacility);
    choiceOptions(this.facility,facilities.map(c=>({value:c.id,label:petalFacilityLabel(c.id,state.locale)+' · '+t[c.state]})),'tea');
    this.view.disabled=!this.bot.value;
    this.move.disabled=!state.writable||!this.bot.value||seats[Number(this.seat.value)]?.state!=='available';

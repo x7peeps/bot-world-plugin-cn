@@ -406,6 +406,9 @@ describe('Quick Send works without opening Settings', () => {
       assert.deepEqual(sent, { ok: true, botId: ASSISTANT.id, botName: ASSISTANT.name, deliveryMode: 'direct' });
       assert.deepEqual(h.sends, [{ sessionId: `orca_session_id:${ASSISTANT.homeChatId}`, message: TYPED }]);
 
+      assert.deepEqual((await h.worker.request('botWorld.getState')).ownerContacts,
+        [{botId:ASSISTANT.id,count:1,pluginCount:1,historyCount:0}]);
+
       // Choosing the other bot in the send box reaches that bot's own chat.
       await sendTo(h, GUARD.id, 'Status check');
       assert.equal(h.sends[1]?.sessionId, `orca_session_id:${GUARD.homeChatId}`);
@@ -512,6 +515,7 @@ describe('Quick Send works without opening Settings', () => {
           fallbackReason: 'agent_send_unsupported',
         }
       );
+      assert.deepEqual((await h.worker.request('botWorld.getState')).ownerContacts, []);
       assert.deepEqual(h.openedChats, [{ chatId: ASSISTANT.homeChatId, botName: ASSISTANT.name }]);
     } finally {
       await h.worker.deactivate();

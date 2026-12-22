@@ -23,7 +23,7 @@ const themeId = isValidThemeId(requestedTheme) ? requestedTheme : 'startup_offic
 const canvas = document.querySelector('canvas')!;
 const snapshot = createEmptySnapshot();
 const theme = getThemeConfig(themeId);
-const propsEnabled = query.get('props') === '1';
+const propsEnabled = query.get('props') === '1' || query.get('showcase')==='drag';
 const ornamentProof = query.get('ornaments') === '1';
 const waitingHelpers = query.get('helpers') === 'waiting';
 const helpersEnabled = query.get('helpers') === '1' || waitingHelpers;
@@ -33,7 +33,8 @@ const leisureProof = query.get('leisure') === '1';
 const groupProof = query.get('groups') === '1';
 const crewEnabled = query.get('crew') === '1' && themeId === 'startup_office';
 const labelProbe = query.get('labels') === '1';
-const screensEnabled = query.get('screens') === '1';
+const showcase = query.get('showcase');
+const screensEnabled = Boolean(showcase) || query.get('screens') === '1';
 const skyProof = query.get('skies') === '1';
 const lightPref = query.get('light');
 const light = (['auto','day','sunset','night'].includes(lightPref??'') ? lightPref : 'day') as AtmosphereMode;
@@ -41,6 +42,7 @@ const weatherPref=query.get('weather');
 const wantedWeather=(['auto','clear','rain','snow','starlight'].includes(weatherPref??'') ? weatherPref : 'clear') as WeatherMode;
 const specialties = ['代码开发','视频剪辑','音乐音频','系统运维','情报研究','视觉设计','工作协调'];
 const labels = ['搭档', '守望', '桔梗', '云朵', '松子', '工具箱', '纸飞机', '小巡', '书签', '团子', '小桥', '核桃', '晴雨', '芽芽', '小芽', '风铃', '小鹿', '山雀', '元气', '茶茶', '溢出一', '溢出二', '溢出三', '溢出四', '溢出五', '溢出六'];
+if(showcase){labels[0]='小助理';labels[1]='安全员';}
 const looks = ['ddochi','security','iac','cloud_ops','cost','internal_tools','personal_assist','cve','doc_review','bot_world'] as const;
 const botAppearances: Record<string, (typeof looks)[number]> = {};
 const workTools=['apply_patch','web_search','draft','ffmpeg','figma','deploy','dispatch'];
@@ -52,7 +54,12 @@ for (let i = 0; i < count; i++) {
     status: { kind: 'Idle' }, currentTaskTitle: null, currentTool: null,
     lastActivityAt: Date.now(), homeChatId: '', needsYouCount: 0, activeWorkerCount: 0,
   } as BotState;
-  if (screensEnabled) {
+  if (showcase && i===2) {
+    snapshot.bots[id].status={kind:'NeedsOwner', count:1, prompt:'PRIVATE_FIXTURE_PROMPT',optionsCount:0};
+    snapshot.bots[id].needsYouCount=1;
+  } else if (showcase && i===3) {
+    snapshot.bots[id].status={kind:'Error',message:'PRIVATE_FIXTURE_ERROR'};
+  } else if (screensEnabled && (!showcase || i>=4 && i<=9)) {
     const bot=snapshot.bots[id];
     bot.specialty=workRoles[i%workRoles.length];
     bot.currentTool=workTools[i%workTools.length];
@@ -104,7 +111,7 @@ const live = Boolean(scene && query.get('start') === 'transition');
 function cueScene(kind: OfficeBreakKind) {
   for (let i = 0; i < 4200; i++) {
     motion.step(.04, snapshot, theme, undefined, true);
-    const a = motion.officeBreak;
+    const a = motion.officeVisits.find(v=>v.kind===kind);
     if (a?.kind !== kind) continue;
     if (live && (a.phase === 'outbound' && a.progress >= .78 ||
       (kind === 'slack' || kind === 'nap') && a.phase === 'action')) return a;
@@ -246,6 +253,54 @@ function syncOwner(){
     isMoving:owner.isMoving,ripple:owner.ripple,nearbyBotId:null,ownerTag:'主人',facility:owner.facility,recreation:owner.recreation};
   renderer.update(input);
 }
+async function cueShowcase(kind:string) {
+  if(kind==='menu'){
+    const {OfficeMenu}=await import('../shared/office-menu.ts');
+    const css=document.createElement('link');
+    css.rel='stylesheet';css.href='../shared/styles.css';
+    await new Promise<void>((resolve,reject)=>{
+      css.onload=()=>resolve();css.onerror=reject;document.head.append(css);
+    });
+    // Isolated fixture only. No worker, plugin request or Orca session is loaded.
+    snapshot.initialSyncComplete=true;
+    const payload={snapshot,allowQuickSend:true,redactMode:false,
+      ownerContacts:[{botId:'qa-10',count:3,historyCount:3,pluginCount:0}]} as import('../src/types.ts').BotWorldStatePayload;
+    const context={locale:'zh-CN' as const,snapshot,payload,demo:false,redact:false};
+    const sent:{ids:string[];message:string}[]=[];
+    const menu=new OfficeMenu({
+      state:()=>context,motion,home:()=>{},toast:()=>{},render:()=>renderer.update(input),
+      send:async(ids,message)=>{sent.push({ids,message});return {accepted:ids,unconfirmed:[]};},
+    });
+    input.officeLife=menu.life;
+    document.body.append(menu.root);
+    menu.refresh();
+    Object.assign(window,{qaMenu:{sent,context,refresh:()=>menu.refresh(),activity:()=>menu.life.frame?.kind}});
+    return;
+  }
+  const {OfficeLife}=await import('../shared/office-life.ts');
+  const life=input.officeLife=new OfficeLife();
+  if(kind==='mixed'||kind==='drag')return;
+  if(kind==='breaks'){
+    for(let i=0;i<4200;i++){
+      motion.step(.04,snapshot,theme,undefined,true);
+      const away=motion.officeVisits.filter(v=>v.phase==='action'&&!['slack','nap'].includes(v.kind));
+      if(away.length>=4&&away.some(v=>v.kind==='sofa'))return;
+    }
+    throw Error('Four simultaneous off-desk breaks were never reached');
+  }
+  if(kind==='sit'||kind==='smoke'||kind==='drink'||kind==='phone'){
+    life.action=kind;
+    return;
+  }
+  const walking=kind==='walking';
+  if(walking)kind='dispatch';
+  if(kind!=='game'&&kind!=='meeting'&&kind!=='talk'&&kind!=='dispatch'&&kind!=='security')throw Error('Unknown showcase');
+  const leader=kind==='dispatch'?'qa-0':kind==='security'?'qa-1':undefined;
+  if(!life.start(kind,snapshot,motion,leader,kind==='talk'?'qa-10':undefined)||!life.party)throw Error('Party did not start');
+  life.frame=life.party.sample(walking ? life.party.holdAtMs*.35 : life.party.holdAtMs+1000);
+  if(life.frame?.phase!==(walking?'gather':'hold')||(leader&&life.frame.bots.size!==count))throw Error('Missing party participants');
+  life.step=()=>{}; // Keep this QA snapshot on the chosen phase during async asset loading.
+}
 async function capture() {
   const preload = [theme.bgPath, ...new Set(Object.values(botAppearances)
     .flatMap((look) => (theme.officeInteractions ? ['sit', 'idle', 'sit-back'] : ['sit', 'idle'])
@@ -255,6 +310,7 @@ async function capture() {
   if (helpersEnabled || crewEnabled || groupProof) preload.push('../assets/characters/worker_helper/sit.png','../assets/characters/worker_helper/sit-back.png','../assets/characters/worker_helper/idle.png');
   await Promise.all(preload.map((src) => Object.assign(new Image(), { src }).decode()));
   await document.fonts.ready;
+  if(showcase)await cueShowcase(showcase);
   const visited = scene ? cueScene(scene) : null;
   // No CSS or overlaid fake actors: the production renderer paints the real director's state.
   if(leisureProof)syncOwner();else renderer.update(input);
@@ -262,10 +318,9 @@ async function capture() {
   Object.assign(drawn, { seats: 0, standing: 0, helpers: 0, any: 0 });
   renderedBoxes.length=0;
   renderer.update(input);
-  const isVisit = Boolean(visited && visited.kind !== 'slack' && visited.kind !== 'nap');
   const hits: string[] = [];
   const canCheckHits = canvas.width >= 1376 && canvas.height >= 768 &&
-    Math.abs(canvas.clientWidth / canvas.clientHeight - 1376 / 768) < .01 && !visited;
+    Math.abs(canvas.clientWidth / canvas.clientHeight - 1376 / 768) < .01 && !visited && !showcase;
   if (canCheckHits) {
     const ids = themeId === 'startup_office' ? snapshot.botOrder : snapshot.botOrder.slice(-1);
     const clientScale = canvas.clientWidth / 1376;
@@ -289,7 +344,7 @@ async function capture() {
       if (clicked === `qa-${labels.indexOf(label.name)}`) avatarNameHits.push(label.name);
     }
   }
-  const proof = { idleCoffeeBadges, overlapPairs, renderedBoxes: renderedBoxes.length, count, themeId, visited, drawn: { ...drawn },
+  const proof = { ...(showcase?{showcase,visits:motion.officeVisits.map(v=>v.kind)}:{}), idleCoffeeBadges, overlapPairs, renderedBoxes: renderedBoxes.length, count, themeId, visited, drawn: { ...drawn },
     hitCount: hits.length, clicked, backgroundDecoded: true, ...(labelProbe ? {
       paintedNames: [...paintedNames], avatarNameHits, darkPlates,
     } : {}), ...(screensEnabled ? {displayTiles:[...displayTiles],visibleStrings:[...visibleStrings]} : {}),
@@ -303,7 +358,11 @@ async function capture() {
     || (!waitingHelpers&&!groupProof&&overlapPairs.length>0))) {
     throw new Error(`Adjacent helper boxes collide or were missing: ${JSON.stringify({proof, collisions:overlapPairs.map(pair=>pair.map(i=>metrics[i]))})}`);
   }
-  if (drawn.seats !== count - (isVisit ? 1 : 0) || drawn.standing !== (isVisit ? 1 : 0) || hits.length !== expectedHits) {
+  const away = motion.officeVisits.filter(v=>v.kind!=='slack'&&v.kind!=='nap').length;
+  if (showcase && (drawn.seats+drawn.standing < count || visibleStrings.some(text=>text.includes('PRIVATE_FIXTURE')))) {
+    throw new Error('Missing actors or private fixture data painted');
+  }
+  if (!showcase && (drawn.seats !== count - away || drawn.standing !== away || hits.length !== expectedHits)) {
     throw new Error(`Actual sprite or click count mismatch: ${JSON.stringify(proof)}`);
   }
   if (visited?.screen && (scene === 'slack' || scene === 'nap') && !live) {
@@ -316,7 +375,7 @@ async function capture() {
       const idleStatus = bot.status;
       bot.status = { kind: 'Working', tool: null };
       renderer.update(input);
-      const workingCleared = !motion.officeBreak && grab() !== activeScreen;
+      const workingCleared = !motion.officeVisits.some(v=>v.botId===visited.botId) && grab() !== activeScreen;
       bot.status = idleStatus;
       motion.clearTransients();
       const replayScene = cueScene(scene);
@@ -341,8 +400,9 @@ async function capture() {
     };
     qa.qaDesk = {
       state(id) {
+        const visit=motion.officeVisits.find(v=>v.botId===id);
         const desk = motion.layout.botDesks.get(id);
-        return { released: [...releases], item: input.deskKeepsakes?.[id], frame: motion.deskMoves.frame(id),
+        return { visit, released: [...releases], item: input.deskKeepsakes?.[id], frame: motion.deskMoves.frame(id),
           desk, resetting: Boolean(input.replay?.isReplay),
           ornaments:ornamentProof?buildDeskDisplays(theme,motion.layout,input.replay?.isReplay?undefined:qaRoles,qaRpg).get(id):undefined,
           chosen: input.customDeskPositions?.[id] ?? null };
@@ -396,7 +456,7 @@ async function capture() {
   }
   if (screensEnabled) {
     qa.qaScreens = {
-      state: () => ({displayTiles:[...displayTiles],visibleStrings:[...visibleStrings],officeBreak:motion.officeBreak}),
+      state: () => ({displayTiles:[...displayTiles],visibleStrings:[...visibleStrings],officeBreak:motion.officeVisits.find(v=>v.botId==='qa-0')??motion.officeBreak,officeVisits:motion.officeVisits}),
       mode(status) {
         const bot=snapshot.bots['qa-0'];
         const working=status==='work';
@@ -409,7 +469,7 @@ async function capture() {
           const kind=status==='game'?'slack':'nap';
           for(let i=0;i<4500;i++){
             motion.step(.038,snapshot,theme,undefined,true);
-            const a=motion.officeBreak;
+            const a=motion.officeVisits.find(v=>v.botId===bot.id);
             if(a?.botId===bot.id&&a.kind===kind&&a.phase==='action'&&a.progress>=.05)break;
           }
         }
@@ -500,7 +560,7 @@ async function capture() {
         const pieces: Blob[] = [];
         let handle = 0;
         const sample = () => {
-          const fx = motion.officeBreak;
+          const fx = motion.officeVisits.find(v=>v.kind===scene)??motion.officeBreak;
           if (crewFxEnabled) {
             for(const e of studioCrewEffects(motion.studioAssistants.actors(),'zh-CN',false)) {
               if (e.gesture) states.add(e.gesture);

@@ -1,7 +1,7 @@
 import { assert, test } from 'orca/testing';
 import { getThemeConfig } from '../shared/assets-catalog.ts';
 import { MotionDirector } from '../shared/motion.ts';
-import { petalExitRoute, petalFloorSegmentClear } from '../shared/map-navigation.ts';
+import { officeWalkRoute, petalClosestFloor, petalExitRoute, petalFloorSegmentClear } from '../shared/map-navigation.ts';
 import { studioCrewEffects } from '../shared/studio-assistant-gestures.ts';
 import { studioAssistantIntent, studioQueueInkBounds, studioSeatedPose } from '../shared/studio-assistants.ts';
 import { diffSnapshots } from './events.ts';
@@ -149,16 +149,16 @@ test('waiting member follows real parent drag and settles next to relocated anch
   const m=seed(snap);
   const start=m.studioAssistants.actors()[0].x;
   for(let i=1;i<=30;i++){
-    m.step(.02,snap,theme,undefined,false,{id:'bot-0',position:{x:173+i*8,y:313+i*4}});
+    m.step(.02,snap,theme,undefined,false,{id:'bot-0',position:{x:173+i*8,y:313}});
   }
   const follow=m.studioAssistants.actors()[0];
   assert.equal(follow.phase,'moving');
   assert.ok(follow.x>start+210);
-  const pos={'bot-0':{x:413,y:433}};
+  const pos={'bot-0':{x:413,y:313}};
   for(let i=0;i<25;i++)m.step(.02,snap,theme,pos);
   const arrived=m.studioAssistants.actors()[0];
   assert.equal(arrived.phase,'waiting');
-  assert.ok(Math.hypot(413-arrived.x,433-arrived.y)<=67,JSON.stringify(arrived));
+  assert.ok(Math.hypot(413-arrived.x,313-arrived.y)<=67,JSON.stringify(arrived));
   assert.ok(petalFloorSegmentClear([arrived.x,arrived.y],[arrived.x,arrived.y]));
 });
 
@@ -346,4 +346,41 @@ test('a forty-assistant burst clears the three approaches and never stacks two s
   }
   assert.equal(m.studioAssistants.actors().length,0,JSON.stringify(m.studioAssistants.actors()));
   assert.equal(exitIds.size,40);
+});
+
+test('diagonal parent drag across two desk rows keeps the waiting helper on the floor', () => {
+  const snap = crew();
+  snap.workers.a = worker('a','bot-0','waiting');
+  const m = seed(snap);
+  const helper = m.studioAssistants.actors()[0];
+  let usedAisle = false;
+  for (let i = 1; i <= 220; i++) {
+    const before = [helper.x,helper.y] as const;
+    if (i <= 30) {
+      m.step(.02,snap,theme,undefined,false,{id:'bot-0',position:{x:173+i*8,y:313+i*4}});
+    } else {
+      m.step(.02,snap,theme,{'bot-0':{x:421,y:483}});
+    }
+    assert.ok(petalFloorSegmentClear([helper.x,helper.y],[helper.x,helper.y]));
+    assert.ok(Math.hypot(helper.x-before[0],helper.y-before[1]) <= 14.01);
+    usedAisle ||= helper.x < 71 || helper.x > 609;
+  }
+  assert.ok(usedAisle);
+  assert.equal(helper.phase,'waiting');
+  assert.ok(Math.hypot(421-helper.x,483-helper.y) <= 67);
+});
+
+
+test('visits and helper arrivals project invalid foot offsets before routing', () => {
+  const nav = theme.officeNavigation!;
+  const points: [number,number][] = [
+    [173,313], [413,433], [650,140], [1290,630], [740,399], [1124,718], [1163,619],
+    [1028,499], [1101,401], [122.15,326], [280,80], [1329,740],
+  ];
+  for (const from of points) for (const to of points) {
+    const route = officeWalkRoute(nav, from, to);
+    assert.deepEqual(route[0],petalClosestFloor(from));
+    assert.deepEqual(route.at(-1),petalClosestFloor(to));
+    assert.ok(route.every((p,i)=>petalFloorSegmentClear(route[Math.max(i-1,0)],p)),JSON.stringify(route));
+  }
 });

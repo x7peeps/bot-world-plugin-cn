@@ -2,7 +2,9 @@ import { assert,test } from 'orca/testing';
 import { getThemeConfig } from '../shared/assets-catalog.ts';
 import { StageLayout } from '../shared/motion.ts';
 import { DeskMoveDirector } from '../shared/desk-moves.ts';
-import { deskPreferencesAfterDrop,resolvePetalDrop } from '../shared/petal-seats.ts';
+import { PETAL_FLOOR_OBSTACLES,petalFloorSegmentClear } from '../shared/map-navigation.ts';
+import { PETAL_FACILITIES } from '../shared/petal-recreation.ts';
+import { deskPreferencesAfterDrop,petalFacilityDrop,resolvePetalDrop } from '../shared/petal-seats.ts';
 import { createEmptySnapshot,DEFAULT_BOTWORLD_DOCUMENT,type DeskCoordinate,type BotState } from './types.ts';
 import { decodeBotWorldContent,encodeBotWorldContent } from '../editor/doc-sync.ts';
 
@@ -69,4 +71,44 @@ test('the collectible placement phase starts at the newly snapped chair',()=>{
  move.reconcile(finish.botDesks,prefs,{b0:'duck'},true,{id,at:drop.at});
  assert.equal(move.frame(id)?.phase,'place');
  assert.deepEqual(move.frame(id)?.position,{x:173,y:313});
+});
+
+test('facility drops distinguish all painted props and feet from custom seats',()=>{
+  for (const kind of PETAL_FACILITIES) {
+    const {foot,prop}=theme.officeInteractions!.spots[kind];
+    for (const [x,y] of [foot,prop]) assert.equal(petalFacilityDrop(theme,{x,y}),kind);
+  }
+  assert.equal(petalFacilityDrop(theme,{x:173,y:313}),null);
+  assert.equal(petalFacilityDrop(getThemeConfig('cozy_cafe'),{x:740,y:341}),null);
+});
+
+test('saved coordinates and pointer drops stay off the painted furniture even after clamping',()=>{
+  const s=fixture(1);
+  const desks=StageLayout.fromSnapshot(s,theme).botDesks;
+  for (const [l,t,r,b] of PETAL_FLOOR_OBSTACLES) {
+    for (const raw of [{x:l,y:t},{x:r,y:b},{x:(l+r)/2,y:(t+b)/2}]) {
+      const dropped=resolvePetalDrop(theme,desks,'b0',raw)!;
+      const legacy=StageLayout.fromSnapshot(s,theme,{b0:raw}).botDesks.get('b0')!;
+      const restored=StageLayout.fromSnapshot(s,theme,{b0:dropped.at}).botDesks.get('b0')!;
+      for (const {x,y} of [dropped.at,legacy,restored]) assert.ok(petalFloorSegmentClear([x,y],[x,y]));
+      assert.deepEqual([restored.x,restored.y],[dropped.at.x,dropped.at.y]);
+    }
+  }
+});
+
+test('carrying a keepsake across work rows follows an aisle for the whole transition',()=>{
+  const d=new DeskMoveDirector();
+  const start=new Map([['b0',{x:173,y:313}]]);
+  const end=new Map([['b0',{x:421,y:483}]]);
+  d.reconcile(start,{}, {b0:'duck'},true,undefined,true);
+  d.reconcile(end,{b0:end.get('b0')!},{b0:'duck'},true,undefined,true);
+  let aisle=false;
+  for(let i=0;i<500&&d.hasActive;i++){
+    const {x,y}=d.frame('b0')!.position;
+    assert.ok(petalFloorSegmentClear([x,y],[x,y]));
+    aisle ||= x<71||x>609;
+    d.step(.01);
+  }
+  assert.ok(aisle);
+  assert.equal(d.hasActive,false);
 });

@@ -630,3 +630,41 @@ describe('BotWorld worker lifecycle & panel requests', () => {
     }
   });
 });
+
+test('owner contacts exclude generic orca:items status mail and include only direct acceptance', async () => {
+  const { client } = createMockClient();
+  const calls: string[] = [];
+  const host = mockHost({ settings: { allowQuickSend: true, redactMode: false } });
+  let controller: BotWorldWorkerController | undefined;
+  const worker = await mountWorker({
+    default: async (orca) => {
+      controller = new BotWorldWorkerController(orca, client, {
+        quickSend: async (session, body) => {
+          calls.push(session + '=' + body);
+          return { ok: true, result: {} };
+        },
+      });
+      await controller.init({ disableAutoLoop: true });
+      await controller.runPollTick(true);
+    },
+    deactivate: async () => controller?.dispose(),
+  }, { host });
+  try {
+    const brief = { botIds: ['bot-sec'], message: 'draft', confirmed: true as const };
+    const rpc = 'botWorld.sendConfirmedBrief';
+    const state = await worker.request('botWorld.getState');
+    assert.deepEqual(state.ownerContacts, []);
+    await assert.rejects(() => worker.request(rpc, { ...brief, confirmed: false as unknown as true }));
+    await assert.rejects(() => worker.request(rpc, { ...brief, botIds: ['bot-sec', 'missing'] }));
+    await assert.rejects(() => worker.request(rpc, { ...brief, botIds: ['bot-sec', 'bot-sec'] }));
+    await assert.rejects(() => worker.request(rpc, { ...brief, message: ' ' }));
+    assert.deepEqual(calls, []);
+    assert.deepEqual(await worker.request(rpc, brief), { accepted: ['bot-sec'], unconfirmed: [] });
+    assert.deepEqual(await worker.request(rpc, brief), { accepted: [], unconfirmed: ['bot-sec'] });
+    assert.deepEqual((await worker.request('botWorld.getState')).ownerContacts, [{ botId: 'bot-sec', count: 1, historyCount: 0, pluginCount: 1 }]);
+    await worker.request('botWorld.setRedactMode', { redactMode: true });
+    assert.deepEqual((await worker.request('botWorld.getState')).ownerContacts, []);
+    await assert.rejects(() => worker.request(rpc, brief));
+    assert.deepEqual(calls, ['orca_session_id:chat-1=draft']);
+  } finally { await worker.deactivate(); }
+});

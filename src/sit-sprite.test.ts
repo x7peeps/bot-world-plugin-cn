@@ -379,7 +379,7 @@ describe('Sit sprites (item 245)', () => {
     });
   });
 
-  test('rear poses for ten pets and the helper exist; a relocated desk keeps its original side sprite', () => {
+  test('rear poses for ten pets and the helper exist; floor drops stand until the bot returns to a physical desk', () => {
     for (const id of [...POOL_CHARACTER_IDS,'worker_helper']) {
       const png = fs.readFileSync(path.resolve('assets', 'characters', id, 'sit-back.png'));
       assert.equal(png.readUInt32BE(16), 192);
@@ -388,7 +388,10 @@ describe('Sit sprites (item 245)', () => {
     }
     withStage((stage) => {
       stage.render(makeSnapshot(1), { customDeskPositions: { b0: { x: 350, y: 300 } } });
-      assert.equal(findDraw(stage, 'ddochi').src, SIT('ddochi'));
+      assert.equal(findDraw(stage, 'ddochi').src, IDLE('ddochi'), 'no chair on an empty floor tile');
+      stage.draws.length=0;
+      stage.render(makeSnapshot(1), { customDeskPositions: {} });
+      assert.equal(findDraw(stage, 'ddochi').src, BACK('ddochi'), 'returning to a monitor restores sitting');
     });
   });
 

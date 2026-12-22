@@ -74,7 +74,7 @@ describe('Petal workstation monitors show working / idle / needs-owner states (1
     assert.notEqual(monitorStateForStatus('Idle'), monitorStateForStatus('Working'));
     assert.notEqual(monitorStateForStatus('NeedsOwner'), monitorStateForStatus('Idle'));
     assert.notEqual(monitorStateForStatus('NeedsOwner'), monitorStateForStatus('Working'));
-    assert.equal(monitorStateForStatus('Error'), 'needsOwner');
+    assert.equal(monitorStateForStatus('Error'), 'error');
     assert.equal(monitorStateForStatus('Blocked'), 'idle');
     assert.equal(monitorStateForStatus('Paused'), 'idle');
     assert.equal(monitorStateForStatus(null), 'idle');
@@ -173,6 +173,11 @@ describe('Petal workstation monitors show working / idle / needs-owner states (1
     assert.ok(alert.fills.some((f) => f.style.startsWith('rgba(120, 53, 15,')));
     assert.ok(alert.strokes.some((s) => s.style === '#fde68a' || s.style === '#f59e0b'));
     assert.equal(alert.texts.length, 0);
+
+    const error = recordingCtx();
+    paintPetalMonitors(error.ctx, [{ ...states[2], state:'error' }], view, 1400, 800);
+    assert.equal(error.fills.filter(f => f.style === '#ffe1dc').length, 9);
+    assert.equal(error.texts.length, 0);
 
     const covered = recordingCtx();
     paintPetalMonitors(covered.ctx, states, view, 1400, 800, null, { workingFilmsPainted: true });

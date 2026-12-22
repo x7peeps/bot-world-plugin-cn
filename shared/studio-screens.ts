@@ -73,12 +73,12 @@ export class StudioScreens {
     if (!enabled) return;
     for (const bot of Object.values(snapshot.bots)) {
       if (bot.status.kind !== 'Working') continue;
-      const film = classifyStudioWork(bot.status.tool ?? bot.currentTool,bot.currentTaskTitle,bot.specialty);
+      const film = classifyStudioWork(bot.status.tool ?? bot.currentTool,null,bot.specialty);
       this.bots.set(bot.id,{film,offset:offsetFor(bot.id)});
     }
     for (const w of Object.values(snapshot.workers)) {
       if (studioAssistantIntent(w) !== 'working') continue;
-      const film = classifyStudioWork(w.toolName,w.taskTitle);
+      const film = classifyStudioWork(w.toolName);
       this.workers.set(w.dispatchId,{film,offset:offsetFor(w.dispatchId)});
     }
   }
@@ -144,12 +144,12 @@ export function paintStudioScreens(ctx: CanvasRenderingContext2D, atlas: CanvasI
 }
 
 // ---------------------------------------------------------------------------
-// 1.3.0 Petal monitor states: working / idle / needsOwner.
+// 1.3.0 Petal monitor states: working / idle / needsOwner / error.
 // The working film remains the pre-baked atlas above. Idle and NeedsOwner are
 // deterministic, text-free standby overlays painted on the same glass rects.
 // ---------------------------------------------------------------------------
 
-export type WorkMonitorState = 'working' | 'idle' | 'needsOwner';
+export type WorkMonitorState = 'working' | 'idle' | 'needsOwner' | 'error';
 
 export interface PetalMonitorState {
   seat: string;
@@ -160,7 +160,8 @@ export interface PetalMonitorState {
 
 export function monitorStateForStatus(kind: string | null | undefined): WorkMonitorState {
   if (kind === 'Working') return 'working';
-  if (kind === 'NeedsOwner' || kind === 'Error') return 'needsOwner';
+  if (kind === 'Error') return 'error';
+  if (kind === 'NeedsOwner') return 'needsOwner';
   return 'idle';
 }
 
@@ -301,6 +302,16 @@ export function paintPetalMonitors(
     ctx.clip();
     if (monitor.state === 'working') {
       paintWorkingFallback(ctx, x, y, w, h, monitor.frame);
+    } else if (monitor.state === 'error') {
+      // Five-pixel cross reads differently from the amber exclamation even in grayscale.
+      ctx.fillStyle = monitor.frame < 6 ? '#811e38' : '#671e32';
+      ctx.fillRect(x,y,w,h);
+      ctx.fillStyle = '#ffe1dc';
+      const unit = Math.min(w,h)/7;
+      for (let i=-2; i<=2; i++) {
+        ctx.fillRect(x+w/2+(i-.5)*unit,y+h/2+(i-.5)*unit,unit,unit);
+        if (i) ctx.fillRect(x+w/2+(i-.5)*unit,y+h/2+(-i-.5)*unit,unit,unit);
+      }
     } else if (monitor.state === 'needsOwner') {
       paintNeedsOwnerMonitor(ctx, x, y, w, h, monitor.frame);
     } else {

@@ -1113,6 +1113,7 @@ export function diffSnapshots(
     }
 
     switch (msg.msgType) {
+      case 'dispatch':
       case 'handoff':
         events.push({ kind: 'Handoff', messageId: msg.id, from, to, subject });
         break;

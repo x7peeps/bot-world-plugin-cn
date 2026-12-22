@@ -74,6 +74,9 @@ test('one physical screen has one real occupant film; workers can borrow only a 
   assert.ok(a[0].frame!==a[1].frame,'same film plays at different offsets on two desks');
   assert.equal(a[3].screen,theme.officeInteractions!.bossScreen);
   assert.ok(!JSON.stringify(a).includes('FAKE_PRIVATE'));
+  const hidden={...s,bots:{...s.bots,main:{...s.bots.main,get currentTaskTitle():string{throw Error('private title read');}}},
+    workers:{...s.workers,b:{...s.workers.b,get taskTitle():string{throw Error('private worker title read');}}}};
+  screens.sync(hidden,true);
   assert.equal(JSON.stringify(s),unchanged);
 
   const moved=StageLayout.fromSnapshot(s,theme,{still:{x:620,y:690}});

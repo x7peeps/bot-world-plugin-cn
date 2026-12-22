@@ -1,24 +1,26 @@
 import type { OfficeInteractions, OfficeNavigation, OfficePoint, OfficeScreen } from './assets-catalog.ts';
 import { officeInteractionRoute, petalWalkRoute } from './map-navigation.ts';
-import type { BotState } from '../src/types.ts';
+import type { BotState, WorldSnapshot } from '../src/types.ts';
 import type { PetalFacility } from './petal-recreation.ts';
 
 export const OFFICE_BREAKS = ['tea', 'sofa', 'stretch', 'slack', 'nap', 'books', 'cycle', 'arcade'] as const;
 export type OfficeBreakKind = typeof OFFICE_BREAKS[number];
 export type OfficeBreakPhase = 'outbound' | 'action' | 'inbound';
 export const OFFICE_BREAK_DURATION: Readonly<Record<OfficeBreakKind, number>> = {
-  tea: 5.2,
-  sofa: 4.8,
-  stretch: 4.5,
+  tea: 15,
+  sofa: 22,
+  stretch: 13,
   slack: 5.2,
   nap: 5.8,
-  books: 6.6,
-  cycle: 7.3,
-  arcade: 8.4,
+  books: 19,
+  cycle: 16,
+  arcade: 18,
 };
-const INITIAL_DELAY = 9;
-const BETWEEN_BREAKS = 5;
+export const MAX_OFFICE_BREAKS = 4;
+const INITIAL_DELAY = 1.2;
+const BETWEEN_BREAKS = 2.4;
 const WALK_SPEED = 230;
+const CARGO_SECONDS = .8;
 const EPS = 1e-8;
 
 export type OfficeBreakSeat = { id: string; foot: OfficePoint; screen?: OfficeScreen };
@@ -29,6 +31,8 @@ type RunningBreak = {
   time: number;
   path: readonly OfficePoint[];
   distance: number;
+  returnPath?: readonly OfficePoint[];
+  manualStatus?: BotState['status']['kind'];
   desk: OfficePoint;
   screen?: OfficeScreen;
 };
@@ -39,14 +43,25 @@ export type OfficeBreakVisual = {
   phase: OfficeBreakPhase;
   time: number;
   progress: number;
+  manual?: boolean;
+  /** 0 when carried, 1 when the keepsake is resting beside the facility. */
+  cargoProgress?: number;
   position: OfficePoint;
   heading: 'Left' | 'Right';
   screen?: OfficeScreen;
 };
 
-export function idleForOfficeBreak(bot: BotState | undefined): boolean {
-  return Boolean(bot && !bot.paused && bot.status.kind === 'Idle' &&
-    !bot.currentTaskTitle && !bot.currentTool && !bot.activeWorkerCount);
+export function idleForOfficeBreak(bot: BotState | undefined, snapshot?: WorldSnapshot): boolean {
+  if (!bot || bot.paused || bot.status.kind !== 'Idle' || bot.currentTool ||
+      bot.activeWorkerCount || bot.needsYouCount) return false;
+  // Orca can retain the last chat title as a display fallback when no task is running.
+  if (bot.currentTaskTitle && !(snapshot && bot.homeChatId)) return false;
+  return !snapshot || !Object.values(snapshot.items).some(item =>
+    item.ownerBotId === bot.id && (item.status === 'in_progress' || item.status === 'needs_you'));
+}
+
+function pathLength(points: readonly OfficePoint[]): number {
+  return points.slice(1).reduce((d,[x,y],i)=>d+Math.hypot(x-points[i][0],y-points[i][1]),0);
 }
 
 function pathPosition(path: readonly OfficePoint[], distance: number): { position: OfficePoint; heading: 'Left' | 'Right' } {
@@ -64,9 +79,9 @@ function pathPosition(path: readonly OfficePoint[], distance: number): { positio
   return { position: path[path.length - 1], heading: 'Right' };
 }
 
-/** Purely decorative, single-slot and memory-only. No status, notifications or events are written. */
+/** Purely decorative, bounded and memory-only. No status, notifications or events are written. */
 export class OfficeBreaks {
-  private running: RunningBreak | null = null;
+  private readonly running = new Map<string, RunningBreak>();
   private untilNext = INITIAL_DELAY;
   private nextKind = 0;
   private nextSeat = 0;
@@ -74,7 +89,7 @@ export class OfficeBreaks {
   private reservedByOwner?: PetalFacility;
 
   reset(): void {
-    this.running = null;
+    this.running.clear();
     this.enabled = false;
     this.untilNext = INITIAL_DELAY;
     this.nextKind = 0;
@@ -83,57 +98,102 @@ export class OfficeBreaks {
   }
 
   cancelFor(id: string): void {
-    if (this.running?.botId === id) {
-      this.running = null;
-      this.untilNext = BETWEEN_BREAKS;
-    }
+    this.running.delete(id);
   }
 
-  reconcile(enabled: boolean, canAct: (id: string) => boolean): void {
+  reconcile(enabled: boolean, canAct: (id: string, manualStatus?: BotState['status']['kind']) => boolean): void {
     if (!enabled) {
       if (this.enabled) this.reset();
       return;
     }
     this.enabled = true;
-    if (this.running && !canAct(this.running.botId)) this.cancelFor(this.running.botId);
+    for (const [id, visit] of this.running) if (!canAct(id,visit.manualStatus)) this.cancelFor(id);
+  }
+
+  dropAt(kind: PetalFacility, seat: OfficeBreakSeat, decor: OfficeInteractions, bot: BotState): boolean {
+    if (!this.enabled || !Object.hasOwn(decor.spots,kind) || this.reservedByOwner === kind) return false;
+    const occupant = this.at(kind);
+    if (occupant && occupant.botId !== seat.id) return false;
+    const foot = decor.spots[kind].foot;
+    const returnPath = petalWalkRoute(foot, seat.foot);
+    if (!returnPath) return false;
+    this.running.set(seat.id, {
+      botId: seat.id, kind, phase: 'action', time: 0, path: [foot], distance: 0, returnPath,
+      desk: seat.foot, screen: seat.screen, manualStatus: bot.status.kind,
+    });
+    return true;
   }
 
   reserveForOwner(kind?:PetalFacility):void { this.reservedByOwner=kind; }
 
   inviteArcade(nav:OfficeNavigation, decor:OfficeInteractions, seats:readonly OfficeBreakSeat[]):boolean {
-    if(!this.enabled||this.running)return false;
-    return [...seats].sort((a,b)=>Math.hypot(a.foot[0]-decor.spots.arcade.foot[0],a.foot[1]-decor.spots.arcade.foot[1])-
+    if (!this.enabled) return false;
+    const player = this.at('arcade');
+    if (player?.manualStatus && !seats.some(s=>s.id===player.botId)) return false;
+    if (player && seats.some(s=>s.id===player.botId) && player.phase !== 'inbound') {
+      if (player.phase === 'action') player.time = 0;
+      return true;
+    }
+    if (player) {
+      const seat = seats.find(s=>s.id===player.botId);
+      if (seat) return this.start('arcade',seat,nav,decor);
+      this.cancelFor(player.botId);
+    }
+    // Invite a free bot first. A current visitor can join if every idle bot is away.
+
+    return seats.filter(s => this.running.size < MAX_OFFICE_BREAKS || this.running.has(s.id)).sort((a,b)=>Math.hypot(a.foot[0]-decor.spots.arcade.foot[0],a.foot[1]-decor.spots.arcade.foot[1])-
       Math.hypot(b.foot[0]-decor.spots.arcade.foot[0],b.foot[1]-decor.spots.arcade.foot[1]))
+      .sort((a,b) => Number(this.running.has(a.id)) - Number(this.running.has(b.id)))
       .some(seat=>this.start('arcade',seat,nav,decor));
+  }
+
+  private at(kind: OfficeBreakKind) {
+    return [...this.running.values()].find(a => a.kind === kind);
   }
 
   private start(kind:OfficeBreakKind,seat:OfficeBreakSeat,nav:OfficeNavigation,interactions:OfficeInteractions):boolean {
     const atDesk=kind==='slack'||kind==='nap';
     const spot=atDesk?undefined:interactions.spots[kind];
-    const path=spot?(nav.storageDivider?petalWalkRoute(seat.foot,spot.foot):officeInteractionRoute(nav,seat.foot,spot)):[seat.foot];
+    const origin = this.visualFor(seat.id)?.position ?? seat.foot;
+    const path=spot?(nav.storageDivider?petalWalkRoute(origin,spot.foot):officeInteractionRoute(nav,seat.foot,spot)):[seat.foot];
     if(!path)return false;
-    const distance=path.slice(1).reduce((d,[x,y],i)=>d+Math.hypot(x-path[i][0],y-path[i][1]),0);
-    this.running={botId:seat.id,kind,phase:distance>EPS?'outbound':'action',time:0,path,distance,desk:seat.foot,screen:seat.screen};
+    const returnPath = origin !== seat.foot && spot ? petalWalkRoute(spot.foot,seat.foot) : undefined;
+    if (returnPath === null) return false;
+    const distance = pathLength(path);
+    this.running.set(seat.id,{botId:seat.id,kind,phase:distance>EPS?'outbound':'action',time:0,path,returnPath,distance,desk:seat.foot,screen:seat.screen});
     return true;
   }
 
-  get hasAnimation(): boolean { return this.running !== null; }
+  get hasAnimation(): boolean { return this.running.size > 0; }
 
   visualFor(id: string): OfficeBreakVisual | null {
-    return this.running?.botId === id ? this.visual : null;
+    const visit = this.running.get(id);
+    return visit ? this.frame(visit) : null;
   }
 
   get visual(): OfficeBreakVisual | null {
-    const a = this.running;
-    if (!a) return null;
+    const first = this.at('arcade') ?? this.running.values().next().value;
+    return first ? this.frame(first) : null;
+  }
+
+  get visuals(): OfficeBreakVisual[] {
+    return Array.from(this.running.values(), a => this.frame(a));
+  }
+
+  private frame(a: RunningBreak): OfficeBreakVisual {
     const action = a.phase === 'action';
     const duration = action ? OFFICE_BREAK_DURATION[a.kind] : a.distance / WALK_SPEED;
+    const manual = !!a.manualStatus;
+    const time = manual && action ? Math.max(0, Math.min(duration, a.time - CARGO_SECONDS)) : a.time;
+    const cargoProgress = manual && action
+      ? Math.min(1, a.time / CARGO_SECONDS, (duration + 2 * CARGO_SECONDS - a.time) / CARGO_SECONDS)
+      : 0;
     const p = action
       ? { position: a.path.at(-1) ?? a.desk, heading: 'Left' as const }
       : pathPosition(a.phase === 'outbound' ? a.path : [...a.path].reverse(), a.time * WALK_SPEED);
     return {
-      botId: a.botId, kind: a.kind, phase: a.phase, time: a.time,
-      progress: duration > EPS ? Math.min(1, a.time / duration) : 1,
+      botId: a.botId, kind: a.kind, phase: a.phase, time, manual, cargoProgress,
+      progress: duration > EPS ? Math.min(1, time / duration) : 1,
       ...p, screen: a.screen,
     };
   }
@@ -145,38 +205,45 @@ export class OfficeBreaks {
     eligibleSeats: () => readonly OfficeBreakSeat[],
   ): void {
     if (!this.enabled) return;
-    const a = this.running;
-    if (a) {
+    for (const a of this.running.values()) {
       a.time += dt;
-      const walkDuration = a.distance / WALK_SPEED;
+
       // Carry unused tick time across phase edges; no teleport in ordinary playback.
-      while (this.running === a) {
-        const limit = a.phase === 'action' ? OFFICE_BREAK_DURATION[a.kind] : walkDuration;
+      while (this.running.has(a.botId)) {
+        const limit = a.phase === 'action' ? OFFICE_BREAK_DURATION[a.kind] + (a.manualStatus ? 2 * CARGO_SECONDS : 0) : a.distance / WALK_SPEED;
         if (a.time + EPS < limit) break;
         a.time = Math.max(0, a.time - limit);
         if (a.phase === 'outbound') a.phase = 'action';
-        else if (a.phase === 'action' && a.distance > EPS) a.phase = 'inbound';
+        else if (a.phase === 'action' && (a.distance > EPS || a.returnPath)) {
+          a.phase = 'inbound';
+          if (a.returnPath) {
+            a.path = [...a.returnPath].reverse();
+            a.distance = pathLength(a.path);
+          }
+        }
         else {
-          this.running = null;
-          this.untilNext = BETWEEN_BREAKS;
+          this.running.delete(a.botId);
         }
       }
-      return;
     }
 
     this.untilNext = Math.max(0, this.untilNext - dt);
-    if (this.untilNext > EPS) return;
+    if (this.untilNext > EPS || this.running.size >= MAX_OFFICE_BREAKS) return;
+    this.untilNext = .6; // Retry empty or occupied rooms at a bounded rate.
     const seats = eligibleSeats();
-    if (seats.length === 0) return;
-    for (let tryKind = 0; tryKind < OFFICE_BREAKS.length; tryKind++) {
+    if (!seats.some(s=>!this.running.has(s.id))) return;
+    for (let attempt = 0; attempt < OFFICE_BREAKS.length; ++attempt) {
       const kind = OFFICE_BREAKS[this.nextKind++ % OFFICE_BREAKS.length];
       const atDesk = kind === 'slack' || kind === 'nap';
-      const candidates = atDesk ? seats.filter((s) => s.screen) : seats;
-      if (candidates.length === 0) continue;
-      if(kind!=='arcade'&&kind===this.reservedByOwner)continue;
-      for(let n=0;n<candidates.length;n++) {
-        const seat=candidates[this.nextSeat++%candidates.length];
-        if(this.start(kind,seat,nav,interactions))return;
+      if (this.at(kind) || kind === this.reservedByOwner) continue;
+      if (atDesk && (this.at('slack') || this.at('nap'))) continue;
+      for (let n = 0; n < seats.length; ++n) {
+        const seat = seats[this.nextSeat++ % seats.length];
+        if (this.running.has(seat.id) || (atDesk && !seat.screen)) continue;
+        if (this.start(kind, seat, nav, interactions)) {
+          this.untilNext = BETWEEN_BREAKS;
+          return;
+        }
       }
     }
   }

@@ -1,0 +1,92 @@
+import type {BotState, WorldEvent, WorldSnapshot} from '../src/types.ts';
+import type {MotionDirector} from './motion.ts';
+import type {OfficePoint} from './assets-catalog.ts';
+import {createParty,isPartyIdle,type PartyKind,type PartyFrame,type OfficeParty} from './office-party.ts';
+import {OWNER_DESK_FOOT,type OwnerDeskAction} from './owner-scene.ts';
+
+export function matchesHost(bot:BotState,kind:'security'|'dispatch'){
+  const label=bot.name+' '+bot.specialty;
+  return kind==='security'?/安全|security|보안/i.test(label):/小助理|私人助理|personal assistant|비서/i.test(label);
+}
+
+// Only a live explicit all-hands signal or the same handoff to distinct
+// recipients starts a briefing. Never echo the subject into the scene.
+export class OfficeLife {
+  action:OwnerDeskAction='sit';
+  party:OfficeParty|null=null;
+  frame:PartyFrame|null=null;
+  private batches=new Map<string,{at:number;targets:Set<string>}>();
+  private clock=0;
+  get active(){return !!this.party||this.action!=='sit';}
+  start(kind:PartyKind,snapshot:WorldSnapshot,motion:MotionDirector,leaderId?:string,targetId?:string){
+    const homes=new Map<string,OfficePoint>(),origins=new Map<string,OfficePoint>();
+    for(const [id,d] of motion.layout.botDesks){
+      const current=this.frame?.bots.get(id)??motion.actorPose('bot:'+id,[d.x,d.y]);
+      origins.set(id,[current.footX,current.footY]);
+      homes.set(id,[d.x,d.y]);
+    }
+    if(kind==='game'&&!targetId){
+      const player=motion.officeVisits.find(v=>v.kind==='arcade');
+      if(player){
+        if(!isPartyIdle(snapshot.bots[player.botId],snapshot))return false;
+        targetId=player.botId;
+      }
+    }
+    const party=createParty({kind,bots:Object.values(snapshot.bots),snapshot,origins,homes,
+      owner:OWNER_DESK_FOOT,nowMs:this.clock,leaderId,targetId});
+    if(!party)return false;
+    if(this.party?.kind==='game'&&kind!=='game')motion.reserveStudioFacility();
+    this.party=party;
+    motion.excludeOfficeBreaks(party.ids);
+    if(kind==='game')motion.reserveStudioFacility('arcade');
+    this.frame=party.sample(this.clock);
+    return true;
+  }
+  finish(){this.party?.finish(this.clock);}
+  reset(motion:MotionDirector){
+    if(this.party?.kind==='game')motion.reserveStudioFacility();
+    if(this.party)motion.excludeOfficeBreaks([]);
+    this.party=null;
+    this.frame=null;
+    this.batches.clear();
+    this.action='sit';
+  }
+  step(dt:number,snapshot:WorldSnapshot,motion:MotionDirector){
+    this.clock+=dt*1000;
+    if(!this.party)return;
+    const idleOnly=this.party.kind==='game'||this.party.kind==='meeting';
+    if(this.party.ids.some(id=>!Object.hasOwn(snapshot.bots,id)||idleOnly&&!isPartyIdle(snapshot.bots[id],snapshot)))this.finish();
+    this.frame=this.party.sample(this.clock);
+    if(!this.frame){
+      if(this.party.kind==='game')motion.reserveStudioFacility();
+      this.party=null;
+      motion.excludeOfficeBreaks([]);
+    }
+  }
+  observe(events:WorldEvent[],snapshot:WorldSnapshot,motion:MotionDirector,now:number){
+    for(const [key,b] of this.batches)if(now-b.at>12000)this.batches.delete(key);
+    if(this.party||!snapshot.runtime.connected)return;
+    for(const event of events){
+      const actor=event.kind==='Escalation'?event.actor:'from' in event?event.from:null;
+      if(actor?.kind!=='Bot')continue;
+      const bot=snapshot.bots[actor.botId];
+      if(!bot)continue;
+      const security=matchesHost(bot,'security');
+      const subject=(event.kind==='Escalation'?event.reason:'subject' in event?event.subject:'').trim();
+      if(!subject||(!security&&!matchesHost(bot,'dispatch')))continue;
+      let trigger=/全员(?:需知|须知|协助|知悉|注意|通知|分发|需协助)|@所有人|@everyone\b|\ball[- ]hands\b/i.test(subject);
+      if(event.kind==='Handoff'&&event.to.kind==='Bot'&&event.to.botId!==bot.id){
+        const key=JSON.stringify([bot.id,subject]);
+        const b=this.batches.get(key)??{at:now,targets:new Set<string>()};
+        b.targets.add(event.to.botId);
+        if(this.batches.size>=64)this.batches.clear();
+        this.batches.set(key,b);
+        trigger ||= b.targets.size>=2;
+      }
+      if(trigger&&this.start(security?'security':'dispatch',snapshot,motion,bot.id)){
+        this.batches.clear();
+        return;
+      }
+    }
+  }
+}

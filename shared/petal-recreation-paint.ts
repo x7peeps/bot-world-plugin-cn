@@ -83,7 +83,7 @@ export function paintPetalFacilities(
 }
 
 export function paintPetalFacilityHints(c:CanvasRenderingContext2D,g:OfficeInteractions,
-  locale:UiLocale,occupied?:string,pending?:PetalFacility):void {
+  locale:UiLocale,occupied?:string|readonly string[],pending?:PetalFacility):void {
   c.save();
   c.font='600 10px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';
   const positions:Record<PetalFacility,OfficePoint>={
@@ -91,7 +91,7 @@ export function paintPetalFacilityHints(c:CanvasRenderingContext2D,g:OfficeInter
   };
   for(const k of PETAL_FACILITIES) {
     const [x,y]=positions[k],label=petalFacilityLabel(k,locale), w=c.measureText(label).width+19;
-    const state=k===pending?'#dfb377':k===occupied&&k!=='arcade'?'#a99176':'#f1d7ac';
+    const state=k===pending?'#dfb377':(typeof occupied==='string'?k===occupied:occupied?.includes(k))&&k!=='arcade'?'#a99176':'#f1d7ac';
     box(c,x-w/2,y-8,w,16,5,'#282224e6');
     c.fillStyle=state;c.fillText(label,x,y+.2);
   }
@@ -109,7 +109,7 @@ function book(c:CanvasRenderingContext2D,[x,y]:OfficePoint,open:number):void {
 
 export function paintPetalFacilityAction(c:CanvasRenderingContext2D,a:OfficeBreakVisual,g:OfficeInteractions,
   layer:'below'|'above',reduced:boolean):void {
-  if(a.phase!=='action')return;
+  if(a.phase!=='action' || (a.manual && (a.cargoProgress ?? 0)<1))return;
   const [x,y]=a.position,p=a.progress,t=reduced?0:a.time;
   if(a.kind==='books'&&layer==='above') {
     const [bx,by]=g.spots.books.detail;

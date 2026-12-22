@@ -73,6 +73,10 @@ declare module 'orca' {
       input: { surface: 'panel' | 'editor'; message: string };
       output: { logged: boolean };
     };
+    'botWorld.sendConfirmedBrief': {
+      input: { botIds: string[]; message: string; confirmed: true };
+      output: { accepted: string[]; unconfirmed: string[] };
+    };
     'botWorld.sendQuickMessage': {
       input: { botId: string; message: string };
       output: QuickSendResponse;

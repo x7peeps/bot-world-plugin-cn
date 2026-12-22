@@ -1,4 +1,8 @@
-import { resolvePetalDrop,type DeskPlacement } from './petal-seats.ts';
+import type {OfficeLife} from './office-life.ts';
+import {OWNER_DESK_FOOT,paintOwnerDesk,paintPartyActivity} from './owner-scene.ts';
+import { clipPetalFurniture } from './petal-depth.ts';
+import { paintPetalCargo, petalCargoKind, type PetalCargo } from './petal-cargo.ts';
+import { petalFacilityDrop, resolvePetalDrop,type DeskPlacement } from './petal-seats.ts';
 import { petalFacilityAt, type PetalFacility } from './petal-recreation.ts';
 import {paintPetalFacilities,paintPetalFacilityAction,paintPetalFacilityHints,paintPetalSocial} from './petal-recreation-paint.ts';
 import type { OfficeBreakVisual } from './office-breaks.ts';
@@ -377,6 +381,7 @@ export type StageRenderInput = {
   customDeskPositions?: Readonly<Record<string, DeskCoordinate>>;
   deskKeepsakes?: Readonly<Record<string, DeskKeepsake>>;
   rpgProfiles?: Readonly<Record<string, BotRpgProfile>>;
+  officeLife?: OfficeLife;
   ownerAvatar?: StageOwnerAvatarInput | null;
   motion: MotionDirector;
   replay?: ReplayController | null;
@@ -688,9 +693,9 @@ export class StageRenderer {
     input.motion.syncLayout(input.snapshot, theme, input.customDeskPositions);
     input.motion.studioAssistants.sync(input.snapshot, input.motion.layout, this.allowsStudioDeskProps(input));
     input.motion.deskMoves.reconcile(input.motion.layout.botDesks, input.customDeskPositions,
-      this.desktopDisplays(input,theme), this.allowsDesktopMotion(input), this.deskDropIntent);
+      this.desktopDisplays(input,theme), this.allowsDesktopMotion(input), this.deskDropIntent, petal);
     input.motion.syncOfficeBreak(input.snapshot, this.allowsOfficeBreaks(input, Boolean(theme.officeInteractions)));
-    input.motion.reserveStudioFacility(petal?input.ownerAvatar?.facility:undefined);
+    input.motion.reserveStudioFacility(petal?(input.officeLife?.party?.kind==='game'?'arcade':input.ownerAvatar?.facility):undefined);
     if(!petal||!input.ownerAvatar?.roaming)input.motion.ownerSocial=null;
     const screensEnabled = this.allowsStudioScreens(input);
     this.studioScreens.sync(input.snapshot, screensEnabled);
@@ -720,7 +725,7 @@ export class StageRenderer {
     if (!fid) return;
     const desk = input.motion.layout.botDesks.get(fid);
     if (!desk) return;
-    const pose = input.motion.actorPose(`bot:${fid}`, [desk.x, desk.y]);
+    const pose = input.officeLife?.frame?.bots.get(fid) ?? input.motion.actorPose(`bot:${fid}`, [desk.x, desk.y]);
     this.camera.updateFollowTarget(pose.footX, pose.footY - 22, designSize, immediate);
   }
 
@@ -729,7 +734,7 @@ export class StageRenderer {
     const desk = this.lastInput.motion.layout.botDesks.get(botId);
     if (!desk) return false;
     const theme = getThemeConfig(this.lastInput.themeId, this.lastInput.locale ?? 'en');
-    const pose = this.lastInput.motion.actorPose(`bot:${botId}`, [desk.x, desk.y]);
+    const pose = this.lastInput.officeLife?.frame?.bots.get(botId) ?? this.lastInput.motion.actorPose(`bot:${botId}`, [desk.x, desk.y]);
     this.camera.focusWorldPoint(pose.footX, pose.footY - 22, FOCUS_SPOTLIGHT_ZOOM, theme.designSize, {
       botId,
     });
@@ -838,7 +843,7 @@ export class StageRenderer {
   }
 
   private allowsOfficeBreaks(input: StageRenderInput, supportedTheme: boolean): boolean {
-    return supportedTheme && !this.dragCandidate?.isDragging && input.snapshot.runtime.connected && !input.replay?.isReplay &&
+    return supportedTheme && input.snapshot.runtime.connected && !input.replay?.isReplay &&
       !input.timelapseActive && !input.gitTheater?.isActive() && !input.customBackground;
   }
 
@@ -862,6 +867,7 @@ export class StageRenderer {
   private shouldAnimate(input: StageRenderInput): boolean {
     if (!this.active || !this.pageVisible) return false;
     if (this.dragCandidate?.isDragging && this.allowsDesktopMotion(input)) return true;
+    if (input.officeLife?.active && this.allowsStudioDeskProps(input)) return true;
     if (this.camera.isAnimating()) return true;
     if (input.ownerAvatar?.roaming && (input.ownerAvatar.isMoving || input.ownerAvatar.ripple !== null)) {
       return true;
@@ -950,6 +956,7 @@ export class StageRenderer {
       const drag = this.dragCandidate?.isDragging ? {id:this.dragCandidate.botId,position:this.dragCandidate.currentPos} : undefined;
       input.motion.step(dtSecs, input.snapshot, theme, input.customDeskPositions,
         this.allowsOfficeBreaks(input, Boolean(theme.officeInteractions)),drag);
+      if(petal)input.officeLife?.step(dtSecs,input.snapshot,input.motion);
       if (!petal) this.weather.step(dtSecs, weatherKind, theme.designSize);
       if (input.bossRaid && !input.bossRaidSuppressed) {
         input.bossRaid.stepVisuals(dtSecs);
@@ -989,7 +996,7 @@ export class StageRenderer {
     const crewFrame = throttle && petal && !this.reduceStudioMotion?.matches
       ? createStudioCrewFrame(input.motion.studioAssistants.actors(),input.locale ?? 'en',false) : undefined;
     const crewMoving = Boolean(crewFrame?.effects.length);
-    const minimumInterval = quietPetalWeather ? crewMoving ? 45 : PETAL_WEATHER_MS
+    const minimumInterval = input.officeLife?.party ? 32 : quietPetalWeather ? crewMoving ? 45 : PETAL_WEATHER_MS
       : quietStudio ? crewMoving ? 45 : STUDIO_SCREEN_TICK_MS : isIdleOnlyAmbient ? crewMoving ? 45 : 80 : 0;
     if (nowMs - this.lastIdleAnimRenderMs >= minimumInterval) {
       this.lastIdleAnimRenderMs = nowMs;
@@ -1097,17 +1104,19 @@ export class StageRenderer {
       return;
     }
     const botId = this.findHitBotId(ev.clientX, ev.clientY);
-    if (botId && this.onMoveBot) {
+    if (botId && (this.onMoveBot || this.allowsStudioDeskProps(this.lastInput))) {
       if (this.lastInput.themeId === 'startup_office' && (this.lastInput.replay?.isReplay || this.lastInput.timelapseActive || this.lastInput.gitTheater?.isActive())) return;
       const desk = this.lastInput.motion.layout.botDesks.get(botId);
       if (!desk) return;
+      const foot = this.lastInput.motion.actorPose('bot:'+botId,[desk.x,desk.y]);
+      if (this.lastInput.officeLife?.frame?.bots.has(botId)) return;
       this.dragCandidate = {
         botId,
         pointerId: ev.pointerId,
         startClientX: ev.clientX,
         startClientY: ev.clientY,
-        startDesignX: desk.x,
-        startDesignY: desk.y,
+        startDesignX: foot.footX,
+        startDesignY: foot.footY,
         isDragging: false,
         currentPos: { x: desk.x, y: desk.y },
       };
@@ -1146,7 +1155,6 @@ export class StageRenderer {
         this.dragCandidate.isDragging = true;
         this.dragCandidate.pickedUpMs = performance.now();
         if (this.lastInput?.themeId === 'startup_office') {
-          this.lastInput.motion.cancelOfficeBreakFor(this.dragCandidate.botId);
           this.ensureAnimationLoopIfNeeded();
         }
         this.canvas.style.cursor = 'grabbing';
@@ -1194,7 +1202,7 @@ export class StageRenderer {
       this.updateCrewHover(hovered?{botId:hovered}:assistant?{assistantId:assistant}:undefined);
     }
     this.canvas.style.cursor = hovered
-      ? this.onMoveBot
+      ? this.onMoveBot || (this.lastInput && this.allowsStudioDeskProps(this.lastInput))
         ? 'grab'
         : 'pointer'
       : this.camera.isZoomed()
@@ -1237,10 +1245,23 @@ export class StageRenderer {
       }, 0);
       this.canvas.style.cursor = this.onMoveBot ? 'grab' : 'pointer';
       const input=this.lastInput;
+      if(input && this.allowsStudioDeskProps(input)) {
+        const theme=getThemeConfig(input.themeId,input.locale);
+        const point=this.screenClientToNormalized(ev.clientX,ev.clientY);
+        const target=point ? {x:point[0]*theme.designSize[0],y:point[1]*theme.designSize[1]} : cand.currentPos;
+        const facility=petalFacilityDrop(theme,target) ?? petalFacilityDrop(theme,cand.currentPos);
+        // Facilities are transient interactions, never desk edits, even when occupied.
+        if(facility) {
+          if(input.motion.dropOfficeBot(input.snapshot,cand.botId,facility)) this.ensureAnimationLoopIfNeeded();
+          this.renderNow();
+          return;
+        }
+      }
       const snap=input&&this.allowsStudioDeskProps(input)?resolvePetalDrop(
         getThemeConfig(input.themeId,input.locale),input.motion.layout.botDesks,cand.botId,cand.currentPos
       ):{at:cand.currentPos,clearOverride:false};
-      if(snap){
+      if(snap && this.onMoveBot){
+        input?.motion.cancelOfficeBreakFor(cand.botId);
         this.deskDropIntent = { id:cand.botId, at:snap.at };
         try { this.onMoveBot?.(cand.botId,snap.at,snap.clearOverride); }
         finally { this.deskDropIntent=undefined; }
@@ -1444,19 +1465,24 @@ export class StageRenderer {
 
     const { snapshot, motion, redactMode, selectedBotId, botAppearances } = input;
     const layout = motion.layout;
-    const officeBreak = this.allowsOfficeBreaks(input, Boolean(theme.officeInteractions)) ? motion.officeBreak : null;
+    const officeVisits = this.allowsOfficeBreaks(input, Boolean(theme.officeInteractions)) ? motion.officeVisits.filter(v=>!this.dragCandidate?.isDragging||this.dragCandidate.botId!==v.botId) : [];
+    const officeBreak = officeVisits.find(v=>v.kind==='slack'||v.kind==='nap')??null;
+    const life=petalScene?input.officeLife:undefined;
+    const social=life?.frame;
+    const host=social?.owner;
+    const seatedOwner=life&&!host&&!input.ownerAvatar?.roaming;
     const ownerVisit = petalScene ? input.ownerAvatar?.recreation : undefined;
     const reducedPetal=Boolean(this.reduceStudioMotion?.matches);
     const paintBreak = (layer: 'below' | 'above') => {
       const geometry=theme.officeInteractions;
       if(!geometry)return;
-      const visits=[...(officeBreak?[officeBreak]:[]),...(ownerVisit?[ownerVisit]:[])];
+      const visits=[...officeVisits,...(ownerVisit?[ownerVisit]:[])];
       ctx.save();
       ctx.translate(vt.originX, vt.originY);
       ctx.scale(vt.scale, vt.scale);
       if(layer==='below'&&petalScene)paintPetalFacilities(ctx,geometry,visits,petalNight,reducedPetal);
       for(const visit of visits){
-        if(this.dragCandidate?.isDragging&&this.dragCandidate.botId===visit.botId)continue;
+        if(visit.manual && (visit.cargoProgress??0)<1)continue;
         ctx.save();
         if(input.filterMatchedBotIds&&visit!==ownerVisit&&!input.filterMatchedBotIds.has(visit.botId))ctx.globalAlpha*=.24;
         paintOfficeBreakProps(ctx,visit,geometry,layer);
@@ -1465,7 +1491,7 @@ export class StageRenderer {
       }
       if(petalScene&&layer==='above'&&input.ownerAvatar?.roaming){
         if(motion.ownerSocial)paintPetalSocial(ctx,motion.ownerSocial,reducedPetal);
-        paintPetalFacilityHints(ctx,geometry,locale,officeBreak?.kind,input.ownerAvatar.facility);
+        paintPetalFacilityHints(ctx,geometry,locale,officeVisits.map(v=>v.kind),input.ownerAvatar.facility);
       }
       ctx.restore();
     };
@@ -1494,6 +1520,7 @@ export class StageRenderer {
       fallbackSpritePath: string | null;
       idleFallbackSpritePath?: string;
       officeMotion?: ReturnType<typeof officeBreakActorMotion>;
+      cargo?: PetalCargo;
       restingOnSofa?: boolean;
       studioTurn?: number;
       alpha?: number;
@@ -1513,6 +1540,7 @@ export class StageRenderer {
       spotlighted: boolean;
       selected: boolean;
       needsOwner: boolean;
+      error?: boolean;
       isWorker: boolean;
       assistantId?:string;
       isOwner?: boolean;
@@ -1624,7 +1652,8 @@ export class StageRenderer {
         this.dragCandidate?.isDragging && this.dragCandidate.botId === bot.id
       );
       const rawPose = motion.actorPose(`bot:${bot.id}`, [desk.x, desk.y]);
-      const studioMove = deskDisplays.has(bot.id) && !isDraggingBot ? motion.deskMoves.frame(bot.id) : null;
+      const guest=social?.bots.get(bot.id);
+      const studioMove = !guest && deskDisplays.has(bot.id) && !isDraggingBot ? motion.deskMoves.frame(bot.id) : null;
       const pose = isDraggingBot
         ? {
             ...rawPose,
@@ -1632,13 +1661,15 @@ export class StageRenderer {
             footY: this.dragCandidate!.currentPos.y,
             isWalking: false,
           }
+        : guest ? {...guest,isWalking:true,carryProp:null,yBobPx:guest.moving&&!reducedPetal?-Math.abs(Math.sin(elapsedSecs*16))*3:0}
         : studioMove ? { ...rawPose, footX: studioMove.position.x, footY: studioMove.position.y, isWalking: studioMove.phase!=='place' }
         : rawPose;
       const charId = resolveCharacterIdWithPrefs(botAppearances, bot.id, bot.name);
       const spec = CHARACTER_SPECS[charId];
-      const visit = !isDraggingBot && officeBreak?.botId === bot.id ? officeBreak : null;
-      const officeMotion = visit ? officeBreakActorMotion(visit) : undefined;
-      const sofa = visit?.kind === 'sofa' && visit.phase === 'action';
+      const visit = !isDraggingBot && !guest ? officeVisits.find(v=>v.botId===bot.id) : null;
+      const puttingDown = visit?.manual && (visit.cargoProgress??0)<1;
+      const officeMotion = visit && !puttingDown ? officeBreakActorMotion(visit) : undefined;
+      const sofa = !puttingDown && visit?.kind === 'sofa' && visit.phase === 'action';
       const monitorSeat = Boolean(desk.screen && !input.customBackground && !pose.isWalking && !isDraggingBot);
 
       let yBobPx = 0;
@@ -1680,11 +1711,18 @@ export class StageRenderer {
       );
 
       const display=deskDisplays.get(bot.id);
+      const cargo:PetalCargo|undefined=isDraggingBot || visit?.manual ? {
+        kind:petalCargoKind(bot.id,display?.items[0]?.id),
+        placed:visit?.cargoProgress??0,
+        mood:isDraggingBot?'lift':visit?.phase==='action'?'happy':'return',
+        time:visit?.time??elapsedSecs, facility:visit?.kind,
+      }:undefined;
       if(display) {
         const picked=this.dragCandidate?.pickedUpMs;
         const pickup=isDraggingBot?Math.max(.40,Math.min(1,(performance.now()-(picked??0))/115)):studioMove?.carry??0;
         const moving=isDraggingBot||Boolean(studioMove);
         for(const [i,item] of display.items.entries()){
+          if(cargo && i===0) continue;
           const handX=pose.footX+(pose.facing==='Left'?-17:22)+(i-(display.items.length-1)/2)*14;
           const handY=pose.footY-36+yBobPx/vt.scale+i*2;
           const fromX=studioMove&&studioMove.phase!=='place'?item.x+pose.footX-desk.x:item.x;
@@ -1701,8 +1739,9 @@ export class StageRenderer {
           ? validateCustomAssetDataUrl(input.customAvatars[bot.id], 'avatar')
           : null;
 
-      // 联排屏幕用面向显示器的背视坐姿；其余主题与手动移动过的工位用原始坐姿。
-      const isSeated = !pose.isWalking && !isDraggingBot && !customAvatarUrl;
+      // A saved floor location has no chair, even when the actor is stationary.
+      const atDesk = !studioPresentation || Boolean(desk.screen);
+      const isSeated = atDesk && !pose.isWalking && !isDraggingBot && !customAvatarUrl;
       const towardMonitor = isSeated && monitorSeat;
       const sprite = customAvatarUrl
         ? { spritePath: customAvatarUrl, fallbackSpritePath: null }
@@ -1737,18 +1776,20 @@ export class StageRenderer {
         yBobPx,
         facing: pose.facing,
         spriteFlip: pose.facing === 'Left' && !towardMonitor ? 'horizontal' : 'none',
-        carryProp: pose.carryProp,
+        cargo,
+        carryProp: cargo ? null : pose.carryProp,
         grayscale,
         dimmed,
         filterHighlighted,
         spotlighted,
         selected,
         needsOwner,
+        error: bot.status.kind === 'Error',
         isWorker: false,
         nearbyHighlight,
         isDragging: isDraggingBot,
         crew: Boolean(crewFamily && crewFamily.parentBotId === bot.id),
-        workHand: bot.status.kind === 'Working' && !isDraggingBot && !pose.isWalking && !visit
+        workHand: atDesk && bot.status.kind === 'Working' && !isDraggingBot && !pose.isWalking && !visit
           ? this.workHands.resolve(bot.id, bot.status.kind) : null,
       });
 
@@ -1911,7 +1952,7 @@ export class StageRenderer {
           selected: false,
           needsOwner: false,
           isWorker: true,
-          workHand: worker.activity === 'working' && workerSeated
+          workHand: worker.activity === 'working' && workerSeated && worker.liveness !== 'Exited'
             ? this.workHands.resolve(`worker:${worker.dispatchId}`, 'Working') : null,
         });
 
@@ -1994,11 +2035,15 @@ export class StageRenderer {
 
     }
 
-    if (input.ownerAvatar?.roaming) {
-      const ownerFootX = input.ownerAvatar.x * theme.designSize[0];
-      const ownerFootY = input.ownerAvatar.y * theme.designSize[1];
-      const bob = input.ownerAvatar.isMoving
-        ? -Math.abs(Math.sin(input.ownerAvatar.walkPhase)) * 4.5 * vt.scale
+    if(seatedOwner){
+      const [x,y]=designToScreen(vt,...OWNER_DESK_FOOT);
+      paintOwnerDesk(ctx,x,y,vt.scale,life.action,reducedPetal?0:elapsedSecs*1000,petalNight?.86:1);
+    }
+    if (host || input.ownerAvatar?.roaming) {
+      const ownerFootX = host?.footX ?? input.ownerAvatar!.x * theme.designSize[0];
+      const ownerFootY = host?.footY ?? input.ownerAvatar!.y * theme.designSize[1];
+      const bob = host ? (host.moving&&!reducedPetal?-Math.abs(Math.sin(elapsedSecs*16))*4*vt.scale:0) : input.ownerAvatar!.isMoving
+        ? -Math.abs(Math.sin(input.ownerAvatar!.walkPhase)) * 4.5 * vt.scale
         : petalScene ? 0 : Math.sin(elapsedSecs * 2.5) * 0.9 * vt.scale;
       const leisure=ownerVisit ? officeBreakActorMotion(ownerVisit) : undefined;
       actors.push({
@@ -2016,7 +2061,7 @@ export class StageRenderer {
         anchor: [0.5, 0.9],
         basePx: BOT_SPRITE_DESIGN_PX,
         yBobPx: bob,
-        facing: input.ownerAvatar.facing,
+        facing: host?.facing ?? input.ownerAvatar!.facing,
         spriteFlip: 'none',
         carryProp: null,
         grayscale: false,
@@ -2027,7 +2072,7 @@ export class StageRenderer {
         needsOwner: false,
         isWorker: false,
         isOwner: true,
-        ownerTag: input.ownerAvatar.ownerTag,
+        ownerTag: input.ownerAvatar?.ownerTag??s.ownerTag,
       });
     }
 
@@ -2124,20 +2169,21 @@ export class StageRenderer {
         actor.footX + actor.seatOffsetX,
         actor.footY + actor.seatOffsetY
       );
-      if (actor.alpha !== undefined) ctx.globalAlpha *= actor.alpha;
       const shadowW = (actor.isWorker ? 40 : 56) * vt.scale;
       const shadowH = (actor.isWorker ? 12 : 16) * vt.scale;
       const sx = fx - shadowW * 0.5;
       const sy = fy - shadowH * 0.45;
 
       ctx.save();
-      if (actor.dimmed) {
-        ctx.globalAlpha = 0.24;
-      }
+      if (petalScene) clipPetalFurniture(ctx,vt,actor.footX,actor.footY,cssW,cssH);
+      if (actor.alpha !== undefined) ctx.globalAlpha *= actor.alpha;
+      if (actor.dimmed) ctx.globalAlpha *= 0.24;
 
       const outline = resolveActorOutline({
         selected: actor.selected,
         needsOwner: actor.needsOwner,
+        error: actor.error,
+        working: Boolean(actor.workHand),
         filterHighlighted: actor.filterHighlighted,
         spotlighted: actor.spotlighted,
         nearbyHighlight: actor.nearbyHighlight,
@@ -2311,6 +2357,7 @@ export class StageRenderer {
           viewScale: vt.scale,
           spriteScreenPx: sb[2],
           isWorker: actor.isWorker,
+          backView: petalScene && !actor.isCustomAvatar,
           facing: actor.facing,
           reduced: reducedPetal,
           degraded: this.handAnimationsDegraded,
@@ -2318,6 +2365,16 @@ export class StageRenderer {
         ctx.restore();
       }
 
+      if (actor.cargo) {
+        ctx.save();
+        // The placed item stays on the floor as the visitor reclines or exercises.
+        const ground = actor.cargo.placed;
+        ctx.translate(fx-actor.seatOffsetX*vt.scale*ground,
+          fy-actor.seatOffsetY*vt.scale*ground+actor.yBobPx*(1-ground));
+        ctx.scale(vt.scale,vt.scale);
+        paintPetalCargo(ctx,actor.cargo,reducedPetal,locale);
+        ctx.restore();
+      }
       if (actor.carryProp) {
         if(petalNight) ctx.filter=`brightness(${(.77+.22*petalLocalWarmth(actor.footX,actor.footY)).toFixed(2)})`;
         const dir = actor.facing === 'Left' ? -1 : 1;
@@ -2328,6 +2385,13 @@ export class StageRenderer {
     }
 
     paintBreak('above');
+    if(social){
+      ctx.save();
+      ctx.translate(vt.originX,vt.originY);
+      ctx.scale(vt.scale,vt.scale);
+      paintPartyActivity(ctx,social,elapsedSecs*1000,reducedPetal);
+      ctx.restore();
+    }
     drawOrnaments(true);
 
     // Flying props, curved couriers & particles
@@ -2518,6 +2582,8 @@ export class StageRenderer {
           ctx.lineJoin = 'round';
           ctx.lineWidth = 1.7;
           const cx = label[0] + label[2]/2, cy = label[1] + label[3]/2;
+          clipPetalFurniture(ctx,vt,(overlay.screenX-vt.originX)/vt.scale,
+            (overlay.screenY-vt.originY)/vt.scale,cssW,cssH);
           ctx.strokeText(text,cx,cy);
           ctx.fillText(text,cx,cy);
           placed.push(label);
@@ -2964,7 +3030,7 @@ export class StageRenderer {
       const desk = botDesks.get(bot.id);
       if (!desk) return;
       const pose = motion.actorPose(`bot:${bot.id}`, [desk.x, desk.y]);
-      if (pose.isWalking) return;
+      if (pose.isWalking || this.lastInput?.officeLife?.frame?.bots.has(bot.id)) return;
       const [sx, sy] = designToScreen(vt, pose.footX, pose.footY);
       const dimmedAlpha = filterSet !== null && !filterSet.has(bot.id) ? 0.24 : 1;
 
@@ -3772,7 +3838,7 @@ export class StageRenderer {
       if (node.kind === 'bot') {
         const d = layout.botDesks.get(node.botId);
         if (!d) return null;
-        const p = motion.actorPose(`bot:${node.botId}`, [d.x, d.y]);
+        const p = this.lastInput?.officeLife?.frame?.bots.get(node.botId) ?? motion.actorPose(`bot:${node.botId}`, [d.x, d.y]);
         return [p.footX, p.footY - 22];
       }
       if (node.kind === 'worker') {

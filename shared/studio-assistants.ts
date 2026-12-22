@@ -1,6 +1,6 @@
 import { isWorkerActive, type WorkerState, type WorldEvent, type WorldSnapshot } from '../src/types.ts';
 import { OFFICE_ADJACENT_HELPER_SCALE, OFFICE_MONITOR_SEAT_SCALE } from './assets-catalog.ts';
-import { officeWalkRoute, petalExitRoute, petalFloorSegmentClear, PETAL_FLOOR_OBSTACLES, type PetalExitLane } from './map-navigation.ts';
+import { petalClosestFloor, petalWalkRoute, officeWalkRoute, petalExitRoute, petalFloorSegmentClear, PETAL_FLOOR_OBSTACLES, type PetalExitLane } from './map-navigation.ts';
 import type { StageLayout } from './motion.ts';
 
 type Point = [number, number];
@@ -63,6 +63,7 @@ type Track = {
   delay: number;
   blocked: number;
   following: boolean;
+  repathAt?: number;
   nextHopAt: number;
   exitRoute?: Point[];
 };
@@ -226,7 +227,9 @@ export class StudioAssistants {
 
   private move(t: Track, layout: StageLayout, target: Point, phase: StudioAssistantPhase, local = false): void {
     const start: Point = [t.actor.x, t.actor.y];
-    const points: Point[] = !layout.officeNavigation || local
+    const points: Point[] = local && layout.officeNavigation?.storageDivider
+      ? petalWalkRoute(start, target) ?? [start]
+      : !layout.officeNavigation || local
       ? (start[0] !== target[0] && start[1] !== target[1] ? [start, [start[0], target[1]], target] : [start, target])
       : officeWalkRoute(layout.officeNavigation, start, target);
     t.actor.phase = phase;
@@ -439,6 +442,7 @@ export class StudioAssistants {
 
         }
         target = [Math.max(24, Math.min(layout.designSize[0]-24,target[0])), Math.max(60, Math.min(layout.designSize[1]-15,target[1]))];
+        if (navigation?.storageDivider) target = petalClosestFloor(target);
         let t = this.tracks.get(w.dispatchId);
         if (!t) {
           const entering = !initializing || startIds.has(w.dispatchId);
@@ -512,25 +516,25 @@ export class StudioAssistants {
       a.phaseAge=(a.phaseAge??0)+capacity;
       const parent=layout.botDesks.get(a.parentBotId);
       const following=!t.exit && a.phase!=='entering' && parent ? parentFrame?.(a.parentBotId) : null;
-      if (following && parent && (following.kind==='desk'||t.intent==='waiting')) {
-        const x=following.position[0]+t.target[0]-parent.x, y=following.position[1]+t.target[1]-parent.y;
-        const d=Math.hypot(x-a.x,y-a.y);
-        const k=d>0?Math.min(1,capacity*700/d):0;
-        t.path=[];
-        t.following=true;
-        a.phase='moving';
-        a.x+=(x-a.x)*k;
-        a.y+=(y-a.y)*k;
-        a.bob=d>3 ? -1.25*Math.abs(Math.sin((a.age??0)*22)) : 0;
-        continue;
-      }
-      if (t.following) {
+      const escort = following && parent && (following.kind==='desk'||t.intent==='waiting');
+      if (escort && following && parent) {
+        const goal: Point = [following.position[0]+t.target[0]-parent.x, following.position[1]+t.target[1]-parent.y];
+        // Follow via the same corridors as the parent. Throttle replanning on pointer moves
+        // and preserve the assigned seat, so release can route back from the current foot.
+        if (!t.following || (a.age??0) >= (t.repathAt??0)) {
+          const home = t.target;
+          this.move(t, layout, layout.officeNavigation?.storageDivider ? petalClosestFloor(goal) : goal, 'moving', true);
+          t.target = home;
+          t.following = true;
+          t.repathAt = (a.age??0) + .08;
+        }
+      } else if (t.following) {
         t.following=false;
-        this.move(t,layout,t.target,'moving',Math.hypot(t.target[0]-a.x,t.target[1]-a.y)<55);
+        this.move(t,layout,t.target,'moving',true);
       }
       let available=capacity;
       if(t.delay>0) {const hold=Math.min(t.delay,available);t.delay-=hold;available-=hold;}
-      let budget=available*SPEED;
+      let budget=available*(escort ? 700 : SPEED);
       while (budget > .001 && t.path.length) {
         const leg=t.path[0];
         const travel=Math.min(budget,leg.length-leg.walked,t.exit?4.5:Infinity);
@@ -570,6 +574,7 @@ export class StudioAssistants {
       }
       if (t.path.length) continue;
       a.bob=0;
+      if (escort) { a.phase='moving'; continue; }
       if (t.exit) {
         a.phase='threshold';
         t.threshold+=budget/SPEED;

@@ -62,6 +62,7 @@ export function paintOfficeBreakProps(
   geometry: OfficeInteractions,
   layer: 'below' | 'above',
 ): void {
+  if (a.manual && (a.cargoProgress ?? 0) < 1) return;
   const [x, y] = a.position;
   const p = a.progress;
   const t = a.time;

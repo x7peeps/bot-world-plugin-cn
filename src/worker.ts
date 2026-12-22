@@ -1,3 +1,4 @@
+import { localOwnerHistory, ownerContacts } from './owner-contacts.ts';
 import { DESK_KEEPSAKE_STORAGE_KEY, awardDeskKeepsakes, sanitizeDeskKeepsakes, visibleDeskKeepsakes, type DeskKeepsake } from './desk-keepsakes.ts';
 import type { JsonValue, OrcaWorkerApi } from 'orca/worker';
 import {
@@ -680,6 +681,16 @@ export class BotWorldWorkerController {
   private readonly itemReplyFn: ItemReplyFn;
   private readonly openBotChatFn: OpenBotChatFn;
   private readonly nowMs: () => number;
+  private readonly acceptedContacts: string[] = [];
+  private sendingBrief = false;
+  private contactHistory: { botId: string; count: number }[] = [];
+  private nextContactRead = 0;
+
+  private recordOwnerContact(id: string): void {
+    this.acceptedContacts.push(id);
+    if (this.acceptedContacts.length > 256) this.acceptedContacts.shift();
+  }
+
   private readonly quickSendCooldowns = new Map<string, number>();
   private readonly itemReplyCooldowns = new Map<string, number>();
   private readonly rpgActionCooldowns = new Map<string, number>();
@@ -974,6 +985,7 @@ export class BotWorldWorkerController {
     });
     const payload: BotWorldStatePayload = {
       snapshot: safeSnapshot,
+      ownerContacts: redact ? [] : ownerContacts(this.session.snapshot, this.acceptedContacts, this.contactHistory),
       events: [],
       keyframes: [],
       activeTheme: this.prefs.activeTheme,
@@ -1365,6 +1377,7 @@ export class BotWorldWorkerController {
       try {
         const env = await params.sendDirect(sessionId);
         if (env && env.ok) {
+          this.recordOwnerContact(params.bot.id);
           try {
             await this.runPollTick(true);
           } catch {
@@ -1627,6 +1640,17 @@ export class BotWorldWorkerController {
         }
       }
 
+      if (this.prevSnapshot.runtime.runtimeId !== snapshot.runtime.runtimeId) {
+        this.acceptedContacts.length = 0;
+        this.contactHistory = [];
+        this.nextContactRead = 0;
+      }
+      if (!this.prefs.redactMode && this.cli instanceof OrcaCli && snapshot.initialSyncComplete &&
+          snapshot.runtime.connected && nowMs >= this.nextContactRead) {
+        this.nextContactRead = nowMs + 60_000;
+        this.contactHistory = await localOwnerHistory(snapshot, nowMs);
+        if (this.disposed) return;
+      }
       const suppressDiff = !hadPrevBots || !snapshot.initialSyncComplete;
       const newEvents = diffSnapshots(this.prevSnapshot, snapshot, suppressDiff, locale);
       for (const ev of newEvents) {
@@ -1926,6 +1950,64 @@ export class BotWorldWorkerController {
         } catch (err) {
           const msg = err instanceof Error ? err.message : 'refused';
           return { ok: false, opened: false, reason: scrubAll(msg) };
+        }
+      }),
+
+      this.orca.panels.handle('botWorld.sendConfirmedBrief', async (input) => {
+        await this.settingsUpdateQueue;
+        const enabled = () => !this.disposed && this.lastSettings.allowQuickSend && !this.prefs.redactMode;
+        const initial = this.session.getLatestSnapshot();
+        if (!enabled() || this.sendingBrief || !initial.initialSyncComplete || !initial.runtime.connected ||
+            input?.confirmed !== true || !Array.isArray(input.botIds) || !input.botIds.length ||
+            input.botIds.length > Object.keys(initial.bots).length ||
+            new Set(input.botIds).size !== input.botIds.length) {
+          throw makeHostError('invalid_params', 'Brief unavailable or unconfirmed');
+        }
+        let message: string;
+        try {
+          message = validateQuickMessageBody(input.message);
+        } catch {
+          throw makeHostError('invalid_params', 'Invalid brief');
+        }
+        const runtimeId = initial.runtime.runtimeId;
+        const sessions = new Set<string>();
+        const targets = input.botIds.map((id) => {
+          if (typeof id !== 'string' || !isSafeKey(id) || id.length > 128 || CONTROL_CHAR_RE.test(id) ||
+              !Object.hasOwn(initial.bots, id)) throw makeHostError('invalid_params', 'Unknown recipient');
+          const session = this.resolveSessionIdCandidates(initial.bots[id]);
+          if (session && sessions.has(session)) throw makeHostError('invalid_params', 'Duplicate target');
+          if (session) sessions.add(session);
+          return { id, session };
+        });
+        const accepted: string[] = [];
+        const unconfirmed: string[] = [];
+        this.sendingBrief = true;
+        try {
+          // Direct only. Never focus a fallback chat, copy text or retry an ambiguous result.
+          for (const { id, session } of targets) {
+            const latest = this.session.getLatestSnapshot();
+            const previous = this.quickSendCooldowns.get(id);
+            if (session && enabled() && latest.runtime.connected && latest.runtime.runtimeId === runtimeId &&
+                Object.hasOwn(latest.bots, id) && this.resolveSessionIdCandidates(latest.bots[id]) === session &&
+                (previous === undefined || this.nowMs() - previous >= QUICK_SEND_COOLDOWN_MS)) {
+              if (this.quickSendCooldowns.size >= 256) {
+                const first = this.quickSendCooldowns.keys().next().value;
+                if (first !== undefined) this.quickSendCooldowns.delete(first);
+              }
+              this.quickSendCooldowns.set(id, this.nowMs());
+              try {
+                if ((await this.quickSendFn(session, message))?.ok === true) {
+                  accepted.push(id);
+                  this.recordOwnerContact(id);
+                  continue;
+                }
+              } catch { /* Keep CLI details and the message out of UI errors. */ }
+            }
+            unconfirmed.push(id);
+          }
+          return { accepted, unconfirmed };
+        } finally {
+          this.sendingBrief = false;
         }
       }),
 

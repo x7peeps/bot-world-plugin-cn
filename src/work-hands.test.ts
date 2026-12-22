@@ -202,6 +202,16 @@ describe('working employees get typing / mouse desk hand animations (1.3.0)', ()
     }
   });
 
+  test('back-facing equipment flanks the chair at desk height, leaving the back visible', () => {
+    for (const kind of ['typing','mouse'] as const) {
+      const {ctx, boxes} = recordingCtx();
+      paintWorkHands(ctx, {kind, elapsedSecs:0.2, offset:0, footX:173, footY:313,
+        viewScale:1, spriteScreenPx:63, isWorker:false, facing:'Right', backView:true, reduced:false});
+      assert.ok(boxes.some(b => b.x < 160) && boxes.some(b => b.x > 186));
+      assert.ok(boxes.every(b => (b.x+b.w < 163 || b.x > 183) && b.y >= 260 && b.y+b.h < 294));
+    }
+  });
+
   test('renderer attaches hands only for Working status and passes reduced-motion / degradation flags', () => {
     const src = fs.readFileSync(new URL('../shared/stage-renderer.ts', import.meta.url), 'utf8');
     assert.ok(src.includes('paintWorkHands(ctx'), 'renderer paints working hands');

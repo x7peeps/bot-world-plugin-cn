@@ -1,3 +1,4 @@
+import {OfficeMenu} from '../shared/office-menu.ts';
 import { OfficeMapAccess, requestOfficeFacility, requestOfficeSeat } from '../shared/office-access.ts';
 import { deskPreferencesAfterDrop } from '../shared/petal-seats.ts';
 import { handlePetalFacilityTap } from '../shared/petal-recreation.ts';
@@ -1373,7 +1374,7 @@ const officeMap = new OfficeMapAccess({
     const snap=currentDisplayedSnapshot(),locale=currentLocale();
     return {theme,locale,selected:resolveSelectedBotId(snap),desks:liveMotion.layout.botDesks,writable:isDemoMode()||Boolean(docSession&&!docSession.readOnly),
       botOptions:orderedSnapshotBotIds(snap).map(id=>({id,label:activeRedactMode()?getBotRedactedAlias(id,snap,locale):scrubAll(snap.bots[id].name)})),
-      ownerFacility:ownerAvatar.facility,botFacility:liveMotion.officeBreak?.kind};
+      ownerFacility:ownerAvatar.facility,botFacility:liveMotion.officeBreak?.kind,botFacilities:liveMotion.officeVisits.map(v=>v.kind)};
   },
   select:id=>renderer.selectOfficeBot(id),
   move:(id,slot)=>{
@@ -1395,6 +1396,18 @@ const officeMap = new OfficeMapAccess({
   pauseKeys:()=>ownerAvatar.clearKeys(),
 });
 stageWrap.appendChild(officeMap.root);
+const officeMenu=new OfficeMenu({
+  motion:liveMotion,
+  state:()=>ownerPetalTheme()&&activeViewMode()==='office'?{
+    snapshot:currentDisplayedSnapshot(),payload:state.payload,locale:currentLocale(),
+    demo:isDemoMode(),redact:activeRedactMode()
+  }:null,
+  home:()=>{ownerAvatar.setRoaming(false);syncOwnerRoamLoop();},
+  render:()=>renderUi(),
+  toast:message=>showStageToast(message),
+  send:(botIds,message)=>orca.plugin.request('botWorld.sendConfirmedBrief',{botIds,message,confirmed:true},{timeoutMs:10000+botIds.length*5000}),
+});
+stageWrap.appendChild(officeMenu.root);
 
 const petRenderer = new PetTerrariumRenderer(petCanvasEl, {
   onSelectAndPet: (botId) => {
@@ -1657,6 +1670,7 @@ function syncOwnerRoamLoop(): void {
             rpgProfiles: activeRpgProfiles(),
             deskKeepsakes: isDemoMode()
               ? (demoDeskKeepsakes=awardDeskKeepsakes(demoDeskKeepsakes,snap.bots)) : state.payload.deskKeepsakes,
+            officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
             ownerAvatar: {
               roaming: ownerAvatar.roaming,
               x: ownerAvatar.x,
@@ -1719,6 +1733,7 @@ async function toggleRoamMode(): Promise<void> {
     locale
   );
   ownerAvatar.configurePetalFloor(ownerPetalTheme()?.designSize);
+  officeMenu.life.reset(liveMotion);
   ownerAvatar.toggleRoaming(bossDeskNorm);
   ownerAvatar.clearKeys();
   syncOwnerRoamLoop();
@@ -2873,6 +2888,7 @@ function renderStageFrame(
         : state.payload.deskKeepsakes,
       customDeskPositions: activeCustomPositions(),
       rpgProfiles: activeRpgProfiles(),
+      officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
       ownerAvatar: {
         roaming: ownerAvatar.roaming,
         x: ownerAvatar.x,
@@ -3147,6 +3163,7 @@ function syncReplayLoop(): void {
         const selectedId = resolveSelectedBotId(snap);
         renderTimelineControlsOnly(snap, locale);
         renderStageFrame(themeId, redactMode, appearances, snap, selectedId, locale);
+  officeMenu.refresh();
   officeMap.refresh();
         renderSidePanelsIfNeeded(snap, selectedId, redactMode, appearances, locale, false);
         if ((replay.isPlaying || timelapse.active) && visibilityWatcher.isVisible()) {
@@ -3178,6 +3195,7 @@ function renderUi(forceSidePanels = false): void {
   renderToolbarOnly(themeId, redactMode, snap, locale);
   renderTimelineControlsOnly(snap, locale);
   renderStageFrame(themeId, redactMode, appearances, snap, selectedId, locale);
+  officeMenu.refresh();
   officeMap.refresh();
   renderSidePanelsIfNeeded(snap, selectedId, redactMode, appearances, locale, forceSidePanels);
   renderShortcutsHelp();
@@ -3383,6 +3401,8 @@ function applyIncomingPayload(nextPayload: BotWorldStatePayload): void {
     liveMilestones.seedBaseline(nextPayload.events, nowMs);
   } else {
     const newEvents = diffSnapshots(prevLiveSnapshot, nextPayload.snapshot, false, locale);
+    if(ownerPetalTheme()&&activeViewMode()==='office'&&!activeRedactMode()&&!nextPayload.redactMode)
+      officeMenu.life.observe(newEvents,nextPayload.snapshot,liveMotion,nowMs);
     if (newEvents.length > 0) {
       liveMotion.enqueueEvents(newEvents, nextPayload.snapshot, theme, locale, activeCustomPositions());
       petRenderer.engine.onEvents(newEvents, locale);
@@ -4005,7 +4025,7 @@ const handleGestureUnlock = (): void => {
 };
 
 const handleKeyDown = (ev: KeyboardEvent): void => {
-  if(officeMap.open)return;
+  if(officeMap.open||officeMenu.open)return;
   handleGestureUnlock();
   const modalOpen = state.shortcutsOpen || state.reportOpen || state.raidOpen || state.zonesOpen || state.creatorOpen;
   if (shouldIgnoreShortcutEvent(ev, { modalOpen })) return;

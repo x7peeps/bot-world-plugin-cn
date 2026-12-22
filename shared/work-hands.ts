@@ -203,6 +203,7 @@ export interface WorkHandPaintInput {
   viewScale: number;
   spriteScreenPx: number;
   isWorker: boolean;
+  backView?: boolean;
   facing: 'Left' | 'Right';
   reduced: boolean;
   degraded?: boolean;
@@ -267,6 +268,30 @@ export function paintWorkHands(ctx: CanvasRenderingContext2D, input: WorkHandPai
   if (input.facing === 'Left') ctx.scale(-anchor.scale, anchor.scale);
   else ctx.scale(anchor.scale, anchor.scale);
 
+  if (input.backView) {
+    // Behind the chair, the centre of the sprite is the actor's back.
+    // Keep equipment at desk height and reveal the paws on either shoulder.
+    ctx.translate(0,-10);
+    for (const side of [-1,1]) {
+      const mouse = side === 1 && pose.kind === 'mouse';
+      const press = side === 1 ? pose.rightPress : pose.leftPress;
+      const x = side*20 + (mouse ? pose.mouseDx : 0);
+      const y = side === 1 ? pose.rightY : pose.leftY;
+      if (mouse) {
+        box(ctx,x-3,-4+y,8,11,'#dbe7f2','#162333');
+        box(ctx,x,-3+y,2,3,pose.click ? '#34d399' : '#475569');
+      } else {
+        box(ctx,x-6,-4,12,9,'#233444','#0f172a');
+        for (let col=-1;col<=1;col++) {
+          box(ctx,x+col*3.6-1.35,-3,2.7,2.1,press?'#58edc8':'#cbd5e1');
+          box(ctx,x+col*3.6-1.35,.4,2.7,2.1,'#94a3b8');
+        }
+      }
+      paw(ctx,x-side*1.8,3+y*1.45,4.4,3.6,press);
+    }
+    ctx.restore();
+    return;
+  }
   if (pose.kind === 'typing') {
     // Low-profile keyboard tucked into the desk edge in front of the pet.
     box(ctx, -13.5, -2.2, 27, 6.4, '#27323c', '#0f172a');
