@@ -3,39 +3,33 @@ import type {LiveLocale,ReplyKind} from './live-office-model.ts';
 import type {UiLocale} from '../src/types.ts';
 
 type LiveCopy={
-  live:string;tip:string;controls:string;controlsTip:string;exit:string;protected:string;back:string;popout:string;popoutFailed:string;
+  live:string;tip:string;leave:string;leaveTip:string;controls:string;controlsTip:string;
   empty:string;offline:string;fixture:string;preview:string;confirm:string;cancel:string;close:string;voice:string;previewOnly:string;
   rejected:string;throttled:string;sent:string;reaction:string;anonymous:string;captureNote:string;
 };
 export const LIVE_COPY:Readonly<Record<UiLocale,LiveCopy>>={
   'zh-CN':{
-    live:'直播模式',tip:'仅显示当前办公室，不含任务、弹幕或控台。',controls:'直播控台',controlsTip:'私下查看弹幕并手动确认一条安全回复。',
-    exit:'停止直播画面',protected:'画面已遮黑。请先停止采集，再返回办公室。',back:'返回办公室',popout:'打开独立采集窗',
-    popoutFailed:'当前 Orca 不支持单独窗口。请在面板切到「直播画面（只显示办公室）」，不要采集整个 Orca 窗口。',
+    live:'直播模式',leave:'退出直播模式',leaveTip:'返回办公室，不停止独立采集。',tip:'仅显示当前办公室，不含任务、弹幕或控台。',controls:'直播控台',controlsTip:'私下查看弹幕并手动确认一条安全回复。',
     empty:'还没有弹幕。',offline:'弹幕未连接。不会读取、发送或播放语音。',fixture:'合成验收 · 不发送真实弹幕',
     preview:'查看安全回复',confirm:'确认发送这一条',cancel:'取消',close:'关闭控台',voice:'本地大鹿朗读已发送的模板',
     previewOnly:'仅完成演练，没有发送或播放。',rejected:'未发出。这条没有自动重试。',throttled:'等一会儿再手动确认。',sent:'已发送一条。',
-    reaction:'互动',anonymous:'观众',captureNote:'这个控台不是采集目标。请只采集独立画面窗口或专用场景。'
+    reaction:'互动',anonymous:'观众',captureNote:'这个控台不是采集目标。请只选办公室采集画面。'
   },
   en:{
-    live:'Live Mode',tip:'Show only the current office, without tasks, chat or controls.',controls:'Live controls',controlsTip:'Read chat privately and confirm one safe reply by hand.',
-    exit:'Black out the scene',protected:'The scene is black. Stop capturing before returning to the office.',back:'Back to the office',popout:'Open clean capture window',
-    popoutFailed:'This Orca build cannot pop out a capture window. Select the Live Office Scene panel and capture only its scene, never the whole Orca window.',
+    live:'Live Mode',leave:'Exit Live Mode',leaveTip:'Return to the office without stopping capture.',tip:'Show only the current office, without tasks, chat or controls.',controls:'Live controls',controlsTip:'Read chat privately and confirm one safe reply by hand.',
     empty:'No chat yet.',offline:'Chat is disconnected. No reading, sending or voice playback.',
     fixture:'Synthetic QA · nothing is sent',preview:'Preview safe reply',confirm:'Confirm this one reply',cancel:'Cancel',close:'Close controls',
     voice:'Read approved replies with local Dalu',previewOnly:'Rehearsal only. Nothing was sent or spoken.',rejected:'Not sent. There was no automatic retry.',
     throttled:'Wait a moment before confirming again.',sent:'One reply sent.',reaction:'Reaction',anonymous:'Viewer',
-    captureNote:'Do not capture these controls. Use the separate capture window or the dedicated scene.'
+    captureNote:'Do not capture these controls. Use the office capture source instead.'
   },
   ko:{
-    live:'라이브 모드',tip:'작업·채팅·제어판 없이 현재 사무실만 표시합니다.',controls:'라이브 제어판',controlsTip:'채팅을 비공개로 보고 안전 답변을 한 건씩 직접 확인합니다.',
-    exit:'화면을 검게 가리기',protected:'화면을 가렸어요. 캡처를 먼저 멈춘 뒤 사무실로 돌아오세요.',back:'사무실로 돌아가기',
-    popout:'별도 캡처 창 열기',popoutFailed:'이 Orca는 별도 캡처 창을 지원하지 않아요. 라이브 사무실 장면 패널만 캡처하고 Orca 전체 창은 캡처하지 마세요.',
+    live:'라이브 모드',leave:'라이브 모드 나가기',leaveTip:'캡처를 멈추지 않고 사무실로 돌아갑니다.',tip:'작업·채팅·제어판 없이 현재 사무실만 표시합니다.',controls:'라이브 제어판',controlsTip:'채팅을 비공개로 보고 안전 답변을 한 건씩 직접 확인합니다.',
     empty:'아직 채팅이 없어요.',offline:'채팅이 연결되지 않았어요. 수신, 전송, 음성 재생을 하지 않아요.',
     fixture:'합성 테스트 · 실제 전송 없음',preview:'안전 답변 미리 보기',confirm:'이 답변 한 건 확인',cancel:'취소',close:'제어판 닫기',
     voice:'전송한 정형 답변을 로컬 Dalu로 읽기',previewOnly:'연습만 했어요. 전송하거나 재생하지 않았어요.',
     rejected:'전송하지 않았어요. 자동으로 다시 시도하지 않아요.',throttled:'잠시 기다렸다가 직접 확인해 주세요.',sent:'답변 한 건을 보냈어요.',
-    reaction:'반응',anonymous:'시청자',captureNote:'이 제어판을 캡처하지 마세요. 별도 캡처 창이나 전용 장면을 사용하세요.'
+    reaction:'반응',anonymous:'시청자',captureNote:'이 제어판을 캡처하지 마세요. 사무실 캡처 화면을 사용하세요.'
   },
 };
 

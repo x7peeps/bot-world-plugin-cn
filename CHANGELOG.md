@@ -2,15 +2,18 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
-## 1.6.3 — 本地候选 · Local candidate · 로컬 후보
+## 1.6.3
+
+- 可选本机伴随和 QQ 桥接默认关闭；只用显式回环地址和 Orca 插件专属加密凭据，移除旧文件扫描和私有曲库。 / Optional loopback bridges default to off and require explicit settings; companion credentials use Orca's own encrypted storage. / 로컬 브리지는 기본 꺼짐이며 주소를 직접 설정합니다. 도우미 자격 증명은 Orca가 암호화해 보관합니다。
+- 主直播窗与独立采集镜像同一匿名主人；Esc 或原工具栏返回，只有「停止采集」撤销源。QQ 有当前歌词时才显示上飘。 / Both live views show the same anonymous owner. Escape returns; Stop alone revokes capture. QQ lyrics animate only when supplied. / 두 라이브 화면에 같은 익명 소유자가 보입니다. Esc는 돌아가기, 중지만 캡처를 해제합니다. 제공되는 QQ 가사만 움직입니다。
 
 - 主人可主动在中央沙发位长躺，只有明确起身或改选另一项活动才结束。 / The owner can lie down on the sofa and stay until choosing to rise or begin another activity. / 소유자는 소파에 누워 직접 일어나거나 다른 활동을 선택할 때까지 쉴 수 있습니다.
 
-## 1.6.2 — 本地候选 · Local candidate · 로컬 후보
+## 1.6.2
 
 - 移除常驻新增主人栏，直播操作窗默认收起原工具栏，顶部悬停、键盘或触摸可叫出。五项采集动作集中在小菜单，私有控台仅手动打开。 / Removes the added owner bar. The original toolbar reveals on demand, with five capture actions and a private console that opens only on request. / 추가 제어 막대를 제거하고 기존 도구 모음을 필요할 때 표시합니다. 캡처 메뉴는 다섯 항목만 제공하며 비공개 제어판은 수동으로 엽니다.
 
-## 1.6.1 — 本地热切换候选 · Local visual rehearsal candidate · 시각 전환 리허설 후보
+## 1.6.1
 
 - 隔离试播可在同一画布预载两张内置装饰，经二次人工确认切换；坏素材不覆盖，支持回退和限频。正式直播关闭。 / Two bundled accents preload offscreen and switch on the same canvas after a second confirmation, with failure retention, rollback and rate limits. Disabled in live mode. / 내장 장식 두 가지를 화면 밖에서 준비하고 두 번째 확인 후 같은 캔버스에서 전환합니다. 오류 시 기존 화면을 유지하며 되돌리기와 빈도 제한을 지원합니다. 실제 방송에서는 비활성화됩니다.
 
@@ -18,7 +21,7 @@
 
 - 主人控制栏常显；匿名采集不含控件。渲染错误用匿名静态地图和有限重试恢复。 / Always-visible owner controls and clean capture. Render faults use a static anonymous scene and bounded retries. / 소유자 제어판을 상시 표시합니다. 그림 오류 시 익명 정적 화면과 제한된 재시도를 사용합니다.
 
-## 1.6.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
+## 1.6.0
 
 - 休息区新增唱片机，显示待机、私下曲名和同步歌词预览；空闲同事偶尔会来拨唱针，只表演不切歌；采集画面默认静音，不含候选歌词。
 - Added the lounge turntable, a private timed lyric preview, and a muted capture presentation. Idle coworkers can mime a needle drop without playing or skipping music. Track metadata is separate from actual playback.
@@ -36,9 +39,9 @@
 - Live replies are capped at 49 UTF-16 units, with presets capped at 40 and a private live counter. No trimming to fit and no automatic sends.
 - 라이브 답변은 최대 49자, 정형 답변은 40자입니다. 길이를 바로 표시하며 초과 답변을 잘라 보내거나 자동 전송하지 않습니다.
 
-- 私有控台接通 18765 v1.3 只读健康、测试点歌、测试建议、授权曲库与测试归档汇总；断开、接管、允许录制或外发时拒绝接入，仍不播放、审批、外发或导出。
-- Private 18765 v1.3 preview checks health, test requests and suggestions, authorized tracks, and aggregate test archive counts. Playback, approval, publishing and exporting stay disabled.
-- 비공개 18765 v1.3 미리보기에서 연결 상태, 테스트 신청곡·제안, 허용 곡과 테스트 보관 집계를 읽습니다. 재생, 승인, 외부 전송, 내보내기는 비활성 상태입니다.
+- 私有控台接通 local companion v1.3 只读健康、测试点歌、测试建议、授权曲库与测试归档汇总；断开、接管、允许录制或外发时拒绝接入，仍不播放、审批、外发或导出。
+- Private local companion v1.3 preview checks health, test requests and suggestions, authorized tracks, and aggregate test archive counts. Playback, approval, publishing and exporting stay disabled.
+- 비공개 local companion v1.3 미리보기에서 연결 상태, 테스트 신청곡·제안, 허용 곡과 테스트 보관 집계를 읽습니다. 재생, 승인, 외부 전송, 내보내기는 비활성 상태입니다.
 
 - 花瓣圣诞：12/20–1/5 窗霜、雪脚印、灯树和全员帽，雪橇偶尔从拱窗掠过放礼物。上班/睡觉不动，减弱动态只显示装饰。
 - Petal Christmas adds frosted arches, footprints, a lit tree, team hats and occasional window sleigh deliveries. Tasks and sleep take priority; reduced motion keeps static decor.
@@ -52,17 +55,17 @@
 - The native preview console verifies two-step local replies, authorized test reviews, muted track selection and stop, and Dalu WAV validation. It never posts to the platform, plays audio or records.
 - 네이티브 미리보기에서 두 단계의 로컬 답변, 지정된 테스트 검토, 음소거 곡 선택·중지 및 다루 WAV 검증을 지원합니다. 플랫폼 전송, 음성 재생, 녹화는 하지 않습니다.
 
-## 1.5.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
+## 1.5.0 — 本地试用 · local rehearsal · 로컬 기능
 
 - OBS 旁新增纯办公室直播画面，隐藏名字、任务、气泡和产物；退出先遮黑。保留原 OBS/B。弹幕控台独立、未接入时不读不发。
 - Live Mode next to OBS shows only the anonymous office and blacks out on exit. The old OBS bar and B remain. Separate chat controls fail closed without a verified adapter.
 - OBS 옆 라이브 모드는 익명 사무실만 표시하고 나갈 때 화면을 가립니다. 기존 OBS와 B는 유지합니다. 로컬 연결이 없으면 별도 제어판에서 채팅이나 음성을 보내지 않습니다.
 
-- 中文：新增独立 1920×1080 回环采集源（约 20 FPS），和控台、回复、真实身份隔离；异常暂时保留办公室，停止撤销先遮黑。18765 v1 只读契约做过合成验证，真实发送与语音仍锁定。
-- English: Added a separate 1920×1080, capped loopback capture source with clean output, revocation blackout, and offline office animation. The 18765 v1 read adapter is covered by synthetic tests; real sending and speech stay disabled.
-- 한국어: 1920×1080 로컬 캡처 소스가 사무실만 보여 주며 일시 연결 장애에도 움직임을 유지합니다. 18765 v1 읽기는 시험 데이터로 검증했고 실제 전송과 음성은 비활성 상태입니다.
+- 中文：新增独立 1920×1080 回环采集源（约 20 FPS），和控台、回复、真实身份隔离；异常暂时保留办公室，停止撤销先遮黑。local companion v1 只读契约做过合成验证，真实发送与语音仍锁定。
+- English: Added a separate 1920×1080, capped loopback capture source with clean output, revocation blackout, and offline office animation. The local companion v1 read adapter is covered by synthetic tests; real sending and speech stay disabled.
+- 한국어: 1920×1080 로컬 캡처 소스가 사무실만 보여 주며 일시 연결 장애에도 움직임을 유지합니다. local companion v1 읽기는 시험 데이터로 검증했고 실제 전송과 음성은 비활성 상태입니다.
 
-## 1.4.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
+## 1.4.0 — 本地试用 · local rehearsal · 로컬 기능
 
 - 工作优先，空闲轮换活动；气泡固定头顶，同事斜上方可查看已核实的本机产物。
 - Work preempts rotating downtime. Head-centered speech and an in-office viewer for verified local deliverables.
@@ -89,7 +92,7 @@ Dragging now keeps the selected coworker visible above furniture, even when othe
 
 [1.4.0 · zh-CN / en / ko](docs/releases/1.4.0.md) · [Calendar · 日历 · 달력](docs/holidays.md)
 
-## 1.3.1 — 本地候选版 · Local candidate · 로컬 검토용 버전
+## 1.3.1 — 本地试用 · local rehearsal · 로컬 기능
 
 ### English
 
@@ -107,7 +110,7 @@ Owner activities, encounters, facility labels, send confirmation, tooltips and a
 
 ## 1.3.0 — 2026-12-22
 
-本地候选版，等待主人确认发布。花瓣群桌新增[主人活动、多人休息与拖放互动](docs/office-life.md)。员工和助手沿通道绕过桌子，前景家具遮住后方角色。常联系名单使用本机元数据，确认名单和正文后才能从活动菜单发送。
+本地试用，等待主人确认发布。花瓣群桌新增[主人活动、多人休息与拖放互动](docs/office-life.md)。员工和助手沿通道绕过桌子，前景家具遮住后方角色。常联系名单使用本机元数据，确认名单和正文后才能从活动菜单发送。
 
 ### 实测调整
 - 空闲同事会结伴出发，咖啡台、沙发和书架各有三个错开的落点，哑铃和街机支持双人。单车有人使用时，第二位同事可先热身再轮换。锻炼动作按角色原有比例缩短手脚和踏板行程。

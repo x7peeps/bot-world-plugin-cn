@@ -1,3 +1,4 @@
+import {buildCredentialsControl,type CredentialsUiHost} from './live-companion-credentials.ts';
 import {LIVE_CAPTURE_MENU_COPY} from './i18n-live-capture-menu.ts';
 import type {CaptureVisualControls} from './live-visual-controls.ts';
 import {isSafeLiveReply,LIVE_REPLY_MAX,liveReplyLength} from './live-reply-policy.ts';
@@ -38,7 +39,7 @@ export class OfficeLiveConsole{
   constructor(
     mount:HTMLElement,
     private readonly production=new LiveRoomControl(),
-    private readonly options:{voiceAvailable?:boolean;read?:(signal:AbortSignal)=>Promise<unknown>;capture?:CaptureControlsApi;captureView?:LiveCaptureControls;rehearsalVisual?:CaptureVisualControls|null;companion?:()=>Promise<CompanionPreview|null>;manual?:CompanionManualApi;onRehearsalCue?:(kind:LiveDraft['kind']|null)=>void}={},
+    private readonly options:{voiceAvailable?:boolean;read?:(signal:AbortSignal)=>Promise<unknown>;capture?:CaptureControlsApi;captureView?:LiveCaptureControls;rehearsalVisual?:CaptureVisualControls|null;companion?:()=>Promise<CompanionPreview|null>;credentials?:CredentialsUiHost;manual?:CompanionManualApi;onRehearsalCue?:(kind:LiveDraft['kind']|null)=>void}={},
   ){
     this.current=this.production;
     this.output=options.captureView??(options.capture?new LiveCaptureControls(options.capture):null);
@@ -191,6 +192,11 @@ export class OfficeLiveConsole{
         details.addEventListener('toggle',()=>{if(details.open)visual.show(this.locale);else visual.hide();});
         layout.append(details);
       }
+      if(this.options.credentials)layout.append(buildCredentialsControl(this.locale,this.options.credentials,
+        ()=>this.dialog.open&&this.testing,()=>{
+          this.manual?.close();this.companion=null;this.previewQueried=false;
+          this.dialog.querySelector('[data-companion-manual]')?.remove();
+        }));
       if(this.options.companion){
         const c=COMPANION_PREVIEW_COPY[this.locale],read=node('button',c.button);
         read.type='button';read.dataset.companionPreview='1';read.disabled=this.previewPending;

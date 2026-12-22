@@ -1,14 +1,13 @@
+import {companionBase,safeCompanionSecret} from '../shared/local-integration-settings.ts';
 import {isSafeLiveReply} from '../shared/live-reply-policy.ts';
 import {displayText,type LiveRoomBatch} from '../shared/live-office-model.ts';
 import {scrubAll} from './redact.ts';
 
-const BASE='http://127.0.0.1:18765/api/botworld/v1';
 const BOUND=40*1024, AGE=90_000, LIMIT=20;
 const ID=/^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/;
 const CURSOR=/^\d{1,15}$/;
 const TEST_ALIAS=/^测试观众#[A-Za-z0-9]{1,10}$/u;
 const LIVE_ALIAS=/^观众#[A-Fa-f0-9]{3,12}$/u;
-const TOKEN=/^[A-Za-z0-9._~+/-]{24,250}={0,2}$/;
 const states=new Set(['ok','preview_only','empty','disconnected','fail_closed']);
 export type CompanionMode='preview_offline'|'live_readonly';
 export type FeedAuthority=Readonly<{mode:'preview_offline';room:'preview-room'}|{mode:'live_readonly';room:string;ownerArmed:true}>;
@@ -75,22 +74,25 @@ export class LocalCompanionV1ReadOnly{
   private lastRequest=-Infinity;
   private itemSeen=new Map<string,number>();
   private contentSeen=new Map<string,number>();
-  constructor(private readonly credential:()=>Promise<string|null>,private readonly transport:Fetch=fetch,private readonly clock=Date.now){}
+  private readonly base:string|null;
+  constructor(base:unknown,private readonly credential:()=>Promise<string|null>,private readonly transport:Fetch=fetch,private readonly clock=Date.now){
+    this.base=companionBase(base);
+  }
   reset(){this.fingerprint='';this.cursor='0';this.itemSeen.clear();this.contentSeen.clear();}
   async read(authority:FeedAuthority,signal:AbortSignal):Promise<CompanionRead>{
     const now=this.clock();
-    if(!validAuthority(authority)||signal.aborted)return unavailable('blocked');
+    if(!this.base||!validAuthority(authority)||signal.aborted)return unavailable('blocked');
     if(this.reading||now-this.lastRequest<1000)return unavailable('retry',1000);
     this.reading=true;
     try{
       this.lastRequest=now;
       const name=authority.mode+':'+authority.room;
       if(this.fingerprint!==name){this.reset();this.fingerprint=name;}
-      const token=await this.credential();
-      if(signal.aborted||!token||!TOKEN.test(token))return unavailable('blocked');
+      const token=safeCompanionSecret(await this.credential());
+      if(signal.aborted||!token)return unavailable('blocked');
       const own=String(this.cursor);
       const query=new URLSearchParams({room:authority.room,cursor:own,limit:String(LIMIT)});
-      const url=BASE+'/danmu?'+query.toString();
+      const url=this.base+'/danmu?'+query.toString();
       const r=await this.transport(url,{method:'GET',credentials:'omit',redirect:'error',cache:'no-store',headers:{'X-Local-Token':token,'Accept':'application/json'},
         signal:AbortSignal.any([signal,AbortSignal.timeout(3500)])});
       if(signal.aborted||this.fingerprint!==name||r.redirected||(r.url&&r.url!==url))return unavailable('blocked');

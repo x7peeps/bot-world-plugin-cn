@@ -61,7 +61,7 @@ export class CompanionManualControls{
   private status(){
     const c=this.copy,r=this.result;if(!r)return '';
     if(r.status==='ready')return c.ready;
-    if(r.status==='accepted')return r.kind==='reply'?c.replyOk:r.kind==='qa'?c.qaOk:c.musicOk;
+    if(r.status==='accepted')return r.kind==='reply'?c.replyOk:c.qaOk;
     if(r.status==='wav')return c.wav.replace('{ms}',String(r.milliseconds));
     if(r.status==='text-only')return c.textOnly;
     return c[r.status];
@@ -74,7 +74,7 @@ export class CompanionManualControls{
     if(this.candidate){
       const draft=this.candidate,card=element('section');card.dataset.v14='draft';
       const heading=element('h4',c.ready);
-      const exact=element('p',draft.text??draft.title??draft.reviewId??'');
+      const exact=element('p',draft.text??draft.reviewId??'');
       const remaining=element('p');remaining.setAttribute('role','status');
       const yes=this.makeButton(c.confirm,'confirm',()=>({op:'commit',handle:draft.handle}));
       const no=element('button',c.cancel);no.type='button';no.dataset.v14='cancel';

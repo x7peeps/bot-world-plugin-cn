@@ -6,11 +6,9 @@
 
 ![Version 1.6.3](https://img.shields.io/badge/version-1.6.3-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
-**1.6.2 local candidate**: the original toolbar appears on demand in Live Mode, with a five-action capture menu. Private chat/reply controls never open by default. See the [usage and acceptance notes](docs/live-office-quiet-controls.md).
+**1.6.3**: The owner appears in both live views and can stay on the center sofa cushion until they explicitly get up. Optional QQ Music lyrics drift above the turntable. The optional bridges ship off, with no bundled connections. [Release notes](docs/releases/1.6.3.md).
 
-**1.6.1 local candidate**: preload bundled capture art, confirm twice, and switch it in the same window. Bad assets preserve the previous image; rollback is manual. Isolated rehearsal only, not a live plugin upgrade. See the [rehearsal guide](docs/live-office-hot-reload-plan.md).
-
-Office and capture views use [read-only QQ Music status](docs/qq-music-mirror.md). [Owner controls and anonymous recovery](docs/live-office-recovery.md) keep the separate capture free of private UI.
+**Live Mode** hides the original toolbar until needed, with a small capture menu and private console. [Live office guide](docs/live-office.md) · [24-hour setup guide](docs/live-office-24h.md).
 
 ![Bot World live preview](assets/showcase/preview.gif)
 
@@ -28,25 +26,7 @@ Office and capture views use [read-only QQ Music status](docs/qq-music-mirror.md
 2. **Open a view**: Click **Bot World** in the Orca status bar (Sidebar Panel) or create **New File → New Bot World Board (`.botworld`)** for the full-screen 2-column stage and 24h timeline.
 3. **Preview instantly**: Click **Try Demo Office** on an empty workspace (or **Demo** in the toolbar) to test live animations, RPG props, Pocket Pet toys, Broadcast Chroma Bar, and Creator Studio with zero CLI writes.
 
-> 1.6.0 is a local candidate. The catalog and public repository may still offer an earlier build. To test this checkout, run `orca plugin dev load .` from its root.
-
-## 1.6.0 · Record player / 唱片机 / 턴테이블
-
-The lounge record player shows standby or a private candidate title and a short LRC preview. It does not open QQ Music or play audio; public capture stays muted. [Details](docs/releases/1.6.0.md)
-The gym supports two independently animated seats per exercise; your avatar can join a coworker.
-
-Coworkers without work for one hour sleep with the monitor off until real work returns.
-
-Live replies are at most 49 UTF-16 units; presets are at most 40. Confirmation remains manual.
-
-
-The 1.6 private console verifies 18765 health, approved track metadata, test song requests and suggestions, and aggregate test archive counts. This does not enable sending, HUD approvals, playback, speech or exporting.
-
-The Petal office has frosted arches, footprints, a lit tree, Santa hats and occasional sleigh deliveries. Christmas runs December 20–January 5, with the original New Year themes still taking priority. Preview a flight in **Holiday decor → Christmas**.
-
-The doorway no longer admits helpers from completed or retained records. At most two live helpers are shown per coworker. Actual departures take turns; an unreachable exit fades locally without stopping any worker.
-
-The native preview console verifies two-step local replies, authorized test reviews, muted track selection and stop, and Dalu WAV validation. It never posts to the platform, plays audio or records.
+The gym supports two independent seats per exercise. Coworkers without work for one hour sleep with the monitor off until work returns. The office has 23 holiday themes, including a Christmas sleigh. In the test console, replies require separate preview and confirmation and never reach a platform.
 
 ## 1.5.0 · Live Mode
 
@@ -202,7 +182,11 @@ See [Full Shortcuts, Settings & Security Reference](./docs/REFERENCE.md) for all
 
 ## Security & Privacy Summary
 
-- **Read-Only Polling & Explicit Sends**: CLI polling uses a strict `assertAllowedSubcommand()` allowlist (`execFile`, `shell: false`), and Git History Theater uses opaque `repoId` tokens with `assertAllowedGitArgs()` (`shell: false`, zero email placeholders). `allowQuickSend` (Quick Send & 1-click `Needs You` replies via `orca agent send` with `orca bot chats open` + clipboard fallback) defaults to `true` — every send is an explicit action you take, and turning it off in Settings makes Bot World fully read-only — while `desktopNotifications` (`Needs You` / `Error` / `Stuck Watchdog`) defaults to `false`; `workspace:write` is used solely for `terminal.focus` / `workspace.open` teleport and fallback focus.
+- **Local capture**: Only after you choose Start does the plugin listen on IPv4 loopback `127.0.0.1:18767` for the 1920×1080 office-only source. A random 24-byte Bearer capability is checked with `timingSafeEqual`, alongside strict Host, Origin, content-security, and read-only route checks. Keep the private capture link to yourself. The page contains no desktop, camera, microphone, task text, real names or private console. Stop revokes the source and protects the picture.
+- **Local deliverables**: Read-only, roster-bound discovery under `$ORCA_USER_DATA_PATH/bots` and `~/.orca/bots`, and only within `deliveries`, `deliverables`, `学习交付区`, `输出`, and `artifacts`. Redact Mode disables access. The viewer uses file identity rechecks, `O_NOFOLLOW` and `realpath`, file/size limits, and a secret-filename denylist. It does not browse arbitrary folders.
+- **Optional local bridges, off by default**: Explicit settings permit only the configured `http://127.0.0.1:PORT` service. The companion uses a user-provided credential in Orca’s plugin-only encrypted `secrets:own` store; no OS keyring means no connection. QQ Music uses a read-only `/nowplaying` endpoint, never scans files or controls playback, and pauses or stale data clear displayed words. The plugin does not read other bots’ secrets, discover ports, follow redirects, or call external networks for these integrations. [Setup and exact modes](docs/local-live-integrations.md).
+
+- **Read-Only Polling & Explicit Sends**: CLI polling uses a strict `assertAllowedSubcommand()` allowlist (`execFile`, `shell: false`), and Git History Theater uses opaque `repoId` tokens with `assertAllowedGitArgs()` (`shell: false`, zero email placeholders). `allowQuickSend` (Quick Send & 1-click `Needs You` replies via `orca agent send` with `orca bot chats open` + clipboard fallback) defaults to `true` — every send is an explicit action you take, and turning it off in Settings disables bot messages — while `desktopNotifications` (`Needs You` / `Error` / `Stuck Watchdog`) defaults to `false`; `workspace:write` is used solely for `terminal.focus` / `workspace.open` teleport and fallback focus.
 - **Zero External Network**: Isolated custom editor frame (`frame: "isolated"`) with `connect-src 'none'`; all audio, particles, PNG photo cards, Creator Studio re-encoding, and XP storage run 100% locally.
 - **PII Scrubbing & Redact Mode**: Secrets, tokens, emails, cards, and 12-digit AWS account IDs are masked before storage or rendering; `botWorld.weeklyTrend`, `botWorld.rpg.v1`, `botWorld.creator.v1`, and `botWorld.raid.v1` enforce strict schemas with zero PII.
 - **XSS-Safe DOM**: Built exclusively with `textContent` and `createTextNode` (zero `innerHTML` or `eval`).

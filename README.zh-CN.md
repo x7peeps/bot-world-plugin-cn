@@ -6,11 +6,9 @@
 
 ![Version 1.6.3](https://img.shields.io/badge/version-1.6.3-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
-**1.6.2 本地候选**：不新增顶部栏。直播操作窗收起原工具栏，可从顶边、键盘或触屏叫出；右上小菜单只有五项动作，私有控台不自动打开。见[使用与验收](docs/live-office-quiet-controls.md)。
+**1.6.3**：主人会出现在主直播窗和独立采集，可主动躺在沙发中央，刷新仍保留，起身才离开。可选 QQ 音乐歌词从唱片机上方飘出，两项桥接均默认关。见[版本说明](docs/releases/1.6.3.md)。
 
-**1.6.1 本地候选**：独立采集的内置装饰可后台预载、人工二次确认后在原窗口热切换；坏素材保留旧画面，可回退。只限隔离试播，不支持实播中升级插件。见[演练手册](docs/live-office-hot-reload-plan.md)。
-
-普通场景和干净采集源均改为 [QQ 音乐只读跟随](docs/qq-music-mirror.md)；常显主人控制栏与 [匿名画面恢复](docs/live-office-recovery.md) 不进入独立采集窗的控制面。
+**直播模式**按需显示原工具栏，采集小菜单和私有控台彼此分开。见[直播说明](docs/live-office.md)和[长时采集手册](docs/live-office-24h.md)。
 
 ![Bot World live preview](assets/showcase/preview.gif)
 
@@ -30,25 +28,7 @@
 2. **打开视图**：点击 Orca 状态栏中的 **Bot World**（侧边栏面板），或创建 **新文件 → 新 Bot World 看板 (`.botworld`)** 以获得全屏双栏舞台和 24 小时时间线。
 3. **立即预览**：在空工作区点击 **试用演示办公室**（或工具栏中的 **Demo**），无需任何 CLI 写入即可测试实时动画、RPG 道具、口袋宠物玩具、广播色度栏和创作者工作室。
 
-> 1.6.0 是本地候选版。插件目录和公开仓库可能仍提供旧版本。要测试此工作树，请在根目录执行 `orca plugin dev load .`。
-
-## 1.6.0 · Record player / 唱片机 / 턴테이블
-
-休息区唱片机常显待机状态，可点开本机候选曲目与短 LRC 字幕预览。不启动 QQ 音乐，不播放音频，采集画面始终静音。 [Details](docs/releases/1.6.0.md)
-单车、瑜伽、伸展和哑铃各有两个独立活动位，主人可与同事一起使用。
-
-空闲一小时的同事会长睡并熄灭屏幕，真正有工作才醒来回座。
-
-直播回复最多 49 个 UTF-16 单位、预设最多 40，实时计数并逐条手动确认。
-
-
-1.6 私有控台可查 18765 健康、核对授权曲目、测试点歌和建议及测试归档计数。仍不发送、不审批上屏、不播放、不朗读、不导出。
-
-花瓣群桌有窗霜、雪脚印、亮灯的圣诞树、圣诞帽和偶尔飞来的雪橇礼物。12 月 20 日至 1 月 5 日展示，原跨年主题优先。可从「节日装饰 → 圣诞节」主动预览一次。
-
-完成记录与保留的终端不再生成门口助手。每位同事最多显示两名活跃助手；实际结束的助手错峰出门，无法走通时原地淡出，不会停掉任何 Orca 子任务。
-
-1.6 已实测本机两步确认：测试回复、指定 QA 审合、授权曲目静音选播和停止，以及已确认短答的大鹿 WAV 验证。无平台发送、无音频播放、无录像。
+单车、瑜伽、伸展和哑铃各有两个活动位。空闲一小时的同事会长睡并关屏，真有工作才醒。办公室有 23 套节日主题，圣诞雪橇可预览。测试控台逐条预览和确认，不会向直播平台发送。
 
 ## 1.5.0 · 直播模式
 
@@ -203,6 +183,10 @@
 查看 [完整快捷键、设置与安全参考](./docs/REFERENCE.md) 了解全部 20+ 快捷键、`.botworld` 选项和 RPG 表格。
 
 ## 安全与隐私摘要
+
+- **独立采集**：只有你手动启动时，插件才在 IPv4 本机回环 `127.0.0.1:18767` 提供 1920×1080 办公室画面。用 24 字节随机 Bearer 凭据、恒时比较及严格 Host、Origin 和 CSP 校验；请勿共享私有采集链接。独立画面不含桌面、摄像头、麦克风、真实名字、任务或私有控台。停止立即撤销。
+- **产物预览**：仅对核验名单内的本机同事，在 `$ORCA_USER_DATA_PATH/bots` 和 `~/.orca/bots` 下的 `deliveries`、`deliverables`、`学习交付区`、`输出`、`artifacts` 只读访问。隐藏模式禁用；用 `O_NOFOLLOW`、`realpath`、文件身份复验、大小限制与秘密文件名拒绝列表约束。
+- **可选本机桥接默认关闭**：直播伴随服务用你显式配置的环回地址和 Orca 插件专属加密 `secrets:own` 存储，没系统钥匙串就不连接；QQ 音乐只读显式指定的环回 `/nowplaying`，不扫描文件、不控制播放。关闭时零桥接请求，不找其它 Bot 的凭据，不追踪重定向、不访问外网。见[配置和界限](docs/local-live-integrations.md)。
 
 - **只读轮询与显式写入**：CLI 轮询使用严格的 `assertAllowedSubcommand()` 白名单（`execFile`，`shell: false`），Git 历史剧场使用不透明 `repoId` 令牌配合 `assertAllowedGitArgs()`（`shell: false`，零邮箱占位符）。`allowQuickSend`（快速发送与一键 `Needs You` 回复，通过 `orca agent send` 配合 `orca bot chats open` + 剪贴板回退）默认开启——每条消息都由主人亲手发送，可在设置中关闭以保持完全只读；`desktopNotifications`（`Needs You` / `Error` / `Stuck Watchdog`）默认为 `false`，`workspace:write` 仅用于 `terminal.focus` / `workspace.open` 传送和回退聚焦。
 - **零外部网络**：隔离自定义编辑器框架（`frame: "isolated"`）配合 `connect-src 'none'`；所有音频、粒子、PNG 照片卡片、创作者工作室重编码和 XP 存储均 100% 本地运行。

@@ -1,5 +1,5 @@
+import {paintLiveOfficeButton} from './live-office-button.ts';
 import {captureOwnerPresentation,type LiveOwnerPose} from './live-owner-pose.ts';
-import {LIVE_CAPTURE_MENU_COPY} from './i18n-live-capture-menu.ts';
 import {QuietLiveToolbar} from './quiet-live-toolbar.ts';
 import type {QqMusicDisplay} from './qq-music.ts';
 import type {CaptureVisualLayer} from './live-visual-contract.ts';
@@ -56,160 +56,89 @@ export class LiveScenePainter{
   dispose(){clearInterval(this.timer);this.scene=null;this.active=false;this.stage.dispose();}
 }
 type OwnerSceneControls=Readonly<{toolbar:HTMLElement;closeMenu:()=>void}>;
-type DocPiP={requestWindow(options:{width:number;height:number;disallowReturnToOpener:boolean}):Promise<Window>};
-const e=(tag:'button'|'div'|'p'|'dialog',cls:string)=>{const x=document.createElement(tag);x.className=cls;return x;};
-const blank=(canvas:HTMLCanvasElement)=>{const c=canvas.getContext('2d');if(c){c.resetTransform();c.fillStyle='#05070b';c.fillRect(0,0,canvas.width,canvas.height);}};
+/** Private operator view only. Leaving it does not touch the separate capture server. */
 export class OfficeLiveSceneOverlay{
   readonly dialog=document.createElement('dialog');
   readonly canvas=document.createElement('canvas');
-  private readonly controls=e('div','bw-live-scene-controls');
   private readonly drawer:QuietLiveToolbar|null;
-  private readonly notice=e('p','bw-live-scene-notice');
-  private readonly exit=document.createElement('button');
-  private readonly popout=document.createElement('button');
-  private readonly back=document.createElement('button');
-  private readonly block=e('div','bw-live-protected');
   private painter:LiveScenePainter|null=null;
   private loop:ReturnType<typeof setInterval>|null=null;
   private generation=0;
   private reading=false;
-  private blocked=false;
-  private frame=0;
-  private cleanWindow:Window|null=null;
-  private cleanCanvas:HTMLCanvasElement|null=null;
   private anchor:HTMLElement|null=null;
   private locale:UiLocale='zh-CN';
   private readonly visibility=()=>{
-    if(!this.dialog.open||this.blocked)return;
-    // A hidden control window is not an explicit revoke. A clean window never
-    // gains the private toolbar or console and the 18767 source is unaffected.
+    if(!this.dialog.open)return;
+    // This is the operator window, not the independent capture source.
     this.painter?.setActive(!document.hidden);
     if(!document.hidden)void this.sync();
   };
   constructor(private readonly read:SceneReader,attach:HTMLElement,private readonly owner?:OwnerSceneControls){
     this.dialog.className='bw-live-scene';
     this.dialog.setAttribute('aria-label',LIVE_COPY['zh-CN'].live);
+    this.dialog.tabIndex=-1;
     this.canvas.setAttribute('aria-hidden','true');
-    this.exit.type=this.popout.type=this.back.type='button';
-    this.exit.className='bw-live-corner';this.exit.textContent='×';this.exit.autofocus=true;
-    this.exit.addEventListener('click',()=>this.mask());
-    this.back.addEventListener('click',()=>this.finish());
-    this.popout.addEventListener('click',()=>void this.independentWindow());
-
-    this.notice.setAttribute('role','status');
-    this.block.append(this.back,this.notice);
-    this.controls.append(this.popout,this.exit);
-    this.dialog.append(this.canvas,this.controls,this.block);
+    this.dialog.append(this.canvas);
     this.drawer=owner?new QuietLiveToolbar(this.dialog,owner.toolbar):null;
-    this.dialog.addEventListener('cancel',ev=>{ev.preventDefault();this.mask();});
+    this.dialog.addEventListener('cancel',ev=>{ev.preventDefault();this.close();});
     this.dialog.addEventListener('keydown',ev=>{
       ev.stopPropagation();
-      if(ev.key==='Escape'){ev.preventDefault();this.mask();}
+      if(ev.key==='Escape'&&!ev.defaultPrevented){ev.preventDefault();this.close();}
     });
-    this.dialog.addEventListener('close',()=>this.stop());
+    this.dialog.addEventListener('close',()=>{if(!this.dialog.open)this.cleanup();});
     document.addEventListener('visibilitychange',this.visibility);
     attach.append(this.dialog);
   }
+  toggle(locale:UiLocale,anchor:HTMLElement|null=null){
+    if(this.dialog.open){this.close();return;}
+    this.open(locale,anchor);
+  }
   open(locale:UiLocale,anchor:HTMLElement|null=null){
     if(this.dialog.open)return;
-    this.locale=locale;this.anchor=anchor;this.blocked=false;this.generation++;this.reading=false;
+    this.locale=locale;this.anchor=anchor;this.generation++;this.reading=false;
     this.owner?.closeMenu();
-    this.repaintCopy();
-    this.dialog.classList.remove('bw-live-no-popout');
-    this.dialog.showModal();this.exit.focus({preventScroll:true});this.drawer?.mount(locale);
+    this.dialog.showModal();this.repaintCopy();this.dialog.focus({preventScroll:true});
+    this.drawer?.mount(locale);
     this.painter=new LiveScenePainter(this.canvas,false,true);this.painter.render(fresh(),locale);
     if(document.hidden)this.painter.setActive(false);
     void this.sync();
     this.loop=setInterval(()=>void this.sync(),2000);
   }
   private repaintCopy(){
-    const s=LIVE_COPY[this.locale];
-    this.dialog.setAttribute('aria-label',s.live);
-    this.exit.title=s.exit;this.exit.setAttribute('aria-label',s.exit);
-    this.back.textContent=s.back;
-    this.popout.textContent=s.popout;
+    this.dialog.setAttribute('aria-label',LIVE_COPY[this.locale].live);
     this.drawer?.setLocale(this.locale);
-    this.block.classList.toggle('bw-live-protected-visible',this.blocked);
-    this.controls.hidden=this.blocked;
+    if(this.anchor)paintLiveOfficeButton(this.anchor,this.locale,this.dialog.open);
   }
   private async sync(){
-    if(this.reading||this.blocked||!this.dialog.open||document.hidden)return;
+    if(this.reading||!this.dialog.open||document.hidden)return;
     const gen=this.generation;this.reading=true;
     try{
       const payload=await this.read();
-      if(gen!==this.generation||!this.dialog.open||this.blocked)return;
+      if(gen!==this.generation||!this.dialog.open)return;
       if(payload.locale==='en'||payload.locale==='ko'||payload.locale==='zh-CN')this.locale=payload.locale;
       this.repaintCopy();
       this.painter?.render(safeOfficeScene(payload.scene),this.locale);
       this.painter?.setQqMusic(payload.qqMusic);
-    }catch{if(gen===this.generation){
+    }catch{if(gen===this.generation&&this.dialog.open){
       this.painter?.render(fresh(),this.locale);this.painter?.setQqMusic(null);
     }}
     finally{if(gen===this.generation)this.reading=false;}
   }
-  setOwnerPose(owner:LiveOwnerPose|null){
-    if(this.dialog.open&&!this.blocked)this.painter?.setOwnerPose(owner);
-  }
+  setOwnerPose(owner:LiveOwnerPose|null){if(this.dialog.open)this.painter?.setOwnerPose(owner);}
   setCaptureMenuOpen(open:boolean){this.drawer?.setMenuOpen(open);}
-  private mask(){
-    if(this.blocked)return;
-    this.blocked=true;this.generation++;
-    this.owner?.closeMenu();this.drawer?.pause();
-    this.painter?.dispose();this.painter=null;
-    if(this.loop)clearInterval(this.loop);this.loop=null;
-    blank(this.canvas);if(this.cleanCanvas)blank(this.cleanCanvas);
-    this.block.append(this.notice);
-    this.notice.textContent=LIVE_CAPTURE_MENU_COPY[this.locale].black;
-    this.notice.hidden=false;this.repaintCopy();
-    this.back.focus();
-  }
-  private finish(){
-    if(!this.blocked)return;
+  close(){
     const anchor=this.anchor;
-    this.stop();
+    this.cleanup();
     if(this.dialog.open)this.dialog.close();
-    if(anchor?.isConnected)anchor.focus();
+    if(anchor?.isConnected)anchor.focus({preventScroll:true});
   }
-  private stop(){
+  private cleanup(){
     this.generation++;
     if(this.loop)clearInterval(this.loop);this.loop=null;
-    if(this.frame)cancelAnimationFrame(this.frame);this.frame=0;
     this.painter?.dispose();this.painter=null;
-    if(this.cleanCanvas)blank(this.cleanCanvas);
-    this.cleanWindow?.close();this.cleanWindow=null;this.cleanCanvas=null;
     this.owner?.closeMenu();this.drawer?.unmount();
-    this.notice.hidden=true;this.anchor=null;
+    if(this.anchor)paintLiveOfficeButton(this.anchor,this.locale,false);
+    this.anchor=null;
   }
-  dispose(){document.removeEventListener('visibilitychange',this.visibility);this.stop();this.drawer?.dispose();if(this.dialog.open)this.dialog.close();this.dialog.remove();}
-  private async independentWindow(){
-    const api=(window as Window&{documentPictureInPicture?:DocPiP}).documentPictureInPicture;
-    if(this.blocked||!this.dialog.open||this.cleanWindow)return;
-    const gen=this.generation;
-    try{
-      if(!api)throw Error();
-      const clean=await api.requestWindow({width:960,height:536,disallowReturnToOpener:true});
-      if(gen!==this.generation||this.blocked){clean.close();return;}
-      this.cleanWindow=clean;clean.document.title=LIVE_COPY[this.locale].live;
-      clean.document.body.replaceChildren();
-      clean.document.documentElement.style.background='#05070b';
-      clean.document.body.style.cssText='margin:0;background:#05070b;overflow:hidden;width:100vw;height:100vh';
-      const canvas=clean.document.createElement('canvas');this.cleanCanvas=canvas;
-      canvas.style.cssText='display:block;width:100%;height:100%;object-fit:contain';
-      clean.document.body.append(canvas);
-      clean.addEventListener('pagehide',()=>{if(this.cleanWindow===clean){this.cleanWindow=null;this.cleanCanvas=null;}},{once:true});
-      const draw=()=>{
-        if(!this.cleanCanvas||this.cleanWindow!==clean||clean.closed)return;
-        if(canvas.width!==this.canvas.width)canvas.width=this.canvas.width;
-        if(canvas.height!==this.canvas.height)canvas.height=this.canvas.height;
-        if(this.blocked)blank(canvas);else canvas.getContext('2d')?.drawImage(this.canvas,0,0);
-        this.frame=requestAnimationFrame(draw);
-      };
-      draw();
-    }catch{
-      if(gen!==this.generation||this.blocked)return;
-      this.controls.append(this.notice);
-      this.notice.hidden=false;this.notice.textContent=LIVE_CAPTURE_MENU_COPY[this.locale].failed;
-      this.dialog.classList.add('bw-live-no-popout');
-    }
-  }
+  dispose(){document.removeEventListener('visibilitychange',this.visibility);this.close();this.drawer?.dispose();this.dialog.remove();}
 }

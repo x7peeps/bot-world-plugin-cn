@@ -35,7 +35,8 @@ export function publicHud(cue:CaptureCue,locale:UiLocale){
 }
 /** Transport loss is never an excuse to show stale work or send again. */
 export function idleOfflineScene(previous:LiveOfficeScene):LiveOfficeScene{
-  return {...previous,coworkers:previous.coworkers.map(p=>({character:p.character,status:'Idle'}))};
+  const owner=previous.owner?.kind==='roam'&&previous.owner.moving?{...previous.owner,moving:false}:previous.owner;
+  return {...previous,...(owner?{owner}:{}),coworkers:previous.coworkers.map(p=>({character:p.character,status:'Idle'}))};
 }
 export class RetryCadence{
   private attempt=0;

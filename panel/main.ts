@@ -335,7 +335,7 @@ const toolbarChrome = createToolbarChrome('panel', initialLocale, {
   onLiveScene: () => {
     liveConsole.close();
     captureMenu.close();
-    liveScene.open(currentLocale(),toolbarChrome.liveSceneBtn);
+    liveScene.toggle(currentLocale(),toolbarChrome.liveSceneBtn);
   },
   onLiveConsole: () => {
     captureMenu.toggle(currentLocale(),toolbarChrome.liveConsoleBtn);
@@ -433,6 +433,13 @@ const liveConsole=new OfficeLiveConsole(document.body,new LiveRoomControl(),{
     return result;
   },
   manual:input=>orca.plugin.request('botWorld.companionTestAction',input),
+  credentials:{
+    feature:async()=>orca.host.has('secrets.protection')&&
+      (await orca.host.call('secrets.protection')).status==='os-keyring',
+    write:(key,value)=>orca.secrets.set(key,value),
+    remove:key=>orca.secrets.delete(key),
+    invalidate:()=>orca.plugin.request('botWorld.refreshLocalCompanion'),
+  },
   rehearsalVisual:captureMenu.visualTools,
   onRehearsalCue:(kind)=>void orca.plugin.request('botWorld.captureRehearsalCue',{kind}).catch(()=>{}),
 });

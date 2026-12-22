@@ -1,47 +1,39 @@
 import {randomUUID} from 'node:crypto';
-import {companionPreviewToken} from './live-companion-preview.ts';
-import {ownerApprovedLocalTracks} from './record-local-library.ts';
+import {companionBase,safeCompanionSecret} from '../shared/local-integration-settings.ts';
 import {decodePendingQa} from './live-companion-v1.ts';
 import {isSafeLiveReply} from '../shared/live-reply-policy.ts';
 import {matchApprovedVoice} from '../shared/live-audio-player.ts';
 import {DALU_WAV_MAX,isDaluWav} from '../shared/live-wav.ts';
 
-const ROOT='http://127.0.0.1:18765/api/botworld/v1';
-const HEALTH='/health', QA='/qa-review/pending?includePreview=true', QA_AUDIT='/qa-review/audit?limit=20', CATALOG='/music/catalog?mode=preview_offline';
-const REPLY_CHECK='/reply/preview', REPLY_SEND='/reply', MUSIC_CHECK='/music/select/preview', MUSIC_SEND='/music/select';
+const HEALTH='/health', QA='/qa-review/pending?includePreview=true', QA_AUDIT='/qa-review/audit?limit=20';
+const REPLY_CHECK='/reply/preview', REPLY_SEND='/reply';
 const DALU_HEALTH='/tts/health', DALU_SPEAK='/tts/speak';
-const PANEL_LEASE=5*60_000, TICKET_MAX=60_000, QA_DRAFT_MAX=30_000, OWN_MUSIC_MAX=15*60_000;
-const ROOT_TOKEN=/^[A-Za-z0-9._~+/-]{24,250}={0,2}$/u;
-const TRACK=/^[a-zA-Z0-9_:\p{Script=Han}-]{1,64}$/u;
+const PANEL_LEASE=5*60_000, TICKET_MAX=60_000, QA_DRAFT_MAX=30_000;
 const PREVIEW_EVENT=/^(?:bw-prev-|qa-prev-)[a-zA-Z0-9_-]{1,54}$/u;
-const SHA=/^[a-f0-9]{64}$/u;
 // Fixed backend audit identities, not UI copy.
 const SENDER='\u4e3b\u4eba', REVIEWER='\u5c0f\u52a9\u7406\uff08\u4ee3\u4e3b\u4eba\uff09';
 type QaId='qa-prev-001'|'qa-prev-002';
 type QaAction='approve'|'edit_and_approve'|'reject';
-type MusicAction='play_2better'|'stop';
-type Path=typeof HEALTH|typeof QA|typeof QA_AUDIT|typeof CATALOG|typeof REPLY_CHECK|typeof REPLY_SEND|typeof MUSIC_CHECK|typeof MUSIC_SEND|
+type Path=typeof HEALTH|typeof QA|typeof QA_AUDIT|typeof REPLY_CHECK|typeof REPLY_SEND|
   typeof DALU_HEALTH|typeof DALU_SPEAK|`/qa-review/${QaId}/decision`;
 type Row=Record<string,unknown>;
 type Requester=(url:string,options:RequestInit)=>Promise<Response>;
 type Failed='invalid'|'expired'|'denied'|'already'|'busy'|'locked'|'offline'|'unverified';
 type Failure=Readonly<{status:Failed}>;
-export type CompanionTestDraft=Readonly<{handle:string;expiresAt:number;kind:'reply'|'qa'|'music';text?:string;
-  reviewId?:QaId;review?:QaAction;music?:MusicAction;title?:string}>;
+export type CompanionTestDraft=Readonly<{handle:string;expiresAt:number;kind:'reply'|'qa';text?:string;
+  reviewId?:QaId;review?:QaAction}>;
 export type CompanionTestPrepare=Readonly<{status:'ready';draft:CompanionTestDraft}>|Failure;
 export type CompanionTestResult=Failure|Readonly<
   {status:'accepted';kind:'reply';voiceReady:boolean}|
-  {status:'accepted';kind:'qa';decision:QaAction;previewHud:boolean}|
-  {status:'accepted';kind:'music';muted:true}
+  {status:'accepted';kind:'qa';decision:QaAction;previewHud:boolean}
 >;
 export type CompanionTestVoice=Failure|Readonly<{status:'text-only'}|{status:'wav';milliseconds:number}>;
 export type CompanionTestCommand=
   {op:'prepare';value:unknown}|{op:'commit';handle:unknown}|{op:'voice'}|{op:'close'};
 export type CompanionTestResponse=CompanionTestPrepare|CompanionTestResult|CompanionTestVoice|null;
-type Pending={public:CompanionTestDraft;token?:string;eventId?:string;track?:string};
+type Pending={public:CompanionTestDraft;token?:string;eventId?:string};
 type Reply={id:string;token:string;body:string;until:number};
 type Session={until:number;draft:Pending|null;reply:Reply|null};
-type OwnMusic={track:string;at:string;until:number;title:string};
 const fail=(status:Failed):Failure=>({status});
 const obj=(v:unknown):Row|null=>v&&typeof v==='object'&&!Array.isArray(v)?v as Row:null;
 const finiteDate=(t:unknown)=>typeof t==='string'&&t.length<44&&Number.isFinite(Date.parse(t));
@@ -49,9 +41,9 @@ const bodyKeys=(row:Row,list:readonly string[])=>Object.keys(row).every(k=>list.
 const validStage=(r:Row|null)=>r?.ok===true&&r.mode==='preview_offline'&&r.recordingEnabled===false&&
   r.outboundDanmuEnabled===false&&r.complianceHealthy===true&&r.takeoverLocked===false;
 const previewReceipt=(v:Row|null)=>v?.ok===true&&v.isPreview===true;
-const previewTicket=(r:Row|null,prefix:'ctok'|'mctok',now:number)=>{
+const previewTicket=(r:Row|null,now:number)=>{
   if(!r||!previewReceipt(r)||r.mode!=='preview_offline'||r.expiresInSec!==60||!finiteDate(r.expiresAt)||
-     typeof r.confirmToken!=='string'||!new RegExp('^'+prefix+'_[A-Za-z0-9_-]{12,160}$','u').test(r.confirmToken))return null;
+     typeof r.confirmToken!=='string'||!/^ctok_[A-Za-z0-9_-]{12,160}$/u.test(r.confirmToken))return null;
   const at=Date.parse(r.expiresAt as string);
   return at>now&&at<=now+TICKET_MAX+1_000?{token:r.confirmToken,expiresAt:Math.min(at,now+TICKET_MAX)}:null;
 };
@@ -87,11 +79,12 @@ const unreachable={r:null,status:0} as const;
 export class CompanionManualWriter{
   private sessions=new Map<string,Session>();
   private requesting=false;
-  private ownedMusic:OwnMusic|null=null;
-  constructor(private readonly credential=companionPreviewToken,private readonly transport:Requester=fetch,
-    private readonly now=Date.now,private readonly grants=ownerApprovedLocalTracks){}
+  private readonly base:string|null;
+  constructor(base:unknown,private readonly credential:()=>Promise<string|null>,private readonly transport:Requester=fetch,private readonly now=Date.now){
+    this.base=companionBase(base);
+  }
   arm(panel:string){
-    if(!panel||panel.length>160)return;
+    if(!this.base||!panel||panel.length>160)return;
     const s=this.sessions.get(panel);
     if(s){s.until=this.now()+PANEL_LEASE;return;}
     for(const [id,row] of this.sessions)if(row.until<=this.now())this.sessions.delete(id);
@@ -99,12 +92,13 @@ export class CompanionManualWriter{
     this.sessions.set(panel,{until:this.now()+PANEL_LEASE,draft:null,reply:null});
   }
   close(panel:string){this.sessions.delete(panel);}
+  reset(){this.sessions.clear();}
   private valid(panel:string,s:Session,signal:AbortSignal){
     return !signal.aborted&&this.sessions.get(panel)===s&&this.now()<s.until;
   }
   private async fetch(path:Path,key:string,signal:AbortSignal,body?:Row,deadline=3_500){
-    if(signal.aborted)return null;
-    const url=ROOT+path;
+    if(!this.base||signal.aborted)return null;
+    const url=this.base+path;
     const headers:Record<string,string>={'X-Local-Token':key,Accept:path===DALU_SPEAK?'audio/wav, application/json':'application/json'};
     if(body){
       headers['Content-Type']='application/json';
@@ -128,7 +122,7 @@ export class CompanionManualWriter{
     }catch{return unreachable;}
   }
   private async key(){
-    try{const raw=await this.credential();return raw&&ROOT_TOKEN.test(raw)?raw:null;}catch{return null;}
+    try{return this.base?safeCompanionSecret(await this.credential()):null;}catch{return null;}
   }
   private async scope(key:string,signal:AbortSignal){
     const check=await this.json(HEALTH,key,signal);
@@ -140,35 +134,6 @@ export class CompanionManualWriter{
     if(q.r.mode!=='preview_offline'||q.r.takeoverLocked!==false||q.r.ok!==true)return {error:fail('locked')} as const;
     const found=decodePendingQa(q.r,true).find(x=>x.id===id);
     return found?{found}:{error:fail('already')} as const;
-  }
-  private async catalog(key:string,signal:AbortSignal){
-    const v=await this.json(CATALOG,key,signal,undefined,512*1024);
-    if(v.status!==200||!v.r)return null;
-    const playback=obj(v.r.playback);
-    if(!playback||v.r.ok!==true||v.r.mode!=='preview_offline'||v.r.recordingEnabled!==false||
-       !Array.isArray(v.r.items)||v.r.items.length>512)return null;
-    return {playback,items:v.r.items};
-  }
-  private async allowMusic(p:Pending,key:string,signal:AbortSignal){
-    const remote=await this.catalog(key,signal);
-    if(!remote)return {error:fail('offline')} as const;
-    const {playback:s}=remote;
-    if(s.muted!==true)return {error:fail('busy')} as const;
-    if(p.public.music==='stop'){
-      const own=this.ownedMusic;
-      if(!own||own.until<=this.now()||p.track!==undefined&&p.track!==own.track||s.playing!==true||s.currentTrackId!==own.track||
-        s.selectedBy!==SENDER||s.selectedAt!==own.at)return {error:fail('busy')} as const;
-      return {title:own.title} as const;
-    }
-    if(s.playing!==false||s.ownerSelectedActive!==false||s.currentTrackId!==null)return {error:fail('busy')} as const;
-    const allow=(await this.grants()).find(x=>x.id===p.track);
-    if(!allow||!isSafeLiveReply(allow.title,49)||!remote.items.some(x=>{
-      const row=obj(x);
-      return row?.trackId===p.track&&typeof row.sha256==='string'&&SHA.test(row.sha256)&&row.sha256===allow.sha256&&
-        row.liveAllowed===true&&row.licenseScope==='2_better_owned'&&Array.isArray(row.allowedUse)&&row.allowedUse.length===2&&
-        row.allowedUse.includes('live')&&row.allowedUse.includes('24h_replay');
-    }))return {error:fail('denied')} as const;
-    return {title:allow.title} as const;
   }
   async prepare(panel:string,input:unknown,signal:AbortSignal):Promise<CompanionTestPrepare>{
     const s=this.sessions.get(panel),a=obj(input);
@@ -183,9 +148,6 @@ export class CompanionManualWriter{
         next={...p.public,kind:'qa',review:a.action,reviewId:a.id,text:a.text};
       }else if(a.id==='qa-prev-002'&&a.action==='reject'&&a.text===undefined)next={...p.public,kind:'qa',review:a.action,reviewId:a.id};
       else return fail('invalid');
-    }else if(a.kind==='music'&&bodyKeys(a,['kind','action','trackId'])&&(
-      a.action==='play_2better'&&typeof a.trackId==='string'&&TRACK.test(a.trackId)||a.action==='stop'&&a.trackId===undefined)){
-      next={...p.public,kind:'music',music:a.action as MusicAction};p.track=a.trackId as string|undefined;
     }else return fail('invalid');
     if(this.requesting)return fail('busy');
     p.public=next;s.draft=null;this.requesting=true;
@@ -197,7 +159,7 @@ export class CompanionManualWriter{
       if(p.public.kind==='reply'){
         const reply=await this.json(REPLY_CHECK,key,signal,{text:p.public.text,...(p.eventId?{replyToEventId:p.eventId}:{})});
         if(reply.status!==200)return fail(statusFor(reply.status,reply.r));
-        const r=reply.r, ticket=previewTicket(r,'ctok',this.now());
+        const r=reply.r, ticket=previewTicket(r,this.now());
         if(!r||!ticket||!isSafeLiveReply(r.previewText)||String(r.replyToEventId??'')!==(p.eventId??''))return fail('unverified');
         p.public={...p.public,text:r.previewText,expiresAt:ticket.expiresAt};p.token=ticket.token;
       }else if(p.public.kind==='qa'){
@@ -205,14 +167,6 @@ export class CompanionManualWriter{
         if(q.error)return q.error;
         if(p.public.reviewId==='qa-prev-001'&&(q.found.shouldReject||!isSafeLiveReply(p.public.text)))return fail('denied');
         p.public={...p.public,expiresAt:this.now()+QA_DRAFT_MAX};
-      }else{
-        const m=await this.allowMusic(p,key,signal);if(m.error)return m.error;
-        if(!this.valid(panel,s,signal))return fail('invalid');
-        const music=await this.json(MUSIC_CHECK,key,signal,{action:p.public.music,...(p.track?{trackId:p.track}:{})});
-        if(music.status!==200)return fail(statusFor(music.status,music.r));
-        const r=music.r,ticket=previewTicket(r,'mctok',this.now());
-        if(!r||!ticket||r.action!==p.public.music||String(r.trackId??'')!==(p.track??''))return fail('unverified');
-        p.public={...p.public,title:m.title,expiresAt:ticket.expiresAt};p.token=ticket.token;
       }
       if(!this.valid(panel,s,signal))return fail('invalid');
       s.draft=p;return {status:'ready',draft:p.public};
@@ -269,20 +223,7 @@ export class CompanionManualWriter{
           audit.r.items.map(obj).find(verifies):null;
         return proof?{status:'accepted',kind:'qa',decision,previewHud:proof.pushedToR4}:fail('unverified');
       }
-      const m=await this.allowMusic(p,key,signal);if(m.error)return m.error;
-      if(!p.token||!current())return fail('expired');
-      const res=await this.json(MUSIC_SEND,key,signal,{...previewConfirm,action:p.public.music,
-        ...(p.track?{trackId:p.track}:{}),selectedBy:SENDER,isBotEgg:false});
-      if(res.status!==200)return fail(statusFor(res.status,res.r));
-      const r=res.r,state=obj(r?.playback),playing=p.public.music==='play_2better';
-      if(!r||!previewReceipt(r)||!state||r.action!==p.public.music||r.selectedBy!==SENDER||
-         r.interruptedOwner!==false||r.outboundDanmuSent!==false||r.queued!==false||r.muted!==true||
-         state.muted!==true||r.playing!==playing||state.playing!==playing)return fail('unverified');
-      if(playing){
-        if(!p.track||r.trackId!==p.track||state.currentTrackId!==p.track||state.selectedBy!==SENDER||!finiteDate(state.selectedAt))return fail('unverified');
-        this.ownedMusic={track:p.track,at:state.selectedAt as string,title:m.title,until:this.now()+OWN_MUSIC_MAX};
-      }else this.ownedMusic=null;
-      return {status:'accepted',kind:'music',muted:true};
+      return fail('invalid');
     }catch{return fail('offline');}finally{this.requesting=false;}
   }
   async voice(panel:string,signal:AbortSignal):Promise<CompanionTestVoice>{

@@ -633,7 +633,8 @@ describe('Bot World Stage-2 Operational Command Center & Stage-1 Polish', () => 
         }>;
       };
     };
-    assert.equal(manifest.capabilities.length, 5);
+    assert.deepEqual(manifest.capabilities.map((cap:{kind:string})=>cap.kind).sort(),
+      ['agent:read','notifications:show','secrets:own','settings:own','storage:own','workspace:write']);
     const stuckSetting = manifest.contributes.settings.find((s) => s.key === 'stuckThresholdMin');
     assert.ok(stuckSetting);
     assert.equal(stuckSetting.type, 'integer');

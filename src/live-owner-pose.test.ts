@@ -95,3 +95,15 @@ test('capture interpolation uses walkable axis segments and will not tween strai
  assert.deepEqual(sampleLiveOwnerWalk([64,430],[632,430],.5,true),[632,430]);
  assert.deepEqual(sampleLiveOwnerWalk([651,240],[651,280],.5,true),[651,260]);
 });
+
+test('the main Live Mode toggle and Escape leave normally; only the separate capture source has stop/revocation',()=>{
+ const file=(name:string)=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
+ const main=file('shared/live-office-scene.ts'),entry=file('live-output/capture-entry.ts');
+ assert.doesNotMatch(main,/documentPictureInPicture|bw-live-corner|bw-live-protected|independentWindow|mask\s*\(/);
+ assert.match(main,/if\(this\.dialog\.open\)\{this\.close\(\);return;\}/);
+ assert.match(main,/ev\.key==='Escape'[^]*?this\.close\(\)/);
+ assert.match(main,/this\.cleanup\(\);\s*if\(this\.dialog\.open\)this\.dialog\.close\(\)/);
+ assert.doesNotMatch(main,/captureOutputStop/);
+ for(const surface of ['panel/main.ts','editor/main.ts'])assert.match(file(surface),/liveScene\.toggle\(currentLocale\(\)/);
+ assert.match(entry,/r\.status===401\|\|r\.status===410[^]*?blackout\(\)/);
+});

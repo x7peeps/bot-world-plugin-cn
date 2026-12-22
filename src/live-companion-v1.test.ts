@@ -14,7 +14,7 @@ const key='fictional_staging_token_123456789';
 
 test('poll only uses the fixed authorized preview route, sends cursor, and never models outgoing replies',async()=>{
   let tick=now;const calls:unknown[]=[];
-  const client=new LocalCompanionV1ReadOnly(async()=>key,async(url,opt)=>{
+  const client=new LocalCompanionV1ReadOnly('http://127.0.0.1:29833',async()=>key,async(url,opt)=>{
     calls.push([url,opt.method,opt.redirect,(opt.headers as Record<string,string>)['X-Local-Token']]);
     return asJSON(body([item()]));
   },()=>tick);
@@ -27,8 +27,8 @@ test('poll only uses the fixed authorized preview route, sends cursor, and never
   const second=await client.read(preview,signal);
   assert.equal(second.status,'empty');assert.equal(second.batch?.events.length,0);
   assert.deepEqual(calls,[
-    ['http://127.0.0.1:18765/api/botworld/v1/danmu?room=preview-room&cursor=0&limit=20','GET','error',key],
-    ['http://127.0.0.1:18765/api/botworld/v1/danmu?room=preview-room&cursor=1&limit=20','GET','error',key],
+    ['http://127.0.0.1:29833/api/botworld/v1/danmu?room=preview-room&cursor=0&limit=20','GET','error',key],
+    ['http://127.0.0.1:29833/api/botworld/v1/danmu?room=preview-room&cursor=1&limit=20','GET','error',key],
   ]);
   const actor={mode:'live_readonly',room:'anything',ownerArmed:false} as never;
   tick+=2000;
@@ -51,7 +51,7 @@ test('bad modes, raw names, non-preview events, old or malformed inputs do not l
 
 test('stream errors respect Retry-After, strict auth, bad schema and no retry of a platform mutation',async()=>{
   let clock=now,calls=0;
-  const client=new LocalCompanionV1ReadOnly(async()=>key,async(_url,init)=>{
+  const client=new LocalCompanionV1ReadOnly('http://127.0.0.1:29833',async()=>key,async(_url,init)=>{
     assert.equal(init.method,'GET');
     return ++calls===1?new Response(null,{status:429,headers:{'Retry-After':'5'}}):
       calls===2?new Response('not live',{status:409}):new Response(JSON.stringify(body([])),{status:503});
@@ -60,7 +60,7 @@ test('stream errors respect Retry-After, strict auth, bad schema and no retry of
   clock+=6000;assert.equal((await client.read(preview,signal)).status,'blocked');
   clock+=6000;assert.equal((await client.read(preview,signal)).status,'blocked');
   assert.equal(calls,3);
-  const missing=new LocalCompanionV1ReadOnly(async()=>null,async()=>{throw Error('No request should be attempted');});
+  const missing=new LocalCompanionV1ReadOnly('http://127.0.0.1:29833',async()=>null,async()=>{throw Error('No request should be attempted');});
   assert.equal((await missing.read(preview,signal)).status,'blocked');
 });
 

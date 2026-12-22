@@ -10,4 +10,4 @@
 4. Run all tests and browser scenarios, validate/check, update zh-CN/en/ko README and release notes/CHANGELOG, commit locally. No main edits, publish, tag, push, install, or replacement. Native Orca acceptance remains separate.
 
 ## Follow-up: animate real downtime
-Use the same authoritative gate for starting and sustaining automatic routines. Prefer facility visits in staggered balanced waves, keep existing path and capacity checks, reuse couch naps and solo/duo arcade, add at-seat phone and an optional safe window/holiday pause. Alternate with calm screensavers; off and absent modes remain quiet and readable. Test long-run ownership and work preemption before shipping the same local candidate.
+Use the same authoritative gate for starting and sustaining automatic routines. Prefer facility visits in staggered balanced waves, keep existing path and capacity checks, reuse couch naps and solo/duo arcade, add at-seat phone and an optional safe window/holiday pause. Alternate with calm screensavers; off and absent modes remain quiet and readable. Test long-run ownership and work preemption before shipping the same local rehearsal.

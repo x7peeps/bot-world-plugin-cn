@@ -1,3 +1,4 @@
+import {paintLiveOfficeButton} from './live-office-button.ts';
 import {LIVE_CAPTURE_MENU_COPY} from './i18n-live-capture-menu.ts';
 import {LIVE_COPY} from './i18n-live-office.ts';
 import {
@@ -619,9 +620,7 @@ export function syncToolbarChrome(chrome: ToolbarChrome, st: ToolbarSyncState): 
   setTooltip(chrome.broadcastBtn, s.tipStream, 'B');
   chrome.broadcastBtn.setAttribute('aria-label', s.broadcastButtonTitle);
   chrome.broadcastBtn.classList.toggle('bw-btn-active', st.viewMode === 'broadcast');
-  const live=LIVE_COPY[st.locale];
-  chrome.liveSceneBtn.textContent=live.live;
-  setTooltip(chrome.liveSceneBtn,live.tip);
+  paintLiveOfficeButton(chrome.liveSceneBtn,st.locale,chrome.liveSceneBtn.getAttribute('aria-pressed')==='true');
   chrome.liveConsoleBtn.setAttribute('aria-label',LIVE_CAPTURE_MENU_COPY[st.locale].title);
   setTooltip(chrome.liveConsoleBtn,LIVE_CAPTURE_MENU_COPY[st.locale].title);
 

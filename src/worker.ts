@@ -1,10 +1,7 @@
+import {ConfiguredLocalServices} from './configured-local-services.ts';
 import {LiveOwnerChannel} from '../shared/live-owner-pose.ts';
 import {DEFAULT_OWNER_SOFA_SETTING,nextOwnerSofaSetting,readOwnerSofaSetting} from '../shared/owner-sofa-rest.ts';
-import {readQqMusicBridge} from './qq-music-bridge.ts';
-import {QqMusicMirror} from '../shared/qq-music.ts';
 import {approvedLivePreset} from '../shared/i18n-live-office.ts';
-import {CompanionPreviewReader} from './live-companion-preview.ts';
-import {CompanionManualWriter} from './live-companion-manual.ts';
 import {fileURLToPath} from 'node:url';
 import {safeVisualCommand} from '../shared/live-visual-contract.ts';
 import {LiveOutputServer} from './live-output-server.ts';
@@ -695,6 +692,7 @@ function canControlCapture(c:{id:string;surface:string;contributionId:string}|un
 
 export class BotWorldWorkerController {
   private readonly orca: OrcaWorkerApi;
+  private readonly integrations:ConfiguredLocalServices;
   private readonly cli: OrcaClient;
   private readonly quickSendFn: QuickSendFn;
   private readonly itemReplyFn: ItemReplyFn;
@@ -720,11 +718,8 @@ export class BotWorldWorkerController {
   private readonly deliverables: BotDeliverableStore;
   private captureOutput:LiveOutputServer|null=null;
   private readonly captureOwner=new LiveOwnerChannel();
-  private readonly companionPreview=new CompanionPreviewReader();
   private ownerSofa=DEFAULT_OWNER_SOFA_SETTING;
   private ownerSofaQueue:Promise<void>=Promise.resolve();
-  private readonly qqMusic=new QqMusicMirror({name:'ax',read:readQqMusicBridge});
-  private readonly companionManual=new CompanionManualWriter();
   private companionTakeover=false;
   private captureRehearsal=false;
   private capturePanelId:string|null=null;
@@ -813,6 +808,7 @@ export class BotWorldWorkerController {
     }
   ) {
     this.orca = orca;
+    this.integrations=new ConfiguredLocalServices(orca);
     this.cli = cli ?? new OrcaCli();
     this.quickSendFn =
       options?.quickSend ?? ((sessionId, message) => sendQuickBotMessage(sessionId, message));
@@ -948,6 +944,7 @@ export class BotWorldWorkerController {
     let language: LanguageSetting = 'auto';
     try {
       const all = await this.orca.settings.get();
+      this.integrations.configure(all);
       if (all && typeof all === 'object') {
         if (isValidThemeId(all.defaultTheme)) {
           defaultTheme = all.defaultTheme;
@@ -982,6 +979,7 @@ export class BotWorldWorkerController {
         language = normalizeLanguageSetting(all.language);
       }
     } catch {
+      this.integrations.configure(null);
       // Fallback to defaults if settings cannot be read
     }
     return {
@@ -1841,7 +1839,7 @@ export class BotWorldWorkerController {
   }
 
   private currentLiveProjection(){
-    return {locale:this.currentLocale(),qqMusic:this.qqMusic.snapshot(),scene:projectOfficeForLive(this.session.snapshot,{
+    return {locale:this.currentLocale(),qqMusic:this.integrations.music(),scene:projectOfficeForLive(this.session.snapshot,{
       theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
       festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
       owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),
@@ -1866,26 +1864,33 @@ export class BotWorldWorkerController {
         this.ownerSofaQueue=write.then(()=>{},()=>{});
         return write;
       }),
-      this.orca.panels.handle('botWorld.qqMusicStatus',(_input,ctx)=>canControlCapture(ctx?.panel)&&!ctx.signal?.aborted?this.qqMusic.snapshot():{state:'offline'}),
+      this.orca.panels.handle('botWorld.qqMusicStatus',(_input,ctx)=>canControlCapture(ctx?.panel)&&!ctx.signal?.aborted?this.integrations.music():{state:'offline'}),
+      this.orca.panels.handle('botWorld.refreshLocalCompanion',(_input,ctx)=>{
+        if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted)return false;
+        this.integrations.resetCompanion();return true;
+      }),
       this.orca.panels.handle('botWorld.companionPreview',async(_input,ctx)=>{
         if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted)return null;
-        const result=await this.companionPreview.read(ctx.signal??new AbortController().signal);
-        if(ctx.signal?.aborted)return null;
-        if(result.takeover){this.companionTakeover=true;this.captureCue=null;this.captureOutput?.pauseVisualChanges();this.companionManual.close(ctx.panel.id);}
-        else if(result.status==='ready'||result.status==='empty'){this.companionTakeover=false;this.companionManual.arm(ctx.panel.id);}
+        const service=this.integrations.companion;
+        const signal=ctx.signal?AbortSignal.any([ctx.signal,service.signal]):service.signal;
+        const result=await service.preview.read(signal);
+        if(signal.aborted)return null;
+        if(result.takeover){this.companionTakeover=true;this.captureCue=null;this.captureOutput?.pauseVisualChanges();service.manual.close(ctx.panel.id);}
+        else if(result.status==='ready'||result.status==='empty'){this.companionTakeover=false;service.manual.arm(ctx.panel.id);}
         return result;
       }),
       this.orca.panels.handle('botWorld.companionTestAction',(input,ctx)=>{
         if(!canControlCapture(ctx?.panel)||!input||typeof input!=='object'||Array.isArray(input)||ctx.signal?.aborted)return null;
-        const id=ctx.panel.id,signal=ctx.signal??new AbortController().signal;
-        if(input.op==='close'&&Object.keys(input).length===1){this.companionManual.close(id);return null;}
+        const {manual,signal:settingsSignal}=this.integrations.companion;
+        const id=ctx.panel.id,signal=ctx.signal?AbortSignal.any([ctx.signal,settingsSignal]):settingsSignal;
+        if(input.op==='close'&&Object.keys(input).length===1){manual.close(id);return null;}
         if(this.companionTakeover)return {status:'locked'};
         if(input.op==='prepare'&&Object.keys(input).length===2&&Object.hasOwn(input,'value')){
           if(input.value?.kind==='music')return {status:'invalid'};
-          return this.companionManual.prepare(id,input.value,signal);
+          return manual.prepare(id,input.value,signal);
         }
-        if(input.op==='commit'&&Object.keys(input).length===2&&Object.hasOwn(input,'handle'))return this.companionManual.commit(id,input.handle,signal);
-        if(input.op==='voice'&&Object.keys(input).length===1)return this.companionManual.voice(id,signal);
+        if(input.op==='commit'&&Object.keys(input).length===2&&Object.hasOwn(input,'handle'))return manual.commit(id,input.handle,signal);
+        if(input.op==='voice'&&Object.keys(input).length===1)return manual.voice(id,signal);
         return {status:'invalid'};
       }),
       this.orca.panels.handle('botWorld.captureOwnerPose',(input,ctx)=>{
@@ -2852,7 +2857,7 @@ export class BotWorldWorkerController {
   dispose(): void {
     this.disposed = true;
     this.deliverables.clear();
-    this.qqMusic.reset();this.captureOutput?.dispose();this.captureOutput=null;this.captureCue=null;this.capturePanelId=null;this.captureOwner.clear();
+    this.integrations.dispose();this.captureOutput?.dispose();this.captureOutput=null;this.captureCue=null;this.capturePanelId=null;this.captureOwner.clear();
     this.localDeliverableRoster=null;
     if (this.pollTimer) {
       clearTimeout(this.pollTimer);

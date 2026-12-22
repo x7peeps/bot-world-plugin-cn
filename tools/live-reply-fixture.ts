@@ -9,8 +9,7 @@ const active=new OfficeLiveConsole(document.body,undefined,{onRehearsalCue:kind=
   companion:query.get('companion')==='1'||manual?async()=>{
     if(++previewReads>1)return {status:'blocked',retryMs:2000,batch:null,pending:0,blocked:0,takeover:true,dalu:'unknown',details:null};
     return {status:'empty',retryMs:2000,batch:null,pending:2,blocked:1,takeover:false,dalu:'ready',details:{
-      catalog:[{id:'fixture-night',title:'Synthetic licensed track',durationSec:185,lrcAvailable:true}],
-      requests:[{intent:'request_song',title:'Synthetic song request',matchedCount:1}],
+            requests:[{intent:'request_song',title:'Synthetic song request'}],
       feedback:[{kind:'ux',text:'Synthetic feedback; no real viewers.'}],
       archive:{total:2,approved:1,songRequests:1,feedback:1},
     }};

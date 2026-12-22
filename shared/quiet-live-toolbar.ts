@@ -52,7 +52,6 @@ export class QuietLiveToolbar {
     this.hot.hidden=this.pocket.hidden=true;
   }
   setMenuOpen(open:boolean){this.hold=open;if(open)this.reveal();else this.schedule();}
-  pause(){this.unmount();}
   dispose(){this.unmount();document.removeEventListener('keydown',this.onKey,true);this.hot.remove();this.pocket.remove();}
   private readonly onKey=(e:KeyboardEvent)=>{
     if(!this.mounted||!this.scene.open||e.defaultPrevented)return;

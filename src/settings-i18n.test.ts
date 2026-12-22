@@ -23,7 +23,7 @@ function trilingual(label:string) {
 
 describe('static Orca surfaces carry Chinese, English and Korean together',()=>{
   test('every setting ships with three titles and descriptions',()=>{
-    assert.deepEqual(settings.map(s=>s.key),['defaultTheme','redactMode','pollIntervalSec','language',
+    assert.deepEqual(settings.map(s=>s.key),['localCompanionEnabled','localCompanionUrl','qqMusicBridgeEnabled','qqMusicBridgeUrl','defaultTheme','redactMode','pollIntervalSec','language',
       'atmosphereMode','weatherMode','viewMode','allowQuickSend','desktopNotifications','stuckThresholdMin','bossRaidMode']);
     for(const setting of settings){
       trilingual(setting.title);
