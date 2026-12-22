@@ -6,7 +6,9 @@ import { paintPetalScreenSpill, PETAL_GLASS_PATH, PETAL_WEATHER_MS, PetalWindowW
   petalBackground, petalLocalWarmth, petalScreenSpillStrength, showsPetalWindows } from './petal-atmosphere.ts';
 import type { StudioScreenPlayback } from './studio-screens.ts';
 import { createStudioCrewFrame, studioCrewEffects, type CrewSticker, type StudioCrewFrame } from './studio-assistant-gestures.ts';
-import { canUseStudioScreens, paintStudioScreens, STUDIO_SCREEN_ATLAS, STUDIO_SCREEN_TICK_MS, StudioScreens } from './studio-screens.ts';
+import { canUseStudioScreens, paintPetalMonitors, paintStudioScreens, petalMonitorStates, STUDIO_SCREEN_ATLAS, STUDIO_SCREEN_TICK_MS, StudioScreens } from './studio-screens.ts';
+import { ActorOutlineCache, outlineSourceKey, paintActorOutline, resolveActorOutline } from './actor-outline.ts';
+import { paintWorkHands, WorkHandCache, type WorkHandKind } from './work-hands.ts';
 import { studioCrewFamily,studioSeatedPose,type StudioCrewSelection } from './studio-assistants.ts';
 import type { DeskKeepsake } from '../src/desk-keepsakes.ts';
 import type { DeskDrop } from './desk-moves.ts';
@@ -448,6 +450,10 @@ export class StageRenderer {
   private suppressNextClick = false;
   private rafId: number | null = null;
   private readonly studioScreens = new StudioScreens();
+  private readonly outlineCache = new ActorOutlineCache();
+  private readonly workHands = new WorkHandCache();
+  private slowFrameStreak = 0;
+  private handAnimationsDegraded = false;
   private reduceStudioMotion: MediaQueryList | null = null;
   private screenWake: ReturnType<typeof setTimeout> | null = null;
   private studioScreenVisible = false;
@@ -923,6 +929,11 @@ export class StageRenderer {
     const dtMs = Math.max(0, Math.min(250, nowMs - this.lastFrameMs));
     this.lastFrameMs = nowMs;
     const dtSecs = dtMs / 1000;
+    // Low frame-rate hosts fall back to static resting hands instead of adding
+    // extra per-frame motion work.
+    if (dtMs > 60) this.slowFrameStreak = Math.min(8, this.slowFrameStreak + 1);
+    else this.slowFrameStreak = Math.max(0, this.slowFrameStreak - 1);
+    this.handAnimationsDegraded = this.slowFrameStreak >= 4;
 
     this.tickAccumulatorMs += dtMs;
     if (this.tickAccumulatorMs >= 420) {
@@ -1508,6 +1519,8 @@ export class StageRenderer {
       ownerTag?: string;
       nearbyHighlight?: boolean;
       isDragging?: boolean;
+      crew?: boolean;
+      workHand?: { kind: WorkHandKind; offset: number } | null;
     };
 
     type BotOverlay = {
@@ -1734,6 +1747,9 @@ export class StageRenderer {
         isWorker: false,
         nearbyHighlight,
         isDragging: isDraggingBot,
+        crew: Boolean(crewFamily && crewFamily.parentBotId === bot.id),
+        workHand: bot.status.kind === 'Working' && !isDraggingBot && !pose.isWalking && !visit
+          ? this.workHands.resolve(bot.id, bot.status.kind) : null,
       });
 
       const [sx, sy] = designToScreen(vt, pose.footX + seatOffsetX, pose.footY + seatOffsetY);
@@ -1825,6 +1841,8 @@ export class StageRenderer {
           facing: a.facing, spriteFlip: a.facing === 'Left' && !towardMonitor ? 'horizontal' : 'none',
           carryProp: null, grayscale: false, dimmed, filterHighlighted: false, spotlighted: false,
           selected: false, needsOwner: false, isWorker: true,
+          crew: Boolean(crewFamily?.assistantIds.has(a.id)),
+          workHand: seated ? this.workHands.resolve(`assistant:${a.id}`, 'Working') : null,
         });
         const bubbleBody = spriteBounds(vt,a.x+(natural?.x??0)+(flourish?.slide??0),a.y+(natural?.y??0),
           WORKER_SPRITE_DESIGN_PX,OFFICE_ADJACENT_HELPER_SCALE,workerSpec.anchor,(a.bob-(flourish?.lift??0))*vt.scale);
@@ -1893,6 +1911,8 @@ export class StageRenderer {
           selected: false,
           needsOwner: false,
           isWorker: true,
+          workHand: worker.activity === 'working' && workerSeated
+            ? this.workHands.resolve(`worker:${worker.dispatchId}`, 'Working') : null,
         });
 
         const [wx, wy] = designToScreen(vt, pose.footX + workerSeatOffsetX, pose.footY + workerSeatOffsetY);
@@ -2064,8 +2084,10 @@ export class StageRenderer {
 
     this.studioScreenVisible = false;
     if (this.allowsStudioScreens(input)) {
-      const animations = this.studioScreens.playback(layout, studioActors, officeBreak, performance.now(),
-        Boolean(this.reduceStudioMotion?.matches));
+      const screenClock = performance.now();
+      const reducedScreens = Boolean(this.reduceStudioMotion?.matches);
+      const animations = this.studioScreens.playback(layout, studioActors, officeBreak, screenClock,
+        reducedScreens);
       const atlas = animations.length ? this.loadImage(STUDIO_SCREEN_ATLAS) : null;
       if (atlas) {
         if(petalNight) {
@@ -2077,28 +2099,23 @@ export class StageRenderer {
           vt.originX+(x+w)*vt.scale>0 && vt.originY+(y+h)*vt.scale>0 && w*vt.scale>=3 && h*vt.scale>=2);
         paintStudioScreens(ctx,atlas,animations,vt,cssW,cssH,filterSet);
       }
+      if (petalScene) {
+        const monitors = petalMonitorStates(layout, snapshot, screenClock, reducedScreens);
+        paintPetalMonitors(ctx, monitors, vt, cssW, cssH, filterSet, {
+          workingFilmsPainted: Boolean(atlas && animations.length),
+        });
+        if (monitors.some(m => m.state !== 'idle' || m.frame % 6 < 3)) {
+          // Standby / warning overlays share the same visible glass rects as films.
+          this.studioScreenVisible = this.studioScreenVisible || monitors.some(({screen:[x,y,w,h]}) =>
+            vt.originX+x*vt.scale<cssW && vt.originY+y*vt.scale<cssH &&
+            vt.originX+(x+w)*vt.scale>0 && vt.originY+(y+h)*vt.scale>0 && w*vt.scale>=3 && h*vt.scale>=2);
+        }
+      }
     }
     paintBreak('below');
     drawDisplayShelves();
     drawOrnaments(false);
     this.studioAssistantHoverBoxes=crewInk;
-    if(crewFamily){
-      // Foot markers share a color but never cross monitors or add a click surface.
-      // This layer is below bodies, screens/labels, and normal hit testing.
-      ctx.save();
-      ctx.fillStyle='rgba(29,105,87,.52)';
-      ctx.strokeStyle='#90ffe0';
-      ctx.lineWidth=Math.max(1.3,vt.scale*2);
-      for(const actor of actors){
-        if(actor.dimmed)continue;
-        const parent=actor.botId===crewFamily.parentBotId;
-        if(!parent&&(!actor.assistantId||!crewFamily.assistantIds.has(actor.assistantId)))continue;
-        const [x,y]=designToScreen(vt,actor.footX+actor.seatOffsetX,actor.footY+actor.seatOffsetY);
-        ctx.beginPath();ctx.ellipse(x,y+2*vt.scale,(parent?23:15)*vt.scale,Math.max(2,(parent?6:4)*vt.scale),0,0,Math.PI*2);
-        ctx.fill();ctx.stroke();
-      }
-      ctx.restore();
-    }
 
     // Paint actors
     for (const actor of actors) {
@@ -2118,64 +2135,15 @@ export class StageRenderer {
         ctx.globalAlpha = 0.24;
       }
 
-      if (actor.spotlighted) {
-        const pulse = 0.5 + 0.5 * Math.sin(this.camera.spotlightElapsedSecs * 7.5);
-        const rx = shadowW * (0.76 + pulse * 0.14);
-        const ry = shadowH * (0.95 + pulse * 0.2);
-        ctx.save();
-        ctx.beginPath();
-        ctx.ellipse(fx, fy - 2 * vt.scale, rx, ry, 0, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(250, 204, 21, ${0.14 + pulse * 0.14})`;
-        ctx.fill();
-        ctx.lineWidth = 2.4 * Math.max(0.8, uiScale);
-        ctx.strokeStyle = `rgba(250, 204, 21, ${0.65 + pulse * 0.35})`;
-        ctx.stroke();
-        ctx.restore();
-      } else if (actor.filterHighlighted && !actor.selected) {
-        drawRoundedRect(ctx, sx - 6, sy - 4, shadowW + 12, shadowH + 8, 14);
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
-        ctx.fill();
-        ctx.lineWidth = 1.6;
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
-        ctx.stroke();
-      }
-
-      if (actor.nearbyHighlight) {
-        ctx.save();
-        drawRoundedRect(ctx, sx - 8, sy - 6, shadowW + 16, shadowH + 12, 16);
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
-        ctx.fill();
-        ctx.lineWidth = 2.2;
-        ctx.strokeStyle = '#fbbf24';
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      if (actor.isDragging) {
-        ctx.save();
-        drawRoundedRect(ctx, sx - 8, sy - 6, shadowW + 16, shadowH + 12, 16);
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
-        ctx.fill();
-        ctx.setLineDash([5 * vt.scale, 4 * vt.scale]);
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#38bdf8';
-        ctx.stroke();
-        ctx.restore();
-      } else if (actor.selected) {
-        drawRoundedRect(ctx, sx - 5, sy - 4, shadowW + 10, shadowH + 8, 14);
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.2)';
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#38bdf8';
-        ctx.stroke();
-      } else if (actor.needsOwner) {
-        drawRoundedRect(ctx, sx - 4, sy - 3, shadowW + 8, shadowH + 6, 14);
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.18)';
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = pulseHigh ? '#facc15' : '#f59e0b';
-        ctx.stroke();
-      }
+      const outline = resolveActorOutline({
+        selected: actor.selected,
+        needsOwner: actor.needsOwner,
+        filterHighlighted: actor.filterHighlighted,
+        spotlighted: actor.spotlighted,
+        nearbyHighlight: actor.nearbyHighlight,
+        isDragging: actor.isDragging,
+        crewFamily: Boolean(actor.crew && !actor.dimmed),
+      }, reducedPetal ? true : pulseHigh);
 
       if (!actor.restingOnSofa) {
         drawRoundedRect(ctx, sx, sy, shadowW, shadowH, 12);
@@ -2209,10 +2177,45 @@ export class StageRenderer {
         actor.yBobPx
       );
       // sit.png 缺失或加载失败时回退 idle.png，不画占位灰块
+      const primarySprite = this.loadImage(actor.spritePath);
+      const fallbackSprite = !primarySprite && actor.fallbackSpritePath
+        ? this.loadImage(actor.fallbackSpritePath) : null;
       const spriteImg =
-        this.loadImage(actor.spritePath) ??
-        (actor.fallbackSpritePath ? this.loadImage(actor.fallbackSpritePath) : null) ??
+        primarySprite ??
+        fallbackSprite ??
         (actor.idleFallbackSpritePath ? this.loadImage(actor.idleFallbackSpritePath) : null);
+      const spriteKey = outlineSourceKey(
+        primarySprite ? actor.spritePath : fallbackSprite ? actor.fallbackSpritePath! :
+          actor.idleFallbackSpritePath ?? actor.spritePath,
+        Boolean(actor.isCustomAvatar),
+      );
+      const outlineWidth = outline ? outline.lineWidth * Math.max(0.85, uiScale) : 0;
+      const stampOutline = (
+        target: CanvasRenderingContext2D,
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+      ): boolean => {
+        if (!outline || !spriteImg) return false;
+        target.save();
+        target.filter = 'none';
+        const drew = paintActorOutline(target, {
+          cache: this.outlineCache,
+          source: spriteImg,
+          sourceKey: spriteKey,
+          color: outline.color,
+          x,
+          y,
+          width,
+          height,
+          lineWidth: outlineWidth,
+          dashed: outline.dashed,
+          glow: outline.glow,
+        });
+        target.restore();
+        return drew;
+      };
       ctx.save();
       const visualDim = actor.grayscale || runtimeDimmed ? ' grayscale(90%) opacity(75%)' : '';
       if(petalNight){
@@ -2229,6 +2232,14 @@ export class StageRenderer {
           const bw = Math.max(8, sb[2] - pad * 2);
           const bh = Math.max(8, sb[3] - pad * 2);
           const rad = Math.max(6, Math.min(bw, bh) * 0.28);
+          if (outline && !stampOutline(ctx, bx, by, bw, bh)) {
+            drawRoundedRect(ctx, bx - 1, by - 1, bw + 2, bh + 2, rad);
+            ctx.strokeStyle = outline.color;
+            ctx.lineWidth = outlineWidth;
+            if (outline.dashed && typeof ctx.setLineDash === 'function') ctx.setLineDash([5 * vt.scale, 4 * vt.scale]);
+            ctx.stroke();
+            if (outline.dashed && typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
+          }
           drawRoundedRect(ctx, bx, by + 2 * vt.scale, bw, bh, rad);
           ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
           ctx.fill();
@@ -2260,9 +2271,25 @@ export class StageRenderer {
               ctx.scale(fit, fit);
             }
             ctx.scale(actor.spriteFlip === 'horizontal' ? -1 : 1, actor.officeMotion?.squash ?? 1);
-            ctx.drawImage(spriteImg, -sb[2] / 2, -sb[3] * pivot, sb[2], sb[3]);
+            const localX = -sb[2] / 2;
+            const localY = -sb[3] * pivot;
+            if (outline && !stampOutline(ctx, localX, localY, sb[2], sb[3])) {
+              ctx.strokeStyle = outline.color;
+              ctx.lineWidth = outlineWidth;
+              if (outline.dashed && typeof ctx.setLineDash === 'function') ctx.setLineDash([5 * vt.scale, 4 * vt.scale]);
+              ctx.strokeRect(localX, localY, sb[2], sb[3]);
+              if (outline.dashed && typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
+            }
+            ctx.drawImage(spriteImg, localX, localY, sb[2], sb[3]);
             ctx.restore();
           } else {
+            if (outline && !stampOutline(ctx, sb[0], sb[1], sb[2], sb[3])) {
+              ctx.strokeStyle = outline.color;
+              ctx.lineWidth = outlineWidth;
+              if (outline.dashed && typeof ctx.setLineDash === 'function') ctx.setLineDash([5 * vt.scale, 4 * vt.scale]);
+              ctx.strokeRect(sb[0], sb[1], sb[2], sb[3]);
+              if (outline.dashed && typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
+            }
             ctx.drawImage(spriteImg, sb[0], sb[1], sb[2], sb[3]);
           }
         }
@@ -2272,6 +2299,24 @@ export class StageRenderer {
         ctx.fill();
       }
       ctx.restore();
+
+      if (actor.workHand) {
+        ctx.save();
+        paintWorkHands(ctx, {
+          kind: actor.workHand.kind,
+          elapsedSecs,
+          offset: actor.workHand.offset,
+          footX: fx,
+          footY: fy + actor.yBobPx,
+          viewScale: vt.scale,
+          spriteScreenPx: sb[2],
+          isWorker: actor.isWorker,
+          facing: actor.facing,
+          reduced: reducedPetal,
+          degraded: this.handAnimationsDegraded,
+        });
+        ctx.restore();
+      }
 
       if (actor.carryProp) {
         if(petalNight) ctx.filter=`brightness(${(.77+.22*petalLocalWarmth(actor.footX,actor.footY)).toFixed(2)})`;
