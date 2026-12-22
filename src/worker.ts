@@ -1,4 +1,4 @@
-import {BotDeliverableStore,defaultDeliveryRoot,type DeliverableAccess,type LocalBotIdentity} from './bot-deliverables.ts';
+import {BotDeliverableStore,defaultDeliveryRoots,type DeliverableAccess,type LocalBotIdentity} from './bot-deliverables.ts';
 import { localOwnerHistory, ownerContacts } from './owner-contacts.ts';
 import { DESK_KEEPSAKE_STORAGE_KEY, awardDeskKeepsakes, sanitizeDeskKeepsakes, visibleDeskKeepsakes, type DeskKeepsake } from './desk-keepsakes.ts';
 import type { JsonValue, OrcaWorkerApi } from 'orca/worker';
@@ -791,7 +791,7 @@ export class BotWorldWorkerController {
     this.openBotChatFn =
       options?.openBotChat ?? ((chatId, botName) => openBotChat(chatId, botName));
     this.nowMs = options?.nowMs ?? (() => Date.now());
-    this.deliverables=new BotDeliverableStore(options?.testDeliveryRoot??defaultDeliveryRoot(),()=>this.deliveryAccess(),this.nowMs);
+    this.deliverables=new BotDeliverableStore(options?.testDeliveryRoot??defaultDeliveryRoots(),()=>this.deliveryAccess(),this.nowMs);
     this.gitRepoRegistry = new GitRepoRegistry({ execRunner: options?.gitExec });
     this.injectedRepoRoots = options?.localRepoRoots ? [...options.localRepoRoots] : [];
     try {

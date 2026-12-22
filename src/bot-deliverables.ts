@@ -2,13 +2,15 @@ import {randomUUID} from 'node:crypto';
 import {constants} from 'node:fs';
 import {lstat,open,opendir,realpath} from 'node:fs/promises';
 import {homedir} from 'node:os';
-import {join,resolve,extname} from 'node:path';
+import {join,resolve,extname,isAbsolute} from 'node:path';
 import type {DeliverableEntry,DeliverableChunk,DeliverableKind} from '../shared/deliverable-types.ts';
 
 export type LocalBotIdentity = {id:string;name:string};
 export type DeliverableAccess = {runtimeId:string;roster:readonly LocalBotIdentity[]};
 const AUTHORED_DIRS=['deliveries','deliverables','学习交付区','输出','artifacts'] as const;
 const BOT_HOME=/^bot-\d{1,12}$/;
+const PROFILE_BOT_HOME=/^[a-z0-9][a-z0-9-]{0,119}$/;
+export type DeliveryRoot = {path:string;layout:'profile'|'legacy'};
 const MAX_HOME_RECORDS=300, MAX_DIR_ENTRIES=600, MAX_OPEN_HANDLES=144, MAX_BYTES_PER_CHUNK=120*1024;
 const MAX_TEXT_BYTES=512*1024, MAX_IMAGE_BYTES=8*1024*1024, MAX_PDF_BYTES=8*1024*1024, MAX_VIDEO_BYTES=16*1024*1024;
 const TOKEN_TTL_MS=10*60*1000;
@@ -30,7 +32,14 @@ type BoundHome={id:string;name:string;home:string;stamp:string;identity:string;}
 type FileRecord={entry:DeliverableEntry; home:BoundHome; path:string; dir:string; dirStamp:string; version:string; runtimeId:string;expires:number;};
 type Proposal=Omit<FileRecord,'expires'|'runtimeId'>;
 
-export const defaultDeliveryRoot=()=>join(homedir(),'.orca','bots');
+export function defaultDeliveryRoots(env:NodeJS.ProcessEnv=process.env):DeliveryRoot[]{
+  const roots:DeliveryRoot[]=[{path:join(homedir(),'.orca','bots'),layout:'legacy'}];
+  const path=env.ORCA_USER_DATA_PATH;
+  // This value comes from the trusted Orca worker launch, never from panel input.
+  if(path&&isAbsolute(path)&&!/[\u0000-\u001f\u007f]/.test(path))
+    roots.unshift({path:join(path,'bots'),layout:'profile'});
+  return roots;
+}
 const owned=(s:{uid:number;mode:number})=>(typeof process.getuid!=='function'||s.uid===process.getuid()) && (s.mode&0o022)===0;
 const version=(s:NonNullable<Stat>)=>[s.dev,s.ino,s.size,s.mtimeMs,s.ctimeMs].join(':');
 const identityKey=(s:{ino:number;dev:number})=>s.dev+':'+s.ino;
@@ -67,9 +76,9 @@ async function dirEntries(path:string,max:number){
         if(!row)return entries;
         entries.push(row);
       }
-      return [];
+      return null;
     }finally{await dir.close();}
-  }catch{return [];}
+  }catch{return null;}
 }
 function matchesHeader(mime:string,data:Uint8Array){
   const lead=(s:string,off=0)=>[...s].every((c,i)=>data[off+i]===c.charCodeAt(0));
@@ -122,28 +131,38 @@ export class BotDeliverableStore{
   private windowStart=0;
   private discovery:Promise<BoundHome[]>|null=null;
   private revoked=0;
-  private readonly root:string;
-  constructor(root:string,private readonly access:()=>DeliverableAccess|null,private readonly clock=Date.now){
-    this.root=resolve(root);
+  private readonly roots:readonly DeliveryRoot[];
+  constructor(root:string|readonly DeliveryRoot[],private readonly access:()=>DeliverableAccess|null,private readonly clock=Date.now){
+    const roots:readonly DeliveryRoot[]=typeof root==='string'?[{path:root,layout:'legacy'}]:root;
+    const canonical=roots.map(r=>({path:resolve(r.path),layout:r.layout}));
+    this.roots=canonical.filter((r,i)=>canonical.findIndex(x=>x.path===r.path)===i);
   }
   clear(){this.revoked++;this.entries.clear();this.discovery=null;}
   private current(){return this.access();}
   private async findHomes(guard:DeliverableAccess):Promise<BoundHome[]>{
-    const rootStamp=await dirStamp(this.root);
-    if(!rootStamp||!guard.runtimeId||guard.roster.length>MAX_HOME_RECORDS)return [];
-    const dirs=(await dirEntries(this.root,MAX_HOME_RECORDS)).filter(d=>d.isDirectory()&&BOT_HOME.test(d.name));
+    if(!guard.runtimeId||guard.roster.length>MAX_HOME_RECORDS)return [];
     const homes:BoundHome[]=[];
     const ids=new Map<string,number>(),names=new Map<string,number>();
-    for(const d of dirs){
-      const home=join(this.root,d.name),stamp=await dirStamp(home);
-      if(!stamp)continue;
-      const meta=await readIdentity(join(home,'bot.json'),home,stamp);
-      if(!meta)continue;
-      ids.set(meta.id,(ids.get(meta.id)??0)+1);
-      names.set(meta.name,(names.get(meta.name)??0)+1);
-      homes.push({id:meta.id,name:meta.name,home,stamp,identity:meta.marker});
+    let examined=0;
+    for(const root of this.roots){
+      const rootStamp=await dirStamp(root.path);
+      if(!rootStamp)continue;
+      const rows=await dirEntries(root.path,MAX_HOME_RECORDS);
+      if(!rows)return [];  // Could not bound the identity query.
+      const pattern=root.layout==='profile'?PROFILE_BOT_HOME:BOT_HOME;
+      for(const d of rows){
+        if(!d.isDirectory()||!pattern.test(d.name))continue;
+        if(++examined>MAX_HOME_RECORDS)return [];
+        const home=join(root.path,d.name),stamp=await dirStamp(home);
+        if(!stamp)continue;
+        const meta=await readIdentity(join(home,'bot.json'),home,stamp);
+        if(!meta)continue;
+        ids.set(meta.id,(ids.get(meta.id)??0)+1);
+        names.set(meta.name,(names.get(meta.name)??0)+1);
+        homes.push({id:meta.id,name:meta.name,home,stamp,identity:meta.marker});
+      }
+      if(await dirStamp(root.path)!==rootStamp)return [];
     }
-    if(await dirStamp(this.root)!==rootStamp)return [];
     return homes.filter(h=>ids.get(h.id)===1&&names.get(h.name)===1&&
       guard.roster.filter(b=>b.id===h.id).length===1&&guard.roster.filter(b=>b.name===h.name).length===1&&
       guard.roster.some(b=>b.id===h.id&&b.name===h.name));
@@ -182,7 +201,7 @@ export class BotDeliverableStore{
       const dir=join(home.home,base),stamp=await dirStamp(dir);
       if(!stamp)continue;
       const start=candidates.length;
-      for(const e of await dirEntries(dir,MAX_DIR_ENTRIES)){
+      for(const e of await dirEntries(dir,MAX_DIR_ENTRIES)??[]){
         if(!e.isFile()||!safeFileName(e.name))continue;
         const path=join(dir,e.name),s=await fileStat(path);
         if(!s)continue;

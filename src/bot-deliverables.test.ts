@@ -111,3 +111,22 @@ test('IPC parts are fixed below the frame budget and large artifacts stay metada
     assert.equal(last?.done,true);
   }finally{f.remove();}
 });
+
+test('current Orca profile homes and legacy numbered homes share one strict identity boundary',async()=>{
+  const f=fixture();
+  try{
+    const profile=join(f.root,'orchid-profile'),root=join(profile,'bots'),home=join(root,'new-qa-bot');
+    mkdirSync(join(home,'artifacts'),{recursive:true,mode:0o700});
+    writeFileSync(join(home,'bot.json'),JSON.stringify({id:'new',name:'Modern'}));
+    writeFileSync(join(home,'artifacts','notes.txt'),'profile fixture');
+    f.roster.push({id:'new',name:'Modern'});
+    const store=new BotDeliverableStore([{path:root,layout:'profile'},{path:f.root,layout:'legacy'}],()=>({runtimeId:'local-a',roster:f.roster}));
+    assert.deepEqual((await store.catalog()).sort(),['alpha','beta','new']);
+    const [note]=await store.list('new');
+    assert.equal(atob((await store.part('new',note.token,0))!.base64),'profile fixture');
+    f.bot(300,'new','Modern');
+    assert.deepEqual(await store.list('new'),[]);
+    assert.equal(await store.valid('new',note.token),false);
+    assert.equal(await store.part('new',note.token,0),null);
+  }finally{f.remove();}
+});
