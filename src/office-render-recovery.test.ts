@@ -26,9 +26,10 @@ test('public capture retains only an anonymous placeholder/health notice, no own
 test('quiet live toolbar preserves background recovery and the worker owner revoke guard',()=>{
  const scene=file('shared/live-office-scene.ts'),css=file('shared/styles.css'),worker=file('src/worker.ts');
  assert.match(scene,/new QuietLiveToolbar\(this.dialog,owner.toolbar\)/);
- assert.match(scene,/setActive\(!document.hidden\)/);
+ assert.match(scene,/keepAnimatingWhenHidden:privateRecovery/);
+ assert.match(scene,/if\(document.hidden\)this.owner\?\.operator\?\.releaseKeys/);
  assert.doesNotMatch(scene,/document.hidden&&this.dialog.open\)this.mask\(\)/);
  assert.match(css,/\.bw-live-quiet-toolbar\{position:absolute;[^\n]*transform:translateY\(calc\(-100%/);
  assert.match(worker,/this.capturePanelId!==null&&ctx.panel.id!==this.capturePanelId/);
- for(const name of ['panel','editor'])assert.match(file(name+'/main.ts'),/document.body,\{toolbar,closeMenu:\(\)=>captureMenu.close\(\),operator:/);
+ for(const name of ['panel','editor'])assert.match(file(name+'/main.ts'),/document.body,\{toolbar,closeMenu:\(\)=>captureMenu.close\(\),[^\n]+?operator:/);
 });

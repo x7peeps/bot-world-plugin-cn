@@ -4,7 +4,9 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.6.4](https://img.shields.io/badge/version-1.6.4-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.6.5](https://img.shields.io/badge/version-1.6.5-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.6.5**: Background capture keeps updating when the browser can draw. Optional visual office reactions use a manually enabled read-only bridge and never send messages. [1.6.5](docs/releases/1.6.5.md).
 
 **1.6.4**: Move the owner in Live Mode with WASD or arrows, click facilities, and optionally position a TokenTracker board on safe floor spots. Separate capture is still read-only. Optional bridges remain off by default. [1.6.4](docs/releases/1.6.4.md).
 

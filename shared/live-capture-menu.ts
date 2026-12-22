@@ -1,3 +1,4 @@
+import {LocalReactionControls,type LocalReactionClient} from './local-reaction-controls.ts';
 import {LIVE_CAPTURE_MENU_COPY} from './i18n-live-capture-menu.ts';
 import {LiveCaptureControls,type CaptureControlsApi} from './live-capture-controls.ts';
 import {CaptureVisualControls} from './live-visual-controls.ts';
@@ -12,6 +13,7 @@ const popoverID='bw-office-capture-menu';
 export class LiveCaptureMenu{
   readonly root=e('section');
   readonly visualTools:CaptureVisualControls|null;
+  readonly reactions:LocalReactionControls|null;
   private readonly state=e('p');
   private readonly black=e('p');
   private readonly hint=e('p');
@@ -32,8 +34,10 @@ export class LiveCaptureMenu{
   private statusTimer:ReturnType<typeof setTimeout>|null=null;
   private message:'copied'|'manual'|'busy'|'failed'|'closing'|'occupied'|null=null;
   constructor(private readonly client:CaptureControlsApi,private readonly privateRoom:(locale:UiLocale,trigger:HTMLElement)=>void,
-    private readonly visibleChange?:(open:boolean)=>void){
+    private readonly visibleChange?:(open:boolean)=>void,
+    reactionClient?:LocalReactionClient,reactionChanged?:()=>void){
     this.visualTools=client.visual?new CaptureVisualControls(client.visual):null;
+    this.reactions=reactionClient?new LocalReactionControls(reactionClient,reactionChanged??(()=>{})):null;
     this.root.id=popoverID;this.root.className='bw-office-capture-menu';this.root.hidden=true;
     this.root.setAttribute('role','group');
     this.state.setAttribute('role','status');this.feedback.setAttribute('role','status');
@@ -41,6 +45,7 @@ export class LiveCaptureMenu{
     this.manualLink.spellcheck=false;this.manualLink.hidden=true;
     this.actions.forEach((action,i)=>this.buttons[i].addEventListener('click',ev=>void this.action(action,ev)));
     this.root.append(this.state,this.black,...this.buttons,this.privateHint,this.hint,this.feedback,this.manualLink);
+    if(this.reactions)this.root.append(this.reactions.root);
     this.root.addEventListener('keydown',ev=>{
       if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();this.close(true);}
     });
@@ -64,10 +69,10 @@ export class LiveCaptureMenu{
     if(!this.opened)return;
     this.opened=false;this.epoch++;this.clearStatus();this.previewText=false;this.manualLink.value='';this.manualLink.hidden=true;
     this.trigger?.setAttribute('aria-expanded','false');this.root.hidden=true;this.root.remove();
-    this.visibleChange?.(false);const anchor=this.trigger;this.trigger=null;
+    this.reactions?.setMenu(this.locale,false);this.visibleChange?.(false);const anchor=this.trigger;this.trigger=null;
     if(focus&&anchor?.isConnected)anchor.focus({preventScroll:true});
   }
-  dispose(){this.close();this.visualTools?.hide();document.removeEventListener('pointerdown',this.outside,true);
+  dispose(){this.close();this.reactions?.setOperator(false);this.visualTools?.hide();document.removeEventListener('pointerdown',this.outside,true);
     document.removeEventListener('visibilitychange',this.visibility);window.removeEventListener('resize',this.position);}
   private readonly outside=(event:PointerEvent)=>{
     if(this.opened&&event.target instanceof Node&&!this.root.contains(event.target)&&!this.trigger?.contains(event.target))this.close();
@@ -129,7 +134,7 @@ export class LiveCaptureMenu{
   }
   private paint(){
     const c=LIVE_CAPTURE_MENU_COPY[this.locale],phase=this.status?.phase;
-    this.root.setAttribute('aria-label',c.title);
+    this.root.setAttribute('aria-label',c.title);this.reactions?.setMenu(this.locale,this.opened);
     this.state.textContent=phase==='ready'?c.running:c.stopped;
     this.black.textContent=phase==='ready'&&this.rehearsal?c.test:c.black;
     this.black.hidden=phase==='ready'&&!this.rehearsal;

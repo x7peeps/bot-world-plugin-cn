@@ -1,3 +1,4 @@
+import {safeLocalReaction} from './local-reaction-policy.ts';
 import {safeQqMusic,type QqMusicDisplay} from './qq-music.ts';
 import {LIVE_REVIEW_COPY,approvedLivePreset} from './i18n-live-office.ts';
 import {safeOfficeScene,type LiveOfficeScene,type ReplyKind} from './live-office-model.ts';
@@ -27,7 +28,9 @@ export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false):
     cue={kind:c.kind as ReplyKind,expiresAt:c.expiresAt,scope:c.scope as CaptureCue['scope']};
   }
   const visual=rehearsal?safeVisualState(v.visual):null;
-  return {version:1,locale,scene:safeOfficeScene(v.scene,now),feed,cue,rehearsal,...(visual?{visual}:{}),
+  const {reaction,...scene}=safeOfficeScene(v.scene,now);
+  const effect=safeLocalReaction(reaction,now,rehearsal?'preview':'live');
+  return {version:1,locale,scene:effect?{...scene,reaction:effect}:scene,feed,cue,rehearsal,...(visual?{visual}:{}),
     ...(Object.hasOwn(v,'qqMusic')?{qqMusic:safeQqMusic(v.qqMusic,now,rehearsal)}:{})};
 }
 export function publicHud(cue:CaptureCue,locale:UiLocale){
@@ -36,7 +39,8 @@ export function publicHud(cue:CaptureCue,locale:UiLocale){
 /** Transport loss is never an excuse to show stale work or send again. */
 export function idleOfflineScene(previous:LiveOfficeScene):LiveOfficeScene{
   const owner=previous.owner?.kind==='roam'&&previous.owner.moving?{...previous.owner,moving:false}:previous.owner;
-  return {...previous,...(owner?{owner}:{}),coworkers:previous.coworkers.map(p=>({character:p.character,status:'Idle'}))};
+  const {reaction:_stale,...quiet}=previous;
+  return {...quiet,...(owner?{owner}:{}),coworkers:previous.coworkers.map(p=>({character:p.character,status:'Idle'}))};
 }
 export class RetryCadence{
   private attempt=0;

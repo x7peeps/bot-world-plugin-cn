@@ -69,3 +69,15 @@ test('short lease, fresh room transitions and restart clear; preview is manually
  assert.equal(channel.read(),null);assert.equal(calls,1);
  channel.configure({localRoomReactionsEnabled:false,localRoomReactionsUrl:url});assert.equal(channel.arm('panel',true),false);
 });
+test('public capture excludes raw content and cross-mode effects; retry removes any stale effect',async()=>{
+ const {safeCaptureState,idleOfflineScene}=await import('../shared/live-output-state.ts');
+ const r={kind:'heart',scope:'preview',startsAt:now,endsAt:now+3000,text:'raw',eventId:'not-public',aliasHash:'not-public'};
+ const scene={theme:'startup_office',reaction:r};
+ assert.equal(safeCaptureState({scene},now,true).scene.reaction,undefined);
+ const demo=safeCaptureState({scene,rehearsal:true},now,true);
+ assert.deepEqual(demo.scene.reaction,{kind:'heart',scope:'preview',startsAt:now,endsAt:now+3000});
+ assert.equal(idleOfflineScene(demo.scene).reaction,undefined);
+ assert.equal(safeCaptureState({scene:{...scene,reaction:{...r,scope:'live'}},rehearsal:true},now,true).scene.reaction,undefined);
+ assert.equal(safeCaptureState({scene:{...scene,reaction:{...r,scope:'live'}}},now,true).scene.reaction?.kind,'heart');
+ assert.equal(safeCaptureState({scene:{...scene,theme:'cozy_cafe'},rehearsal:true},now,true).scene.reaction,undefined);
+});

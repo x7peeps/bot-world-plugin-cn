@@ -122,19 +122,20 @@ export class QqMusicMirror {
   reset(){this.epoch++;this.ctl?.abort();this.ctl=null;this.queued=false;this.next=0;this.state=offline;}
 }
 
-/** One panel reader; no polling while hidden, in replay, or outside the map. */
+/** One panel reader; only office views configured to stay active keep polling when hidden. */
 export class QqMusicPanelPoll {
   private epoch=0;
   private timer:ReturnType<typeof setTimeout>|null=null;
   private enabled=false;
+  private readEpoch:number|null=null;
   private readonly visibility=()=>{
     if(!this.enabled)return;
-    if(document.hidden){
+    if(document.hidden&&!this.keepOffice){
       this.epoch++;if(this.timer!==null)clearTimeout(this.timer);
       this.timer=null;this.paint(offline);
     }else void this.poll();
   };
-  constructor(private readonly read:Read,private readonly paint:(q:QqMusicDisplay)=>void){
+  constructor(private readonly read:Read,private readonly paint:(q:QqMusicDisplay)=>void,private readonly keepOffice=false){
     document.addEventListener('visibilitychange',this.visibility);
   }
   show(enabled:boolean){
@@ -145,11 +146,14 @@ export class QqMusicPanelPoll {
     this.timer=null;this.paint(offline);
   }
   private async poll(){
-    if(!this.enabled||document.hidden)return;
-    const gen=this.epoch;
-    try{const q=await this.read();if(gen===this.epoch&&this.enabled&&!document.hidden)this.paint(safeQqMusic(q,Date.now()));}
+    if(!this.enabled||document.hidden&&!this.keepOffice)return;
+    const gen=this.epoch;if(this.readEpoch===gen)return;
+    if(this.timer!==null){clearTimeout(this.timer);this.timer=null;}
+    this.readEpoch=gen;
+    try{const q=await this.read();if(gen===this.epoch&&this.enabled&&(this.keepOffice||!document.hidden))this.paint(safeQqMusic(q,Date.now()));}
     catch{if(gen===this.epoch&&this.enabled)this.paint(offline);}
-    finally{if(gen===this.epoch&&this.enabled&&!document.hidden)this.timer=setTimeout(()=>void this.poll(),QQ_MUSIC_INTERVAL);}
+    finally{if(this.readEpoch===gen)this.readEpoch=null;
+      if(gen===this.epoch&&this.enabled&&(this.keepOffice||!document.hidden))this.timer=setTimeout(()=>void this.poll(),QQ_MUSIC_INTERVAL);}
   }
   close(){this.show(false);document.removeEventListener('visibilitychange',this.visibility);}
 }

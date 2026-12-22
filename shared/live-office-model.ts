@@ -1,3 +1,4 @@
+import {safeLocalReaction,type LocalReaction} from './local-reaction-policy.ts';
 import {tokenBoardDisplay,type TokenBoardDisplay} from './token-board.ts';
 import {safeLiveOwnerPose,type LiveOwnerPose} from './live-owner-pose.ts';
 import {isSafeLiveReply,LIVE_REPLY_MAX} from './live-reply-policy.ts';
@@ -18,6 +19,7 @@ export type LiveOfficeScene = {
   readonly ownerSofaRest?:true;
   readonly owner?:LiveOwnerPose;
   readonly tokenBoard?:TokenBoardDisplay;
+  readonly reaction?:LocalReaction;
   readonly coworkers:readonly {status:BotActivityStatus['kind'];character:CharacterId|null}[];
 };
 const statuses=new Set<BotActivityStatus['kind']>(['Idle','Working','Paused','NeedsOwner','WaitingAnswer','Blocked','Error']);
@@ -26,6 +28,7 @@ export function safeOfficeScene(value:unknown,now=Date.now()):LiveOfficeScene{
   const row=record(value);
   const theme=isValidThemeId(row?.theme)?row.theme:'startup_office';
   const owner=safeLiveOwnerPose(row?.owner,theme);
+  const reaction=theme==='startup_office'?safeLocalReaction(row?.reaction,now):null;
   const tokenBoard=theme==='startup_office'?tokenBoardDisplay(row?.tokenBoard,now):null;
   const coworkers=Array.isArray(row?.coworkers)?row.coworkers.slice(0,LIVE_MAX_COWORKERS):[];
   return {
@@ -36,7 +39,7 @@ export function safeOfficeScene(value:unknown,now=Date.now()):LiveOfficeScene{
     ...(row?.festivePaused===true?{festivePaused:true as const}:{}),
     ...(row?.theme==='startup_office'&&row.ownerSofaRest===true?{ownerSofaRest:true as const}:{}),
     ...(owner?{owner}:{}),
-    ...(tokenBoard?{tokenBoard}:{}),
+    ...(tokenBoard?{tokenBoard}:{}),...(reaction?{reaction}:{}),
     coworkers:coworkers.flatMap(candidate=>{
       const c=record(candidate);if(!c)return [];
       const status=c.status;
@@ -46,7 +49,7 @@ export function safeOfficeScene(value:unknown,now=Date.now()):LiveOfficeScene{
   };
 }
 export function projectOfficeForLive(
-  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null},
+  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;reaction?:LocalReaction|null},
 ):LiveOfficeScene{
   return safeOfficeScene({...preferences,connected:snapshot.runtime.connected,
     coworkers:snapshot.runtime.connected?snapshot.botOrder.slice(0,LIVE_MAX_COWORKERS).flatMap(id=>{

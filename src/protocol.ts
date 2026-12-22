@@ -1,3 +1,5 @@
+import type {LocalReactionCommand,LocalReactionStatus} from './local-reaction-channel.ts';
+import type {LocalReaction} from '../shared/local-reaction-policy.ts';
 import type {LiveOwnerPose} from '../shared/live-owner-pose.ts';
 import type {OwnerSofaSetting} from '../shared/owner-sofa-rest.ts';
 import type {QqMusicDisplay} from '../shared/qq-music.ts';
@@ -43,6 +45,7 @@ declare module 'orca' {
     'botWorld.refreshLocalCompanion': {input?:undefined;output:boolean};
     'botWorld.companionPreview': {input?:undefined;output:CompanionPreview|null};
     'botWorld.companionTestAction':{input:CompanionTestCommand;output:CompanionTestResponse};
+    'botWorld.localRoomReaction': {input:LocalReactionCommand;output:{status:LocalReactionStatus;reaction:LocalReaction|null}|null};
     'botWorld.captureOwnerPose':{input:{theme:ThemeId;pose:LiveOwnerPose|null};output:boolean};
     'botWorld.captureOutputStatus': {input?:undefined;output:CaptureOutputStatus};
     'botWorld.captureOutputStart': {input:{rehearsal:boolean};output:CaptureStartResult};

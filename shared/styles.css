@@ -2954,3 +2954,9 @@ canvas[data-office-fallback]{visibility:hidden;}
 .bw-live-credential-settings input{min-width:min(100%,16rem);max-width:100%}
 .bw-live-credential-settings button{margin:.4rem .5rem .25rem 0}
 .bw-live-console button { border:1px solid #39675d;border-radius:8px;background:#162723;color:#e8faf1;padding:6px 9px;cursor:pointer; }
+.bw-local-reactions[hidden]{display:none!important}
+.bw-local-reactions{margin-block:7px 0;padding-top:6px;border-top:1px solid var(--bw-border);font-size:12px}
+.bw-local-reactions summary{cursor:pointer;min-height:23px;line-height:23px}
+.bw-local-reactions p{margin:2px 0 5px}
+.bw-local-reactions button{margin:0 0 4px}
+.bw-local-reactions :is(summary,button):focus-visible{outline:2px solid #a9d9b0;outline-offset:2px}

@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.6.4`)
+# Bot World Technical Reference (`v1.6.5`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history.
 
@@ -205,8 +205,9 @@ orca plugin test . --json
 - [Visual rehearsal](live-office-hot-reload-plan.md): allowlisted PNG layers only; offscreen proof, operator confirmation, on-canvas receipt, and single manual rollback. No actual live deployment.
 - [QQ Music mirror](qq-music-mirror.md): read only, single bounded local source, no playback APIs, no internal song catalogue, stale and paused content excluded.
 
-## Release History (`v0.1.0` → `v1.6.4`)
+## Release History (`v0.1.0` → `v1.6.5`)
 
+- **`v1.6.5`**: 只读可选办公室互动与后台渲染；原弹幕不进采集、日志或任务。
 - **`v1.6.4`**: [Owner sofa rest](releases/1.6.4.md).
 - **`v1.6.2`**: [Original toolbar on demand and small capture menu](releases/1.6.2.md).
 - **`v1.6.1`**: [Local visual rehearsal candidate](releases/1.6.1.md).

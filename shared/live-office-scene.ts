@@ -31,7 +31,7 @@ export class LiveScenePainter{
   private readonly timer:ReturnType<typeof setInterval>;
   private active=true;
   constructor(readonly canvas:HTMLCanvasElement,dedicatedOutput=false,privateRecovery=false,operator?:LiveOperator){
-    this.stage=new StageRenderer(canvas,{onSelectBot:()=>{},readOnlyDisplay:!privateRecovery,liveOnlyControls:privateRecovery,
+    this.stage=new StageRenderer(canvas,{onSelectBot:()=>{},readOnlyDisplay:!privateRecovery,liveOnlyControls:privateRecovery,keepAnimatingWhenHidden:privateRecovery,
       ...(operator&&privateRecovery&&!dedicatedOutput?{onMoveTokenBoard:operator.moveTokenBoard,onLiveFloorClick:operator.floor}:{}),
       captureOutput:dedicatedOutput?{width:CAPTURE_WIDTH,height:CAPTURE_HEIGHT,frameMs:CAPTURE_STEP_MS}:undefined});
     this.timer=setInterval(()=>{
@@ -46,7 +46,7 @@ export class LiveScenePainter{
     this.motion.setLocale(locale);
     const {avatar,desk}=captureOwnerPresentation(clean.theme,locale,clean.owner,clean.ownerSofaRest,this.motion.elapsedSecs);
     this.stage.update({themeId:clean.theme,atmosphereMode:clean.atmosphere,weatherMode:clean.weather,
-      snapshot,ownerAvatar:avatar,projectedOwnerDesk:desk,tokenBoard:clean.tokenBoard,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
+      snapshot,ownerAvatar:avatar,projectedOwnerDesk:desk,tokenBoard:clean.tokenBoard,localReaction:clean.reaction,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
       holiday:this.observedHoliday,christmasPaused:clean.festivePaused,christmasPreview:christmasPreviewSelected(),showZones:false,showCollabNetwork:false,bossRaidSuppressed:true});
   }
   setOwnerPose(owner:LiveOwnerPose|null){
@@ -63,7 +63,7 @@ export class LiveScenePainter{
   protect(){this.setActive(false);this.stage.clearRenderRecovery();}
   dispose(){clearInterval(this.timer);this.scene=null;this.active=false;this.stage.dispose();}
 }
-type OwnerSceneControls=Readonly<{toolbar:HTMLElement;closeMenu:()=>void;operator?:LiveOperator}>;
+type OwnerSceneControls=Readonly<{toolbar:HTMLElement;closeMenu:()=>void;operator?:LiveOperator;visible?:(active:boolean)=>void}>;
 /** Private operator view only. Leaving it does not touch the separate capture server. */
 export class OfficeLiveSceneOverlay{
   readonly dialog=document.createElement('dialog');
@@ -78,9 +78,9 @@ export class OfficeLiveSceneOverlay{
   private readonly visibility=()=>{
     if(!this.dialog.open)return;
     // This is the operator window, not the independent capture source.
-    this.painter?.setActive(!document.hidden);
+    this.owner?.visible?.(!document.hidden);
     if(document.hidden)this.owner?.operator?.releaseKeys?.();
-    if(!document.hidden)void this.sync();
+    void this.sync();
   };
   constructor(private readonly read:SceneReader,attach:HTMLElement,private readonly owner?:OwnerSceneControls){
     this.dialog.className='bw-live-scene';
@@ -121,7 +121,7 @@ export class OfficeLiveSceneOverlay{
     this.dialog.showModal();this.repaintCopy();(this.owner?.operator?this.canvas:this.dialog).focus({preventScroll:true});
     this.drawer?.mount(locale);
     this.painter=new LiveScenePainter(this.canvas,false,true,this.owner?.operator);this.painter.render(fresh(),locale);
-    if(document.hidden)this.painter.setActive(false);
+    this.owner?.visible?.(!document.hidden);
     void this.sync();
     this.loop=setInterval(()=>void this.sync(),2000);
   }
@@ -132,7 +132,7 @@ export class OfficeLiveSceneOverlay{
     if(this.anchor)paintLiveOfficeButton(this.anchor,this.locale,this.dialog.open);
   }
   private async sync(){
-    if(this.reading||!this.dialog.open||document.hidden)return;
+    if(this.reading||!this.dialog.open)return;
     const gen=this.generation;this.reading=true;
     try{
       const payload=await this.read();
@@ -147,6 +147,7 @@ export class OfficeLiveSceneOverlay{
     finally{if(gen===this.generation)this.reading=false;}
   }
   setOwnerPose(owner:LiveOwnerPose|null){if(this.dialog.open)this.painter?.setOwnerPose(owner);}
+  refresh(){void this.sync();}
   setCaptureMenuOpen(open:boolean){this.drawer?.setMenuOpen(open);}
   close(){
     const anchor=this.anchor;
@@ -155,7 +156,7 @@ export class OfficeLiveSceneOverlay{
     if(anchor?.isConnected)anchor.focus({preventScroll:true});
   }
   private cleanup(){
-    this.generation++;
+    this.owner?.visible?.(false);this.generation++;
     if(this.loop)clearInterval(this.loop);this.loop=null;
     this.painter?.dispose();this.painter=null;
     this.owner?.operator?.releaseKeys?.();this.owner?.closeMenu();this.drawer?.unmount();

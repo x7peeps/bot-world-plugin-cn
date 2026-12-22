@@ -4,7 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.6.4](https://img.shields.io/badge/version-1.6.4-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.6.5](https://img.shields.io/badge/version-1.6.5-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.6.5**: 브라우저가 그릴 수 있으면 캡처가 가려져도 갱신합니다. 선택형 사무실 반응은 직접 켜는 읽기 전용 브리지만 사용하며 메시지를 보내지 않습니다. [1.6.5](docs/releases/1.6.5.md).
 
 **1.6.4**: 라이브 모드에서 방향키나 WASD로 이동하고 시설을 누르며 선택형 토큰 사용량 표지를 옮길 수 있습니다. 별도 캡처는 읽기 전용이며 브리지는 기본 꺼짐입니다. [1.6.4](docs/releases/1.6.4.md).
 

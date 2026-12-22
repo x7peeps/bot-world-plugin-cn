@@ -1,3 +1,6 @@
+import {OfficeFrameClock,OFFICE_TAB_FALLBACK_MS,CAPTURE_FALLBACK_MS,shouldKeepOfficeRendering} from './office-frame-clock.ts';
+import {paintLocalReaction} from './local-reaction-paint.ts';
+import {safeLocalReaction,type LocalReaction} from './local-reaction-policy.ts';
 import {tokenBoardDisplay,snapTokenBoard,type TokenBoardDisplay} from './token-board.ts';
 import {paintTokenBoard,tokenBoardPart} from './token-board-paint.ts';
 import {TOKEN_BOARD_COPY} from './i18n-token-board.ts';
@@ -313,6 +316,7 @@ export type StageRenderInput = {
   /** Only the anonymous live plane may supply a projected desk action. */
   projectedOwnerDesk?:OwnerDeskAction;
   tokenBoard?:TokenBoardDisplay|null;
+  localReaction?:LocalReaction|null;
   motion: MotionDirector;
   replay?: ReplayController | null;
   locale?: UiLocale;
@@ -403,7 +407,11 @@ export class StageRenderer {
   private suppressNextClick = false;
   private pressedBot?:string;
   private readonly previousTouchAction:string;
-  private rafId: number | null = null;
+  private readonly frameClock:OfficeFrameClock;
+  private readonly keepOfficeLive:boolean;
+  private readonly supportsBackgroundOffice:boolean;
+  private ordinaryBackground=false;
+  private windowVisible=typeof document==='undefined'||!document.hidden;
   private readonly studioScreens = new StudioScreens();
   private readonly outlineCache = new ActorOutlineCache();
   private readonly workHands = new WorkHandCache();
@@ -438,6 +446,8 @@ export class StageRenderer {
       onMoveTokenBoard?:(point:readonly [number,number]|null)=>boolean|Promise<boolean>;
       onLiveFloorClick?:(x:number,y:number)=>void;
       liveOnlyControls?:boolean;
+      keepAnimatingWhenHidden?:boolean;
+      backgroundOffice?:boolean;
       readOnlyDisplay?:boolean;
       onSelectBot: (botId: string) => void;
       onHoverBot?: (botId: string | null) => void;
@@ -453,6 +463,10 @@ export class StageRenderer {
   ) {
     this.canvas = canvas;
     this.captureOutput=options.captureOutput;
+    this.keepOfficeLive=shouldKeepOfficeRendering(!!options.captureOutput,options.keepAnimatingWhenHidden===true);
+    this.pageVisible=this.keepOfficeLive||this.pageVisible;
+    this.supportsBackgroundOffice=options.backgroundOffice===true;
+    this.frameClock=new OfficeFrameClock(this.keepOfficeLive,undefined,!options.captureOutput);
     this.ctx = this.canvasContext();
     this.recovery=new OfficeRenderRecovery(canvas,!options.readOnlyDisplay&&!options.captureOutput,
       ()=>this.repairOfficeFrame(),()=>this.active&&this.pageVisible&&!this.destroyed);
@@ -523,7 +537,7 @@ export class StageRenderer {
   private failOfficeFrame(reason:OfficeFault){
     if(this.destroyed||!this.active||!this.pageVisible)return;
     this.cancelScreenWake();
-    if(this.rafId!==null){cancelAnimationFrame(this.rafId);this.rafId=null;}
+    this.frameClock.cancel();
     this.recovery.fail(reason,this.lastInput?.locale??'zh-CN');
   }
   private watchBackdrop(loaded:boolean){
@@ -590,6 +604,7 @@ export class StageRenderer {
 
   private readonly handleVisibilityChange = (): void => {
     if (typeof document !== 'undefined') {
+      if(document.hidden)this.abortGesture();
       this.setPageVisible(!document.hidden);
     }
   };
@@ -601,10 +616,7 @@ export class StageRenderer {
       this.cancelChristmas();
       this.abortGesture();
       this.cancelScreenWake();
-      if (this.rafId !== null) {
-        cancelAnimationFrame(this.rafId);
-        this.rafId = null;
-      }
+      this.frameClock.cancel();
       return;
     }
     this.resizeCanvas();
@@ -618,17 +630,23 @@ export class StageRenderer {
     return this.active;
   }
 
+  setBackgroundOffice(keep:boolean):void {
+    const next=this.supportsBackgroundOffice&&keep;
+    if(this.ordinaryBackground===next)return;
+    this.ordinaryBackground=next;
+    this.setPageVisible(this.windowVisible);
+  }
+
   setPageVisible(visible: boolean): void {
+    this.windowVisible=visible;
+    visible=visible||this.keepOfficeLive||this.ordinaryBackground;
     if (this.pageVisible === visible) return;
     this.pageVisible = visible;
     if (!visible) {
       this.cancelChristmas();
       this.abortGesture();
       this.cancelScreenWake();
-      if (this.rafId !== null) {
-        cancelAnimationFrame(this.rafId);
-        this.rafId = null;
-      }
+      this.frameClock.cancel();
       return;
     }
     if (!this.destroyed && this.active && this.lastInput) {
@@ -915,6 +933,8 @@ export class StageRenderer {
 
   private shouldAnimate(input: StageRenderInput): boolean {
     if (!this.active || !this.pageVisible||this.recovery.blocked) return false;
+    if(input.publishRecordPlayer&&input.localReaction&&input.localReaction.endsAt>Date.now()&&
+       !this.reduceStudioMotion?.matches&&this.allowsStudioDeskProps(input))return true;
     if(input.ownerAvatar?.ownerSofaResting&&!this.reduceStudioMotion?.matches&&this.allowsStudioDeskProps(input))return true;
     if(this.qqMusic.state==='playing'&&'until' in this.qqMusic&&this.qqMusic.until>Date.now()&&
       (!input.redactMode||input.publishRecordPlayer||this.captureOutput)&&!input.replay?.isReplay&&!this.reduceStudioMotion?.matches&&
@@ -955,16 +975,13 @@ export class StageRenderer {
     if (this.destroyed || !this.lastInput) return;
     if (this.shouldAnimate(this.lastInput)) {
       this.cancelScreenWake();
-      if (this.rafId === null) {
+      if (!this.frameClock.scheduled) {
         this.lastFrameMs = performance.now();
-        this.rafId = requestAnimationFrame(this.frameLoop);
+        this.scheduleOfficeFrame();
       }
       return;
     }
-    if (this.rafId !== null) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
-    }
+    this.frameClock.cancel();
     // Most screens share the existing stage cadence. A quiet studio with only an active assistant
     // wakes once per film tick while a display is actually visible, never starting a new RAF loop.
     if (!this.active || !this.pageVisible || !this.studioScreenVisible ||
@@ -983,21 +1000,28 @@ export class StageRenderer {
     }
   }
 
+  private scheduleOfficeFrame(){
+    const hidden=!this.windowVisible;
+    const timer=this.keepOfficeLive||this.ordinaryBackground;
+    const delay=!this.keepOfficeLive?OFFICE_TAB_FALLBACK_MS:CAPTURE_FALLBACK_MS;
+    this.frameClock.schedule(this.frameLoop,timer,delay,!this.captureOutput&&hidden);
+  }
+
   private readonly frameLoop=(nowMs:number):void=>{
     try{this.advanceFrame(nowMs);}catch{this.failOfficeFrame('graphics');}
   };
 
   private advanceFrame(nowMs:number):void{
-    this.rafId = null;
-    if (this.destroyed || !this.lastInput) return;
-    if(this.captureOutput&&nowMs-this.lastFrameMs<this.captureOutput.frameMs-2){
+    if (this.destroyed || !this.active || !this.pageVisible || !this.lastInput) return;
+    const frameMs=this.captureOutput?.frameMs??(!this.windowVisible&&this.ordinaryBackground&&!this.keepOfficeLive?OFFICE_TAB_FALLBACK_MS-15:0);
+    if(frameMs&&nowMs-this.lastFrameMs<frameMs-2){
       // Keep the prior simulation timestamp across skipped display refreshes. Calling
       // ensureAnimationLoopIfNeeded() here would reset it, starving every paced frame.
-      if(this.shouldAnimate(this.lastInput))this.rafId=requestAnimationFrame(this.frameLoop);
+      if(this.shouldAnimate(this.lastInput))this.scheduleOfficeFrame();
       return;
     }
 
-    const dtMs = Math.max(0, Math.min(250, nowMs - this.lastFrameMs));
+    const dtMs = Math.max(0, Math.min(this.windowVisible?250:350, nowMs - this.lastFrameMs));
     this.lastFrameMs = nowMs;
     const dtSecs = dtMs / 1000;
     // Low frame-rate hosts fall back to static resting hands instead of adding
@@ -2743,6 +2767,16 @@ export class StageRenderer {
     }
 
     paintBreak('above');
+    const rxNow=Date.now();
+    const reaction=petalScene&&input.publishRecordPlayer&&input.localReaction?safeLocalReaction(input.localReaction,rxNow):null;
+    if(reaction){
+      const owner=actors.find(a=>a.isOwner);
+      const spot:readonly [number,number]=owner?[owner.footX,owner.footY]:OWNER_DESK_FOOT;
+      ctx.save();
+      ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
+      paintLocalReaction(ctx,reaction,spot,locale,rxNow,reducedPetal);
+      ctx.restore();
+    }
     if(social){
       ctx.save();
       ctx.translate(vt.originX,vt.originY);
@@ -4501,10 +4535,7 @@ export class StageRenderer {
     this.petalWeather.dispose();
     this.reduceStudioMotion?.removeEventListener?.('change',this.handleScreenMotionPreference);
     if(this.studioCrewFocusTimer!==null)clearTimeout(this.studioCrewFocusTimer);
-    if (this.rafId !== null) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
-    }
+    this.frameClock.dispose();
     this.resizeObserver?.disconnect();
     if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('resize', this.handleWindowResize);

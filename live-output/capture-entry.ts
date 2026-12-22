@@ -1,3 +1,4 @@
+import {CAPTURE_POLL_MAX_MS} from '../shared/office-frame-clock.ts';
 import {LIVE_OWNER_ACTIVE_POLL_MS,LIVE_OWNER_IDLE_POLL_MS} from '../shared/live-owner-pose.ts';
 import {OFFICE_RECOVERY_COPY} from '../shared/i18n-office-recovery.ts';
 import {QQ_MUSIC_INTERVAL} from '../shared/qq-music.ts';
@@ -30,7 +31,7 @@ if(!CAPTURE_TOKEN_PATTERN.test(key))key='';
 
 const painter=new LiveScenePainter(canvas,true);
 const visuals=new CaptureVisualBuffer(material=>painter.setCaptureVisual(material),async report=>{
-  if(!key||closed||document.hidden)return false;
+  if(!key||closed)return false;
   const r=await fetch(VISUAL_ACK_URL,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
     body:JSON.stringify(report),redirect:'error',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(1600)});
   return r.status===204;
@@ -72,7 +73,7 @@ function blackout(){
 }
 function schedule(ms:number){
   if(timer!==null)clearTimeout(timer);
-  if(!closed&&!document.hidden&&key)timer=setTimeout(()=>void poll(),ms);
+  if(!closed&&key)timer=setTimeout(()=>void poll(),ms);
 }
 function unavailable(){
   const now=Date.now(),old=previous;
@@ -80,12 +81,13 @@ function unavailable(){
   health.textContent=OFFICE_RECOVERY_COPY[currentLocale()].connection;health.hidden=false;
   if(old){
     // Keep the room quietly alive, but never imply work is still running after loss.
-    const scene=now-lastSeen<12_000?old.scene:idleOfflineScene(old.scene);
+    const {reaction:_stale,...clean}=old.scene;
+    const scene=now-lastSeen<12_000?clean:idleOfflineScene(clean);
     paint({...old,scene,feed:'retrying',cue:null,qqMusic:{state:'offline'}});
   }else paint(safeCaptureState(null,now));
 }
 async function poll(){
-  if(closed||document.hidden||!key||active)return;
+  if(closed||!key||active)return;
   const controller=new AbortController();
   active=controller;
   let delay=4000;
@@ -100,11 +102,12 @@ async function poll(){
       previous=null;main.dataset.transport='stopped';blackout();return;
     }
     if(r.status===304){
-      lastSeen=Date.now();delay=retries.success();
+      lastSeen=Date.now();delay=Math.min(retries.success(),CAPTURE_POLL_MAX_MS);
       if(main.dataset.transport!=='ready'&&previous)paint(previous);
       if(previous?.visual&&previous.scene.theme==='startup_office')visuals.observe(previous.visual);
       if(previous?.qqMusic)delay=QQ_MUSIC_INTERVAL;
       if(previous?.scene.owner)delay=previous.scene.owner.kind==='roam'&&previous.scene.owner.moving?LIVE_OWNER_ACTIVE_POLL_MS:LIVE_OWNER_IDLE_POLL_MS;
+      if(previous?.scene.reaction)delay=Math.min(delay,650);
       if(previous?.visual?.candidate)delay=Math.min(delay,300);
       health.hidden=true;boot.hidden=true;main.dataset.transport='ready';return;
     }
@@ -114,10 +117,11 @@ async function poll(){
     const state=safeCaptureState(JSON.parse(new TextDecoder().decode(bytes)),Date.now(),true);
     if(controller.signal.aborted||closed)return;
     lastSeen=Date.now();previous=state;etag=r.headers.get('etag')??'';
-    health.hidden=true;boot.hidden=true;main.dataset.transport='ready';delay=retries.success();paint(state);
+    health.hidden=true;boot.hidden=true;main.dataset.transport='ready';delay=Math.min(retries.success(),CAPTURE_POLL_MAX_MS);paint(state);
     if(state.visual&&state.scene.theme==='startup_office')visuals.observe(state.visual);
     if(state.qqMusic)delay=QQ_MUSIC_INTERVAL;
     if(state.scene.owner)delay=state.scene.owner.kind==='roam'&&state.scene.owner.moving?LIVE_OWNER_ACTIVE_POLL_MS:LIVE_OWNER_IDLE_POLL_MS;
+    if(state.scene.reaction)delay=Math.min(delay,650);
     if(state.visual?.candidate)delay=Math.min(delay,300);
   }catch{
     if(!controller.signal.aborted&&!closed){delay=retries.failed();unavailable();}
@@ -130,14 +134,8 @@ window.addEventListener('resize',fit);
 window.addEventListener('pagehide',()=>{
   closed=true;active?.abort();if(timer!==null)clearTimeout(timer);if(hudTimer!==null)clearTimeout(hudTimer);blackout();painter.dispose();
 },{once:true});
-document.addEventListener('visibilitychange',()=>{
-  if(closed)return;
-  if(document.hidden){
-    active?.abort();if(timer!==null)clearTimeout(timer);timer=null;painter.setActive(false);
-  }else if(key){
-    painter.setActive(true);void poll();
-  }
-});
+// Capture is the separate read-only office, not a private foreground UI.
+document.addEventListener('visibilitychange',()=>{if(!closed&&key&&!active)void poll();});
 fit();
 if(key){paint(safeCaptureState({locale:currentLocale()},Date.now()));void poll();}
 else{main.dataset.transport='stopped';blackout();}

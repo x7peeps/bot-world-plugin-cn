@@ -446,11 +446,12 @@ const captureMenu=new LiveCaptureMenu({
     if(result.phase!=='ready'||result.canManage===false)captureOwnerPublisher.setActive(false);
     return result;
   },
-},(locale,anchor)=>liveConsole.open(locale,anchor,false),open=>liveScene.setCaptureMenuOpen(open));
+},(locale,anchor)=>liveConsole.open(locale,anchor,false),open=>liveScene.setCaptureMenuOpen(open),
+input=>orca.plugin.request('botWorld.localRoomReaction',input),()=>liveScene.refresh());
 const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),scene:projectOfficeForLive(state.payload.snapshot,{
   theme:activeThemeId(),atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
-  festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:livePayload.tokenBoard,
-})}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),operator:{...liveOwnerInput,moveTokenBoard:moveTeamTokenBoard}});
+  festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:livePayload.tokenBoard,reaction:await captureMenu.reactions?.read(),
+})}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),visible:show=>captureMenu.reactions?.setOperator(show),operator:{...liveOwnerInput,moveTokenBoard:moveTeamTokenBoard}});
 const liveOwnerObserver=setInterval(()=>{
   if(!document.hidden&&(liveScene.dialog.open||captureOwnerPublisher.active))sampleLiveOwner();
 },160);
@@ -955,9 +956,10 @@ function syncDeliverables(locale:UiLocale,redact:boolean,replaying:boolean,offic
 }
 
 
-const qqMusicView=new QqMusicPanelPoll(()=>orca.plugin.request('botWorld.qqMusicStatus'),q=>renderer.setQqMusic(q));
+const qqMusicView=new QqMusicPanelPoll(()=>orca.plugin.request('botWorld.qqMusicStatus'),q=>renderer.setQqMusic(q),true);
 
 const renderer = new StageRenderer(canvasEl, {
+  backgroundOffice:true,
   onMoveTokenBoard:moveTeamTokenBoard,
   deliveryIds:()=>deliverables.ids,
   onDeliveryAnchors:(anchors)=>deliverables.anchors(anchors),
@@ -2986,6 +2988,7 @@ function renderStageFrame(
     locale,
   });
   qqMusicView.show(!redactMode&&!replay.isReplay&&!petActive&&activeThemeId()==='startup_office');
+  renderer.setBackgroundOffice(!petActive&&!isDemoMode()&&!replay.isReplay&&!timelapse.active&&!theaterEngine.isActive());
   renderer.setActive(!petActive);
   petRenderer.setActive(petActive);
   if (petActive) {
@@ -4417,7 +4420,7 @@ const handleWindowBlur = (): void => {
 
 const visibilityWatcher = watchDocumentVisibility((visible) => {
   reportUiActive(visible);
-  if(!visible)deliverables.sync(null);
+  if(!visible){ownerAvatar.clearKeys();deliverables.sync(null);}
   renderer.setPageVisible(visible);
   petRenderer.setPageVisible(visible);
   syncOwnerRoamLoop();

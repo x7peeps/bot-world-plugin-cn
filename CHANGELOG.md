@@ -2,6 +2,11 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.6.5 — 办公室小互动与采集保活 · Office reactions and capture continuity · 사무실 반응과 캡처 유지
+
+- 私有小菜单可手动测试办公室表情。真正互动默认关闭，启用本机只读桥并确认开播后才读取；只用预设动作和短句，不公开原话、不发弹幕、不播放语音。 / The private menu previews office gestures. Real-room responses are off by default and require a manually confirmed live room and a read-only loopback bridge. Only fixed local visuals; no raw chat, sends or voice. / 비공개 메뉴에서 반응을 미리 봅니다. 실제 반응은 기본 꺼짐이며 수동 방송 확인과 읽기 전용 브리지가 필요합니다. 원문이나 채팅을 보내거나 음성을 재생하지 않습니다.
+- 独立采集遇后台节流时保留受限补帧和状态更新；显式停止仍撤销，普通办公室仍可后台省电。 / Separate capture keeps bounded frame and state updates under background throttling; Stop still revokes access, and normal office views keep saving power. / 별도 캡처는 백그라운드에서 제한된 갱신을 유지합니다. 중지하면 접근이 해제되고 일반 사무실은 절전 모드를 유지합니다.
+
 ## 1.6.4 — 用量和直播互动 · Usage and live interactions · 사용량과 라이브 상호작용
 
 - 可选的 Token 用量牌、位置吸附与复位，主直播窗恢复键鼠互动。 / Optional token board with safe snapping and reset, and operator interactions in Live Mode. / 선택형 토큰 사용 표지와 안전한 이동·초기화, 라이브 모드 상호작용.
