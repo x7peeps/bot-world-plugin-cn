@@ -39,29 +39,23 @@ function makeSnapshot(count: number): WorldSnapshot {
 
 function recordingCtx() {
   const fills: Array<{ style: string; rect: number[] }> = [];
-  const strokes: Array<{ style: string; rect: number[] }> = [];
   const texts: string[] = [];
   const ctx = {
     globalAlpha: 1,
     fillStyle: '',
-    strokeStyle: '',
-    lineWidth: 1,
     save() {},
     restore() {},
     beginPath() {},
     rect() {},
     clip() {},
-    fillRect(x: number, y: number, w: number, h: number) {
+    fillRect(this: {fillStyle:string}, x: number, y: number, w: number, h: number) {
       fills.push({ style: String(this.fillStyle), rect: [x, y, w, h] });
-    },
-    strokeRect(x: number, y: number, w: number, h: number) {
-      strokes.push({ style: String(this.strokeStyle), rect: [x, y, w, h] });
     },
     fillText(text: string) {
       texts.push(text);
     },
   } as unknown as CanvasRenderingContext2D;
-  return { ctx, fills, strokes, texts };
+  return { ctx, fills, texts };
 }
 
 const view = { originX: 0, originY: 0, scale: 1, designW: 1376, designH: 768 };
@@ -76,10 +70,10 @@ describe('Petal workstation monitors show working / idle / needs-owner states (1
     assert.notEqual(monitorStateForStatus('NeedsOwner'), monitorStateForStatus('Working'));
     assert.equal(monitorStateForStatus('Error'), 'error');
     assert.equal(monitorStateForStatus('Blocked'), 'idle');
-    assert.equal(monitorStateForStatus('Paused'), 'idle');
-    assert.equal(monitorStateForStatus(null), 'idle');
+    assert.equal(monitorStateForStatus('Paused'), 'off');
+    assert.equal(monitorStateForStatus(null), 'off');
     assert.equal(monitorStateForBot({ status: { kind: 'Working' } }), 'working');
-    assert.equal(monitorStateForBot(null), 'idle');
+    assert.equal(monitorStateForBot(null), 'off');
   });
 
   test('every Petal bot workstation derives a deterministic, text-free monitor state', () => {
@@ -93,16 +87,17 @@ describe('Petal workstation monitors show working / idle / needs-owner states (1
     const layout = StageLayout.fromSnapshot(s, theme);
     const before = JSON.stringify([...layout.botDesks].map(([id, d]) => [id, d.x, d.y, d.screen, d.slot]));
     const states = petalMonitorStates(layout, s, 1234, false);
-    assert.equal(states.length, 6);
+    assert.equal(states.length, 20);
+    assert.ok(states.slice(6).every(m => m.seat === null && m.state === 'off' && m.frame === 0));
     assert.deepEqual(
-      states.map((m) => [m.seat, m.state]),
+      states.slice(0,6).map((m) => [m.seat, m.state]),
       [
         ['bot-0', 'working'],
         ['bot-1', 'idle'],
         ['bot-2', 'needsOwner'],
         ['bot-3', 'working'],
         ['bot-4', 'idle'],
-        ['bot-5', 'idle'],
+        ['bot-5', 'off'],
       ],
     );
     for (const m of states) {
@@ -146,7 +141,7 @@ describe('Petal workstation monitors show working / idle / needs-owner states (1
     assert.ok(playback.every((p) => !JSON.stringify(p).includes('secret_tool_name')));
   });
 
-  test('painting draws lit working glass, dim standby and amber warning without text or task data', () => {
+  test('painting draws lit working glass, lit standby and amber warning without text or task data', () => {
     const screen = theme.officeInteractions!.screens[0];
     const states: PetalMonitorState[] = [
       { seat: 'w', screen, state: 'working', frame: 3 },
@@ -165,18 +160,19 @@ describe('Petal workstation monitors show working / idle / needs-owner states (1
 
     const idle = recordingCtx();
     paintPetalMonitors(idle.ctx, [states[1]], view, 1400, 800);
-    assert.ok(idle.fills.some((f) => f.style.startsWith('rgba(8, 15, 28,')));
+    assert.ok(idle.fills.some((f) => f.style === '#4788ca'));
     assert.ok(!idle.fills.some((f) => f.style === '#123b34'));
 
     const alert = recordingCtx();
     paintPetalMonitors(alert.ctx, [states[2]], view, 1400, 800);
-    assert.ok(alert.fills.some((f) => f.style.startsWith('rgba(120, 53, 15,')));
-    assert.ok(alert.strokes.some((s) => s.style === '#fde68a' || s.style === '#f59e0b'));
+    assert.ok(alert.fills.some((f) => f.style === '#c16a0a'));
+    assert.ok(alert.fills.filter(f => f.style === '#ffc138').length >= 7, 'title bar, triangle rows and progress bar');
     assert.equal(alert.texts.length, 0);
 
     const error = recordingCtx();
     paintPetalMonitors(error.ctx, [{ ...states[2], state:'error' }], view, 1400, 800);
-    assert.equal(error.fills.filter(f => f.style === '#ffe1dc').length, 9);
+    assert.ok(error.fills.some(f => f.style === '#b51136'));
+    assert.equal(error.fills.filter(f => f.style === '#ff8293').length, 2, 'two scan tears');
     assert.equal(error.texts.length, 0);
 
     const covered = recordingCtx();
@@ -187,5 +183,56 @@ describe('Petal workstation monitors show working / idle / needs-owner states (1
     const offscreen = recordingCtx();
     paintPetalMonitors(offscreen.ctx, states, { ...view, originX: -5000 }, 1400, 800);
     assert.equal(offscreen.fills.length, 0);
+  });
+
+  test('power-off is a single opaque dark panel, even with filters, movement or connection loss', () => {
+    const s = makeSnapshot(2);
+    s.bots['bot-1'].status = {kind:'Paused'};
+    const layout = StageLayout.fromSnapshot(s, theme, {'bot-0': {x:620,y:690}});
+    const blank = petalMonitorStates(layout,s,400,false);
+    assert.ok(blank.every(m => m.state === 'off'));
+    const off = recordingCtx();
+    paintPetalMonitors(off.ctx, blank, view, 1400, 800, new Set());
+    assert.equal(off.fills.length,20);
+    assert.ok(off.fills.every(f => f.style === '#020306'));
+    assert.equal(off.ctx.globalAlpha, 1);
+    assert.deepEqual(blank, petalMonitorStates(layout,s,9999,false));
+    s.runtime.connected = false;
+    assert.ok(petalMonitorStates(StageLayout.fromSnapshot(s,theme),s,400,false).every(m => m.state === 'off'));
+  });
+
+  test('only an idle monitor can be borrowed, and a borrowed film stays visible', () => {
+    const s = makeSnapshot(3);
+    s.bots['bot-1'].status = {kind:'Paused'};
+    s.bots['bot-2'].status = {kind:'Error',message:'PRIVATE_ERROR'};
+    const layout = StageLayout.fromSnapshot(s,theme);
+    const frames = s.botOrder.map((seat,i) => ({
+      seat,screen:theme.officeInteractions!.screens[i],film:'ops' as const,frame:0,opacity:1,
+    }));
+    const states = petalMonitorStates(layout,s,400,false,frames);
+    assert.deepEqual(states.slice(0,3).map(m => m.state), ['working','off','error']);
+    assert.ok(!JSON.stringify(states).includes('PRIVATE_ERROR'));
+  });
+
+  test('compact screens retain distinct moving marks inside the glass without drawing text', () => {
+    const screen = theme.officeInteractions!.screens[0];
+    const tiny = {...view, scale:0.48};
+    for (const state of ['idle','working','error','needsOwner'] as const) {
+      function render(frame: number) {
+        const r = recordingCtx();
+        paintPetalMonitors(r.ctx, [{seat:'x',state,screen,frame}],tiny,1400,800,null,{workingFilmsPainted:true});
+        assert.equal(r.texts.length,0);
+        for (const {rect:[x,y,w,h]} of r.fills) {
+          assert.ok(x>=screen[0]*tiny.scale && y>=screen[1]*tiny.scale);
+          assert.ok(x+w<=(screen[0]+screen[2])*tiny.scale+1e-6 && y+h<=(screen[1]+screen[3])*tiny.scale+1e-6);
+        }
+        return r.fills;
+      }
+      const first = render(0);
+      assert.ok(first.length>=4);
+      assert.notEqual(JSON.stringify(first), JSON.stringify(render(9)));
+      if (state === 'working') assert.ok(first.some(f=>f.style==='#89ffbc'));
+      if (state === 'idle') assert.ok(first.some(f=>f.style==='#f0ffff'));
+    }
   });
 });

@@ -22,6 +22,18 @@ function truncateChars(text: string, maxChars: number): string {
   return `${chars.slice(0, maxChars - 1).join('')}…`;
 }
 
+// If the localized title overflows, move the complete scrubbed name to
+// the first line of the body. Only the detail text can be shortened.
+function notificationText(rawTitle: string, rawBody: string, name: string, statusTitle: string) {
+  const title = rawTitle.trim() || 'Bot World';
+  if (!name || Array.from(title).length <= MAX_TITLE_CHARS) {
+    return { title, body: truncateChars(rawBody.trim(), MAX_BODY_CHARS) };
+  }
+  const remaining = MAX_BODY_CHARS - Array.from(name).length - 1;
+  const detail = remaining > 1 ? truncateChars(rawBody.trim(), remaining) : '';
+  return { title: statusTitle, body: detail ? `${name}\n${detail}` : name };
+}
+
 function resolveBotSequence(snapshot: WorldSnapshot, botId: string): number {
   const ordered =
     snapshot.botOrder.length > 0
@@ -112,6 +124,7 @@ export class DesktopNotificationManager {
       }
 
       const seq = resolveBotSequence(nextSnapshot, botId);
+      let cleanName = '';
       let rawTitle: string;
       let rawBody: string;
       if (redactMode) {
@@ -123,7 +136,7 @@ export class DesktopNotificationManager {
           rawBody = s.notifyErrorBodyRedacted(seq);
         }
       } else {
-        const cleanName = scrubAll(nextBot.name).trim() || s.botGeneric;
+        cleanName = scrubAll(nextBot.name).trim() || s.botGeneric;
         if (nextBot.status.kind === 'NeedsOwner') {
           const cleanPrompt =
             nextBot.status.prompt && nextBot.status.prompt.trim().length > 0
@@ -143,8 +156,10 @@ export class DesktopNotificationManager {
         }
       }
 
-      const title = truncateChars(rawTitle.trim() || 'Bot World', MAX_TITLE_CHARS);
-      const body = truncateChars(rawBody.trim(), MAX_BODY_CHARS);
+      const { title, body } = notificationText(
+        rawTitle, rawBody, cleanName,
+        kind === 'NeedsOwner' ? s.notifyNeedsYouTitleRedacted : s.notifyErrorTitleRedacted
+      );
 
       try {
         await orca.host.call('notifications.show', {
@@ -210,13 +225,14 @@ export class DesktopNotificationManager {
       }
 
       const seq = resolveBotSequence(snapshot, botId);
+      let cleanName = '';
       let rawTitle: string;
       let rawBody: string;
       if (redactMode) {
         rawTitle = s.notifyStuckTitleRedacted;
         rawBody = s.notifyStuckBodyRedacted(seq, alert.elapsedMinutes);
       } else {
-        const botName = scrubAll(snapshot.bots[botId].name).trim() || s.botGeneric;
+        cleanName = scrubAll(snapshot.bots[botId].name).trim() || s.botGeneric;
         const cleanTask =
           alert.lastTaskTitle && alert.lastTaskTitle.trim().length > 0
             ? scrubAll(alert.lastTaskTitle).trim()
@@ -225,12 +241,13 @@ export class DesktopNotificationManager {
           alert.lastTool && alert.lastTool.trim().length > 0
             ? scrubAll(alert.lastTool).trim()
             : null;
-        rawTitle = s.notifyStuckTitle(botName, alert.elapsedMinutes);
+        rawTitle = s.notifyStuckTitle(cleanName, alert.elapsedMinutes);
         rawBody = s.notifyStuckBody(cleanTask, cleanTool, alert.elapsedMinutes);
       }
 
-      const title = truncateChars(rawTitle.trim() || 'Bot World', MAX_TITLE_CHARS);
-      const body = truncateChars(rawBody.trim(), MAX_BODY_CHARS);
+      const { title, body } = notificationText(
+        rawTitle, rawBody, cleanName, s.notifyStuckTitleRedacted
+      );
 
       try {
         await orca.host.call('notifications.show', { title, body });

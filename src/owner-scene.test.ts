@@ -1,5 +1,5 @@
 import { assert, describe, test } from 'orca/testing';
-import { OWNER_DESK_FOOT, paintOwnerDesk, paintPartyCue, paintPartyActivity } from '../shared/owner-scene.ts';
+import { OWNER_DESK_FOOT, OWNER_DESK_LABEL, paintOwnerFurniture, paintOwnerDesk, paintPartyCue, paintPartyActivity } from '../shared/owner-scene.ts';
 import { petalFloorSegmentClear } from '../shared/map-navigation.ts';
 
 function record(draw: (ctx: CanvasRenderingContext2D) => void) {
@@ -27,12 +27,27 @@ describe('owner scenes', () => {
     assert.ok(petalFloorSegmentClear([800, 108], OWNER_DESK_FOOT));
     const poses = new Set<string>();
     for (const action of ['sit', 'phone', 'drink', 'smoke'] as const) {
-      const render = (ms: number) => record(ctx => paintOwnerDesk(ctx, 700, 108, 1, action, ms));
+      const render = (ms: number) => record(ctx => paintOwnerDesk(ctx, ...OWNER_DESK_FOOT, 1, action, ms));
       poses.add(render(0));
       assert.equal(render(0), render(0));
       assert.ok(render(0) !== render(2100));
     }
     assert.equal(poses.size, 4);
+  });
+  test('owner faces the keyboard and monitor, with the nameplate centered on the front panel', () => {
+    const [x,y]=OWNER_DESK_FOOT;
+    assert.equal(x, (610+774)/2);
+    assert.equal(OWNER_DESK_LABEL[0],x);
+    const draw = (occupied:boolean) => record(ctx=>paintOwnerFurniture(ctx,x,y,1,null,1,occupied));
+    const parts=JSON.parse(draw(true)) as Array<[string,number,number,number,number]>;
+    const [,kx,ky,kw]=parts.find(([c])=>c==='#849298')!;
+    const [,mx,my,mw]=parts.find(([c])=>c==='#465264')!;
+    const [,sx,sy,sw]=parts.find(([c])=>c==='#e7dec6')!;
+    assert.equal(kx+kw/2,0);
+    assert.equal(mx+mw/2,0);
+    assert.equal(sx+sw/2,0);
+    assert.ok(0<sy && sy<=ky && ky<my && my<OWNER_DESK_LABEL[1]-y);
+    assert.ok(draw(true).includes('#98e6fa') && !draw(false).includes('#98e6fa'));
   });
   test('party cues distinguish their intent without text', () => {
     const cues = new Set<string>();

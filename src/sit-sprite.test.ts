@@ -643,7 +643,9 @@ describe('Sit sprites (item 245)', () => {
         stage.click(pt.x,pt.y);
         assert.equal(stage.selected.at(-1),snap.botOrder[i]);
       }
-      assert.ok(stage.texts.some(t=>t.text.includes('Owner Desk')));
+      const plaque=stage.texts.find(t=>t.text.includes('★ Owner Desk'))!;
+      assert.equal(plaque.x,692);
+      assert.ok(plaque.y>=149 && plaque.y<=166);
       assert.ok(stage.texts.some(t=>t.text.includes('Entrance')));
       assert.ok(stage.texts.some(t=>t.text.includes('Automation Board')));
     });
@@ -671,8 +673,26 @@ describe('Sit sprites (item 245)', () => {
       stage.texts.length=0;
       startWalk(m,'bot:b1',[809,495],[984,495]);
       stage.render(s,{motion:m});
-      assert.ok(stage.texts.filter(t=>['! 甲','乙'].includes(t.text)).length<2,
-        'temporary complete overlap must not stack two names');
+      const pair=stage.texts.filter(t=>['! 甲','乙'].includes(t.text));
+      assert.equal(pair.length,2);
+      assert.ok(Math.abs(pair[0].y-pair[1].y)>=12 || Math.abs(pair[0].x-pair[1].x)>=16,
+        'both names remain visible at a complete overlap');
+    });
+  });
+
+  test('studio and legacy tags show every character, including joined emoji and Latin suffixes', () => {
+    withStage(stage=>{
+      const snap=makeSnapshot(1);
+      const name='小助理海外自动化团队👩‍💻AutomationCoordinator-华东分部';
+      snap.bots.b0.name=name;
+      for (const themeId of ['startup_office','cozy_cafe'] as const) {
+        stage.texts.length=0;
+        stage.render(snap,{themeId});
+        const rows=stage.texts.filter(t=>t.text && name.includes(t.text));
+        assert.equal(rows.map(r=>r.text).join(''),name);
+        assert.ok(rows.length>1 && rows.some(r=>r.text.includes('👩‍💻')));
+        for (let i=1;i<rows.length;i++) assert.ok(rows[i].y-rows[i-1].y>=10);
+      }
     });
   });
 

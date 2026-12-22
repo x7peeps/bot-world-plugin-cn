@@ -21,6 +21,7 @@ import {
   resolveCharacterIdWithPrefs,
   resolveCharacterSpritePath,
 } from './assets-catalog.ts';
+import { ActorNameMetrics } from './actor-labels.ts';
 import { getBroadcastChromaColor } from './broadcast-bar.ts';
 import { validateCustomAssetDataUrl } from './creator-studio.ts';
 import { getBotRedactedAlias, orderedSnapshotBotIds } from './filter.ts';
@@ -55,6 +56,7 @@ type PlacedBadgeRect = {
 export type NameplateItemInput = {
   botId: string;
   label: string;
+  lines?: readonly string[];
   anchorCx: number;
   pillW: number;
   baseY: number;
@@ -71,38 +73,13 @@ export type NameplateBox = NameplateItemInput & {
   tier: number;
 };
 
-const RPG_LEVEL_SUFFIX_RE = /^(.*?)( · Lv\.\d+)$/;
-
-export function truncateCanvasLabel(
+function truncateBadgeText(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidthPx: number
 ): string {
   if (!text || maxWidthPx <= 0) return '';
   if (ctx.measureText(text).width <= maxWidthPx) return text;
-
-  const lvMatch = RPG_LEVEL_SUFFIX_RE.exec(text);
-  if (lvMatch) {
-    const prefix = lvMatch[1] ?? '';
-    const suffix = lvMatch[2] ?? '';
-    const minNeeded = ctx.measureText(`…${suffix}`).width;
-    if (minNeeded < maxWidthPx - 8 && prefix.length > 1) {
-      let lo = 1;
-      let hi = prefix.length;
-      let best = '';
-      while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        const cand = `${prefix.slice(0, mid).trimEnd()}…${suffix}`;
-        if (ctx.measureText(cand).width <= maxWidthPx) {
-          best = cand;
-          lo = mid + 1;
-        } else {
-          hi = mid - 1;
-        }
-      }
-      if (best) return best;
-    }
-  }
 
   let lo = 1;
   let hi = text.length;
@@ -1106,6 +1083,7 @@ export class PetTerrariumRenderer {
   private dpr = 1;
   private logicalW = 640;
   private logicalH = 280;
+  private readonly nameMetrics = new ActorNameMetrics();
   private cssW = 640;
   private cssH = 280;
   private scale = 1;
@@ -2379,19 +2357,21 @@ export class PetTerrariumRenderer {
       : isWide
         ? 12
         : 10.5;
-    const pillH = isWide ? 24 : 19;
+    const singleH = isWide ? 24 : 19;
+    const rowStep = Math.ceil(fontSize + 2);
     const dotPad = options.broadcastMode ? 17 : 8;
     const padRight = options.broadcastMode ? 9 : 8;
     const chromePad = dotPad + padRight;
     const count = Math.max(1, candidates.length);
-    const maxPillW = options.broadcastMode
+    const preferredW = options.broadcastMode
       ? isWide
         ? Math.max(96, Math.min(168, Math.floor(((cssW - 24) / count) * 1.32)))
         : Math.max(76, Math.min(136, Math.floor(((cssW - 16) / count) * 1.4)))
       : isWide
         ? 136
         : 98;
-    const maxTextW = Math.max(36, maxPillW - chromePad);
+    const maxPillW = Math.min(cssW - 12, Math.max(preferredW, Math.min(184, cssW / count - 8)));
+    const maxTextW = Math.max(1, maxPillW - chromePad);
 
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2404,12 +2384,16 @@ export class PetTerrariumRenderer {
     const railBaseY = Math.round(floorCss + railGap);
 
     const inputs: NameplateItemInput[] = candidates.map((c) => {
-      const label = truncateCanvasLabel(ctx, c.plateLabel, maxTextW);
-      const measuredW = Math.min(maxTextW, ctx.measureText(label).width);
+      const label = c.plateLabel;
+      // Wrap names before compressing extremely long rows. Keep the rail compact
+      // even on narrow panels with several tiers of pets.
+      const limit = Math.max(maxTextW, Math.ceil(ctx.measureText(label).width / 2) + fontSize);
+      const { lines, width: measuredW } = this.nameMetrics.measure(ctx, label, limit);
       const pillW = Math.min(maxPillW, Math.ceil(measuredW + chromePad));
       return {
         botId: c.pet.botId,
         label,
+        lines,
         anchorCx: c.px * scale,
         pillW,
         baseY: c.baseY * scale,
@@ -2419,12 +2403,14 @@ export class PetTerrariumRenderer {
       };
     });
 
+    const maxRows = Math.max(...inputs.map((item) => item.lines?.length ?? 1));
+    const tierH = singleH + (maxRows - 1) * rowStep;
     const boxes = resolveNameplateBoxes(inputs, {
       canvasWidth: cssW,
       canvasHeight: cssH,
       railBaseY,
-      pillH,
-      tierStepY: pillH + 5,
+      pillH: tierH,
+      tierStepY: tierH + 5,
       minGapX: 6,
       maxNudgeX: options.broadcastMode ? 36 : 24,
       marginX: 6,
@@ -2432,6 +2418,8 @@ export class PetTerrariumRenderer {
     });
 
     for (const box of boxes) {
+      const rows = box.lines ?? [box.label];
+      const pillH = singleH + (rows.length - 1) * rowStep;
       ctx.save();
       if (box.dimmed) {
         ctx.globalAlpha = 0.28;
@@ -2462,11 +2450,12 @@ export class PetTerrariumRenderer {
       ctx.fillStyle = '#f8fafc';
       ctx.textAlign = options.broadcastMode ? 'left' : 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(
-        box.label,
+      rows.forEach((line, index) => ctx.fillText(
+        line,
         options.broadcastMode ? box.left + dotPad : box.left + box.pillW * 0.5,
-        box.top + pillH * 0.52
-      );
+        box.top + singleH * 0.52 + index * rowStep,
+        Math.max(1, box.pillW - chromePad)
+      ));
       ctx.restore();
     }
 
@@ -2495,7 +2484,7 @@ export class PetTerrariumRenderer {
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.font = `700 ${fontSize}px ${CANVAS_FONT_FAMILY}`;
-    const displayText = truncateCanvasLabel(ctx, text, maxTextW);
+    const displayText = truncateBadgeText(ctx, text, maxTextW);
     const textW = Math.min(maxTextW, ctx.measureText(displayText).width);
     const pillW = textW + padX * 2;
     const cxCss = cx * s;

@@ -1,7 +1,7 @@
 import type { PartyFrame, PartyKind, PartyPose } from './office-party.ts';
 
-/** Walkable point behind the north desk. Keep the painted monitor and notebook visible. */
-export const OWNER_DESK_FOOT = [700, 108] as const;
+/** Walkable point behind the north desk. Align with the center of the tabletop. */
+export const OWNER_DESK_FOOT = [692, 108] as const;
 export type OwnerDeskAction = 'sit' | 'smoke' | 'drink' | 'phone';
 
 const ink = '#172039', brass = '#edaa46', gold = '#ffe485', skin = '#ffd595';
@@ -13,6 +13,59 @@ function pixels(ctx: CanvasRenderingContext2D, light=1) {
       channel=>Math.min(255,Math.round(parseInt(channel,16)*light)).toString(16).padStart(2,'0'));
     ctx.fillRect(Math.round(x), Math.round(y), w, h);
   };
+}
+
+/** The owner faces south. The visitor sees the walnut modesty panel, not the drawer pulls. */
+export const OWNER_DESK_LABEL = [OWNER_DESK_FOOT[0],149] as const;
+export function paintOwnerFurniture(ctx:CanvasRenderingContext2D, x:number, y:number, scale:number,
+    bg:HTMLImageElement|null, light:number, occupied:boolean) {
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.scale(scale,scale);
+  const box = pixels(ctx, light);
+  // Replace the old north-facing monitor with a strip of the adjacent wall from the same lighting pass.
+  if (bg) ctx.drawImage(bg,682,96,39,20,-55,-12,46,20);
+  box('#47241c',-75,41,136,17);
+  box('#703922',-74,42,134,14);
+  box('#83472a',-73,43,132,2);
+  for(const x of [-70,55]) box('#cb8345',x,45,2,8);
+  // Desk pad, notebook with binding on the owner's left (viewer right), and right-handed cup.
+  box('#522e24',-56,8,110,27);
+  box('#8a5840',-55,9,108,24);
+  box('#43353a',-54,10,106,22);
+  box('#2e222a',30,6,17,9);
+  box('#624c46',31,6,15,7);
+  box('#af8655',32,6,13,1);
+  box('#a55437',24,15,17,15);
+  box('#ffdf9b',24,16,16,13);
+  box('#d67747',24,18,16,11);
+  box('#77322b',38,18,2,11);
+  box('#f1b169',27,23,8,2);
+  box('#efd7ac',-49,16,7,6);
+  box('#593329',-47,17,3,3);
+  box('#312333',-45,14,13,13);
+  box('#e5cda2',-44,14,11,11);
+  box('#fff3cb',-44,13,11,6);
+  box('#743622',-43,14,9,4);
+  // Keyboard is on the near edge, space bar nearest the hands.
+  box(ink,-18,6,36,10);
+  box('#849298',-17,7,34,8);
+  for(let i=-16;i<16;i+=4) for(const row of [10,13]) box('#263244',i,row,3,2);
+  box('#e7dec6',-8,7,16,2);
+  box(ink,-28,8,7,9);
+  box('#b9cfd0',-27,9,5,6);
+  // Rear housing, vents and hinge. Only the owner-facing edge leaks light.
+  box(ink,-12,32,24,4);
+  box('#74838a',-11,33,22,2);
+  box(ink,-21,15,42,18);
+  box(occupied?'#98e6fa':'#687078',-20,15,40,1);
+  box('#465264',-20,17,40,14);
+  box('#354055',-19,21,38,10);
+  for(let i=-17;i<=16;i+=3) box(ink,i,19,2,1);
+  box('#1e2537',-5,24,10,9);
+  box('#849092',-3,25,6,9);
+  box('#4c5360',-2,25,4,8);
+  ctx.restore();
 }
 
 /** Screen-space foot anchor, design-to-screen scale and action-local clock (zero for reduced motion). */
@@ -59,7 +112,7 @@ export function paintOwnerDesk(ctx: CanvasRenderingContext2D, fx: number, fy: nu
   ctx.restore();
 
   box(ink, -17, -4, 12, 9);
-  box(skin, -15, -2, 8, 6);
+  box(skin, -15, 0, 8, 7);
   if (action === 'phone') {
     const y = -13 + bob;
     box(ink, 1, y - 3, 14, 20);
@@ -69,7 +122,7 @@ export function paintOwnerDesk(ctx: CanvasRenderingContext2D, fx: number, fy: nu
     box('rgba(82,212,255,.24)', 0, -19, 11, 5);
   } else if (action === 'sit') {
     box(ink, 5, -4, 12, 9);
-    box(skin, 7, -2, 8, 6);
+    box(skin, 7, 0, 8, 7);
   } else {
     const x = Math.round(16 - lift * 11), y = Math.round(-5 - lift * (13 - bob));
     box(ink, x + 1, y + 2, 7, 2 - y);

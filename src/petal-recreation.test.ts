@@ -1,6 +1,7 @@
 import { assert,test } from 'orca/testing';
 import { getThemeConfig } from '../shared/assets-catalog.ts';
 import { petalFloorSegmentClear,petalWalkRoute } from '../shared/map-navigation.ts';
+import { petalFacilityDrop } from '../shared/petal-seats.ts';
 import { MotionDirector } from '../shared/motion.ts';
 import { OwnerAvatarController } from '../shared/owner-avatar.ts';
 import { handlePetalFacilityTap,PETAL_FACILITIES,PETAL_FACILITY_HITS,petalOwnerFoot } from '../shared/petal-recreation.ts';
@@ -21,7 +22,7 @@ function fixture(){
   return {snapshot,motion,owner};
 }
 
-test('every full desk and the roaming owner have checked paths to all six physical leisure stations',()=>{
+test('every full desk and the roaming owner have checked paths to all eight physical leisure stations',()=>{
   const {motion}=fixture();
   for(const k of PETAL_FACILITIES){
     const spot=props.spots[k];
@@ -94,4 +95,29 @@ test('transient real coffee / high-five frames do not write to world history or 
   assert.equal(motion.ownerSocial,null);
  }
  assert.equal(JSON.stringify(snapshot),before);
+});
+
+test('gym taps and drops use the painted mats, dumbbell rack and bike independently',()=>{
+  const {motion,snapshot,owner}=fixture();
+  // Sample painted pixels rather than deriving hits from the same configuration.
+  const stations=[
+    ['yoga',1000,254,[1000,269]], ['stretch',1098,254,[1098,269]],
+    ['cycle',1174,212,[1194,286]], ['dumbbell',1200,159,[1135,180]],
+  ] as const;
+  for(const [i,[kind,x,y,foot]] of stations.entries()){
+    assert.equal(petalFacilityDrop(theme,{x,y}),kind);
+    assert.ok(handlePetalFacilityTap(owner,motion,snapshot,props,x,y));
+    assert.equal(owner.facility,kind);
+    assert.deepEqual(petalOwnerFoot(props,kind),foot);
+    owner.cancelFacility();
+    assert.ok(motion.dropOfficeBot(snapshot,snapshot.botOrder[i],kind));
+    const visit=motion.officeVisits.find(v=>v.kind===kind);
+    assert.deepEqual(visit?.position,foot);
+    assert.equal(visit?.cargoProgress,0);
+    assert.equal(motion.dropOfficeBot(snapshot,'pet-9',kind),false);
+  }
+  for(let i=0;i<12;i++)motion.step(.1,snapshot,theme,undefined,true);
+  assert.equal(motion.officeVisits.length,4);
+  assert.ok(motion.officeVisits.every(v=>v.phase==='action'&&v.cargoProgress===1&&v.progress>0));
+  assert.equal(petalFacilityDrop(theme,{x:1047,y:255}),null);
 });

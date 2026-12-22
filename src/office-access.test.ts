@@ -40,7 +40,7 @@ test('keyboard facilities respect an occupied station and never change active bo
  const s=fixture(), owner=new OwnerAvatarController(), motion=new MotionDirector();
  owner.configurePetalFloor(theme.designSize);owner.setRoaming(true,[.6,.18]);
  const g=theme.officeInteractions!;
- assert.deepEqual(officeFacilityChoices(undefined,'tea').map(f=>f.state),['occupied','available','available','available','available','available']);
+ assert.deepEqual(officeFacilityChoices(undefined,'tea').map(f=>f.state),['occupied','available','available','available','available','available','available','available']);
  assert.equal(requestOfficeFacility(owner,motion,s,g,'cycle'),'started');
  assert.equal(requestOfficeFacility(owner,motion,s,g,'cycle'),'current');
  assert.equal(owner.facility,'cycle');

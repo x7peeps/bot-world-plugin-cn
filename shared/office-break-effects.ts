@@ -17,13 +17,14 @@ export function officeBreakActorMotion(a: OfficeBreakVisual): ActorMotion {
     return { slide: -3 * blend, rise: 3 * sip, turn: -.08 * sip, squash: 1 };
   }
   if (a.kind === 'sofa') return { slide: -8 * blend, rise: 28 * blend, turn: -.68 * blend, squash: 1 - .23 * blend + .027 * breath * blend };
-  if (a.kind === 'stretch') {
-    const flex = Math.sin(a.time * 3.8) * blend;
+  if (a.kind === 'stretch' || a.kind === 'yoga') {
+    const flex = Math.sin(a.time * 1.55) * (a.kind==='stretch'?1:-1);
     return { slide: flex * 9, rise: Math.abs(flex) * 7, turn: flex * .23, squash: 1 + Math.abs(flex) * .11 };
   }
   if (a.kind === 'slack') return { slide: 4 * blend, rise: -2 * blend, turn: -.11 * blend + .035 * breath * blend, squash: 1 };
   if (a.kind === 'books') return {slide:-2*blend,rise:0,turn:.035*blend*Math.sin(a.time*2.5),squash:1};
-  if (a.kind === 'cycle') return {slide:Math.sin(a.time*7.7)*2*blend,rise:16*blend,turn:.055*blend,squash:1};
+  if (a.kind === 'cycle') return {slide:-8,rise:16,turn:0,squash:1};
+  if (a.kind === 'dumbbell') return still;
   if (a.kind === 'arcade') return {slide:.9*blend*Math.sin(a.time*6),rise:0,turn:.05*blend,squash:1};
   const doze = smooth((p - .11) / .26) * smooth((.85 - p) / .13);
   const wake = Math.sin(Math.PI * clamp((p - .76) / .24));
@@ -95,19 +96,6 @@ export function paintOfficeBreakProps(
     pillow.addColorStop(0, `rgba(255,228,163,${blend * (.28 + breathe * .19)})`);
     pillow.addColorStop(1, 'rgba(255,228,163,0)');
     ellipse(ctx, px, py + breathe * 2, 15, 10, pillow);
-  } else if (a.kind === 'stretch' && layer === 'below') {
-    const flex = Math.sin(t * 3.8) * blend;
-    const [matX, py] = geometry.spots.stretch.prop;
-    const px = a.botId==='owner' ? a.position[0] : matX;
-    const [gx, gy] = geometry.spots.stretch.detail;
-    ellipse(ctx, gx, gy, 3 + 2 * Math.abs(flex), 1.3, `rgba(255,215,145,${Math.abs(flex) * .85})`);
-    for (const sign of [-1, 1]) {
-      ctx.strokeStyle = `rgba(244,220,151,${blend * (.33 + .25 * Math.abs(flex))})`;
-      ctx.lineWidth = 1.35;
-      ctx.beginPath(); ctx.moveTo(px + sign * 31, py + 23);
-      ctx.quadraticCurveTo(px + sign * (40 + Math.abs(flex) * 3), py + 10, px + sign * 31, py - 2);
-      ctx.stroke();
-    }
   } else if (a.kind === 'slack' && layer === 'above') {
     const py = y - 38 - 2 * Math.sin(t * 7);
     const px = x + 20;

@@ -545,7 +545,8 @@ body {
   position: absolute;
   left: 8px;
   bottom: 8px;
-  padding: 3px 8px;
+  max-width: calc(100% - 16px);
+  padding: 2px 6px;
   border-radius: 6px;
   font-size: 10px;
   background: var(--bw-overlay-bg);
@@ -561,13 +562,12 @@ body {
   bottom: auto;
   z-index: 6;
   max-width: calc(100% - 210px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .bw-bot-strip {
   display: flex;
+  scroll-snap-type: x proximity;
   flex-wrap: nowrap;
   overflow-x: auto;
   gap: 4px;
@@ -578,12 +578,14 @@ body {
 }
 
 .bw-bot-pill {
+  scroll-snap-align: start;
   appearance: none;
   flex-shrink: 0;
   border: 1px solid var(--bw-border);
   background: var(--bw-card);
   color: var(--bw-fg);
-  border-radius: 999px;
+  border-radius: 10px;
+  max-width: 100%;
   padding: 2px 9px;
   font-size: 10.5px;
   font-weight: 600;
@@ -943,9 +945,7 @@ body {
 }
 
 .bw-char-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .bw-event-row {
@@ -978,9 +978,7 @@ body {
 .bw-event-text {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .bw-empty {
@@ -1552,9 +1550,11 @@ body {
   left: 50%;
   transform: translateX(-50%);
   z-index: 12;
-  padding: 4px 12px;
-  border-radius: 999px;
-  font-size: 11px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-size: 10.5px;
   font-weight: 700;
   background: var(--bw-overlay-bg);
   color: var(--bw-overlay-fg);
@@ -1739,8 +1739,8 @@ body {
   min-width: 0;
 }
 
-.bw-quicksend-select {
-  max-width: 132px;
+.bw-target-picker {
+  max-width: min(42%, 200px);
   flex-shrink: 0;
 }
 
@@ -1927,7 +1927,7 @@ html.light .bw-rpg-level-pill {
   gap: 5px;
   max-width: calc(100% - 20px);
   padding: 4px 9px;
-  border-radius: 999px;
+  border-radius: 10px;
   background: var(--bw-overlay-bg);
   color: var(--bw-overlay-fg);
   border: 1px solid var(--bw-warn-border);
@@ -1972,14 +1972,15 @@ html.light .bw-rpg-level-pill {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  max-width: 280px;
-  padding: 5px 8px;
+  width: max-content;
+  max-width: min(252px, calc(100vw - 16px));
+  padding: 3px 6px;
   border-radius: 7px;
   background: var(--bw-popover);
   color: var(--bw-popover-fg);
   border: 1px solid var(--bw-border);
   box-shadow: var(--bw-shadow-floating);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 500;
   line-height: 1.35;
   pointer-events: none;
@@ -1988,7 +1989,7 @@ html.light .bw-rpg-level-pill {
 
 .bw-tooltip-text {
   min-width: 0;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .bw-tooltip-kbd {
@@ -2768,4 +2769,63 @@ html.light .bw-rpg-level-pill {
   box-sizing:border-box; width:100%; border:1px solid var(--bw-border); border-radius:6px;
   background:var(--bw-surface); color:inherit; white-space:pre-wrap; font:inherit; font-size:13px;
   padding:8px; margin:0 0 10px; resize:vertical;
+}
+
+/* Break even continuous Latin names without losing the identifying suffix. */
+.bw-bot-pill,
+.bw-detail-name,
+.bw-meta-dir,
+.bw-roam-hud-target,
+.bw-report-bot-name,
+.bw-office-dialog,
+.bw-stage-overlay-note,
+.bw-stage-toast,
+.bw-picker-name {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.bw-name-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: auto;
+  max-height: none;
+  line-height: 1.3;
+  padding-block: 4px;
+}
+
+.bw-name-picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.bw-name-picker:focus-within {
+  outline: 2px solid var(--bw-accent);
+  outline-offset: 1px;
+}
+
+@supports (appearance: base-select) {
+  .bw-name-picker select,
+  .bw-name-picker select::picker(select) {
+    appearance: base-select;
+  }
+
+  .bw-name-picker select::picker(select) {
+    max-width: min(360px, calc(100vw - 16px));
+    background: var(--bw-popover);
+    color: var(--bw-popover-fg);
+  }
+
+  .bw-name-picker option {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }

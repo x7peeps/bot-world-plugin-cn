@@ -1,3 +1,4 @@
+import { bikeCrank, bikeGrips, bikeSaddle, cadence, pedalAt } from './fitness-motion.ts';
 import type { OfficeInteractions, OfficePoint } from './assets-catalog.ts';
 import type { OfficeBreakVisual } from './office-breaks.ts';
 import { petalFacilityLabel, PETAL_FACILITIES, type PetalFacility, type PetalSocial } from './petal-recreation.ts';
@@ -21,7 +22,7 @@ function box(c:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,r:nu
 }
 
 function spinBike(c:CanvasRenderingContext2D,[x,y]:OfficePoint,t:number,active:boolean,night:boolean) {
-  const A=active?t*7.7:0;
+  const A=active?t*cadence:0;
   c.save();c.translate(x,y);
   oval(c,0,15,30,7,'#251b14a0');
   line(c,[[-26,12],[-16,7],[25,12]],'#1d2929',4);
@@ -36,12 +37,16 @@ function spinBike(c:CanvasRenderingContext2D,[x,y]:OfficePoint,t:number,active:b
   line(c,[[-18,8],[-8,-17],[15,-1],[-18,8]],'#263634',5);
   line(c,[[-18,7],[-8,-17],[15,-1],[-18,7]],'#8f9d82',2.1);
   line(c,[[-8,-17],[-13,-30],[-23,-30]],'#35413b',4);
-  box(c,-26,-35,21,6,2.5,'#5a3d2b');
+  box(c,bikeSaddle[0]-11,bikeSaddle[1],21,6,2.5,'#5a3d2b');
   line(c,[[16,-4],[23,-26],[29,-34],[22,-38]],'#263936',4);
   line(c,[[21,-21],[25,-31],[29,-34],[22,-38]],'#94aa91',1.6);
   box(c,14,-38,12,6,2,active?'#ecca83':'#536752');
-  const [px,py]=[-3+Math.sin(A)*7,2+Math.cos(A)*6];
-  line(c,[[-3,2],[px,py],[px+6,py]],'#d4a665',2);
+  line(c,bikeGrips,'#1e343d',4);
+  for(const side of [0,1]){
+    const pedal=pedalAt(active?t:0,side);
+    line(c,[bikeCrank,pedal],'#d4a665',2.5);
+    line(c,[[pedal[0]-5,pedal[1]],[pedal[0]+5,pedal[1]]],'#172733',3);
+  }
   c.restore();
 }
 
@@ -77,7 +82,7 @@ export function paintPetalFacilities(
   night:boolean,reduced:boolean,
 ):void {
   const at=(k:PetalFacility)=>active.filter(a=>a.kind===k&&a.phase==='action');
-  const cycles=at('cycle'), games=at('arcade');
+  const cycles=at('cycle').filter(a=>!a.manual||(a.cargoProgress??0)>=1), games=at('arcade');
   spinBike(c,geometry.spots.cycle.prop,reduced?0:cycles[0]?.time??0,cycles.length>0,night);
   arcade(c,geometry.spots.arcade.prop,reduced?0:games[0]?.time??0,games.length,night);
 }
@@ -85,14 +90,14 @@ export function paintPetalFacilities(
 export function paintPetalFacilityHints(c:CanvasRenderingContext2D,g:OfficeInteractions,
   locale:UiLocale,occupied?:string|readonly string[],pending?:PetalFacility):void {
   c.save();
-  c.font='600 10px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';
+  c.font='600 9.5px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';
   const positions:Record<PetalFacility,OfficePoint>={
-    tea:[985,377],books:[740,280],sofa:[1119,643],stretch:[1092,225],cycle:[1196,200],arcade:[1186,529],
+    tea:[985,377],books:[740,280],sofa:[1119,643],yoga:[1000,302],stretch:[1098,302],dumbbell:[1199,116],cycle:[1196,311],arcade:[1186,529],
   };
   for(const k of PETAL_FACILITIES) {
-    const [x,y]=positions[k],label=petalFacilityLabel(k,locale), w=c.measureText(label).width+19;
+    const [x,y]=positions[k],label=petalFacilityLabel(k,locale), w=c.measureText(label).width+10;
     const state=k===pending?'#dfb377':(typeof occupied==='string'?k===occupied:occupied?.includes(k))&&k!=='arcade'?'#a99176':'#f1d7ac';
-    box(c,x-w/2,y-8,w,16,5,'#282224e6');
+    box(c,x-w/2,y-7,w,14,5,'#282224e6');
     c.fillStyle=state;c.fillText(label,x,y+.2);
   }
   c.restore();
@@ -121,16 +126,6 @@ export function paintPetalFacilityAction(c:CanvasRenderingContext2D,a:OfficeBrea
     c.save();c.translate(x+9,y-40);c.rotate(-.17);
     box(c,-11,-8,22,16,5,'#e3b37c');box(c,-8,-5,16,10,3,'#a8624d');
     line(c,[[-6,-3],[6,3]],'#ebba8b',.7);c.restore();
-  } else if(a.kind==='cycle'&&layer==='above') {
-    const focus=smooth(p/.14)*smooth((1-p)/.13);
-    for(const side of [-1,1]){
-      const pedal=t*7.7+side*Math.PI/2;
-      const [px,py]=[x+side*5+Math.cos(pedal)*6,y-18+Math.sin(pedal)*6];
-      c.globalAlpha=focus;
-      line(c,[[x+side*5,y-28],[px-1,py-5],[px,py]],'#b3a388',2.6);
-      line(c,[[px-3,py],[px+4,py]],'#493c3e',2);
-    }
-    c.globalAlpha=1;
   } else if(a.kind==='arcade'&&layer==='above') {
     const pulse=.7+.3*Math.sin(t*10);
     const tx=x+(x<g.spots.arcade.prop[0]?12:-12);

@@ -7,6 +7,7 @@ import type { SoundscapeEngine, StudioFacilityCue } from './soundscape.ts';
 const CUE: Readonly<Record<PetalFacility, StudioFacilityCue>> = {
   tea: 'studio_coffee', sofa: 'studio_sofa', cycle: 'studio_cycle',
   arcade: 'studio_arcade', books: 'studio_page', stretch: 'studio_stretch',
+  yoga: 'studio_stretch', dumbbell: 'studio_stretch',
 };
 
 export const STUDIO_SOUND_RADIUS = 160;

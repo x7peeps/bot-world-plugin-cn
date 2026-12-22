@@ -64,15 +64,19 @@ export function canUseStudioScreens(themeId: ThemeId, connected: boolean, presen
 export class StudioScreens {
   private enabled = false;
   private bots = new Map<string,WorkingDisplay>();
+  private reserved = new Set<string>();
   private workers = new Map<string,WorkingDisplay>();
 
   sync(snapshot: WorldSnapshot, enabled: boolean): void {
     this.bots.clear();
     this.workers.clear();
+    this.reserved.clear();
     this.enabled = enabled;
     if (!enabled) return;
     for (const bot of Object.values(snapshot.bots)) {
-      if (bot.status.kind !== 'Working') continue;
+      const state = monitorStateForBot(bot);
+      if (state === 'off' || state === 'needsOwner' || state === 'error') this.reserved.add(bot.id);
+      if (state !== 'working' || bot.status.kind !== 'Working') continue;
       const film = classifyStudioWork(bot.status.tool ?? bot.currentTool,null,bot.specialty);
       this.bots.set(bot.id,{film,offset:offsetFor(bot.id)});
     }
@@ -92,7 +96,7 @@ export class StudioScreens {
     // At most one participant per real parent screen. Stable priority: the pet then the first seated assistant by ID.
     const seated = assistants.filter(a => a.phase==='working').sort((a,b)=>a.id.localeCompare(b.id));
     for (const a of seated) {
-      if (active.has(a.parentBotId) || !layout.botDesks.get(a.parentBotId)?.screen) continue;
+      if (this.reserved.has(a.parentBotId) || active.has(a.parentBotId) || !layout.botDesks.get(a.parentBotId)?.screen) continue;
       const w = this.workers.get(a.id);
       if (!w) continue;
       active.set(a.parentBotId,w);
@@ -107,7 +111,7 @@ export class StudioScreens {
       results.push({seat:null,screen:layout.officeInteractions.bossScreen,film:'dashboard',
         frame:reduced ? 4 : (Math.floor(tick/2)+2)%STUDIO_SCREEN_FRAMES,opacity:.92});
     }
-    if (activity?.phase==='action' && !active.has(activity.botId) && (activity.kind==='slack' || activity.kind==='nap')) {
+    if (activity?.phase==='action' && !this.reserved.has(activity.botId) && !active.has(activity.botId) && (activity.kind==='slack' || activity.kind==='nap')) {
       const screen=layout.botDesks.get(activity.botId)?.screen;
       if (screen && screen.every((v,i)=>v===activity.screen?.[i])) {
         const p=activity.progress, t=activity.time;
@@ -143,22 +147,19 @@ export function paintStudioScreens(ctx: CanvasRenderingContext2D, atlas: CanvasI
   ctx.restore();
 }
 
-// ---------------------------------------------------------------------------
-// 1.3.0 Petal monitor states: working / idle / needsOwner / error.
-// The working film remains the pre-baked atlas above. Idle and NeedsOwner are
-// deterministic, text-free standby overlays painted on the same glass rects.
-// ---------------------------------------------------------------------------
-
-export type WorkMonitorState = 'working' | 'idle' | 'needsOwner' | 'error';
+// Unassigned glass and paused seats are unpowered. An idle bot still owns a
+// lit desktop even when away from its desk. A seated assistant can borrow it.
+export type WorkMonitorState = 'off' | 'working' | 'idle' | 'needsOwner' | 'error';
 
 export interface PetalMonitorState {
-  seat: string;
+  seat: string | null;
   screen: OfficeScreen;
   state: WorkMonitorState;
   frame: number;
 }
 
 export function monitorStateForStatus(kind: string | null | undefined): WorkMonitorState {
+  if (kind === 'Paused' || kind == null) return 'off';
   if (kind === 'Working') return 'working';
   if (kind === 'Error') return 'error';
   if (kind === 'NeedsOwner') return 'needsOwner';
@@ -171,32 +172,31 @@ export function monitorStateForBot(
   return monitorStateForStatus(bot?.status?.kind);
 }
 
-/**
- * One deterministic state per bot workstation in the Petal map. Only bot desk
- * screens are returned; no task title, tool name, path or prompt is read.
- */
+// Resolve every physical screen once, including desks left behind after a move.
 export function petalMonitorStates(
   layout: StageLayout,
   snapshot: WorldSnapshot,
   clockMs: number,
   reduced: boolean,
+  playback: readonly StudioScreenPlayback[] = [],
 ): PetalMonitorState[] {
   if (!layout.officeInteractions) return [];
   const tick = Math.floor(Math.max(0, Number.isFinite(clockMs) ? clockMs : 0) / STUDIO_SCREEN_TICK_MS);
-  const results: PetalMonitorState[] = [];
+  const seats = new Map<OfficeScreen, string>();
   for (const [seat, desk] of layout.botDesks) {
-    if (!desk.screen) continue;
-    const bot = snapshot.bots[seat];
-    if (!bot) continue;
-    const state = monitorStateForBot(bot);
-    results.push({
-      seat,
-      screen: desk.screen,
-      state,
-      frame: reduced ? 0 : (tick + offsetFor(seat)) % STUDIO_SCREEN_FRAMES,
-    });
+    if (desk.screen) seats.set(desk.screen, seat);
   }
-  return results;
+  return layout.officeInteractions.screens.map(screen => {
+    const seat = seats.get(screen) ?? null;
+    let state: WorkMonitorState = seat && snapshot.runtime.connected ? monitorStateForBot(snapshot.bots[seat]) : 'off';
+    if (state === 'idle' && playback.some(p => p.seat === seat && p.film !== 'game' && p.film !== 'lock')) {
+      state = 'working';
+    }
+    return {
+      seat, screen, state,
+      frame: reduced || !seat || state === 'off' ? 0 : (tick + offsetFor(seat)) % STUDIO_SCREEN_FRAMES,
+    };
+  });
 }
 
 function paintWorkingFallback(
@@ -225,45 +225,71 @@ function paintWorkingFallback(
   }
 }
 
-function paintIdleMonitor(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  frame: number,
-): void {
-  ctx.fillStyle = 'rgba(8, 15, 28, 0.62)';
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = 'rgba(148, 163, 184, 0.28)';
-  ctx.fillRect(x + w * 0.1, y + h * 0.62, w * 0.8, Math.max(1, h * 0.07));
-  ctx.fillStyle = frame % 6 < 3 ? 'rgba(148, 163, 184, 0.55)' : 'rgba(148, 163, 184, 0.26)';
-  const led = Math.max(1.5, Math.min(w, h) * 0.09);
-  ctx.fillRect(x + w - led * 3, y + h - led * 2.6, led, led);
-}
-
-function paintNeedsOwnerMonitor(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  frame: number,
-): void {
-  const pulse = frame % 4 < 2 ? 0.42 : 0.26;
-  ctx.fillStyle = `rgba(120, 53, 15, ${pulse})`;
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = frame % 4 < 2 ? '#fde68a' : '#f59e0b';
-  ctx.lineWidth = Math.max(1, Math.min(w, h) * 0.08);
-  ctx.strokeRect(x + ctx.lineWidth * 0.5, y + ctx.lineWidth * 0.5, w - ctx.lineWidth, h - ctx.lineWidth);
-  // Geometric exclamation mark: bright bar + dot, no text strings.
-  const cx = x + w * 0.5;
-  ctx.fillStyle = '#fff7d6';
-  const barW = Math.max(1.5, w * 0.09);
-  const barH = h * 0.42;
-  ctx.fillRect(cx - barW * 0.5, y + h * 0.2, barW, barH);
-  const dot = Math.max(1.5, barW);
-  ctx.fillRect(cx - dot * 0.5, y + h * 0.72, dot, dot);
+// The authored screens are about 41 x 18 design pixels. Use a fixed grid so
+// even the smallest windows scale with their own glass and never leak text.
+function paintPanel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number,
+  state: WorkMonitorState, frame: number): void {
+  function box(ink: string, left: number, top: number, width: number, height: number) {
+    ctx.fillStyle = ink;
+    ctx.fillRect(x + w * left/40, y + h * top/18, w * width/40, h * height/18);
+  }
+  if (state === 'off') {
+    box('#020306', 0,0,40,18);
+    return;
+  }
+  if (state === 'working') {
+    // Brighten the film without replacing the work-specific icon. Moving
+    // segments and a steady green power light also survive a missing atlas.
+    box('rgba(81,255,202,0.18)', 0,0,40,18);
+    box('#0a6554', 0,16,40,2);
+    box('#89ffbc', 1 + 2*frame,16,10,2);
+    box('#d6fff2', 36,15,3,3);
+    return;
+  }
+  if (state === 'idle') {
+    // Blue desktop, shortcuts, pale stepped clouds and a quiet dock.
+    box('#4788ca', 0,0,40,18);
+    box('#76c8ee', 0,8,40,7);
+    box('#afe8fc', 0,12,40,3);
+    box('#eaffff', 21,5,11,2);
+    box('#eaffff', 24,3,5,2);
+    box('#bceeff', 13,9,7,2);
+    box('#fff1ae', 2,2,4,3);
+    box('#eaffff', 2,7,4,3);
+    box('#20467f', 0,15,40,3);
+    for (let i=0; i<4; i++) box('#acdfff', 12+i*4,16,2,1);
+    box(frame < 6 ? '#f0ffff' : '#63e8ff', 36,15,3,3);
+    return;
+  }
+  // Two different system dialogs. A warning triangle + waiting progress
+  // versus a broken red window with a cross, diagnostic bars and scan tears.
+  const fatal = state === 'error';
+  const bright = fatal ? '#ffedf2' : '#fff4bc';
+  const accent = fatal ? '#ff4561' : '#ffc138';
+  const ink = fatal ? '#570d2c' : '#613407';
+  box(fatal ? '#b51136' : '#c16a0a', 0,0,40,18);
+  box(ink, 4,2,33,15);
+  box(accent, 3,1,33,3);
+  box(bright, 32,2,2,1);
+  if (fatal) {
+    for (let i=0; i<7; i++) {
+      box(bright, 7+i,6+i,2,2);
+      box(bright, 13-i,6+i,2,2);
+    }
+    box(bright, 18,6,13,2);
+    for (const left of [18,21,25,27,31]) box(accent, left,10,1,3);
+    box('#ff8293', 0,4 + frame%5,6,1);
+    box('#ff8293', 29,14 - frame%4,11,1);
+    box('#ff4561', 1,15,13,2);
+  } else {
+    for (let i=0; i<5; i++) box(accent, 10-i,5+i*2,2+i*2,2);
+    box(ink, 10,8,2,3);
+    box(ink, 10,12,2,2);
+    box(bright, 18,6,14,2);
+    box('#ac6d18', 18,10,15,3);
+    box(accent, 18,10,8,3);
+    box(frame%6 < 3 ? bright : '#dc8d19', 26,10,2,3);
+  }
 }
 
 export interface PaintPetalMonitorOptions {
@@ -271,11 +297,6 @@ export interface PaintPetalMonitorOptions {
   workingFilmsPainted?: boolean;
 }
 
-/**
- * Paint idle / needs-owner overlays (and a working fallback when the film
- * atlas is unavailable). Callers that already draw the atlas pass
- * `workingFilmsPainted: true` so working glass keeps the pre-baked animation.
- */
 export function paintPetalMonitors(
   ctx: CanvasRenderingContext2D,
   monitors: readonly PetalMonitorState[],
@@ -288,7 +309,6 @@ export function paintPetalMonitors(
   if (!monitors.length || view.scale <= 0) return;
   ctx.save();
   for (const monitor of monitors) {
-    if (monitor.state === 'working' && options?.workingFilmsPainted) continue;
     const [dx, dy, dw, dh] = monitor.screen;
     const x = view.originX + dx * view.scale;
     const y = view.originY + dy * view.scale;
@@ -296,27 +316,14 @@ export function paintPetalMonitors(
     const h = dh * view.scale;
     if (x >= width || y >= height || x + w <= 0 || y + h <= 0 || w < 3 || h < 2) continue;
     ctx.save();
-    if (filter && !filter.has(monitor.seat)) ctx.globalAlpha *= 0.24;
+    if (filter && monitor.state !== 'off' && monitor.seat !== null && !filter.has(monitor.seat)) ctx.globalAlpha *= 0.24;
     ctx.beginPath();
     ctx.rect(x, y, w, h);
     ctx.clip();
-    if (monitor.state === 'working') {
+    if (monitor.state === 'working' && !options?.workingFilmsPainted) {
       paintWorkingFallback(ctx, x, y, w, h, monitor.frame);
-    } else if (monitor.state === 'error') {
-      // Five-pixel cross reads differently from the amber exclamation even in grayscale.
-      ctx.fillStyle = monitor.frame < 6 ? '#811e38' : '#671e32';
-      ctx.fillRect(x,y,w,h);
-      ctx.fillStyle = '#ffe1dc';
-      const unit = Math.min(w,h)/7;
-      for (let i=-2; i<=2; i++) {
-        ctx.fillRect(x+w/2+(i-.5)*unit,y+h/2+(i-.5)*unit,unit,unit);
-        if (i) ctx.fillRect(x+w/2+(i-.5)*unit,y+h/2+(-i-.5)*unit,unit,unit);
-      }
-    } else if (monitor.state === 'needsOwner') {
-      paintNeedsOwnerMonitor(ctx, x, y, w, h, monitor.frame);
-    } else {
-      paintIdleMonitor(ctx, x, y, w, h, monitor.frame);
     }
+    paintPanel(ctx, x, y, w, h, monitor.state, monitor.frame);
     ctx.restore();
   }
   ctx.restore();

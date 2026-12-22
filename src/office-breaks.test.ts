@@ -25,7 +25,7 @@ function fixture(count = 1) {
 }
 
 function waitFor(motion: MotionDirector, snap: WorldSnapshot, kind: OfficeBreakKind) {
-  for (let frame = 0; frame < 800; ++frame) {
+  for (let frame = 0; frame < 1100; ++frame) {
     motion.step(.25, snap, theme, undefined, true);
     const a = motion.officeBreak;
     if (a?.kind === kind && a.phase === 'action' && a.progress > .42) return a;
@@ -117,12 +117,12 @@ test('a dragged desk has no physical monitor; desk easter eggs cannot mis-paint 
   const { snap, motion } = fixture();
   const moved = { b0: { x: 327, y: 320 } };
   const visited = new Set<OfficeBreakKind>();
-  for (let i = 0; i < 760; i++) {
+  for (let i = 0; i < 1100; i++) {
     motion.step(.25, snap, theme, moved, true);
     if (motion.officeBreak) visited.add(motion.officeBreak.kind);
   }
   assert.equal(motion.layout.botDesks.get('b0')?.screen, undefined);
-  assert.deepEqual([...visited], ['tea','sofa','stretch','books','cycle','arcade']);
+  assert.deepEqual([...visited], ['tea','sofa','stretch','books','cycle','arcade','dumbbell','yoga']);
 });
 
 test('physical actor effects include left-right stretches, settling into a sofa and doze-to-wake', () => {
@@ -134,7 +134,7 @@ test('physical actor effects include left-right stretches, settling into a sofa 
   assert.ok(officeBreakActorMotion(sofa).rise > 20 && officeBreakActorMotion(sofa).turn < -.5);
   assert.ok(officeBreakActorMotion(nap).squash < .85);
   assert.ok(officeBreakActorMotion(wake).rise > 4);
-  const energies = Array.from({ length: 5 }, (_, i) =>
+  const energies = Array.from({ length: 10 }, (_, i) =>
     officeBreakActorMotion({ ...stretch, progress: .5, time: i * .5 }).slide);
   assert.ok(energies.some((x) => x > 5) && energies.some((x) => x < -5));
 });

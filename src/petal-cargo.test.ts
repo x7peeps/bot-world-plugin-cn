@@ -28,7 +28,7 @@ describe('Carrying desk items',()=>{
       assert.notEqual(labels.at(-1),cargoText(cargo,'en'));
       assert.equal(saves,0);
     }
-    assert.equal(new Set(labels).size,6);
+    assert.equal(new Set(labels).size,PETAL_FACILITIES.length);
     paintPetalCargo(c,{kind:'folder',mood:'lift',time:0,placed:0},false,'zh-CN');
     assert.equal(labels.at(-1),'出发啦！');
   });

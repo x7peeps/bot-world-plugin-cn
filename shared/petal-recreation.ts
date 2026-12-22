@@ -1,19 +1,20 @@
 import type { OfficeInteractions, OfficePoint, OfficeScreen, OfficeZoneInteraction } from './assets-catalog.ts';
 import type { UiLocale } from '../src/types.ts';
 
-export const PETAL_FACILITIES = ['tea','books','sofa','stretch','cycle','arcade'] as const;
+export const PETAL_FACILITIES = ['tea','books','sofa','stretch','cycle','arcade','dumbbell','yoga'] as const;
 export type PetalFacility = OfficeZoneInteraction;
 export const PETAL_OWNER_TIME: Record<PetalFacility,number> = {
-  tea:6.3, books:7.0, sofa:7.6, stretch:6.7, cycle:8.2, arcade:10.2,
+  tea:6.3, books:7.0, sofa:7.6, stretch:6.7, yoga:6.7, dumbbell:7.5, cycle:8.2, arcade:10.2,
 };
 export const PETAL_FACILITY_HITS: Record<PetalFacility,OfficeScreen> = {
   tea:[936,367,260,104], books:[664,253,170,129], sofa:[1048,635,137,74],
-  stretch:[1040,195,109,123], cycle:[1157,190,72,91], arcade:[1150,517,69,76],
+  yoga:[955,198,89,115], stretch:[1052,198,93,115], dumbbell:[1110,124,128,67],
+  cycle:[1153,198,84,111], arcade:[1150,517,69,76],
 };
 const labels:Record<UiLocale,Readonly<Record<PetalFacility,string>>> = {
-  'zh-CN':{tea:'咖啡机',books:'书架',sofa:'沙发',stretch:'瑜伽垫',cycle:'动感单车',arcade:'双人游戏机'},
-  en:{tea:'Coffee bar',books:'Bookshelf',sofa:'Sofa',stretch:'Yoga mat',cycle:'Spin bike',arcade:'Two-player arcade'},
-  ko:{tea:'커피 머신',books:'책장',sofa:'소파',stretch:'요가 매트',cycle:'실내 자전거',arcade:'2인용 게임기'},
+  'zh-CN':{tea:'咖啡机',books:'书架',sofa:'沙发',stretch:'瑜伽垫（右）',yoga:'瑜伽垫（左）',dumbbell:'哑铃架',cycle:'动感单车',arcade:'双人游戏机'},
+  en:{tea:'Coffee bar',books:'Bookshelf',sofa:'Sofa',stretch:'Yoga mat (right)',yoga:'Yoga mat (left)',dumbbell:'Dumbbell rack',cycle:'Spin bike',arcade:'Two-player arcade'},
+  ko:{tea:'커피 머신',books:'책장',sofa:'소파',stretch:'요가 매트 (오른쪽)',yoga:'요가 매트 (왼쪽)',dumbbell:'덤벨 랙',cycle:'실내 자전거',arcade:'2인용 게임기'},
 };
 
 export function petalFacilityLabel(k:PetalFacility, locale:UiLocale):string {return labels[locale][k];}

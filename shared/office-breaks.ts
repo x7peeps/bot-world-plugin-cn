@@ -3,13 +3,15 @@ import { officeInteractionRoute, petalWalkRoute } from './map-navigation.ts';
 import type { BotState, WorldSnapshot } from '../src/types.ts';
 import type { PetalFacility } from './petal-recreation.ts';
 
-export const OFFICE_BREAKS = ['tea', 'sofa', 'stretch', 'slack', 'nap', 'books', 'cycle', 'arcade'] as const;
+export const OFFICE_BREAKS = ['tea', 'sofa', 'stretch', 'slack', 'nap', 'books', 'cycle', 'arcade', 'dumbbell', 'yoga'] as const;
 export type OfficeBreakKind = typeof OFFICE_BREAKS[number];
 export type OfficeBreakPhase = 'outbound' | 'action' | 'inbound';
 export const OFFICE_BREAK_DURATION: Readonly<Record<OfficeBreakKind, number>> = {
   tea: 15,
   sofa: 22,
   stretch: 13,
+  dumbbell: 14,
+  yoga: 13,
   slack: 5.2,
   nap: 5.8,
   books: 19,

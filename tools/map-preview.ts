@@ -43,6 +43,12 @@ const wantedWeather=(['auto','clear','rain','snow','starlight'].includes(weather
 const specialties = ['代码开发','视频剪辑','音乐音频','系统运维','情报研究','视觉设计','工作协调'];
 const labels = ['搭档', '守望', '桔梗', '云朵', '松子', '工具箱', '纸飞机', '小巡', '书签', '团子', '小桥', '核桃', '晴雨', '芽芽', '小芽', '风铃', '小鹿', '山雀', '元气', '茶茶', '溢出一', '溢出二', '溢出三', '溢出四', '溢出五', '溢出六'];
 if(showcase){labels[0]='小助理';labels[1]='安全员';}
+if (showcase === 'names') {
+  labels[0] = '日常协作与任务调度小助理';
+  labels[1] = 'SecurityReviewAssistant';
+  labels[5] = '跨平台界面设计与开发工程师';
+  labels[7] = 'Product Quality Assurance';
+}
 const looks = ['ddochi','security','iac','cloud_ops','cost','internal_tools','personal_assist','cve','doc_review','bot_world'] as const;
 const botAppearances: Record<string, (typeof looks)[number]> = {};
 const workTools=['apply_patch','web_search','draft','ffmpeg','figma','deploy','dispatch'];
@@ -54,7 +60,10 @@ for (let i = 0; i < count; i++) {
     status: { kind: 'Idle' }, currentTaskTitle: null, currentTool: null,
     lastActivityAt: Date.now(), homeChatId: '', needsYouCount: 0, activeWorkerCount: 0,
   } as BotState;
-  if (showcase && i===2) {
+  if (showcase === 'monitors' && i===0) {
+    snapshot.bots[id].paused = true;
+    snapshot.bots[id].status = {kind:'Paused'};
+  } else if (showcase && i===2) {
     snapshot.bots[id].status={kind:'NeedsOwner', count:1, prompt:'PRIVATE_FIXTURE_PROMPT',optionsCount:0};
     snapshot.bots[id].needsYouCount=1;
   } else if (showcase && i===3) {
@@ -280,6 +289,39 @@ async function cueShowcase(kind:string) {
   const {OfficeLife}=await import('../shared/office-life.ts');
   const life=input.officeLife=new OfficeLife();
   if(kind==='mixed'||kind==='drag')return;
+  if (kind === 'monitors') return;
+  if (kind === 'names') {
+    for (const [index, normalText] of [[0, '大家早，准备好了吗？'], [7, '已完成检查！']] as const) {
+      const desk = motion.layout.botDesks.get('qa-'+index)!;
+      motion.bubbles.push({
+        id:index+1, anchorActorKey:'bot:qa-'+index, fallbackPos:[desk.x,desk.y],
+        normalText, redactedText:'', kind:'Normal', ttl:15, maxTtl:15,
+      });
+    }
+    return;
+  }
+  if (kind === 'fitness') {
+    motion.syncOfficeBreak(snapshot,true);
+    const stations = ['cycle','stretch','yoga','dumbbell'] as const;
+    for (const [i,station] of stations.entries()) {
+      if (!motion.dropOfficeBot(snapshot,'qa-'+(i+4),station)) throw Error('Drop failed: '+station);
+    }
+    // Advance through the actual set-down and action phases. Freeze between shots
+    // so browser/asset loading time has no influence on the sampled limb poses.
+    const step = motion.step.bind(motion);
+    const advance = (ticks: number) => {
+      for (let i=0; i<ticks; i++) step(.025,snapshot,theme,undefined,true);
+      for (const station of stations) {
+        const visit = motion.officeVisits.find(v=>v.kind===station);
+        if (!visit?.manual || visit.phase!=='action' || visit.cargoProgress!==1 || visit.time<1)
+          throw Error('Incomplete exercise: '+station);
+      }
+    };
+    advance(78);
+    motion.step = () => {};
+    Object.assign(window,{qaNextExercise:()=>{advance(38);renderer.update(input);}});
+    return;
+  }
   if(kind==='breaks'){
     for(let i=0;i<4200;i++){
       motion.step(.04,snapshot,theme,undefined,true);
@@ -344,7 +386,7 @@ async function capture() {
       if (clicked === `qa-${labels.indexOf(label.name)}`) avatarNameHits.push(label.name);
     }
   }
-  const proof = { ...(showcase?{showcase,visits:motion.officeVisits.map(v=>v.kind)}:{}), idleCoffeeBadges, overlapPairs, renderedBoxes: renderedBoxes.length, count, themeId, visited, drawn: { ...drawn },
+  const proof = { ...(showcase==='names'?{names:labels.slice(0,count)}:{}), ...(showcase?{showcase,visits:motion.officeVisits.map(v=>v.kind)}:{}), idleCoffeeBadges, overlapPairs, renderedBoxes: renderedBoxes.length, count, themeId, visited, drawn: { ...drawn },
     hitCount: hits.length, clicked, backgroundDecoded: true, ...(labelProbe ? {
       paintedNames: [...paintedNames], avatarNameHits, darkPlates,
     } : {}), ...(screensEnabled ? {displayTiles:[...displayTiles],visibleStrings:[...visibleStrings]} : {}),

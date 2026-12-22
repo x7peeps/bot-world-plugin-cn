@@ -1,3 +1,4 @@
+import {botNamePicker} from './dom.ts';
 import type {BotWorldStatePayload,UiLocale,WorldSnapshot} from '../src/types.ts';
 import type {MotionDirector} from './motion.ts';
 import {OfficeLife,matchesHost} from './office-life.ts';
@@ -201,7 +202,7 @@ export class OfficeMenu {
      if(brief)picker.add(new Option(prompt,''));
      for(const p of people)picker.add(new Option(p.text,p.id));
      picker.value=people.some(p=>p.id===this.selected)?this.selected:preferred||picker.options[0]?.value||'';
-     const field=node('label',prompt);field.className='bw-office-field';field.append(picker);
+     const field=node('label',prompt);field.className='bw-office-field';field.append(botNamePicker(picker).root);
      controls.append(field,node('p',brief?s.author:s.sources));
      if(!people.length){note.textContent=s.noContacts;return;}
    }else{

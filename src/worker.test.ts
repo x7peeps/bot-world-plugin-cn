@@ -1,3 +1,6 @@
+import { applyBotList } from './normalize.ts';
+import { formatEventSummaries } from './events.ts';
+import { compactKeyframeSnapshot } from './timeline.ts';
 import { DESK_KEEPSAKE_STORAGE_KEY } from './desk-keepsakes.ts';
 import { assert, describe, mockHost, mountWorker, test } from 'orca/testing';
 import type { OrcaClient } from './orca-cli.ts';
@@ -122,6 +125,21 @@ function createMockClient(): { client: OrcaClient; setWorkingTitle: (t: string) 
 }
 
 describe('BotWorld worker lifecycle & panel requests', () => {
+  test('keeps full scrubbed bot names in live snapshots, replay and join events', () => {
+    const snap = createEmptySnapshot();
+    const prefix = '国际化工作台👩🏽‍💻'.repeat(17);
+    const name = prefix + ' alice@example.com 审查员';
+    const clean = prefix + ' [REDACTED_PII] 审查员';
+    applyBotList(snap, { ok: true, result: { bots: [{ id: 'review', name }] } });
+    const ui = main.prepareSnapshotForUi(snap, false, 'zh-CN');
+    assert.equal(ui.bots.review.name, clean);
+    assert.equal(compactKeyframeSnapshot(ui).bots.review.name, clean);
+    const [joined] = formatEventSummaries(
+      { kind: 'BotJoined', botId: 'review', botName: name, specialty: '' }, 1, 'zh-CN'
+    );
+    assert.ok(joined.includes(clean));
+  });
+
   test('activates via mountWorker, validates inputs, updates storage & statusBar, and scrubs secrets', async () => {
     const host = mockHost({
       settings: { defaultTheme: 'startup_office', redactMode: false, pollIntervalSec: 5 },

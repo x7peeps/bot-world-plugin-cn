@@ -6,7 +6,7 @@ import {
   type WorldSnapshot,
   isSafeKey,
 } from '../src/types.ts';
-import { clearChildren, copyTextToClipboard, el } from './dom.ts';
+import { botNamePicker, clearChildren, copyTextToClipboard, el } from './dom.ts';
 import { getBotRedactedAlias, orderedSnapshotBotIds } from './filter.ts';
 import { tStrings } from './i18n.ts';
 import { clearTooltip, setTooltip } from './tooltip.ts';
@@ -256,6 +256,7 @@ export type QuickSendBarState = {
 
 export class QuickSendBar {
   readonly root: HTMLElement;
+  private readonly targetCaption: HTMLSpanElement;
   private readonly targetSelect: HTMLSelectElement;
   readonly input: HTMLInputElement;
   private readonly sendBtn: HTMLButtonElement;
@@ -321,10 +322,12 @@ export class QuickSendBar {
 
     this.chipsWrap = el('div', { className: 'bw-quicksend-chips' }) as HTMLDivElement;
 
+    const picker = botNamePicker(this.targetSelect, 'bw-target-picker');
+    this.targetCaption = picker.caption;
     const mainRow = el(
       'div',
       { className: 'bw-quicksend-row' },
-      this.targetSelect,
+      picker.root,
       this.input,
       this.sendBtn,
       this.readOnlyBadge
@@ -389,6 +392,8 @@ export class QuickSendBar {
     if (desiredTarget && this.targetSelect.value !== desiredTarget) {
       this.targetSelect.value = desiredTarget;
     }
+    const caption = optPairs.find(o => o.id === desiredTarget)?.label ?? '';
+    if (this.targetCaption.textContent !== caption) this.targetCaption.textContent = caption;
     this.lastTargetBotId = desiredTarget || null;
 
     if (this.lastLocale !== state.locale) {

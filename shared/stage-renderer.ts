@@ -1,10 +1,13 @@
+import { speechFont, speechLayout, placeSpeechBubble } from './speech-layout.ts';
+import { ActorNameMetrics } from './actor-labels.ts';
 import type {OfficeLife} from './office-life.ts';
-import {OWNER_DESK_FOOT,paintOwnerDesk,paintPartyActivity} from './owner-scene.ts';
+import {OWNER_DESK_FOOT,OWNER_DESK_LABEL,paintOwnerFurniture,paintOwnerDesk,paintPartyActivity} from './owner-scene.ts';
 import { clipPetalFurniture } from './petal-depth.ts';
 import { paintPetalCargo, petalCargoKind, type PetalCargo } from './petal-cargo.ts';
 import { petalFacilityDrop, resolvePetalDrop,type DeskPlacement } from './petal-seats.ts';
 import { petalFacilityAt, type PetalFacility } from './petal-recreation.ts';
 import {paintPetalFacilities,paintPetalFacilityAction,paintPetalFacilityHints,paintPetalSocial} from './petal-recreation-paint.ts';
+import { fitnessPose, paintFitness } from './fitness-motion.ts';
 import type { OfficeBreakVisual } from './office-breaks.ts';
 import { paintPetalScreenSpill, PETAL_GLASS_PATH, PETAL_WEATHER_MS, PetalWindowWeather,
   petalBackground, petalLocalWarmth, petalScreenSpillStrength, showsPetalWindows } from './petal-atmosphere.ts';
@@ -126,93 +129,6 @@ function rectOverlapArea(a: Rect, b: Rect): number {
   const ox = Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]);
   const oy = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);
   return ox > 0 && oy > 0 ? ox * oy : 0;
-}
-
-function estimateBubbleWidth(text: string): number {
-  let w = 22;
-  for (const ch of text) {
-    w += ch.charCodeAt(0) <= 127 ? 6.5 : 10.5;
-  }
-  return Math.max(72, Math.min(220, w));
-}
-
-function placeSpeechBubble(
-  anchorX: number,
-  anchorY: number,
-  scale: number,
-  estW: number,
-  estH: number,
-  stageBounds: Rect,
-  obstacles: readonly Rect[]
-): [number, number] {
-  const [bgLeft, bgTop, bgRight, bgBottom] = stageBounds;
-  const margin = 10;
-  const minX = bgLeft + margin;
-  const maxX = Math.max(minX, bgRight - estW - margin);
-  const minY = bgTop + margin;
-  const maxY = Math.max(minY, bgBottom - estH - margin);
-
-  const baseX = Math.max(minX, Math.min(maxX, anchorX - estW * 0.5));
-  const baseY = Math.max(minY, Math.min(maxY, anchorY - 116 * scale));
-
-  const stepY = estH + 8;
-  const stepX = Math.max(52, estW * 0.52);
-  const dirs: ReadonlyArray<[number, number]> = [
-    [0, -1],
-    [0.8, -0.8],
-    [-0.8, -0.8],
-    [1, 0],
-    [-1, 0],
-    [0.8, 0.8],
-    [-0.8, 0.8],
-    [0, 1],
-  ];
-  const rings = [0.85, 1.5, 2.25, 3.2, 4.4];
-
-  const candidates: Array<[number, number]> = [[baseX, baseY]];
-  for (const ring of rings) {
-    for (const [dx, dy] of dirs) {
-      candidates.push([
-        Math.max(minX, Math.min(maxX, baseX + dx * stepX * ring)),
-        Math.max(minY, Math.min(maxY, baseY + dy * stepY * ring)),
-      ]);
-    }
-  }
-
-  let best = candidates[0];
-  let bestHasOverlap = true;
-  let bestOverlap = Infinity;
-  let bestPaddedOverlap = Infinity;
-  let bestDist = Infinity;
-
-  for (const [cx, cy] of candidates) {
-    const rect: Rect = [cx, cy, estW, estH];
-    const padded: Rect = [cx - 4, cy - 4, estW + 8, estH + 8];
-    let overlap = 0;
-    let paddedOverlap = 0;
-    for (const ob of obstacles) {
-      overlap += rectOverlapArea(rect, ob);
-      paddedOverlap += rectOverlapArea(padded, ob);
-    }
-    const dist = Math.hypot(cx - baseX, cy - baseY);
-    const hasOverlap = overlap > 0;
-    let isBetter = false;
-    if (!hasOverlap && bestHasOverlap) isBetter = true;
-    else if (hasOverlap && !bestHasOverlap) isBetter = false;
-    else if (!hasOverlap && !bestHasOverlap) {
-      isBetter = dist + paddedOverlap * 0.05 < bestDist + bestPaddedOverlap * 0.05;
-    } else {
-      isBetter = overlap * 100 + dist < bestOverlap * 100 + bestDist;
-    }
-    if (isBetter) {
-      best = [cx, cy];
-      bestHasOverlap = hasOverlap;
-      bestOverlap = overlap;
-      bestPaddedOverlap = paddedOverlap;
-      bestDist = dist;
-    }
-  }
-  return best;
 }
 
 function shortToolName(tool: string): string {
@@ -426,6 +342,7 @@ type PanDragState = {
 };
 
 export class StageRenderer {
+  private readonly actorNames = new ActorNameMetrics();
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly imageCache = new Map<string, HTMLImageElement>();
@@ -1519,6 +1436,7 @@ export class StageRenderer {
       spritePath: string;
       fallbackSpritePath: string | null;
       idleFallbackSpritePath?: string;
+      fitness?: ReturnType<typeof fitnessPose>;
       officeMotion?: ReturnType<typeof officeBreakActorMotion>;
       cargo?: PetalCargo;
       restingOnSofa?: boolean;
@@ -1552,6 +1470,7 @@ export class StageRenderer {
     };
 
     type BotOverlay = {
+      exercising: boolean;
       botId: string;
       name: string;
       status: BotActivityStatus;
@@ -1604,6 +1523,7 @@ export class StageRenderer {
     const crewFamily=crewSelection?studioCrewFamily(studioActors,crewSelection):null;
     const crewEffectById = new Map(crewEffects.map(e=>[e.id,e]));
     const crewInk = new Map<string,Rect>();
+    const workerBodies = new Map<string,Rect>();
     const deskDisplays=this.desktopDisplays(input,theme);
     const ornaments:Array<DeskOrnamentSpot & {carried:boolean;dimmed:boolean}>=[];
     let petalFilms: readonly StudioScreenPlayback[] = [];
@@ -1760,6 +1680,7 @@ export class StageRenderer {
       const seatOffsetX = seatOffset[0] + (officeMotion?.slide ?? 0) + (natural?.x ?? 0);
       const seatOffsetY = seatOffset[1] - (officeMotion?.rise ?? 0) + (natural?.y ?? 0);
 
+      const fitness = visit && theme.officeInteractions ? fitnessPose(visit,theme.officeInteractions,reducedPetal) : undefined;
       actors.push({
         botId: bot.id,
         footX: pose.footX + xShakePx,
@@ -1768,6 +1689,7 @@ export class StageRenderer {
         spritePath: sprite.spritePath,
         fallbackSpritePath: sprite.fallbackSpritePath,
         idleFallbackSpritePath: towardMonitor ? resolveCharacterSpritePath(charId) : undefined,
+        fitness,
         officeMotion,
         restingOnSofa: sofa,
         studioTurn: natural?.turn,
@@ -1807,9 +1729,15 @@ export class StageRenderer {
         spec.anchor,
         yBobPx
       );
+      // The rider's upper body is higher than the ordinary standing sprite.
+      if (fitness) {
+        const top = designToScreen(vt,fitness.neck[0],fitness.neck[1]-25)[1];
+        sb[3] += sb[1]-top;
+        sb[1] = top;
+      }
       const cleanName = scrubAll(bot.name);
       const taskTitle = redactMode
-        ? `${cleanName} · ${botStatusLabel(bot.status, locale)}`
+        ? botStatusLabel(bot.status, locale)
         : bot.currentTaskTitle !== null
           ? scrubAll(bot.currentTaskTitle)
           : null;
@@ -1819,6 +1747,7 @@ export class StageRenderer {
         ? officeSeatTag(theme.officeInteractions.screens,idx)
         : undefined;
       botOverlays.push({
+        exercising: Boolean(fitness),
         botId: bot.id,
         name: cleanName,
         status: bot.status,
@@ -1973,6 +1902,7 @@ export class StageRenderer {
         const badgeProvider = redactMode
           ? s.workerNumbered(redactedWorkerBadgeIdx++)
           : shortProvider(scrubAll(worker.provider));
+        workerBodies.set(worker.dispatchId, wb);
         workerOverlays.push({
           provider: badgeProvider,
           activity: scrubAll(worker.activity),
@@ -2026,6 +1956,7 @@ export class StageRenderer {
         const badgeProvider = redactMode
           ? s.workerNumbered(redactedWorkerBadgeIdx++)
           : shortProvider(scrubAll(meta.provider));
+        workerBodies.set(meta.dispatchId, wb);
         workerOverlays.push({
           provider: badgeProvider,
           activity: scrubAll(meta.activity),
@@ -2039,6 +1970,10 @@ export class StageRenderer {
 
     }
 
+    if (petalScene) {
+      const [x,y]=designToScreen(vt,...OWNER_DESK_FOOT);
+      paintOwnerFurniture(ctx,x,y,vt.scale,bgImg,petalNight?.70:1,Boolean(seatedOwner));
+    }
     if(seatedOwner){
       const [x,y]=designToScreen(vt,...OWNER_DESK_FOOT);
       paintOwnerDesk(ctx,x,y,vt.scale,life.action,reducedPetal?0:elapsedSecs*1000,petalNight?.86:1);
@@ -2059,6 +1994,7 @@ export class StageRenderer {
         fallbackSpritePath: null,
         seatOffsetX: leisure?.slide??0,
         seatOffsetY: -(leisure?.rise??0),
+        fitness: ownerVisit && !host && theme.officeInteractions ? fitnessPose(ownerVisit,theme.officeInteractions,reducedPetal) : undefined,
         officeMotion: leisure,
         restingOnSofa:ownerVisit?.kind==='sofa',
         scale: 1,
@@ -2136,30 +2072,28 @@ export class StageRenderer {
       const screenClock = performance.now();
       const reducedScreens = Boolean(this.reduceStudioMotion?.matches);
       const animations = this.studioScreens.playback(layout, studioActors, officeBreak, screenClock,
-        reducedScreens);
+        reducedScreens).filter(p=>!petalScene || p.seat!==null);
       const atlas = animations.length ? this.loadImage(STUDIO_SCREEN_ATLAS) : null;
       if (atlas) {
-        if(petalNight) {
-          petalFilms=animations;
-          paintPetalScreenSpill(ctx,animations,vt,filterSet);
-        }
+        if (petalNight) petalFilms = animations;
+        paintPetalScreenSpill(ctx, animations, vt, filterSet);
         this.studioScreenVisible = animations.some(({screen:[x,y,w,h]}) =>
           vt.originX+x*vt.scale<cssW && vt.originY+y*vt.scale<cssH &&
           vt.originX+(x+w)*vt.scale>0 && vt.originY+(y+h)*vt.scale>0 && w*vt.scale>=3 && h*vt.scale>=2);
         paintStudioScreens(ctx,atlas,animations,vt,cssW,cssH,filterSet);
       }
       if (petalScene) {
-        const monitors = petalMonitorStates(layout, snapshot, screenClock, reducedScreens);
+        const monitors = petalMonitorStates(layout, snapshot, screenClock, reducedScreens, animations)
+          .filter(m => !atlas || !animations.some(p => p.seat !== null && p.seat === m.seat && (p.film === 'game' || p.film === 'lock')));
         paintPetalMonitors(ctx, monitors, vt, cssW, cssH, filterSet, {
           workingFilmsPainted: Boolean(atlas && animations.length),
         });
-        if (monitors.some(m => m.state !== 'idle' || m.frame % 6 < 3)) {
-          // Standby / warning overlays share the same visible glass rects as films.
-          this.studioScreenVisible = this.studioScreenVisible || monitors.some(({screen:[x,y,w,h]}) =>
-            vt.originX+x*vt.scale<cssW && vt.originY+y*vt.scale<cssH &&
-            vt.originX+(x+w)*vt.scale>0 && vt.originY+(y+h)*vt.scale>0 && w*vt.scale>=3 && h*vt.scale>=2);
-        }
+        this.studioScreenVisible ||= monitors.some(({state, screen:[x,y,w,h]}) =>
+          state !== 'off' && vt.originX+x*vt.scale<cssW && vt.originY+y*vt.scale<cssH &&
+          vt.originX+(x+w)*vt.scale>0 && vt.originY+(y+h)*vt.scale>0 && w*vt.scale>=3 && h*vt.scale>=2);
       }
+    } else if (petalScene) {
+      paintPetalMonitors(ctx, petalMonitorStates(layout, snapshot, 0, true), vt, cssW, cssH);
     }
     paintBreak('below');
     drawDisplayShelves();
@@ -2195,14 +2129,23 @@ export class StageRenderer {
         crewFamily: Boolean(actor.crew && !actor.dimmed),
       }, reducedPetal ? true : pulseHigh);
 
-      if (!actor.restingOnSofa) {
+      const fitness = actor.fitness;
+      if (!actor.restingOnSofa && fitness?.equipment!=='bike') {
         drawRoundedRect(ctx, sx, sy, shadowW, shadowH, 12);
         ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
         ctx.fill();
       }
 
       if (actor.isOwner) {
-        this.paintOwnerAvatar(
+        if(fitness){
+          ctx.save();
+          ctx.translate(vt.originX,vt.originY);
+          ctx.scale(vt.scale,vt.scale);
+          paintFitness(ctx,fitness,true,()=>this.paintOwnerAvatar(ctx,0,33,1,actor.facing,'',1,0,1,true));
+          ctx.restore();
+          const [nx,ny]=designToScreen(vt,...fitness.neck);
+          this.paintOwnerTag(ctx,nx,ny-38*vt.scale-15*uiScale,actor.ownerTag??'YOU',uiScale);
+        }else this.paintOwnerAvatar(
           ctx,
           fx,
           fy + actor.yBobPx,
@@ -2275,7 +2218,24 @@ export class StageRenderer {
         ctx.filter=`brightness(${light.toFixed(2)}) saturate(${(.90+warm*.1).toFixed(2)})${visualDim}`;
       } else if(visualDim) ctx.filter=visualDim.trim();
       if (spriteImg) {
-        if (actor.isCustomAvatar) {
+        if(fitness){
+          ctx.save();
+          ctx.translate(vt.originX,vt.originY);
+          ctx.scale(vt.scale,vt.scale);
+          paintFitness(ctx,fitness,false,()=>{
+            const custom=actor.isCustomAvatar;
+            const size=custom?28:49;
+            const x=-size/2, y=custom?-25:-26;
+            ctx.beginPath();
+            const visor=actor.spritePath.includes('/cve/');
+            ctx.roundRect(visor?-12:-17,y,visor?23:34,visor?27:30,[6,6,11,11]);
+            ctx.clip();
+            if(!custom && (fitness.equipment==='bike' ? !/(personal_assist|internal_tools|cve)\//.test(actor.spritePath) : actor.spriteFlip==='horizontal'))ctx.scale(-1,1);
+            if(outline)stampOutline(ctx,x,y,size,size);
+            ctx.drawImage(spriteImg,x,y,size,size);
+          },outline?.color);
+          ctx.restore();
+        } else if (actor.isCustomAvatar) {
           const pad = Math.min(sb[2], sb[3]) * 0.08;
           const bx = sb[0] + pad;
           const by = sb[1] + pad;
@@ -2444,7 +2404,7 @@ export class StageRenderer {
 
     // Landmarks
     const landmarks: Array<[number, number, string, string]> = [
-      [theme.bossDesk.x, theme.bossDesk.y - 38, `★ ${theme.bossDesk.label}`, 'rgba(194, 134, 10, 0.94)'],
+      [petalScene ? OWNER_DESK_LABEL[0] : theme.bossDesk.x, petalScene ? OWNER_DESK_LABEL[1] : theme.bossDesk.y - 38, `★ ${theme.bossDesk.label}`, 'rgba(194, 134, 10, 0.94)'],
       [theme.officeDoor.x, theme.officeDoor.y - 30, `▸ ${theme.officeDoor.label}`, 'rgba(28, 118, 156, 0.92)'],
       [theme.automationBoard.x, theme.automationBoard.y - 26, `◷ ${theme.automationBoard.label}`, 'rgba(98, 48, 166, 0.92)'],
     ];
@@ -2458,8 +2418,8 @@ export class StageRenderer {
       const left = Math.max(bgLeft + 4, Math.min(bgRight - 34 * uiScale, dp.screenX));
       const top = Math.max(bgTop + 4, Math.min(bgBottom - 24 * uiScale, dp.screenY));
       ctx.font = `700 ${Math.round(10 * uiScale)}px ${CANVAS_FONT_FAMILY}`;
-      const estW = Math.max(24 * uiScale, ctx.measureText(dp.glyph).width + 12 * uiScale);
-      const estH = 20 * uiScale;
+      const estW = ctx.measureText(dp.glyph).width + 8 * uiScale;
+      const estH = 16 * uiScale;
       drawRoundedRect(ctx, left, top, estW, estH, 6 * uiScale);
       ctx.fillStyle = dp.bg;
       ctx.fill();
@@ -2503,10 +2463,10 @@ export class StageRenderer {
       ctx.save();
       if (w.dimmed) ctx.globalAlpha = 0.24;
       ctx.font = `600 ${Math.round(9 * uiScale)}px ${CANVAS_FONT_FAMILY}`;
-      const estW = Math.max(32 * uiScale, ctx.measureText(label).width + 12 * uiScale);
-      const estH = 18 * uiScale;
-      const left = Math.max(bgLeft + 4, Math.min(bgRight - estW - 4, w.screenX - 20 * vt.scale));
-      const top = Math.max(bgTop + 4, Math.min(bgBottom - estH - 4, w.screenY - 46 * vt.scale));
+      const estW = ctx.measureText(label).width + 8 * uiScale;
+      const estH = Math.max(12, 14 * uiScale);
+      const left = Math.max(bgLeft + 4, Math.min(bgRight - estW - 4, w.screenX - estW / 2));
+      const top = Math.max(bgTop + 4, Math.min(bgBottom - estH - 4, w.spriteRect[1] - estH - 2));
       drawRoundedRect(ctx, left, top, estW, estH, 5 * uiScale);
       ctx.fillStyle = badgeBg;
       ctx.fill();
@@ -2527,8 +2487,7 @@ export class StageRenderer {
     const boxWScale = isCrowdedStage ? 0.9 : 1;
     const nextHitBoxes: HitBox[] = [];
     if (studioPresentation) {
-      // Keep the click target on the character, never on an invisible remnant of the old nameplate.
-      // Names are part of the avatar layer, so they inherit every animation, camera and drag transform.
+      // The sprite and its visible name both select the same bot.
       for (const overlay of botOverlays) {
         nextHitBoxes.push({ botId: overlay.botId, rect: overlay.spriteRect });
         obstacles.push(overlay.spriteRect);
@@ -2546,71 +2505,86 @@ export class StageRenderer {
       const priority = (o: BotOverlay) => (o.selected ? 4 : 0) + (urgent(o) ? 2 : 0) + (o.dimmed ? -1 : 0);
       for (const overlay of [...botOverlays].sort((a,b) => priority(b)-priority(a))) {
         const [x,y,w,h] = overlay.spriteRect;
-        const fontPx = Math.max(8, Math.min(16, Math.round(11.5*npScale)));
-        const limit = Math.floor(w*.81);
-        if (limit < 14) continue;
+        const fontPx = Math.max(9, Math.min(14, Math.round(11*npScale)));
         ctx.save();
         ctx.font = `700 ${fontPx}px ${CANVAS_FONT_FAMILY}`;
         const prefix = urgent(overlay) ? '! ' : overlay.isMvp ? '★ ' : '';
         const suffix = overlay.selected && overlay.activeWorkerCount > 0
           ? ` +${Math.min(99, overlay.activeWorkerCount)}` : '';
-        const name = overlay.name;
-        // Preserve short names plus the open detail affordance; don't squeeze the name to make room for a count.
-        const text = suffix && ctx.measureText(prefix+name+suffix).width <= limit
-          ? prefix+name+suffix : truncateTextToWidth(ctx, prefix+name, limit);
-        if (!text) { ctx.restore(); continue; }
-        const textW = ctx.measureText(text).width;
-        const pad = 1.8;
-        const blockers = [...screenRects, ...workerRects, ...placed,
-          ...botOverlays.filter(other=> other!==overlay).map(other=>other.spriteRect)];
-        let label: Rect | undefined;
-        for (const fraction of [.79,.69,.86,.60]) {
-          for (const dx of [0,-.065,.065]) {
-            const cx = x+w*(.5+dx), cy = y+h*fraction;
-            const area: Rect = [cx-textW/2-pad, cy-fontPx/2-pad, textW+2*pad, fontPx+2*pad];
-            if (area[0]<x || area[1]<y || area[0]+area[2]>x+w || area[1]+area[3]>y+h ||
-                area[0]<bgLeft || area[1]<bgTop || area[0]+area[2]>bgRight || area[1]+area[3]>bgBottom ||
-                blockers.some(r => rectOverlapArea(r,area)>.01)) continue;
-            label=area;
-            break;
+        const limit = Math.min(bgW-4, Math.max(80, Math.round(116*vt.scale)));
+        const {lines,width} = this.actorNames.measure(ctx,prefix+overlay.name+suffix,limit);
+        const lineH = fontPx+2, lw = width+4, lh = lineH*lines.length+1;
+        const others = botOverlays.filter(o=>o!==overlay).map(o=>o.spriteRect);
+        // Prefer the lower body. At crossings, stack names independently of sprite depth.
+        const cx = x+w/2, base = overlay.exercising ? overlay.screenY+lh/2+5*vt.scale : y+.79*h;
+        let label: Rect = [cx-lw/2,base-lh/2,lw,lh];
+        let best = Infinity;
+        for (const dy of [0,-.08*h,-.14*h,.12*h,lh,-lh,2*lh,-2*lh,3*lh,-3*lh]) {
+          for (const dx of [0,-lw*.33,lw*.33]) {
+            const area: Rect = [
+              Math.max(bgLeft,Math.min(bgRight-lw,cx+dx-lw/2)),
+              Math.max(bgTop,Math.min(bgBottom-lh,base+dy-lh/2)),lw,lh,
+            ];
+            let cost = Math.abs(dy)+Math.abs(dx)*1.6;
+            for (const r of placed) cost += 100*rectOverlapArea(r,area);
+            for (const r of screenRects) cost += 5*rectOverlapArea(r,area);
+            for (const r of workerRects) cost += .2*rectOverlapArea(r,area);
+            for (const r of others) cost += .05*rectOverlapArea(r,area);
+            if (cost < best) { label = area; best = cost; }
+            if (!best) break;
           }
-          if (label) break;
+          if (!best) break;
         }
-        if (label) {
-          if (overlay.dimmed) ctx.globalAlpha *= .3;
-          ctx.fillStyle = urgent(overlay) ? '#ffdfa0' : overlay.selected ? '#e0f7ff' : petalNight ? '#fff3d7' : '#fbf8ed';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          // A thin glyph outline preserves contrast without a filled background or per-frame shadow blur.
-          ctx.strokeStyle = 'rgba(14, 12, 13, .86)';
-          ctx.lineJoin = 'round';
-          ctx.lineWidth = 1.7;
-          const cx = label[0] + label[2]/2, cy = label[1] + label[3]/2;
-          clipPetalFurniture(ctx,vt,(overlay.screenX-vt.originX)/vt.scale,
-            (overlay.screenY-vt.originY)/vt.scale,cssW,cssH);
-          ctx.strokeText(text,cx,cy);
-          ctx.fillText(text,cx,cy);
-          placed.push(label);
-          obstacles.push(label);
-        }
+        if (overlay.dimmed) ctx.globalAlpha *= .3;
+        ctx.fillStyle = urgent(overlay) ? '#ffdfa0' : overlay.selected ? '#e0f7ff' : petalNight ? '#fff3d7' : '#fbf8ed';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.strokeStyle = 'rgba(14, 12, 13, .92)';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 2;
+        lines.forEach((line,i)=>{
+          const tx = label[0]+lw/2, ty = label[1]+.5+lineH*(i+.5);
+          ctx.strokeText(line,tx,ty);
+          ctx.fillText(line,tx,ty);
+        });
+        placed.push(label);
+        obstacles.push(label);
+        nextHitBoxes.push({ botId: overlay.botId, rect: label });
         ctx.restore();
       }
       this.paintStudioCrewStickers(ctx,crewEffects,crewInk,screenRects,obstacles,studioActors,filterSet,
         bgLeft,bgTop,bgRight,bgBottom,uiScale,petalNight);
+      if (motion.bubbles.length) obstacles.push(...screenRects, ...workerRects);
     }
     for (const overlay of studioPresentation ? [] : botOverlays) {
       obstacles.push(overlay.spriteRect);
-      const regularBoxW = Math.max(96 * boxWScale, Math.min(148 * boxWScale, 138 * vt.scale * boxWScale));
+      const regularBoxW = Math.max(90 * boxWScale, Math.min(132 * boxWScale, 124 * vt.scale * boxWScale));
       const boxW = overlay.monitorTag ? Math.min(regularBoxW, overlay.monitorTag.designWidth * vt.scale) : regularBoxW;
       const tagX = overlay.monitorTag?.screenX ?? overlay.screenX + (overlay.sofaTag ? -89 : 0) * vt.scale;
       const left = Math.max(bgLeft + 4, Math.min(bgRight - boxW - 4, tagX - boxW * 0.5));
       const spriteSpan = Math.max(26 * uiScale, overlay.screenY - overlay.spriteTopY);
       const spacerH = spriteSpan + 2 * npScale;
       const hasCallout = overlay.status.kind === 'NeedsOwner';
-      const calloutH = hasCallout ? 20 * npScale : 0;
-      const pillH = overlay.taskTitle ? 38 * npScale : 24 * npScale;
+      const calloutH = hasCallout ? 17 * npScale : 0;
+      const badge = statusBadgeStyle(overlay.status, redactMode, locale);
+      const workerTag = overlay.activeWorkerCount > 0 ? `+${overlay.activeWorkerCount}` : null;
+      ctx.font = `600 ${Math.round(9 * npScale)}px ${CANVAS_FONT_FAMILY}`;
+      const useStatusDot = Boolean(overlay.monitorTag);
+      const badgeW = useStatusDot ? 8 * npScale : Math.min(boxW * 0.45, ctx.measureText(badge.text).width + 10 * npScale);
+      const workerW = workerTag ? ctx.measureText(workerTag).width + 8 * npScale : 0;
+
+
+      const rightUsed = badgeW + (workerW > 0 ? workerW + 3 : 0) + 6 * npScale;
+      const nameMaxW = Math.max(useStatusDot ? 12 : 24, boxW - rightUsed - 8 * npScale);
+      ctx.font = `600 ${Math.max(9, Math.round(10 * npScale))}px ${CANVAS_FONT_FAMILY}`;
+
+      const nameFont = ctx.font;
+      const {lines} = this.actorNames.measure(ctx,overlay.name,nameMaxW);
+      const nameStep = Math.max(11,12*npScale);
+      const extraH = (lines.length-1)*nameStep;
+      const pillH = (overlay.taskTitle ? 32 : 20)*npScale+extraH;
       const estHeight = spacerH + pillH + calloutH;
-      const desiredTop = overlay.spriteTopY - (hasCallout ? 20 * npScale : 0);
+      const desiredTop = overlay.spriteTopY - calloutH;
       const top = Math.max(bgTop + 4, Math.min(bgBottom - estHeight - 4, desiredTop));
 
       ctx.save();
@@ -2673,21 +2647,12 @@ export class StageRenderer {
           : 'rgba(255,255,255,0.2)';
       ctx.stroke();
 
-      const badge = statusBadgeStyle(overlay.status, redactMode, locale);
-      const workerTag = overlay.activeWorkerCount > 0 ? `+${overlay.activeWorkerCount}` : null;
-      ctx.font = `600 ${Math.round(9 * npScale)}px ${CANVAS_FONT_FAMILY}`;
-      const useStatusDot = Boolean(overlay.monitorTag);
-      const badgeW = useStatusDot ? 8 * npScale : Math.min(boxW * 0.45, ctx.measureText(badge.text).width + 10 * npScale);
-      const workerW = workerTag ? ctx.measureText(workerTag).width + 8 * npScale : 0;
-      const rowY = pillTop + (overlay.taskTitle ? 11 * npScale : pillH * 0.5);
-
-      const rightUsed = badgeW + (workerW > 0 ? workerW + 3 : 0) + 6 * npScale;
-      const nameMaxW = Math.max(useStatusDot ? 12 : 24, boxW - rightUsed - 8 * npScale);
-      ctx.font = `600 ${Math.round(10.5 * npScale)}px ${CANVAS_FONT_FAMILY}`;
+      const rowY = pillTop + (overlay.taskTitle ? 10*npScale : pillH/2);
+      ctx.font = nameFont;
       ctx.fillStyle = '#f8fafc';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(truncateTextToWidth(ctx, overlay.name, nameMaxW), left + 6 * npScale, rowY);
+      lines.forEach((line,i)=>ctx.fillText(line,left+5*npScale,rowY+i*nameStep-(overlay.taskTitle ? 0 : extraH/2)));
 
       let cursorRight = left + boxW - 5 * npScale;
       if (workerTag) {
@@ -2727,7 +2692,7 @@ export class StageRenderer {
         ctx.fillText(
           truncateTextToWidth(ctx, overlay.taskTitle, boxW - 10 * npScale),
           left + boxW * 0.5,
-          pillTop + 27 * npScale
+          pillTop + 24 * npScale + extraH
         );
       }
 
@@ -2821,35 +2786,39 @@ export class StageRenderer {
       });
     }
 
-    // Speech bubbles (max 5, obstacle-avoiding)
+    // Anchor to the rendered pose, including drag, breaks and social overrides.
+    const viewport: Rect = [Math.max(0, bgLeft), Math.max(0, bgTop),
+      Math.min(cssW, bgRight) - Math.max(0, bgLeft), Math.min(cssH, bgBottom) - Math.max(0, bgTop)];
     for (const bubble of motion.bubbles.slice(0, MAX_BUBBLES)) {
-      const [ax, ay] = motion.bubbleAnchorPos(bubble);
-      const [sx, sy] = designToScreen(vt, ax, ay);
+      const key = bubble.anchorActorKey;
+      let body = key?.startsWith('bot:')
+        ? botOverlays.find(o => o.botId === key.slice(4))?.spriteRect
+        : key?.startsWith('worker:') ? crewInk.get(key.slice(7)) ?? workerBodies.get(key.slice(7)) : undefined;
+      if (!body) {
+        const [ax, ay] = motion.bubbleAnchorPos(bubble);
+        const [sx, sy] = designToScreen(vt, ax, ay);
+        body = [sx - 14 * vt.scale, sy - 42 * vt.scale, 28 * vt.scale, 42 * vt.scale];
+      }
+      if (!rectOverlapArea(body, viewport)) continue;
       const text = redactMode ? bubble.redactedText : bubble.normalText;
-      const estW = estimateBubbleWidth(text);
-      const estH = 26;
-      const [bLeft, bTop] = placeSpeechBubble(
-        sx,
-        sy,
-        vt.scale,
-        estW,
-        estH,
-        [bgLeft, bgTop, bgRight, bgBottom],
-        obstacles
-      );
-      obstacles.push([bLeft, bTop, estW, estH]);
+      const fontPx = speechFont(uiScale);
+      ctx.font = `600 ${fontPx}px ${CANVAS_FONT_FAMILY}`;
+      const { lines, lineHeight, width, height } =
+        speechLayout(text, fontPx, viewport[2], line => ctx.measureText(line).width);
+      const rect = placeSpeechBubble(body, width, height, viewport, obstacles);
+      obstacles.push(rect);
+      const [left, top] = rect;
       const col = bubbleColors(bubble.kind);
-      drawRoundedRect(ctx, bLeft, bTop, estW, estH, 9);
+      drawRoundedRect(ctx, left, top, width, height, 5);
       ctx.fillStyle = col.bg;
       ctx.fill();
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1;
       ctx.strokeStyle = col.border;
       ctx.stroke();
-      ctx.font = `600 10.5px ${CANVAS_FONT_FAMILY}`;
       ctx.fillStyle = col.fg;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(truncateTextToWidth(ctx, text, estW - 14), bLeft + estW * 0.5, bTop + estH * 0.5);
+      lines.forEach((line, i) => ctx.fillText(line, left + width / 2, top + 2 + (i + .5) * lineHeight));
     }
 
     // Milestone celebration banner pill (top-center, translucent, unobtrusive)
@@ -3523,8 +3492,8 @@ export class StageRenderer {
       const options=[effect.chatter,undefined];
       let found:{rect:Rect;text?:string}|undefined;
       for(const text of options) {
-        const ww=text ? ctx.measureText(text).width+10*scale : 16*scale, hh=15*scale;
-        for(const [dx,dy] of [[0,-10],[15,-11],[-15,-11],[0,-17],[25,-4],[-25,-4],[27,-17],[-27,-17]]) {
+        const ww=text ? ctx.measureText(text).width+7*scale : 14*scale, hh=Math.max(11,13*scale);
+        for(const [dx,dy] of [[0,-8.5],[12,-9],[-12,-9],[0,-17],[25,-4],[-25,-4],[27,-17],[-27,-17]]) {
           const r:Rect=[cx+dx*scale-ww/2,y+dy*scale-hh/2,ww,hh];
           if(r[0]<left+2 || r[1]<top+2 || r[0]+ww>right-2 || r[1]+hh>bottom-2 ||
               occupied.some(o=>rectOverlapArea(o,r)>.03)) continue;
@@ -3592,10 +3561,10 @@ export class StageRenderer {
     bgBottom: number
   ): Rect {
     const [ptX, ptY] = designToScreen(vt, dx, dy);
-    ctx.font = `700 ${Math.round(10.5 * uiScale)}px ${CANVAS_FONT_FAMILY}`;
-    const estW = Math.max(64 * uiScale, ctx.measureText(label).width + 18 * uiScale);
-    const estH = 24 * uiScale;
-    const left = Math.max(bgLeft + 4, Math.min(bgRight - estW - 4, ptX - 52 * vt.scale));
+    ctx.font = `700 ${Math.max(9,Math.round(9.5 * uiScale))}px ${CANVAS_FONT_FAMILY}`;
+    const estW = ctx.measureText(label).width + 10 * uiScale;
+    const estH = Math.max(14, 17 * uiScale);
+    const left = Math.max(bgLeft + 4, Math.min(bgRight - estW - 4, ptX - estW / 2));
     const top = Math.max(bgTop + 4, Math.min(bgBottom - estH - 4, ptY));
 
     drawRoundedRect(ctx, left, top, estW, estH, 7 * uiScale);
@@ -3967,6 +3936,7 @@ export class StageRenderer {
     uiScale: number,
     turn=0,
     light=1,
+    headOnly=false,
   ): void {
     const s = Math.max(0.55, scale);
     const dir = facing === 'Left' ? -1 : 1;
@@ -3975,6 +3945,7 @@ export class StageRenderer {
     if(light!==1)ctx.globalAlpha*=Math.min(1,light);
     if(turn){ctx.translate(fx,fy);ctx.rotate(turn);ctx.translate(-fx,-fy);}
     // Crisp pixel-style Owner Avatar (navy coat, warm face, headset/crown badge)
+    if(headOnly){ctx.beginPath();ctx.rect(fx-14*s,fy-68*s,28*s,36*s);ctx.clip();}
     // Legs / shoes
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(fx - 8 * s, fy - 12 * s, 6 * s, 10 * s);
@@ -4021,12 +3992,17 @@ export class StageRenderer {
     ctx.stroke();
 
     ctx.restore();
+    ctx.restore();
+    if(!headOnly)this.paintOwnerTag(ctx,fx,fy-82*s,ownerTag,uiScale);
+  }
+
+  private paintOwnerTag(ctx:CanvasRenderingContext2D,fx:number,tagY:number,ownerTag:string,uiScale:number):void {
+    ctx.save();
     // YOU / 나 micro-tag
     ctx.font = `700 ${Math.round(9.5 * uiScale)}px ${CANVAS_FONT_FAMILY}`;
     const tagW = Math.max(28 * uiScale, ctx.measureText(ownerTag).width + 10 * uiScale);
     const tagH = 15 * uiScale;
     const tagX = fx - tagW * 0.5;
-    const tagY = fy - 82 * s;
     drawRoundedRect(ctx, tagX, tagY, tagW, tagH, 6 * uiScale);
     ctx.fillStyle = 'rgba(202, 138, 4, 0.96)';
     ctx.fill();

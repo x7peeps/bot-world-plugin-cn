@@ -9,7 +9,7 @@ import {
   stripDangerousKeys,
   toPlainSafeRecord,
 } from '../src/types.ts';
-import { clearChildren, el } from './dom.ts';
+import { botNamePicker, clearChildren, el } from './dom.ts';
 import { getBotRedactedAlias, orderedSnapshotBotIds } from './filter.ts';
 import { tStrings } from './i18n.ts';
 
@@ -605,7 +605,7 @@ export function renderCreatorStudioModal(
       el(
         'div',
         { className: 'bw-creator-row' },
-        botSelect,
+        botNamePicker(botSelect, 'bw-creator-select').root,
         el(
           'button',
           {

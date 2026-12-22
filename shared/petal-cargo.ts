@@ -22,6 +22,7 @@ export function cargoPosition(placed:number) {
 const remarks = {
   tea:['好香呀！','Smells good!','향이 좋아!'],books:['翻两页～','One chapter!','한 장만!'],
   arcade:['再来一局！','One more!','한 판 더!'],stretch:['伸伸腰～','Stretch!','쭉쭉!'],
+  yoga:['深呼吸～','Breathe!','심호흡!'],dumbbell:['再举一次！','One more rep!','하나 더!'],
   sofa:['好舒服～','So cozy!','포근해!'],cycle:['加把劲！','Let’s go!','힘내자!'],
 };
 export function cargoText(cargo:PetalCargo, locale:UiLocale):string {
@@ -42,7 +43,8 @@ export function paintPetalCargo(c:CanvasRenderingContext2D, cargo:PetalCargo, re
     c.fillStyle=color; c.fillRect(x,y,w,h);
   };
   c.save();
-  c.translate(x,y);
+  const mat=cargo.facility==='stretch'||cargo.facility==='yoga';
+  c.translate(x+(mat?6:0)*(1-grip),y+(mat?18:0)*(1-grip));
   if(grip<.5)dot(0,1,14,3,'rgba(50,28,22,.24)');
   if(cargo.kind==='folder'){
     box(-14,-14,28,16,ink);box(-13,-13,26,14,'#c07e43');
@@ -66,20 +68,22 @@ export function paintPetalCargo(c:CanvasRenderingContext2D, cargo:PetalCargo, re
   c.restore();
   if(cargo.mood==='return'||(cargo.mood==='happy' && grip>.05))return;
   c.save();
-  c.translate(23,-62+(reduced?0:Math.sin(cargo.time*4)*1.6));
+  // Clear the raised hand, grips and head at every point of a repetition.
+  const height=mat?84:cargo.facility==='cycle'?91:cargo.facility==='dumbbell'?67:54;
+  c.translate(mat?-39:19,-height+(reduced?0:Math.sin(cargo.time*4)));
   const label=cargoText(cargo,locale);
   if(label && (cargo.mood==='lift'||cargo.time<4||cargo.time%9<3)){
-    c.font='bold 12px sans-serif';c.textAlign='left';c.textBaseline='middle';
-    const w=c.measureText(label).width+16;
-    box(0,-11,w+7,22,ink);box(0,-9.5,w+5.5,19,'#fff5dc');
-    c.fillStyle=ink;c.fillText(label,15,0);
+    c.font='bold 10px sans-serif';c.textAlign='left';c.textBaseline='middle';
+    const w=c.measureText(label).width+17;
+    box(0,-8,w,16,ink);box(0,-7,w-1,14,'#fff5dc');
+    c.fillStyle=ink;c.fillText(label,12,0);
   }
-  dot(-8,10,3,3,ink);dot(0,0,14,12,ink);dot(0,0,12.6,10.6,'#fff5dc');
+  dot(-7,8,2,2,ink);dot(0,0,10,9,ink);dot(0,0,9,8,'#fff5dc');
   if(cargo.mood==='lift'){
-    box(-2,-7,4,9,'#c66522');box(-2,4,4,3,'#c66522');
+    box(-1.5,-5,3,6,'#c66522');box(-1.5,3,3,2,'#c66522');
   }else{
-    for(const sign of [-1,1]){box(sign*5-2,-3,4,2,ink);box(sign*7-1,-1,2,2,ink);}
-    box(-3,2,6,3,'#bf5345');box(-2,5,4,1,'#bf5345');
+    for(const sign of [-1,1]){box(sign*4-1.5,-3,3,2,ink);box(sign*5-1,-1,2,1,ink);}
+    box(-3,1,6,2,'#bf5345');box(-2,3,4,1,'#bf5345');
   }
   c.restore();
 }

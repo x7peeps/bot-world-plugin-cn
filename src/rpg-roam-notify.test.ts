@@ -474,6 +474,29 @@ describe('Bot World v0.8.0 — Bot RPG, Desk Props, Owner Roaming, Banter & Desk
     assert.equal(replay.motion.banterEnabled, false);
   });
 
+  test('desktop notifications move oversized names intact to the body and respect privacy', async () => {
+    const prev = makeSnapshot(1000);
+    const next = makeSnapshot(2000);
+    const prefix = '国际协作👩🏽‍💻'.repeat(20);
+    next.bots['bot-1'].name = prefix + ' alice@example.com 审查员';
+    next.bots['bot-1'].status = { kind: 'Error', message: 'failure'.repeat(80) };
+    const orca = {
+      host: { has: () => true, call: async () => ({}) },
+    } as unknown as Parameters<DesktopNotificationManager['evaluateAndNotify']>[0]['orca'];
+    for (const redactMode of [false, true]) {
+      const { sent } = await new DesktopNotificationManager().evaluateAndNotify({
+        prevSnapshot: prev, nextSnapshot: next, enabled: true, redactMode,
+        locale: 'zh-CN', nowMs: 10000, orca,
+      });
+      const { title, body } = sent[0];
+      assert.ok(!title.includes('…') && title.length <= 120);
+      assert.ok(Array.from(body).length <= 240);
+      assert.ok(!(title + body).includes('alice@example.com'));
+      if (redactMode) assert.ok(!(title + body).includes('国际协作'));
+      else assert.equal(body.split('\n')[0], prefix + ' [REDACTED_PII] 审查员');
+    }
+  });
+
   test('DesktopNotificationManager enforces opt-in, initial-sync suppression, state transitions, 60s cooldown, strictObject payload, and Redact compliance', async () => {
     const prev = makeSnapshot(1000);
     const next = makeSnapshot(2000);

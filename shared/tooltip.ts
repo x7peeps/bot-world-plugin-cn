@@ -1,6 +1,6 @@
 export const TOOLTIP_HOVER_DELAY_MS = 260;
 export const TOOLTIP_WARM_WINDOW_MS = 350;
-export const TOOLTIP_GAP_PX = 8;
+export const TOOLTIP_GAP_PX = 4;
 export const TOOLTIP_EDGE_PADDING_PX = 8;
 
 export type TooltipRect = {

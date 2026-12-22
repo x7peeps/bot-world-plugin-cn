@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { assert, describe, mockHost, mountWorker, test } from 'orca/testing';
-import { renderBotDetail } from '../shared/bot-detail-view.ts';
+import { renderBotDetail, renderBotQuickPills } from '../shared/bot-detail-view.ts';
 import { tStrings } from '../shared/i18n.ts';
 import { QuickSendBar, resolveQuickSendResponseOutcome } from '../shared/quick-send.ts';
 import { OrcaCliError, type OrcaClient } from './orca-cli.ts';
@@ -564,6 +564,45 @@ describe('Quick Send works without opening Settings', () => {
     );
     assert.equal(copied.toastMessage, s.quickSendFallbackCopyOnlyToast(ASSISTANT.name));
     assert.equal(copied.launchCourier, false, 'no paper plane for a message that was only copied');
+  });
+
+  test('long names survive details, pills, tooltip and selected recipient, then change with privacy mode', () => {
+    withFakeDom(() => {
+      const snapshot = makeSnapshot();
+      const bot = snapshot.bots[ASSISTANT.id];
+      const full = '云端与基础设施维护小组-CloudOperationsAutomationAssistant-夜班🧑‍💻';
+      bot.name = full;
+      const el = document.createElement('div');
+      const root = el as unknown as FakeNode;
+      renderBotDetail(el, { snapshot, bot, redactMode: false, botAppearances: {}, onSelectCharacter: () => {} });
+      assert.equal(elementsWithClass(root, 'bw-detail-name')[0]?.textContent, full);
+      renderBotQuickPills(el, { snapshot, selectedBotId: bot.id, onSelectBot: () => {} });
+      const [pill] = elementsWithClass(root, 'bw-bot-pill-active');
+      assert.equal(pill.textContent, full);
+      assert.ok(pill.getAttribute('data-bw-tip')?.startsWith(full + ' · '));
+
+      const bar = new QuickSendBar({ onSend: () => {} });
+      const [caption] = elementsWithClass(bar.root as unknown as FakeNode, 'bw-picker-name');
+      const state = { snapshot, selectedBotId: bot.id, redactMode: false, allowQuickSend: true,
+        demoMode: false, locale: 'zh-CN' as const, sending: false };
+      bar.update(state);
+      assert.equal(caption.textContent, full);
+      bar.update({ ...state, redactMode: true });
+      assert.ok(caption.textContent && !caption.textContent.includes(full));
+      bar.update({ ...state, selectedBotId: GUARD.id });
+      assert.equal(caption.textContent, GUARD.name);
+    });
+  });
+
+  test('name surfaces wrap instead of clipping and tooltips stay compact', () => {
+    const css = fs.readFileSync(decodeURIComponent(new URL('../shared/styles.css', import.meta.url).pathname), 'utf8');
+    for (const cls of ['bw-event-text', 'bw-stage-overlay-note-pet', 'bw-char-label', 'bw-tooltip-text',
+      'bw-detail-name', 'bw-report-bot-name', 'bw-picker-name', 'bw-bot-pill']) {
+      const rules = css.split('}').filter(r => r.split('{')[0].split(',').some(c => c.trim().endsWith('.' + cls)));
+      assert.ok(rules.some(r => r.includes('overflow-wrap: anywhere')), cls);
+      assert.ok(!rules.some(r => /ellipsis|white-space: nowrap/.test(r)), cls);
+    }
+    assert.match(css, /\.bw-tooltip\s*\{[^}]*padding: 3px 6px;[^}]*font-size: 10.5px;/);
   });
 
   test('the send box is ready in the default state: Enter and Send deliver to the bot it shows', () => {

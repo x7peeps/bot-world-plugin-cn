@@ -53,7 +53,7 @@ export type OverflowGrid = {
 export type OfficePoint = readonly [number, number];
 
 export type OfficeScreen = readonly [x: number, y: number, width: number, height: number];
-export type OfficeZoneInteraction = 'tea' | 'sofa' | 'stretch' | 'books' | 'cycle' | 'arcade';
+export type OfficeZoneInteraction = 'tea' | 'sofa' | 'stretch' | 'books' | 'cycle' | 'arcade' | 'dumbbell' | 'yoga';
 export type OfficeInteractionSpot = { foot: OfficePoint; prop: OfficePoint; detail: OfficePoint; laneY?: number; hostFoot?: OfficePoint };
 export type OfficeInteractions = {
   /** Display surface coordinates in seat order, including overflow, excluding bezels. */
@@ -238,7 +238,7 @@ const THEME_GEOMETRIES: Readonly<Record<ThemeId, ThemeGeometry>> = Object.freeze
       upperLaneY: 187,
       storageDivider: { innerSpineX: 632, lowerLaneY: 672 },
       workLanes: [321, 404, 491, 579, 667],
-      activity: [[1000, 287], [1094, 289], [1194, 286]],
+      activity: [[1000, 269], [1098, 269], [1194, 286], [1135, 180]],
       living: [[1028, 499], [1112, 558], [1124, 718]],
     },
     officeInteractions: {
@@ -260,9 +260,11 @@ const THEME_GEOMETRIES: Readonly<Record<ThemeId, ThemeGeometry>> = Object.freeze
       spots: {
         tea: { foot: [1028, 499], hostFoot: [1066, 503], prop: [977, 409], detail: [982, 391], laneY: 558 },
         sofa: { foot: [1124, 718], hostFoot: [1164, 718], prop: [1123, 675], detail: [1158, 651] },
-        stretch: { foot: [1094, 289], hostFoot: [1009, 287], prop: [1098, 253], detail: [1214, 157] },
+        stretch: { foot: [1098, 269], prop: [1098, 253], detail: [1098, 205] },
+        yoga: { foot: [1000, 269], prop: [1000, 253], detail: [1000, 205] },
+        dumbbell: { foot: [1135, 180], prop: [1200, 157], detail: [1200, 138] },
         books: { foot: [740, 399], hostFoot: [785, 399], prop: [740, 341], detail: [731, 323] },
-        cycle: { foot: [1190, 286], prop: [1190, 243], detail: [1215, 223] },
+        cycle: { foot: [1194, 286], prop: [1194, 271], detail: [1215, 223] },
         arcade: { foot: [1163, 619], hostFoot: [1206, 619], prop: [1185, 571], detail: [1185, 547] },
       },
     },

@@ -1,3 +1,4 @@
+import {botNamePicker} from './dom.ts';
 import type {UiLocale} from '../src/types.ts';
 import type {ThemeConfig} from './assets-catalog.ts';
 import type {StageLayout} from './motion.ts';
@@ -49,7 +50,7 @@ function element<K extends keyof HTMLElementTagNameMap>(tag:K,className?:string)
  const node=document.createElement(tag);if(className)node.className=className;return node;
 }
 function btn(className?:string){const n=element('button',className);n.type='button';return n;}
-function fieldset(c:HTMLSelectElement){const row=element('label','bw-office-field'),n=element('span');row.append(n,c);return {row,n};}
+function fieldset(c:HTMLElement){const row=element('label','bw-office-field'),n=element('span');row.append(n,c);return {row,n};}
 function choiceOptions(select:HTMLSelectElement,items:readonly {value:string;label:string}[],fallback:string){
  const wanted=select.value;
  const key=JSON.stringify(items);
@@ -68,7 +69,8 @@ export class OfficeMapAccess {
  private bot=element('select');
  private seat=element('select');
  private facility=element('select');
- private chosenBot=fieldset(this.bot);
+ private botPicker=botNamePicker(this.bot);
+ private chosenBot=fieldset(this.botPicker.root);
  private chosenSeat=fieldset(this.seat);
  private chosenFacility=fieldset(this.facility);
  private view=btn();
@@ -150,6 +152,7 @@ export class OfficeMapAccess {
    this.note.hidden=state.writable;this.note.textContent=t.readOnly;
    const bots=state.botOptions.map(o=>({value:o.id,label:o.label}));
    choiceOptions(this.bot,bots.length?bots:[{value:'',label:t.none}],state.selected??'');
+   this.botPicker.sync();
    const seats=officeSeatChoices(state.theme,state.desks,this.bot.value);
    choiceOptions(this.seat,seats.map(c=>({value:String(c.slot),label:[
      (c.overflow?t.overflow:t.work)+' '+String(c.slot+1).padStart(2,'0'),...(c.home?[t.home]:[]),t[c.state],

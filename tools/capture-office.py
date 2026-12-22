@@ -6,7 +6,7 @@ import subprocess
 from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 
-SCENES = ['mixed', 'breaks', 'sit', 'smoke', 'drink', 'phone', 'game', 'meeting', 'talk', 'dispatch', 'security', 'walking', 'drag', 'menu']
+SCENES = ['mixed', 'breaks', 'sit', 'smoke', 'drink', 'phone', 'game', 'meeting', 'talk', 'dispatch', 'security', 'walking', 'drag', 'menu', 'names', 'monitors', 'fitness']
 
 
 def exercise_menu(page, destination):
@@ -65,8 +65,21 @@ def exercise_menu(page, destination):
     assert len(deliveries()) == 1
 
 
+def detail(page, path, x, y, width, height, scale=3):
+    # Magnify the existing bitmap without changing StageRenderer layout or input.
+    canvas = page.locator('canvas')
+    canvas.evaluate("""(node, [x,y,s]) => Object.assign(node.style, {
+        transformOrigin:'0 0', imageRendering:'pixelated',
+        transform:'scale('+s+') translate('+(-x)+'px,'+(-y)+'px)'
+    })""", [x, y, scale])
+    try:
+        page.screenshot(path=path, clip=dict(x=0, y=0, width=width*scale, height=height*scale))
+    finally:
+        canvas.evaluate("node => { node.style.transform=''; node.style.imageRendering='' }")
+
+
 def capture(page, url, destination, scene):
-    query = dict(count=14, screens=1)
+    query = dict(count=8 if scene == 'monitors' else 14, screens=1)
     if scene != 'baseline':
         query['showcase'] = scene
     errors = []
@@ -79,6 +92,31 @@ def capture(page, url, destination, scene):
         raise RuntimeError((errors, state.get('renderError')))
     proof = json.loads(state['proof'])
     assert 'PRIVATE_FIXTURE' not in str(proof['visibleStrings'])
+    if scene == 'sit':
+        detail(page, destination / 'owner-desk.png', 560, 40, 255, 180, 4)
+    if scene == 'names':
+        painted = ''.join(proof['visibleStrings']).replace(' ', '')
+        for name in proof['names']:
+            assert name.replace(' ', '') in painted, (name, proof['visibleStrings'])
+        assert '准备好了吗' in painted and '已完成检查' in painted
+        detail(page, destination / 'names-detail.png', 12, 168, 660, 243, 2)
+    if scene == 'monitors':
+        # Top row: powered off, standby, owner needed, error. Second row: active.
+        # Third row is unassigned. Sample lightness on the actual stage bitmap.
+        off, idle, vacant = page.evaluate('''() => {
+            const ctx = document.querySelector('canvas').getContext('2d');
+            return [[161,236],[269,236],[159,406]].map(([x,y]) => {
+                const rgba = ctx.getImageData(x,y,6,4).data;
+                return rgba.reduce((s,b,i) => s + (i%4===3 ? 0 : b),0) / 72;
+            });
+        }''')
+        assert max(off, vacant) < 25 and idle > 75, (off, idle, vacant)
+        detail(page, destination / 'monitors-detail.png', 127, 194, 444, 245)
+    if scene == 'fitness':
+        assert set(proof['visits']) >= {'cycle', 'stretch', 'yoga', 'dumbbell'}
+        detail(page, destination / 'fitness-a.png', 933, 83, 360, 240)
+        page.evaluate('qaNextExercise()')
+        detail(page, destination / 'fitness-b.png', 933, 83, 360, 240)
     if scene == 'mixed':
         # Sample the first working monitor and the two hand areas independently.
         # No DOM text or avatar motion can substitute for changing screen pixels.

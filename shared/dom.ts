@@ -190,3 +190,17 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   }
   return ok;
 }
+
+/** A native, keyboard-operable select with a wrapping face instead of a clipped single line. */
+export function botNamePicker(select: HTMLSelectElement, variant = '') {
+  const caption = el('span', { className: 'bw-picker-name' });
+  caption.setAttribute('aria-hidden', 'true');
+  const root = el('span', { className: ('bw-select bw-name-picker ' + variant).trim() }, caption, select);
+  const sync = () => {
+    const label = select.selectedOptions?.[0]?.textContent ?? '';
+    if (caption.textContent !== label) caption.textContent = label;
+  };
+  sync();
+  select.addEventListener('change', sync);
+  return { root, caption, sync };
+}

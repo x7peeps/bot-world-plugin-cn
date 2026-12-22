@@ -25,7 +25,6 @@ import { OwnerAvatarController } from '../shared/owner-avatar.ts';
 import {
   PetTerrariumRenderer,
   resolveNameplateBoxes,
-  truncateCanvasLabel,
 } from '../shared/pet-terrarium.ts';
 import {
   atmosphereIconName,
@@ -745,7 +744,7 @@ describe('Bot World v0.9.0 — Creator Studio, Broadcast Bar, Hover Tooltips & A
     );
     assert.equal(rightPos.placement, 'bottom');
     assert.equal(rightPos.left, 440 - 180 - 8);
-    assert.equal(rightPos.top, 44 + 8);
+    assert.equal(rightPos.top, 44 + 4);
 
     // Near bottom edge -> flips above
     const bottomPos = computeTooltipPosition(
@@ -754,7 +753,7 @@ describe('Bot World v0.9.0 — Creator Studio, Broadcast Bar, Hover Tooltips & A
       { width: 440, height: 680 }
     );
     assert.equal(bottomPos.placement, 'top');
-    assert.equal(bottomPos.top, 640 - 8 - 28);
+    assert.equal(bottomPos.top, 640 - 4 - 28);
 
     await withFakeDom(async ({ body, dispatch }) => {
       const root = new FakeElement('div');
@@ -996,16 +995,7 @@ describe('Bot World v0.9.0 — Creator Studio, Broadcast Bar, Hover Tooltips & A
       }
     }
 
-    // 2. Smart label truncation preserves RPG level suffix
-    const trunc = truncateCanvasLabel(
-      mockCtx as unknown as CanvasRenderingContext2D,
-      'VeryLongCoordinatorServiceName · Lv.12',
-      142
-    );
-    assert.ok(trunc.endsWith('… · Lv.12'));
-    assert.ok(mockCtx.measureText(trunc).width <= 142);
-
-    // 3. Full PetTerrariumRenderer 1600x1000 render with 8 bots & top tool badges
+    // 2. Full 1600x1000 render with long names, level suffixes and top tool badges
     const g = globalThis as Record<string, unknown>;
     const prevImage = g.Image;
     g.Image = class {
@@ -1029,7 +1019,7 @@ describe('Bot World v0.9.0 — Creator Studio, Broadcast Bar, Hover Tooltips & A
         const renderer = new PetTerrariumRenderer(canvas, { onSelectAndPet: () => {} });
         const snap = createEmptySnapshot();
         const roleNames = [
-          'Ops Lead',
+          'VeryLongCoordinatorServiceName👩🏽‍💻',
           'Infra Ops',
           'Cloud Ops',
           'Sec Audit',
@@ -1092,6 +1082,10 @@ describe('Bot World v0.9.0 — Creator Studio, Broadcast Bar, Hover Tooltips & A
         renderer.renderNow();
 
         assert.ok(fontsUsed.some((f) => f.includes('13.5px')));
+        const rendered = drawnNameplates.map((d) => d.text).join('');
+        assert.ok(rendered.includes('VeryLongCoordinatorServiceName👩🏽‍💻 · Lv.1'));
+        assert.ok(drawnNameplates.some(({ text }) => text.includes('👩🏽‍💻')));
+        assert.ok(!drawnNameplates.some(({ text }) => text.includes('VeryLongCoordinatorServiceName👩🏽‍💻 · Lv.1')));
         const plates = drawnNameplates.filter((d) => d.text.includes('· Lv.'));
         assert.equal(plates.length, 8);
         for (let i = 0; i < plates.length; i++) {
