@@ -14,13 +14,18 @@ export class QuietLiveToolbar {
   private keyboard=false;
   private hold=false;
   private mounted=false;
+  private mountedAt=0;
   constructor(private readonly scene:HTMLDialogElement,private readonly toolbar:HTMLElement){
     this.pocket.className='bw-live-quiet-toolbar';
     this.pocket.dataset.quietToolbar='1';
     this.hot.type='button';this.hot.className='bw-live-toolbar-hotzone';
-    // Inserting the pocket can synthesize a pointer-enter under a stationary cursor.
-    // Only movement over the hot spot (or an intentional click/key) opens it.
-    this.hot.addEventListener('pointermove',()=>{this.hover=true;this.reveal();});
+    const hit=()=>{this.hover=true;this.reveal();};
+    // Ignore a synthetic enter when the toolbar is reparented directly under
+    // a stationary pointer at modal open. A real move or intentional click works immediately.
+    const enter=(e:PointerEvent)=>{if(e.isTrusted&&performance.now()-this.mountedAt>=120)hit();};
+    this.hot.addEventListener('pointerenter',enter);
+    this.hot.addEventListener('pointerover',enter);
+    this.hot.addEventListener('pointermove',hit);
     this.hot.addEventListener('pointerleave',(e)=>{if(!this.pocket.contains(e.relatedTarget as Node)){this.hover=false;this.schedule();}});
     this.hot.addEventListener('click',()=>{this.reveal();this.schedule();});
     this.hot.addEventListener('focus',()=>{if(this.keyboard)this.reveal();});
@@ -38,7 +43,7 @@ export class QuietLiveToolbar {
     if(this.mounted||!this.toolbar.parentNode)return;
     this.setLocale(locale);this.marker=document.createComment('original-toolbar-slot');
     this.toolbar.before(this.marker);this.pocket.append(this.toolbar);
-    this.mounted=true;this.hot.hidden=this.pocket.hidden=false;
+    this.mounted=true;this.mountedAt=performance.now();this.hot.hidden=this.pocket.hidden=false;
     this.hide();
   }
   unmount(){

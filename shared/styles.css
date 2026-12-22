@@ -2947,7 +2947,7 @@ canvas[data-office-fallback]{visibility:hidden;}
 
 
 /* In live mode the original toolbar floats over the scene only when requested. */
-.bw-live-toolbar-hotzone{position:absolute;z-index:7;top:0;left:0;width:calc(100% - 145px);height:12px;border:0;background:transparent;cursor:pointer;}
+.bw-live-toolbar-hotzone{position:absolute;z-index:7;top:0;left:0;width:calc(100% - 145px);height:24px;border:0;background:transparent;cursor:pointer;}
 .bw-live-toolbar-hotzone[hidden],.bw-live-quiet-toolbar[hidden],.bw-office-capture-menu[hidden],.bw-office-capture-menu [hidden]{display:none!important;}
 .bw-live-quiet-toolbar{position:absolute;z-index:7;inset:0 0 auto;transform:translateY(calc(-100% - 2px));transition:transform 190ms ease-out;pointer-events:none;}
 .bw-live-quiet-toolbar[data-open=true]{transform:translateY(0);pointer-events:auto;}

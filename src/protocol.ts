@@ -1,3 +1,4 @@
+import type {LiveOwnerPose} from '../shared/live-owner-pose.ts';
 import type {OwnerSofaSetting} from '../shared/owner-sofa-rest.ts';
 import type {QqMusicDisplay} from '../shared/qq-music.ts';
 import type {CaptureVisualCommand} from '../shared/live-visual-contract.ts';
@@ -41,6 +42,7 @@ declare module 'orca' {
   interface PluginRequests {
     'botWorld.companionPreview': {input?:undefined;output:CompanionPreview|null};
     'botWorld.companionTestAction':{input:CompanionTestCommand;output:CompanionTestResponse};
+    'botWorld.captureOwnerPose':{input:{theme:ThemeId;pose:LiveOwnerPose|null};output:boolean};
     'botWorld.captureOutputStatus': {input?:undefined;output:CaptureOutputStatus};
     'botWorld.captureOutputStart': {input:{rehearsal:boolean};output:CaptureStartResult};
     'botWorld.captureVisual': {input:CaptureVisualCommand;output:VisualStatus|null};

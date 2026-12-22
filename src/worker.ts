@@ -1,3 +1,4 @@
+import {LiveOwnerChannel} from '../shared/live-owner-pose.ts';
 import {DEFAULT_OWNER_SOFA_SETTING,nextOwnerSofaSetting,readOwnerSofaSetting} from '../shared/owner-sofa-rest.ts';
 import {readQqMusicBridge} from './qq-music-bridge.ts';
 import {QqMusicMirror} from '../shared/qq-music.ts';
@@ -718,6 +719,7 @@ export class BotWorldWorkerController {
   private readonly gitRepoRegistry: GitRepoRegistry;
   private readonly deliverables: BotDeliverableStore;
   private captureOutput:LiveOutputServer|null=null;
+  private readonly captureOwner=new LiveOwnerChannel();
   private readonly companionPreview=new CompanionPreviewReader();
   private ownerSofa=DEFAULT_OWNER_SOFA_SETTING;
   private ownerSofaQueue:Promise<void>=Promise.resolve();
@@ -1842,6 +1844,7 @@ export class BotWorldWorkerController {
     return {locale:this.currentLocale(),qqMusic:this.qqMusic.snapshot(),scene:projectOfficeForLive(this.session.snapshot,{
       theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
       festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
+      owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),
     })};
   }
 
@@ -1885,6 +1888,14 @@ export class BotWorldWorkerController {
         if(input.op==='voice'&&Object.keys(input).length===1)return this.companionManual.voice(id,signal);
         return {status:'invalid'};
       }),
+      this.orca.panels.handle('botWorld.captureOwnerPose',(input,ctx)=>{
+        // An existing capability holder can mirror its own visuals. No viewer/HTTP
+        // route, identity, party participant or task text is accepted.
+        if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted||ctx.panel.id!==this.capturePanelId||
+          this.captureOutput?.status().phase!=='ready'||!input||Object.keys(input).length!==2||input.theme!==this.prefs.activeTheme||
+          !Object.hasOwn(input,'pose'))return false;
+        return this.captureOwner.publish(input.pose,input.theme,this.nowMs());
+      }),
       this.orca.panels.handle('botWorld.captureOutputStatus',(_input,ctx)=>{
         if(!canControlCapture(ctx?.panel))throw makeHostError('invalid_params','Private control panel only');
         const s=this.captureOutput?.status()??closedCapture();
@@ -1901,7 +1912,7 @@ export class BotWorldWorkerController {
           return {...current,canManage:ctx.panel.id===this.capturePanelId}; // Never reveal the capability to another panel.
         if(current?.phase==='closing')return {...current,error:'closing'};
         if(!this.captureOutput||current?.phase==='stopped'){
-          this.capturePanelId=ctx.panel.id;this.captureRehearsal=input.rehearsal;
+          this.capturePanelId=ctx.panel.id;this.captureRehearsal=input.rehearsal;this.captureOwner.clear();
           this.captureCue=null;
         }
         const output=(this.captureOutput??=new LiveOutputServer(fileURLToPath(new URL('../',import.meta.url)),()=>({
@@ -1937,7 +1948,7 @@ export class BotWorldWorkerController {
         const current=this.captureOutput?.status();
         if(this.capturePanelId!==null&&ctx.panel.id!==this.capturePanelId)
           return {...(current??closedCapture()),canManage:false};
-        this.captureGeneration++;this.captureCue=null;this.capturePanelId=null;this.captureRehearsal=false;
+        this.captureGeneration++;this.captureCue=null;this.capturePanelId=null;this.captureOwner.clear();this.captureRehearsal=false;
         return await this.captureOutput?.stop()??closedCapture();
       }),
       this.orca.panels.handle('botWorld.captureRehearsalCue',(input,ctx)=>{
@@ -2841,7 +2852,7 @@ export class BotWorldWorkerController {
   dispose(): void {
     this.disposed = true;
     this.deliverables.clear();
-    this.qqMusic.reset();this.captureOutput?.dispose();this.captureOutput=null;this.captureCue=null;this.capturePanelId=null;
+    this.qqMusic.reset();this.captureOutput?.dispose();this.captureOutput=null;this.captureCue=null;this.capturePanelId=null;this.captureOwner.clear();
     this.localDeliverableRoster=null;
     if (this.pollTimer) {
       clearTimeout(this.pollTimer);

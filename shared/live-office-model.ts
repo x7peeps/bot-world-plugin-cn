@@ -1,3 +1,4 @@
+import {safeLiveOwnerPose,type LiveOwnerPose} from './live-owner-pose.ts';
 import {isSafeLiveReply,LIVE_REPLY_MAX} from './live-reply-policy.ts';
 import {approvedLivePreset} from './i18n-live-office.ts';
 export {REPLY_LINES} from './i18n-live-office.ts';
@@ -14,20 +15,24 @@ export type LiveOfficeScene = {
   readonly connected:boolean;
   readonly festivePaused?:true;
   readonly ownerSofaRest?:true;
+  readonly owner?:LiveOwnerPose;
   readonly coworkers:readonly {status:BotActivityStatus['kind'];character:CharacterId|null}[];
 };
 const statuses=new Set<BotActivityStatus['kind']>(['Idle','Working','Paused','NeedsOwner','WaitingAnswer','Blocked','Error']);
 export const LIVE_MAX_COWORKERS=20;
 export function safeOfficeScene(value:unknown):LiveOfficeScene{
   const row=record(value);
+  const theme=isValidThemeId(row?.theme)?row.theme:'startup_office';
+  const owner=safeLiveOwnerPose(row?.owner,theme);
   const coworkers=Array.isArray(row?.coworkers)?row.coworkers.slice(0,LIVE_MAX_COWORKERS):[];
   return {
-    theme:isValidThemeId(row?.theme)?row.theme:'startup_office',
+    theme,
     atmosphere:isValidAtmosphereMode(row?.atmosphere)?row.atmosphere:'auto',
     weather:isValidWeatherMode(row?.weather)?row.weather:'auto',
     connected:row?.connected===true,
     ...(row?.festivePaused===true?{festivePaused:true as const}:{}),
     ...(row?.theme==='startup_office'&&row.ownerSofaRest===true?{ownerSofaRest:true as const}:{}),
+    ...(owner?{owner}:{}),
     coworkers:coworkers.flatMap(candidate=>{
       const c=record(candidate);if(!c)return [];
       const status=c.status;
@@ -37,7 +42,7 @@ export function safeOfficeScene(value:unknown):LiveOfficeScene{
   };
 }
 export function projectOfficeForLive(
-  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean},
+  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null},
 ):LiveOfficeScene{
   return safeOfficeScene({...preferences,connected:snapshot.runtime.connected,
     coworkers:snapshot.runtime.connected?snapshot.botOrder.slice(0,LIVE_MAX_COWORKERS).flatMap(id=>{

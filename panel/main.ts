@@ -1,3 +1,4 @@
+import {LiveOwnerPublisher,projectLiveOwner} from '../shared/live-owner-pose.ts';
 import {OWNER_SOFA_SLOT,OwnerSofaPreference,ownerSofaFoot} from '../shared/owner-sofa-rest.ts';
 import {OWNER_SOFA_COPY} from '../shared/i18n-owner-sofa.ts';
 import {LiveCaptureMenu} from '../shared/live-capture-menu.ts';
@@ -385,16 +386,44 @@ const toolbarChrome = createToolbarChrome('panel', initialLocale, {
 const toolbar = toolbarChrome.root;
 const refreshBtn = toolbarChrome.refreshBtn;
 let companionFestivePaused=false;
+const captureOwnerPublisher=new LiveOwnerPublisher(pose=>orca.plugin.request('botWorld.captureOwnerPose',{theme:state.payload.activeTheme,pose}));
+function currentLiveOwner(){
+  return projectLiveOwner(ownerAvatar,officeMenu.life,state.payload.activeTheme,
+    !isDemoMode()&&!replay.isReplay&&!isPetMode()&&!theaterEngine.isActive());
+}
+let nextLiveOwnerSample=0;
+function sampleLiveOwner(force=false){
+  if(!force&&performance.now()<nextLiveOwnerSample)return;
+  nextLiveOwnerSample=performance.now()+125;
+  const pose=currentLiveOwner();
+  liveScene.setOwnerPose(pose);
+  captureOwnerPublisher.sample(pose);
+}
 const captureMenu=new LiveCaptureMenu({
-  status:()=>orca.plugin.request('botWorld.captureOutputStatus'),
+  status:async()=>{
+    const status=await orca.plugin.request('botWorld.captureOutputStatus');
+    captureOwnerPublisher.setActive(status.phase==='ready'&&status.canManage===true);sampleLiveOwner(true);
+    return status;
+  },
   visual:input=>orca.plugin.request('botWorld.captureVisual',input),
-  start:rehearsal=>orca.plugin.request('botWorld.captureOutputStart',{rehearsal}),
-  stop:()=>orca.plugin.request('botWorld.captureOutputStop'),
+  start:async rehearsal=>{
+    const result=await orca.plugin.request('botWorld.captureOutputStart',{rehearsal});
+    captureOwnerPublisher.setActive(result.phase==='ready'&&(!!result.url||result.canManage===true));sampleLiveOwner(true);
+    return result;
+  },
+  stop:async()=>{
+    const result=await orca.plugin.request('botWorld.captureOutputStop');
+    if(result.phase!=='ready'||result.canManage===false)captureOwnerPublisher.setActive(false);
+    return result;
+  },
 },(locale,anchor)=>liveConsole.open(locale,anchor,false),open=>liveScene.setCaptureMenuOpen(open));
 const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),scene:projectOfficeForLive(state.payload.snapshot,{
   theme:state.payload.activeTheme,atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
-  festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),
+  festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),
 })}),document.body,{toolbar,closeMenu:()=>captureMenu.close()});
+const liveOwnerObserver=setInterval(()=>{
+  if(!document.hidden&&(liveScene.dialog.open||captureOwnerPublisher.active))sampleLiveOwner();
+},160);
 const liveConsole=new OfficeLiveConsole(document.body,new LiveRoomControl(),{
   companion:async()=>{
     const result=await orca.plugin.request('botWorld.companionPreview');
@@ -1618,6 +1647,7 @@ function syncOwnerRoamLoop(): void {
         lastOwnerRoamMs = nowMs;
         ownerAvatar.configurePetalFloor(ownerPetalTheme()?.designSize);
         const moved = ownerAvatar.step(dtSecs);
+        sampleLiveOwner();
         if (moved) {
           const snap = currentDisplayedSnapshot();
           const locale = currentLocale();
@@ -2758,6 +2788,7 @@ function exitDemoMode(): void {
 let demoDeskKeepsakes: Readonly<Record<string, DeskKeepsake>> = {};
 function renderUi(): void {
   alignOwnerSofa();
+  sampleLiveOwner();
   const { activeTheme, redactMode, botAppearances, events } = state.payload;
   const locale = currentLocale();
   const s = tStrings(locale);
@@ -3887,6 +3918,8 @@ function cleanup(): void {
   broadcastBar.dispose();
   petRenderer.dispose();
   holidayMenu.destroy();
+  clearInterval(liveOwnerObserver);
+  captureOwnerPublisher.setActive(false);
   officeMenu.destroy();
   deliverables.sync(null);
   qqMusicView.close();

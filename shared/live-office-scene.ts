@@ -1,5 +1,4 @@
-import {getThemeConfig} from './assets-catalog.ts';
-import {ownerSofaFoot,OWNER_SOFA_SLOT} from './owner-sofa-rest.ts';
+import {captureOwnerPresentation,type LiveOwnerPose} from './live-owner-pose.ts';
 import {LIVE_CAPTURE_MENU_COPY} from './i18n-live-capture-menu.ts';
 import {QuietLiveToolbar} from './quiet-live-toolbar.ts';
 import type {QqMusicDisplay} from './qq-music.ts';
@@ -37,14 +36,18 @@ export class LiveScenePainter{
     this.scene={scene:clean,locale};
     this.observedHoliday=currentHoliday(new Date());
     this.motion.setLocale(locale);
-    const theme=clean.ownerSofaRest?getThemeConfig(clean.theme,locale):null;
-    const couch=theme?.officeInteractions?ownerSofaFoot(theme.officeInteractions):null;
-    const ownerAvatar=couch&&theme?{roaming:true,x:couch[0]/theme.designSize[0],y:couch[1]/theme.designSize[1],
-      facing:'Left' as const,walkPhase:0,isMoving:false,ripple:null,nearbyBotId:null,ownerTag:'',
-      facility:'sofa' as const,facilitySlot:OWNER_SOFA_SLOT,ownerLongSofa:true,ownerSofaResting:true}:null;
+    const {avatar,desk}=captureOwnerPresentation(clean.theme,locale,clean.owner,clean.ownerSofaRest,this.motion.elapsedSecs);
     this.stage.update({themeId:clean.theme,atmosphereMode:clean.atmosphere,weatherMode:clean.weather,
-      snapshot,ownerAvatar,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
+      snapshot,ownerAvatar:avatar,projectedOwnerDesk:desk,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
       holiday:this.observedHoliday,christmasPaused:clean.festivePaused,christmasPreview:christmasPreviewSelected(),showZones:false,showCollabNetwork:false,bossRaidSuppressed:true});
+  }
+  setOwnerPose(owner:LiveOwnerPose|null){
+    const envelope=this.scene;if(!envelope)return;
+    const clean=safeOfficeScene({...envelope.scene,owner});
+    if(JSON.stringify(clean.owner??null)===JSON.stringify(envelope.scene.owner??null))return;
+    const {avatar,desk}=captureOwnerPresentation(clean.theme,envelope.locale,clean.owner,clean.ownerSofaRest,this.motion.elapsedSecs);
+    this.scene={...envelope,scene:clean};
+    this.stage.setLiveOwnerPose(avatar,desk);
   }
   setQqMusic(music:unknown){this.stage.setQqMusic(music);}
   setCaptureVisual(layer:CaptureVisualLayer|null){return this.stage.setCaptureVisual(layer);}
@@ -143,6 +146,9 @@ export class OfficeLiveSceneOverlay{
       this.painter?.render(fresh(),this.locale);this.painter?.setQqMusic(null);
     }}
     finally{if(gen===this.generation)this.reading=false;}
+  }
+  setOwnerPose(owner:LiveOwnerPose|null){
+    if(this.dialog.open&&!this.blocked)this.painter?.setOwnerPose(owner);
   }
   setCaptureMenuOpen(open:boolean){this.drawer?.setMenuOpen(open);}
   private mask(){

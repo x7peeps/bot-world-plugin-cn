@@ -106,7 +106,7 @@ export class QqMusicMirror {
         if(session!==this.epoch||ctl.signal.aborted)return;
         const t=this.clock(),q=parseQqMusic(raw,t,origin.name,origin.fixture===true),old=this.state;
         if(q.state==='playing'&&'title' in q&&old.state==='playing'&&'title' in old&&
-          q.title===old.title&&q.artist===old.artist&&q.line){
+          old.until>t&&q.title===old.title&&q.artist===old.artist&&q.line){
           if(q.line===old.line){
             this.state={...q,lineAt:old.lineAt,...(old.trail&&t-old.trail.at<TRAIL_MS?{trail:old.trail}:{})};
           }else{

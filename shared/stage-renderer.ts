@@ -1,3 +1,4 @@
+import {sampleLiveOwnerWalk} from './live-owner-pose.ts';
 import {paintOwnerSofaRest} from './owner-sofa-paint.ts';
 import {OfficeRenderRecovery,type OfficeFault} from './office-render-recovery.ts';
 import {qqMusicLook,safeQqMusic,type QqMusicDisplay} from './qq-music.ts';
@@ -16,7 +17,7 @@ import { VerticalWalkFrames, walkFacing, walkFlip } from './walk-facing.ts';
 import { speechFont, speechLayout, placeSpeechBubble, speechBody, speechHeadVisible, speechTail } from './speech-layout.ts';
 import { ActorNameMetrics } from './actor-labels.ts';
 import type {OfficeLife} from './office-life.ts';
-import {OWNER_DESK_FOOT,OWNER_DESK_LABEL,paintOwnerFurniture,paintOwnerDesk,paintPartyActivity} from './owner-scene.ts';
+import {OWNER_DESK_FOOT,OWNER_DESK_LABEL,type OwnerDeskAction,paintOwnerFurniture,paintOwnerDesk,paintPartyActivity} from './owner-scene.ts';
 import { actorAt, type ActorHit } from './actor-hit.ts';
 import { clipPetalFurniture } from './petal-depth.ts';
 import { cargoSpeech, paintPetalCargo, petalCargoKind, type PetalCargo } from './petal-cargo.ts';
@@ -306,6 +307,8 @@ export type StageRenderInput = {
   rpgProfiles?: Readonly<Record<string, BotRpgProfile>>;
   officeLife?: OfficeLife;
   ownerAvatar?: StageOwnerAvatarInput | null;
+  /** Only the anonymous live plane may supply a projected desk action. */
+  projectedOwnerDesk?:OwnerDeskAction;
   motion: MotionDirector;
   replay?: ReplayController | null;
   locale?: UiLocale;
@@ -375,6 +378,7 @@ export class StageRenderer {
   private christmasWakeAt=Infinity;
   private petalWeatherVisible = false;
   private lastInput: StageRenderInput | null = null;
+  private projectedOwnerWalk:{from:readonly [number,number];to:readonly [number,number];since:number}|null=null;
   private lastViewport: ViewportTransform | null = null;
   private lastStageViewport: StageViewport | null = null;
   private hitBoxes: HitBox[] = [];
@@ -693,6 +697,7 @@ export class StageRenderer {
 
   private updateOffice(input:StageRenderInput):void{
     const previous = this.lastInput;
+    if(previous?.themeId!==input.themeId||!input.ownerAvatar?.isMoving)this.projectedOwnerWalk=null;
     this.lastInput = input;
     if (this.allowsStudioDeskProps(input)) input.officeLife?.syncWork(input.snapshot,input.motion);
     if (previous && previous.motion !== input.motion) {
@@ -1434,6 +1439,24 @@ export class StageRenderer {
     }
   }
 
+  setLiveOwnerPose(avatar:StageOwnerAvatarInput|null,desk:OwnerDeskAction|undefined){
+    const input=this.lastInput;
+    if(!input?.publishRecordPlayer)return;
+    const previous=input.ownerAvatar;
+    if(previous?.roaming&&avatar?.isMoving&&avatar.roaming&&!(this.reduceStudioMotion?.matches)){
+      const [w,h]=getThemeConfig(input.themeId,'en').designSize;
+      const next=[avatar.x*w,avatar.y*h] as const;
+      const a=this.projectedOwnerWalk,now=performance.now();
+      const from=a?sampleLiveOwnerWalk(a.from,a.to,(now-a.since)/210,input.themeId==='startup_office'):
+        [previous.x*w,previous.y*h] as const;
+      this.projectedOwnerWalk={from,to:next,since:now};
+    }else this.projectedOwnerWalk=null;
+    input.ownerAvatar=avatar;input.projectedOwnerDesk=desk;
+    const rest=avatar?.ownerLongSofa===true;
+    input.motion.reserveStudioFacility(rest?'sofa':avatar?.facility,avatar?.facilitySlot,rest);
+    if(this.active&&this.pageVisible&&!this.destroyed){this.renderNow();this.ensureAnimationLoopIfNeeded();}
+  }
+
   setQqMusic(raw:unknown){
     const last=this.qqMusic,music=safeQqMusic(raw,Date.now(),true);
     this.qqMusic=music;
@@ -1545,7 +1568,7 @@ export class StageRenderer {
     const social=life?.frame;
     const ownerSofa=petalScene&&input.ownerAvatar?.ownerLongSofa===true;
     const host=ownerSofa?undefined:social?.owner;
-    const seatedOwner=life&&!host&&!input.ownerAvatar?.roaming;
+    const seatedOwner=petalScene&&!host&&!input.ownerAvatar?.roaming?(life?.action??input.projectedOwnerDesk):undefined;
     const ownerVisit = petalScene ? input.ownerAvatar?.recreation : undefined;
     const sharingFacility=(a:OfficeBreakVisual)=>a.phase==='action' && (
       (ownerVisit && a!==ownerVisit && ownerVisit.kind===a.kind) ||
@@ -2215,13 +2238,15 @@ export class StageRenderer {
     }
     if(seatedOwner){
       const [x,y]=designToScreen(vt,...OWNER_DESK_FOOT);
-      paintOwnerDesk(ctx,x,y,vt.scale,life.action,reducedPetal?0:elapsedSecs*1000,petalNight?.86:1,holiday);
+      paintOwnerDesk(ctx,x,y,vt.scale,seatedOwner,reducedPetal?0:elapsedSecs*1000,petalNight?.86:1,holiday);
     }
     if (host || input.ownerAvatar?.roaming) {
-      const ownerFootX = host?.footX ?? input.ownerAvatar!.x * theme.designSize[0];
-      const ownerFootY = host?.footY ?? input.ownerAvatar!.y * theme.designSize[1];
-      const bob = host ? (host.moving&&!reducedPetal?-Math.abs(Math.sin(elapsedSecs*16))*4*vt.scale:0) : input.ownerAvatar!.isMoving
-        ? -Math.abs(Math.sin(input.ownerAvatar!.walkPhase)) * 4.5 * vt.scale
+      const walking=input.publishRecordPlayer&&!reducedPetal&&input.ownerAvatar?.isMoving?this.projectedOwnerWalk:null;
+      const point=walking?sampleLiveOwnerWalk(walking.from,walking.to,(performance.now()-walking.since)/210,petalScene):null;
+      const ownerFootX = host?.footX ?? point?.[0] ?? input.ownerAvatar!.x * theme.designSize[0];
+      const ownerFootY = host?.footY ?? point?.[1] ?? input.ownerAvatar!.y * theme.designSize[1];
+      const bob = host ? (host.moving&&!reducedPetal?-Math.abs(Math.sin(elapsedSecs*16))*4*vt.scale:0) : input.ownerAvatar!.isMoving&&!reducedPetal
+        ? -Math.abs(Math.sin(input.publishRecordPlayer?elapsedSecs*13:input.ownerAvatar!.walkPhase)) * 4.5 * vt.scale
         : petalScene ? 0 : Math.sin(elapsedSecs * 2.5) * 0.9 * vt.scale;
       const sofaResting=ownerSofa&&input.ownerAvatar?.ownerSofaResting===true;
       const leisure=ownerVisit&&!sofaResting ? officeBreakActorMotion(ownerVisit,sharingFacility(ownerVisit)) : undefined;

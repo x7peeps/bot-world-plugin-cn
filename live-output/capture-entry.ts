@@ -1,3 +1,4 @@
+import {LIVE_OWNER_ACTIVE_POLL_MS,LIVE_OWNER_IDLE_POLL_MS} from '../shared/live-owner-pose.ts';
 import {OFFICE_RECOVERY_COPY} from '../shared/i18n-office-recovery.ts';
 import {QQ_MUSIC_INTERVAL} from '../shared/qq-music.ts';
 import {CaptureVisualBuffer} from './capture-visual-buffer.ts';
@@ -35,6 +36,7 @@ const visuals=new CaptureVisualBuffer(material=>painter.setCaptureVisual(materia
   return r.status===204;
 },{switched:revision=>{main.dataset.visual=revision.id;main.dataset.visualRevision=String(revision.revision);}});
 let previous:CaptureState|null=null,etag='',signature='',closed=false,lastSeen=0;
+let ownerSignature='';
 let timer:ReturnType<typeof setTimeout>|null=null,hudTimer:ReturnType<typeof setTimeout>|null=null;
 let active:AbortController|null=null;
 function currentLocale(){return previous?.locale??'zh-CN';}
@@ -43,8 +45,11 @@ function fit(){
   main.style.setProperty('--capture-scale',String(Math.max(.1,Math.min(3,s))));
 }
 function paint(state:CaptureState){
-  const sceneKey=JSON.stringify([state.scene,state.locale]);
-  if(signature!==sceneKey){signature=sceneKey;painter.render(state.scene,state.locale);}
+  const {owner,...staticScene}=state.scene;
+  const sceneKey=JSON.stringify([staticScene,state.locale]);
+  const ownerKey=JSON.stringify(owner??null);
+  if(signature!==sceneKey){signature=sceneKey;ownerSignature=ownerKey;painter.render(state.scene,state.locale);}
+  else if(ownerSignature!==ownerKey){ownerSignature=ownerKey;painter.setOwnerPose(owner??null);}
   painter.setQqMusic(state.qqMusic);
   if(hudTimer!==null)clearTimeout(hudTimer);
   hudTimer=null;
@@ -99,7 +104,8 @@ async function poll(){
       if(main.dataset.transport!=='ready'&&previous)paint(previous);
       if(previous?.visual&&previous.scene.theme==='startup_office')visuals.observe(previous.visual);
       if(previous?.qqMusic)delay=QQ_MUSIC_INTERVAL;
-      if(previous?.visual?.candidate)delay=300;
+      if(previous?.scene.owner)delay=previous.scene.owner.kind==='roam'&&previous.scene.owner.moving?LIVE_OWNER_ACTIVE_POLL_MS:LIVE_OWNER_IDLE_POLL_MS;
+      if(previous?.visual?.candidate)delay=Math.min(delay,300);
       health.hidden=true;boot.hidden=true;main.dataset.transport='ready';return;
     }
     if(!r.ok||!r.headers.get('content-type')?.startsWith('application/json'))throw Error();
@@ -111,7 +117,8 @@ async function poll(){
     health.hidden=true;boot.hidden=true;main.dataset.transport='ready';delay=retries.success();paint(state);
     if(state.visual&&state.scene.theme==='startup_office')visuals.observe(state.visual);
     if(state.qqMusic)delay=QQ_MUSIC_INTERVAL;
-    if(state.visual?.candidate)delay=300;
+    if(state.scene.owner)delay=state.scene.owner.kind==='roam'&&state.scene.owner.moving?LIVE_OWNER_ACTIVE_POLL_MS:LIVE_OWNER_IDLE_POLL_MS;
+    if(state.visual?.candidate)delay=Math.min(delay,300);
   }catch{
     if(!controller.signal.aborted&&!closed){delay=retries.failed();unavailable();}
   }finally{
