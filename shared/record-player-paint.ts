@@ -1,4 +1,4 @@
-import {RECORD_POSITION,type RecordPresentation} from './record-player.ts';
+import {RECORD_POSITION,RECORD_VISIT_POSITION,type RecordPresentation} from './record-player.ts';
 const path=(c:CanvasRenderingContext2D,p:readonly (readonly [number,number])[],fill:string,line?:string)=>{
   c.beginPath();for(let i=0;i<p.length;i++){const xy=p[i];if(i===0)c.moveTo(...xy);else c.lineTo(...xy);}
   c.closePath();c.fillStyle=fill;c.fill();if(line){c.strokeStyle=line;c.stroke();}
@@ -16,7 +16,7 @@ function capsule(c:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,
   if(stroke){c.strokeStyle=stroke;c.stroke();}
 }
 /** Walnut 60 × 50 player with a brass dial and petrol cloth; sized to sit on the left sofa rug. */
-export function paintRecordPlayer(c:CanvasRenderingContext2D,phase:'day'|'sunset'|'night',v:RecordPresentation,time:number,layer:'below'|'above',reduce:boolean){
+export function paintRecordPlayer(c:CanvasRenderingContext2D,phase:'day'|'sunset'|'night',v:RecordPresentation,time:number,layer:'below'|'above',reduce:boolean,gesture?:{press:number;turn:number}|null){
   const {x,y}=RECORD_POSITION;
   c.save();c.translate(x,y);c.lineWidth=1;
   const night=phase==='night';
@@ -39,12 +39,25 @@ export function paintRecordPlayer(c:CanvasRenderingContext2D,phase:'day'|'sunset
     ellipse(c,17,-26,4.2,4.2,'#b98652');
     ellipse(c,17,-26,2.7,2.7,night?'#ffe29a':'#f3d095');
     ellipse(c,16,-26,1.1,1.2,'#97714d');
-    if(v.spinning && !reduce){
-      ellipse(c,-4+8*Math.cos(time*4),-40.1+2*Math.sin(time*4),1.1,.7,'#e0b689');
+    if((v.spinning||gesture?.turn)&&!reduce){
+      const progress=gesture?.turn||time*4;
+      ellipse(c,-4+8*Math.cos(progress),-40.1+2*Math.sin(progress),1.1,.7,'#e0b689');
       ellipse(c,17,-26,3.8,3.8,night?'#ffe4a830':'#f9db9435');
     }
     c.fillStyle='#bd8e55';c.fillRect(-28,-12,55,1);
     c.restore();return;
+  }
+  if(gesture&&gesture.press>.1){
+    const g=gesture.press;
+    c.save();c.globalAlpha*=g;
+    const left=RECORD_VISIT_POSITION[0]-x+17;
+    const y0=RECORD_VISIT_POSITION[1]-y-24;
+    c.strokeStyle='#655540';c.lineWidth=4;
+    c.beginPath();c.moveTo(left,y0);c.quadraticCurveTo(left+7,y0+1,-23,-29);c.stroke();
+    ellipse(c,-22,-29,2.9,2.4,'#e5c98b');
+    c.strokeStyle='#ffdda4';c.lineWidth=1;
+    for(const dx of [-3,1,5]){c.beginPath();c.moveTo(-22+dx,-32);c.lineTo(-22+dx*1.7,-36);c.stroke();}
+    c.restore();
   }
   c.textAlign='center';c.textBaseline='middle';
   c.font='600 7.5px system-ui,sans-serif';

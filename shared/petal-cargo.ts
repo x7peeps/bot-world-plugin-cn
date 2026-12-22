@@ -24,7 +24,7 @@ export function cargoText(cargo:PetalCargo, locale:UiLocale):string {
   const {lift,remarks,replies}=OFFICE_ACTIVITIES[locale].cargo;
   const key=cargo.facility;
   if(cargo.mood==='lift')return lift;
-  if(!key || key==='window' || deskActivity(key))return '';
+  if(!key || key==='window' || key==='records' || deskActivity(key))return '';
   if(cargo.sharing && cargo.slot && key!=='cycle' && key!=='stretch' && key!=='yoga') {
     return replies[key][cargo.slot-1] ?? remarks[key];
   }

@@ -105,7 +105,7 @@ function qaStatus(id:string,working:boolean){
 }
 if(showcase==='drag-swap')qaStatus('qa-4',false);
 if(showcase==='drag')qaStatus('qa-13',false);
-if(showcase && ['concurrent','fitness','fitness-group','fitness-owner','breaks','dispatch','security','walking'].includes(showcase)){
+if(showcase && ['concurrent','fitness','fitness-group','fitness-owner','record-idle','breaks','dispatch','security','walking'].includes(showcase)){
   for(const id of snapshot.botOrder)qaStatus(id,false);
 }
 if(groupProof) {
@@ -595,6 +595,26 @@ async function cueShowcase(kind:string) {
       }
       throw Error('Not all members of the first wave reached their destinations');
     }});
+    return;
+  }
+  if(kind==='record-idle'){
+    motion.syncOfficeBreak(snapshot,true);
+    const step=motion.step.bind(motion);
+    let visit;
+    for(let frame=0;frame<3000;frame++){
+      step(.10,snapshot,theme,undefined,true);
+      visit=motion.officeVisits.find(v=>v.kind==='records'&&v.phase==='action'&&v.progress>.30&&v.progress<.36);
+      if(visit)break;
+    }
+    if(!visit)throw Error('No idle visitor reached the turntable');
+    motion.step=()=>{};
+    const botId=visit.botId;
+    Object.assign(window,{
+      qaRecordIdle:()=>({kind:visit!.kind,phase:visit!.phase,position:visit!.position,at:visit!.progress,
+        stillLeisure:motion.officeVisits.some(x=>x.botId===botId&&x.kind==='records'&&x.phase==='action')}),
+      qaRecordWork:()=>{qaStatus(botId,true);motion.syncOfficeBreak(snapshot,true);renderer.update(input);
+        return motion.officeVisits.some(x=>x.botId===botId&&x.kind==='records'&&x.phase==='action');},
+    });
     return;
   }
   if (kind === 'fitness'||kind==='fitness-group'||kind==='fitness-owner') {

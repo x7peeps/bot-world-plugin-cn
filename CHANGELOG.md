@@ -4,9 +4,9 @@
 
 ## 1.6.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
 
-- 休息区新增唱片机，显示待机、私下曲名和同步歌词预览；采集画面默认静音，不含候选歌词。
-- Added the lounge turntable, a private timed lyric preview, and a muted capture presentation. Track metadata is separate from actual playback.
-- 휴게실 턴테이블에 로컬 싱크 가사 미리보기를 추가했습니다. 캡처는 음소거이며 후보 곡의 가사가 들어가지 않습니다.
+- 休息区新增唱片机，显示待机、私下曲名和同步歌词预览；空闲同事偶尔会来拨唱针，只表演不切歌；采集画面默认静音，不含候选歌词。
+- Added the lounge turntable, a private timed lyric preview, and a muted capture presentation. Idle coworkers can mime a needle drop without playing or skipping music. Track metadata is separate from actual playback.
+- 휴게실 턴테이블에 로컬 싱크 가사 미리보기를 추가했습니다. 쉬는 동료가 바늘을 움직이는 연출은 실제 음악을 재생하지 않습니다. 캡처는 음소거이며 후보 곡의 가사가 들어가지 않습니다.
 
 - 单车、瑜伽、伸展、哑铃各两席，主人和同事可一起锻炼，满员提示与回座让位。
 - Two independent places for cycling, yoga, stretching and dumbbells, with private occupancy hints and work preemption.

@@ -1,3 +1,4 @@
+import {RECORD_VISIT_POSITION} from '../shared/record-player.ts';
 import { facilitySeats } from '../shared/facility-seats.ts';
 import { petalFloorSegmentClear } from '../shared/map-navigation.ts';
 import { assert, test } from 'orca/testing';
@@ -60,6 +61,8 @@ test('production idle scheduler runs all facilities and desk breaks in bounded o
       if (deskActivity(fx.kind)) {
         assert.deepEqual(fx.screen, d.screen);
         assert.deepEqual(fx.position, [d.x, d.y]);
+      } else if (fx.phase==='action'&&fx.kind==='records') {
+        assert.deepEqual(fx.position,RECORD_VISIT_POSITION);
       } else if (fx.phase === 'action' && fx.kind!=='window') {
         assert.deepEqual(fx.position, facilitySeats(fx.kind,theme.officeInteractions!)[fx.slot!]);
       }

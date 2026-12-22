@@ -1,4 +1,4 @@
-import {recordLook,isRecordPlayerPoint} from './record-player.ts';
+import {recordLook,isRecordPlayerPoint,recordGesture} from './record-player.ts';
 import {paintRecordPlayer} from './record-player-paint.ts';
 import {placeDeliverablePin,type DeliverableAnchor} from './deliverables-view.ts';
 import { HOLIDAY_ART, type HolidayTheme } from './holiday-art.ts';
@@ -1441,7 +1441,7 @@ export class StageRenderer {
         const published=!!this.captureOutput||input.publishRecordPlayer===true;
         paintRecordPlayer(ctx,atmospherePhase,recordLook(input.recordPlayer,{
           privateAllowed:!redactMode,locale,published,reduced:reducedPetal,
-        }),motion.elapsedSecs,layer,reducedPetal);
+        }),motion.elapsedSecs,layer,reducedPetal,recordGesture(visits.find(v=>v.kind==='records'&&v.phase==='action'),reducedPetal));
       }
       for(const visit of visits){
         if(visit.manual && (visit.cargoProgress??0)<1)continue;

@@ -1,3 +1,4 @@
+import {RECORD_VISIT_POSITION} from './record-player.ts';
 import { walkFacing, type WalkFacing } from './walk-facing.ts';
 import { facilitySeats,isSharedFitness } from './facility-seats.ts';
 import type { OfficeInteractions, OfficeNavigation, OfficePoint, OfficeScreen } from './assets-catalog.ts';
@@ -5,7 +6,7 @@ import { officeInteractionRoute, petalWalkRoute } from './map-navigation.ts';
 import type { BotState, WorldSnapshot } from '../src/types.ts';
 import type { PetalFacility } from './petal-recreation.ts';
 
-export const OFFICE_BREAKS = ['tea','sofa','stretch','phone','nap','books','window','arcade','slack','cycle','dumbbell','yoga'] as const;
+export const OFFICE_BREAKS = ['tea','sofa','stretch','phone','nap','books','window','arcade','slack','cycle','dumbbell','yoga','records'] as const;
 export type OfficeBreakKind = typeof OFFICE_BREAKS[number];
 export type OfficeBreakPhase = 'outbound' | 'action' | 'inbound';
 export const OFFICE_BREAK_DURATION: Readonly<Record<OfficeBreakKind, number>> = {
@@ -21,6 +22,7 @@ export const OFFICE_BREAK_DURATION: Readonly<Record<OfficeBreakKind, number>> = 
   books: 21,
   cycle: 16,
   arcade: 22,
+  records: 9,
 };
 export const MAX_OFFICE_BREAKS = 6;
 export const PETAL_WINDOW_PAUSES:readonly OfficePoint[]=[[1019,166],[1095,165]];
@@ -177,7 +179,7 @@ export class OfficeBreaks {
     for (const id of this.running.keys()) if (!canAct(id)) this.cancelFor(id);
   }
 
-  private freeSlot(kind: PetalFacility|'window', g: OfficeInteractions, id: string) {
+  private freeSlot(kind: PetalFacility|'window'|'records', g: OfficeInteractions, id: string) {
     if (this.reservedByOwner===kind&&!isSharedFitness(kind)) return -1;
     const busy = new Set<number>();
     if(this.reservedByOwner===kind&&isSharedFitness(kind))busy.add(this.ownerSlot??0);
@@ -187,7 +189,7 @@ export class OfficeBreaks {
       // Hold the landing until the departing bot has cleared its first steps.
       if (v.kind === kind && (v.phase !== 'inbound' || v.time < .35)) busy.add(v.slot ?? 0);
     }
-    return (kind==='window'?PETAL_WINDOW_PAUSES:facilitySeats(kind,g)).findIndex((_,i)=>!busy.has(i));
+    return (kind==='window'?PETAL_WINDOW_PAUSES:kind==='records'?[RECORD_VISIT_POSITION]:facilitySeats(kind,g)).findIndex((_,i)=>!busy.has(i));
   }
 
   dropAt(kind: PetalFacility, seat: OfficeBreakSeat, decor: OfficeInteractions, bot: BotState, snapshot?: WorldSnapshot): boolean {
@@ -271,6 +273,7 @@ export class OfficeBreaks {
     if (slot<0) return false;
     const spot=atDesk?undefined: kind==='window'
       ? {...interactions.spots.stretch,foot:PETAL_WINDOW_PAUSES[slot]}
+      : kind==='records'?{...interactions.spots.sofa,foot:RECORD_VISIT_POSITION}
       : {...interactions.spots[kind],foot:facilitySeats(kind,interactions)[slot]};
     const origin = this.visualFor(seat.id)?.position ?? seat.foot;
     const path=spot?(nav.storageDivider?petalWalkRoute(origin,spot.foot):officeInteractionRoute(nav,seat.foot,spot)):[seat.foot];
@@ -307,7 +310,7 @@ export class OfficeBreaks {
       ? Math.min(1, a.time / CARGO_SECONDS, (duration + 2 * CARGO_SECONDS - a.time) / CARGO_SECONDS)
       : 0;
     const p = action
-      ? { position: a.path.at(-1) ?? a.desk, heading: a.kind==='window'?'Up' as const:'Left' as const }
+      ? { position: a.path.at(-1) ?? a.desk, heading: a.kind==='window'?'Up' as const:a.kind==='records'?'Right' as const:'Left' as const }
       : pathPosition(a.phase === 'outbound' ? a.path : [...a.path].reverse(), a.time * a.speed - (a.inboundOffset ?? 0));
     return {
       botId: a.botId, slot: a.slot, kind: a.kind, phase: a.phase, time, manual, cargoProgress,
@@ -385,7 +388,7 @@ export class OfficeBreaks {
         if (!this.start(kind,seat,nav,interactions,true,atDesk?0:started*.19)) continue;
         started++;
         if (deskActivity(kind)) this.nextDeskBreak++;
-        else if (started===1 && (kind==='tea'||kind==='arcade'||kind!=='window'&&isSharedFitness(kind as PetalFacility)) && this.freeSlot(kind,interactions,'')>=0) companion=kind;
+        else if (started===1 && (kind==='tea'||kind==='arcade'||kind!=='window'&&kind!=='records'&&isSharedFitness(kind as PetalFacility)) && this.freeSlot(kind,interactions,'')>=0) companion=kind;
         break;
       }
     }

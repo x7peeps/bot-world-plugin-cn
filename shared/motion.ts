@@ -1166,7 +1166,7 @@ export class MotionDirector {
     for (const v of this.officeVisits) {
       if (!eligible(v.botId) || deskActivity(v.kind)) continue;
       if (v.phase==='action' ? v.time<.3 || v.progress>.9 : v.time<.4 || v.progress>.95) continue;
-      visitors.push({id:v.botId,at:v.position,activity:v.phase==='action'&&v.kind!=='window'?v.kind:'walk'});
+      visitors.push({id:v.botId,at:v.position,activity:v.phase==='action'&&v.kind!=='window'&&v.kind!=='records'?v.kind:'walk'});
     }
     for (const walk of this.activeWalks) {
       if (!walk.actorKey.startsWith('bot:')) continue;

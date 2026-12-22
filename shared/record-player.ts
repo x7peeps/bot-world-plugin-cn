@@ -1,5 +1,6 @@
 import {RECORD_COPY} from './i18n-record-player.ts';
 import type {UiLocale} from '../src/types.ts';
+export const RECORD_VISIT_POSITION=[943,686] as const;
 export const RECORD_POSITION={x:990,y:692,width:62,height:50} as const;
 export function isRecordPlayerPoint(x:number,y:number){
   return Math.abs(x-RECORD_POSITION.x)<=35&&y>=RECORD_POSITION.y-47&&y<=RECORD_POSITION.y+29;
@@ -94,4 +95,12 @@ export function verifiedLiveTrack(catalog:unknown,verifiedProof:unknown,id:strin
     !Array.isArray(row.scopes)||!['stream','replay24h','recording'].every(scope=>(row.scopes as string[]).includes(scope)))return null;
   const title=recordText(row.title,48);
   return title?{id,title}:null;
+}
+
+export function recordGesture(visit:{phase:string;kind:string;progress:number;time:number}|undefined,reduced:boolean){
+  if(visit?.kind!=='records'||visit.phase!=='action')return null;
+  if(reduced)return {press:.4,turn:0};
+  const p=visit.progress;
+  const press=Math.max(0,1-Math.abs(p-.31)/.15)+.65*Math.max(0,1-Math.abs(p-.77)/.10);
+  return {press,turn:p>.32&&p<.84?visit.time*3:0};
 }

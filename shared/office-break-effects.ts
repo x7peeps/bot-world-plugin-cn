@@ -35,6 +35,10 @@ export function officeBreakActorMotion(a: OfficeBreakVisual, sharing=false): Act
   if (a.kind === 'books') return {slide:-2*blend,rise:0,turn:.035*blend*Math.sin(a.time*2.5+(a.slot??0)),squash:1};
   if (a.kind === 'cycle') return {slide:-8,rise:16,turn:0,squash:1};
   if (a.kind === 'dumbbell') return still;
+  if (a.kind==='records') {
+    const reach=Math.max(0,1-Math.abs(p-.31)/.16);
+    return {slide:reach*6,rise:0,turn:reach*.13,squash:1};
+  }
   if (a.kind === 'window') return {slide:0,rise:0,turn:.034*breath*blend,squash:1};
   if (a.kind === 'arcade') return {slide:.9*blend*Math.sin(a.time*6+(a.slot??0)*2),rise:0,turn:.05*blend,squash:1};
   const doze = smooth((p - .11) / .26) * smooth((.85 - p) / .13);

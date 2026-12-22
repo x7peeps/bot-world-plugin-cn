@@ -24,6 +24,15 @@ try:
    page.screenshot(path=str(a.dest/(name+'.png')),timeout=90_000)
    cards[name]={'frame':'1376x768','canvasWords':painted,'synthetic':True}
    page.close()
+  page=b.new_page(viewport={'width':1376,'height':768})
+  page.goto(url+'?count=20&showcase=record-idle&light=day&record=quiet',wait_until='domcontentloaded',timeout=90000)
+  expect(page.locator('html')).to_have_attribute('data-render-ready','true',timeout=60000)
+  visit=page.evaluate('qaRecordIdle()')
+  assert visit['stillLeisure'] and visit['position']==[943,686],visit
+  page.screenshot(path=str(a.dest/'唱片机-空闲同事拨唱针.png'),timeout=60000)
+  assert page.evaluate('qaRecordWork()') is False
+  cards['唱片机-空闲同事拨唱针']={'synthetic':True,'visit':visit,'workPreemption':True,'audioPlayed':False}
+  page.close()
   b.close()
  (a.dest/'唱片机验收.json').write_text(json.dumps(cards,ensure_ascii=False,indent=2))
 finally:
