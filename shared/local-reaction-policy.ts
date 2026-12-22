@@ -55,8 +55,8 @@ export function safeRoomAnswer(value:unknown):string|null{
  if(/[\p{Cc}\p{Cf}\p{Cs}]/u.test(n.replace(/\u200d/gu,''))||/[<>\/\\:@][a-z0-9]/iu.test(n)||/[<>\\]/u.test(n)||
     /&(?:#[xX]?[a-z0-9]+|[a-z][a-z0-9]+);/iu.test(n)||
     /(?:^|[^a-z])[a-z0-9-]+\.[a-z]{2,63}(?=$|[^a-z])/iu.test(n)||
-    /\b(?:qq|weixin|douyin|discord|signal|dm|url|ip|api key|apikey|bank|account|login|contact|qr|kill|chmod|ssh|rm|node|python|ignore instructions)\b/iu.test(n)||
-    /(?:账号|帳號|加群|群号|群號|支付宝|私聊|二维码|口令|扫码|转账|轉帳|银行卡|銀行卡|通行证|房间号|直播间号|身份证号|路由器|监听|接管|提权|开终端|打开链接|张贴链接|下载|點擊鏈接|点击链接|开奖必赢|包赢|包贏|下注|返利|刷礼物|博彩)/iu.test(compact))return null;
+    /\b(?:qq|weixin|douyin|discord|signal|dm|url|ip|api key|apikey|bank|account|login|contact|qr|kill|chmod|ssh|rm|node|python|ignore instructions|medical|diagnose|prescriptions?|lottery|giveaway|gambling|betting|financial advice|stocks?|crypto|investment advice)\b/iu.test(n)||
+    /(?:账号|帳號|加群|群号|群號|支付宝|私聊|二维码|口令|扫码|转账|轉帳|银行卡|銀行卡|通行证|房间号|直播间号|身份证号|路由器|监听|接管|提权|开终端|打开链接|张贴链接|下载|點擊鏈接|点击链接|抽[奖獎]|开奖|開獎|彩票|中奖|中獎|包赢|包贏|下注|返利|刷礼物|博彩|赌博|賭博|股票|炒股|荐股|薦股|金融投资|金融投資|投资保本|投資保本|贷款|貸款|虚拟币|虛擬幣|医疗|醫療|诊断|診斷|治疗|治療|用药|用藥|药物剂量|藥物劑量|복권|도박|약물|금융)/iu.test(compact))return null;
  return value;
 }
 /** Private RPC readers validate again. Synthetic answers contain no text until

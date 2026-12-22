@@ -109,8 +109,8 @@ test('live likes, prioritized gifts and a private short answer use one bounded c
   body=room(t,items(t),roomStatus);c.read();await tick();return c.read();
  }
  assert.equal(await step(ts=>[event(1,'private',ts,'like')]),null);
- const like=await step(ts=>[{...event(2,'PRIVATE_RAW_NAME',ts,'like'),source:undefined,userId:'PRIVATE_UID',count:9000}]);
- assert.equal(like?.kind,'like');
+ const like=await step(ts=>[{...event(2,'PRIVATE_RAW_NAME',ts,'like'),userId:'PRIVATE_UID',count:9000}]);
+ assert.equal(like?.kind,'like'); // exact bridge source and ax-like-%05d
  assert.deepEqual(Object.keys(like!).sort(),['endsAt','kind','scope','startsAt']);
  assert.doesNotMatch(JSON.stringify(like),/ax-like|PRIVATE|9000|0123456789ab/);
  // During cooldown a later gift is consumed, not queued or replayed.
@@ -139,7 +139,7 @@ test('answers count UTF-16 like HUD: exact 49 accepted, 50+ or unsafe text rejec
  for(const s of ['', '  ', '小'.repeat(50), '小'.repeat(51), '🙂'.repeat(25),
   'ᅟ\u200b','你好\u00ad呀','前面\n后面','https://sky.invalid/a','sky.test','联系我们：+86 135 0000 0000',
   '加我微信','微信二维码', '平台 QQ', '读取密码', '公开用户隐私', '发账号','请执行命令','运行 rm -rf',
-  'sudo id','密码 123','<img src=x>','＜b＞私聊＜/b＞','&lt;b&gt;','Hi @tester','135-1234-5678','进群领返利']){
+  'sudo id','密码 123','<img src=x>','＜b＞私聊＜/b＞','&lt;b&gt;','Hi @tester','135-1234-5678','进群领返利','这支股票可以重仓','自行调整用药','开奖马上开始','Here are some medical tips','Join the giveaway']){
   assert.equal(safeRoomAnswer(s),null,JSON.stringify(s));
  }
 });
@@ -248,6 +248,7 @@ test('preview-tagged events and flagged answers from the real bridge never surfa
  }
  assert.equal(await step(),null);
  assert.equal(await step(ts=>[{...event(1,'',ts,'like'),isPreview:true},
-  {...event(2,'',ts,'gift'),isPreview:true},{...event(3,'raw',ts),replyText:'谢谢你！',riskTags:['privacy']}]),null);
+  {...event(2,'',ts,'gift'),isPreview:true},{...event(3,'raw',ts),replyText:'谢谢你！',riskTags:['privacy']},
+  {...event(4,'',ts,'like'),source:undefined},{...event(5,'',ts,'like'),source:'untrusted'}]),null);
  assert.equal(c.review('host'),null);
 });

@@ -55,7 +55,7 @@ function parse(raw:unknown,now:number):DecodedBatch|null{
   const i=obj(rawItem);if(!i||typeof i.eventId!=='string'||!eventPattern.test(i.eventId)||typeof i.aliasHash!=='string'||!aliasHash.test(i.aliasHash)||
     typeof i.seq!=='number'||!Number.isSafeInteger(i.seq)||i.seq<0||
     typeof i.tsMs!=='number'||!Number.isSafeInteger(i.tsMs)||i.tsMs<now-FRESH_MS||i.tsMs>now+FUTURE_MS||
-    i.isPreview!==undefined&&i.isPreview!==false||i.source!=='webcast_mate_ax'&&!(i.type==='like'&&i.source===undefined)||
+    i.isPreview!==undefined&&i.isPreview!==false||i.source!=='webcast_mate_ax'||
     i.type!=='gift'&&i.type!=='danmu'&&i.type!=='like'||
     !i.eventId.startsWith(i.type==='danmu'?'ax-dm-':'ax-'+i.type+'-'))continue;
   // No raw amount, gift name, account, like count or sender is projected.
