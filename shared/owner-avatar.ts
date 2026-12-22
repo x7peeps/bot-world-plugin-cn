@@ -1,3 +1,4 @@
+import {OWNER_SOFA_SLOT} from './owner-sofa-rest.ts';
 import { walkFacing } from './walk-facing.ts';
 import { type WorldSnapshot, isSafeKey } from '../src/types.ts';
 import type { Facing } from './motion.ts';
@@ -69,7 +70,10 @@ export class OwnerAvatarController {
 
   private floor: OfficePoint | undefined;
   private waypoints: Array<[number,number]> = [];
-  private leisure: { kind:PetalFacility; foot:OfficePoint; slot:number; age:number; release?:()=>void } | null = null;
+  private leisure: { kind:PetalFacility; foot:OfficePoint; slot:number; age:number; release?:()=>void; ownerLong?:true } | null = null;
+  private sofaReturn:[number,number]|null=null;
+  get longSofa(){return this.leisure?.ownerLong===true;}
+  get sofaResting(){return this.longSofa&&!this.isMoving&&this.targetX===null&&this.waypoints.length===0;}
 
   get facility(): PetalFacility | undefined { return this.leisure?.kind; }
   get facilitySlot():number|undefined{return this.leisure?.slot;}
@@ -94,21 +98,49 @@ export class OwnerAvatarController {
     }
   }
 
-  visitFacility(kind:PetalFacility,foot:OfficePoint,slot=0,release?:()=>void):boolean {
+  visitFacility(kind:PetalFacility,foot:OfficePoint,slot=0,release?:()=>void,explicitInterrupt=false):boolean {
     if(!this.floor||!this.roaming)return false;
-    if(!this.walkToNormalized(foot[0]/this.floor[0],foot[1]/this.floor[1]))return false;
+    if(!this.walkToNormalized(foot[0]/this.floor[0],foot[1]/this.floor[1],explicitInterrupt))return false;
     this.leisure={kind,foot,slot,age:0,release};
+    return true;
+  }
+
+  startLongSofa(foot:OfficePoint,bossDeskNorm:readonly [number,number]):boolean{
+    if(!this.floor||this.longSofa)return false;
+    if(!this.roaming)this.setRoaming(true,bossDeskNorm);
+    const back:[number,number]=[this.x,this.y];
+    if(!this.walkToNormalized(foot[0]/this.floor[0],foot[1]/this.floor[1]))return false;
+    this.sofaReturn=back;this.leisure={kind:'sofa',foot,slot:OWNER_SOFA_SLOT,age:0,ownerLong:true};
+    return true;
+  }
+
+  restoreLongSofa(foot:OfficePoint,bossDeskNorm:readonly [number,number]){
+    if(!this.floor||this.longSofa)return;
+    this.setRoaming(true,bossDeskNorm);
+    this.releaseLeisure();this.clearKeys();this.waypoints=[];this.targetX=this.targetY=null;
+    this.sofaReturn=clampOwnerCoord(bossDeskNorm[0],bossDeskNorm[1]+.04);
+    const [x,y]=petalClosestFloor(foot);
+    this.x=x/this.floor[0];this.y=y/this.floor[1];this.isMoving=false;this.ripple=null;this.facing='Left';
+    this.leisure={kind:'sofa',foot,slot:OWNER_SOFA_SLOT,age:0,ownerLong:true};
+  }
+
+  leaveLongSofa(bossDeskNorm:readonly [number,number]):boolean{
+    if(!this.longSofa)return false;
+    const back=this.sofaReturn??clampOwnerCoord(bossDeskNorm[0],bossDeskNorm[1]+.04);
+    this.releaseLeisure();this.clearKeys();
+    this.waypoints=[];this.targetX=this.targetY=null;this.isMoving=false;
+    if(!this.walkToNormalized(back[0],back[1]))this.anchorToBossDesk(bossDeskNorm);
     return true;
   }
 
   private releaseLeisure(){
     const exit=this.leisure?.release;
-    this.leisure=null;
+    this.leisure=null;this.sofaReturn=null;
     exit?.();
   }
 
   cancelFacility(): void {
-    if(!this.leisure)return;
+    if(!this.leisure||this.longSofa)return;
     this.releaseLeisure();
     this.targetX=null;this.targetY=null;this.waypoints=[];this.ripple=null;this.isMoving=false;
   }
@@ -117,6 +149,7 @@ export class OwnerAvatarController {
   private readonly cooldowns = new Map<string, number>();
 
   anchorToBossDesk(bossDeskNorm: readonly [number, number]): void {
+    if(this.longSofa)return;
     const [cx, cy] = clampOwnerCoord(bossDeskNorm[0], bossDeskNorm[1]);
     this.x = cx;
     this.y = cy;
@@ -128,7 +161,7 @@ export class OwnerAvatarController {
   }
 
   setRoaming(enabled: boolean, bossDeskNorm?: readonly [number, number]): void {
-    if (this.roaming === enabled) return;
+    if (this.roaming === enabled||this.longSofa) return;
     this.roaming = enabled;
     this.heldDirs.clear();
     this.targetX = null;
@@ -160,6 +193,7 @@ export class OwnerAvatarController {
   setMoveKey(key: string, pressed: boolean): boolean {
     const dir = mapKeyToOwnerMoveDir(key);
     if (!dir) return false;
+    if(this.longSofa)return true;
     if (pressed) {
       this.heldDirs.add(dir);
       this.waypoints=[];this.releaseLeisure();
@@ -171,8 +205,8 @@ export class OwnerAvatarController {
     return true;
   }
 
-  walkToNormalized(nx: number, ny: number): boolean {
-    if (!this.roaming) return false;
+  walkToNormalized(nx: number, ny: number,explicitInterrupt=false): boolean {
+    if (!this.roaming||this.longSofa&&!explicitInterrupt) return false;
     let [cx, cy] = clampOwnerCoord(nx, ny);
     if(this.floor) {
       const [w,h]=this.floor;
@@ -259,7 +293,7 @@ export class OwnerAvatarController {
       return true;
     }
 
-    if(this.leisure) {
+    if(this.leisure&&!this.leisure.ownerLong) {
       this.leisure.age+=dt;
       if(this.leisure.age>=PETAL_OWNER_TIME[this.leisure.kind])this.releaseLeisure();
       changed=true;
@@ -276,7 +310,7 @@ export class OwnerAvatarController {
     botPositionsNorm: ReadonlyMap<string, readonly [number, number]>,
     radius: number = OWNER_PROXIMITY_RADIUS
   ): NearbyBotMatch | null {
-    if (!this.roaming) return null;
+    if (!this.roaming||this.longSofa) return null;
     let best: NearbyBotMatch | null = null;
     for (const [botId, pos] of botPositionsNorm.entries()) {
       if (!isSafeKey(botId) || !Object.hasOwn(snapshot.bots, botId)) continue;

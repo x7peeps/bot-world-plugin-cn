@@ -4,7 +4,7 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.6.2](https://img.shields.io/badge/version-1.6.2-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.6.3](https://img.shields.io/badge/version-1.6.3-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
 **1.6.2 本地候选**：不新增顶部栏。直播操作窗收起原工具栏，可从顶边、键盘或触屏叫出；右上小菜单只有五项动作，私有控台不自动打开。见[使用与验收](docs/live-office-quiet-controls.md)。
 

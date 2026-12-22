@@ -1,3 +1,4 @@
+import {paintOwnerSofaRest} from './owner-sofa-paint.ts';
 import {OfficeRenderRecovery,type OfficeFault} from './office-render-recovery.ts';
 import {qqMusicLook,safeQqMusic,type QqMusicDisplay} from './qq-music.ts';
 import type {CaptureVisualLayer} from './live-visual-contract.ts';
@@ -278,6 +279,8 @@ export type StageOwnerAvatarInput = {
   ownerTag: string;
   facility?: PetalFacility;
   facilitySlot?:number;
+  ownerLongSofa?:boolean;
+  ownerSofaResting?:boolean;
   recreation?: OfficeBreakVisual;
 };
 
@@ -714,7 +717,9 @@ export class StageRenderer {
     input.motion.studioAssistants.sync(input.snapshot, input.motion.layout, this.allowsStudioDeskProps(input));
     input.motion.deskMoves.reconcile(input.motion.layout.botDesks, input.customDeskPositions,
       this.desktopDisplays(input,theme), this.allowsDesktopMotion(input), this.deskDropIntent, petal);
-    input.motion.reserveStudioFacility(petal?(input.officeLife?.party?.kind==='game'?'arcade':input.ownerAvatar?.facility):undefined, petal?input.ownerAvatar?.facilitySlot:undefined);
+    const ownerSofa=petal&&input.ownerAvatar?.ownerLongSofa===true;
+    input.motion.reserveStudioFacility(petal?(ownerSofa?'sofa':input.officeLife?.party?.kind==='game'?'arcade':input.ownerAvatar?.facility):undefined,
+      petal?input.ownerAvatar?.facilitySlot:undefined,ownerSofa);
     input.motion.syncOfficeBreak(input.snapshot, this.allowsOfficeBreaks(input, Boolean(theme.officeInteractions)));
     if(!petal||!input.ownerAvatar?.roaming)input.motion.ownerSocial=null;
     const screensEnabled = this.allowsStudioScreens(input);
@@ -868,6 +873,7 @@ export class StageRenderer {
   }
 
   private hasAmbientIdleAnimation(input: StageRenderInput): boolean {
+    if(input.ownerAvatar?.ownerSofaResting&&!this.reduceStudioMotion?.matches&&this.allowsStudioDeskProps(input))return true;
     const mode = input.atmosphereMode ?? 'auto';
     const displayTs = this.resolveDisplayTimestampMs(input);
     const phase = resolveAtmospherePhase(mode, displayTs);
@@ -886,6 +892,7 @@ export class StageRenderer {
 
   private shouldAnimate(input: StageRenderInput): boolean {
     if (!this.active || !this.pageVisible||this.recovery.blocked) return false;
+    if(input.ownerAvatar?.ownerSofaResting&&!this.reduceStudioMotion?.matches&&this.allowsStudioDeskProps(input))return true;
     if(this.qqMusic.state==='playing'&&'until' in this.qqMusic&&this.qqMusic.until>Date.now()&&
       (!input.redactMode||input.publishRecordPlayer||this.captureOutput)&&!input.replay?.isReplay&&!this.reduceStudioMotion?.matches&&
       this.allowsStudioDeskProps(input))return true;
@@ -1536,7 +1543,8 @@ export class StageRenderer {
     const longSleep=motion.longSleepingBots;
     const life=petalScene?input.officeLife:undefined;
     const social=life?.frame;
-    const host=social?.owner;
+    const ownerSofa=petalScene&&input.ownerAvatar?.ownerLongSofa===true;
+    const host=ownerSofa?undefined:social?.owner;
     const seatedOwner=life&&!host&&!input.ownerAvatar?.roaming;
     const ownerVisit = petalScene ? input.ownerAvatar?.recreation : undefined;
     const sharingFacility=(a:OfficeBreakVisual)=>a.phase==='action' && (
@@ -1643,6 +1651,7 @@ export class StageRenderer {
       officeMotion?: ReturnType<typeof officeBreakActorMotion>;
       cargo?: PetalCargo;
       restingOnSofa?: boolean;
+      ownerSofaResting?:boolean;
       studioTurn?: number;
       alpha?: number;
       seatOffsetX: number;
@@ -2214,7 +2223,8 @@ export class StageRenderer {
       const bob = host ? (host.moving&&!reducedPetal?-Math.abs(Math.sin(elapsedSecs*16))*4*vt.scale:0) : input.ownerAvatar!.isMoving
         ? -Math.abs(Math.sin(input.ownerAvatar!.walkPhase)) * 4.5 * vt.scale
         : petalScene ? 0 : Math.sin(elapsedSecs * 2.5) * 0.9 * vt.scale;
-      const leisure=ownerVisit ? officeBreakActorMotion(ownerVisit,sharingFacility(ownerVisit)) : undefined;
+      const sofaResting=ownerSofa&&input.ownerAvatar?.ownerSofaResting===true;
+      const leisure=ownerVisit&&!sofaResting ? officeBreakActorMotion(ownerVisit,sharingFacility(ownerVisit)) : undefined;
       actors.push({
         botId: null,
         footX: ownerFootX,
@@ -2226,7 +2236,7 @@ export class StageRenderer {
         seatOffsetY: -(leisure?.rise??0),
         fitness: ownerVisit && !host && theme.officeInteractions ? fitnessPose(ownerVisit,theme.officeInteractions,reducedPetal) : undefined,
         officeMotion: leisure,
-        restingOnSofa:ownerVisit?.kind==='sofa',
+        restingOnSofa:ownerVisit?.kind==='sofa'||sofaResting,ownerSofaResting:sofaResting,
         scale: 1,
         anchor: [0.5, 0.9],
         basePx: BOT_SPRITE_DESIGN_PX,
@@ -2370,7 +2380,8 @@ export class StageRenderer {
       }
 
       if (actor.isOwner) {
-        if(fitness){
+        if(actor.ownerSofaResting)paintOwnerSofaRest(ctx,fx,fy,vt.scale,elapsedSecs,petalNight,reducedPetal,holiday);
+        else if(fitness){
           ctx.save();
           ctx.translate(vt.originX,vt.originY);
           ctx.scale(vt.scale,vt.scale);

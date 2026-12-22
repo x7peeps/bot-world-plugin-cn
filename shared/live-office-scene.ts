@@ -1,3 +1,5 @@
+import {getThemeConfig} from './assets-catalog.ts';
+import {ownerSofaFoot,OWNER_SOFA_SLOT} from './owner-sofa-rest.ts';
 import {LIVE_CAPTURE_MENU_COPY} from './i18n-live-capture-menu.ts';
 import {QuietLiveToolbar} from './quiet-live-toolbar.ts';
 import type {QqMusicDisplay} from './qq-music.ts';
@@ -35,8 +37,13 @@ export class LiveScenePainter{
     this.scene={scene:clean,locale};
     this.observedHoliday=currentHoliday(new Date());
     this.motion.setLocale(locale);
+    const theme=clean.ownerSofaRest?getThemeConfig(clean.theme,locale):null;
+    const couch=theme?.officeInteractions?ownerSofaFoot(theme.officeInteractions):null;
+    const ownerAvatar=couch&&theme?{roaming:true,x:couch[0]/theme.designSize[0],y:couch[1]/theme.designSize[1],
+      facing:'Left' as const,walkPhase:0,isMoving:false,ripple:null,nearbyBotId:null,ownerTag:'',
+      facility:'sofa' as const,facilitySlot:OWNER_SOFA_SLOT,ownerLongSofa:true,ownerSofaResting:true}:null;
     this.stage.update({themeId:clean.theme,atmosphereMode:clean.atmosphere,weatherMode:clean.weather,
-      snapshot,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
+      snapshot,ownerAvatar,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
       holiday:this.observedHoliday,christmasPaused:clean.festivePaused,christmasPreview:christmasPreviewSelected(),showZones:false,showCollabNetwork:false,bossRaidSuppressed:true});
   }
   setQqMusic(music:unknown){this.stage.setQqMusic(music);}

@@ -126,6 +126,7 @@ export class OfficeBreaks {
   private auto=true;
   private enabled = false;
   private reservedByOwner?: PetalFacility;
+  private sharedSofaWithOwner=false;
   private ownerSlot?:number;
 
   reset(): void {
@@ -136,7 +137,7 @@ export class OfficeBreaks {
     this.nextKind = 0;
     this.nextSeat = 0;
     this.nextDeskBreak=0;
-    this.reservedByOwner=undefined;this.ownerSlot=undefined;
+    this.reservedByOwner=undefined;this.ownerSlot=undefined;this.sharedSofaWithOwner=false;
   }
 
   setAutomatic(enabled:boolean){
@@ -197,9 +198,9 @@ export class OfficeBreaks {
   }
 
   private freeSlot(kind: PetalFacility|'window'|'records', g: OfficeInteractions, id: string) {
-    if (this.reservedByOwner===kind&&!isSharedFitness(kind)) return -1;
+    if (this.reservedByOwner===kind&&!isSharedFitness(kind)&&!(kind==='sofa'&&this.sharedSofaWithOwner)) return -1;
     const busy = new Set<number>();
-    if(this.reservedByOwner===kind&&isSharedFitness(kind))busy.add(this.ownerSlot??0);
+    if(this.reservedByOwner===kind&&(isSharedFitness(kind)||kind==='sofa'&&this.sharedSofaWithOwner))busy.add(this.ownerSlot??0);
     for (const v of this.running.values()) {
       if(v.botId===id||v.waking)continue;
       if (kind === 'cycle' && v.nextBike) return -1;
@@ -239,7 +240,7 @@ export class OfficeBreaks {
       // Reserve the original host cushion for the owner. Nearby bots go to the
       // other two cushions; everybody else powers down at their own desk.
       let slot=-1;
-      if(this.reservedByOwner!=='sofa')for(const i of [0,2]){
+      if(this.reservedByOwner!=='sofa'||this.sharedSofaWithOwner)for(const i of [0,2]){
         const p=couch[i];
         if(p&&!busy.has(i)&&Math.hypot(origin[0]-p[0],origin[1]-p[1])<=850){slot=i;break;}
       }
@@ -258,7 +259,7 @@ export class OfficeBreaks {
   }
 
   dropAt(kind: PetalFacility, seat: OfficeBreakSeat, decor: OfficeInteractions, bot: BotState, snapshot?: WorldSnapshot): boolean {
-    if (!this.enabled || !idleForOfficeBreak(bot,snapshot) || !Object.hasOwn(decor.spots,kind) || (this.reservedByOwner===kind&&!isSharedFitness(kind))) return false;
+    if (!this.enabled || !idleForOfficeBreak(bot,snapshot) || !Object.hasOwn(decor.spots,kind) || (this.reservedByOwner===kind&&!isSharedFitness(kind)&&!(kind==='sofa'&&this.sharedSofaWithOwner))) return false;
     let slot = this.freeSlot(kind,decor,seat.id);
     let nextBike = false;
     if (slot < 0 && (kind === 'stretch' || kind === 'yoga')) {
@@ -301,8 +302,18 @@ export class OfficeBreaks {
     return true;
   }
 
-  reserveForOwner(kind?:PetalFacility,slot?:number):void {
-    this.reservedByOwner=kind;
+  reserveForOwner(kind?:PetalFacility,slot?:number,shareSofa=false):void {
+    const shared=kind==='sofa'&&slot===1&&shareSofa;
+    if(shared&&!this.sharedSofaWithOwner){
+      // The center is the host's for long rest only. Existing short visits
+      // get a walking exit; the established three-person short break still
+      // works when no one has asked to lie here.
+      for(const visit of this.running.values()){
+        if(visit.kind==='sofa'&&visit.slot===1&&visit.phase!=='inbound'&&!this.wakeSleeper(visit))
+          this.settleFor(visit.botId);
+      }
+    }
+    this.reservedByOwner=kind;this.sharedSofaWithOwner=shared;
     this.ownerSlot=Number.isInteger(slot)?slot:undefined;
   }
 

@@ -1179,6 +1179,7 @@ export type BotWorldStatePayload = {
   soundMode?: SoundMode;
   viewMode?: ViewMode;
   ownerContacts?: { botId: string; count: number; historyCount: number; pluginCount: number }[];
+  ownerSofaRest?: import('../shared/owner-sofa-rest.ts').OwnerSofaSetting;
   allowQuickSend?: boolean;
   desktopNotifications?: boolean;
   stuckThresholdMin?: number;

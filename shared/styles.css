@@ -2963,3 +2963,8 @@ canvas[data-office-fallback]{visibility:hidden;}
 .bw-office-capture-menu input{width:100%;min-width:0;color:#effff5;background:#142724;border:1px solid #477568;}
 @media(pointer:coarse){.bw-live-toolbar-hotzone{height:28px;}.bw-office-capture-menu button{min-height:42px;}}
 @media(prefers-reduced-motion:reduce){.bw-live-quiet-toolbar{transition:none;}}
+
+.bw-office-owner-rise,.bw-office-owner-lie{min-height:32px;border:1px solid #809783;border-radius:7px;background:#283f37;color:#edf4e4;padding:4px 8px;cursor:pointer;}
+.bw-office-owner-rise{margin-left:4px;}
+.bw-office-owner-rise:focus-visible,.bw-office-owner-lie:focus-visible{outline:2px solid #c1e7c3;outline-offset:2px;}
+.bw-office-owner-rise[hidden],.bw-office-owner-lie[hidden]{display:none!important;}

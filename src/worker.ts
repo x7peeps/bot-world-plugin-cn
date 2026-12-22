@@ -1,3 +1,4 @@
+import {DEFAULT_OWNER_SOFA_SETTING,nextOwnerSofaSetting,readOwnerSofaSetting} from '../shared/owner-sofa-rest.ts';
 import {readQqMusicBridge} from './qq-music-bridge.ts';
 import {QqMusicMirror} from '../shared/qq-music.ts';
 import {approvedLivePreset} from '../shared/i18n-live-office.ts';
@@ -138,6 +139,7 @@ import {
 } from './weekly-trend.ts';
 
 const STORAGE_PREFS_KEY = 'botWorld.prefs';
+const OWNER_SOFA_STORAGE_KEY='botWorld.ownerSofaRest.v1';
 const STORAGE_TIMELINE_KEY = 'botWorld.timeline';
 const STORAGE_WEEKLY_TREND_KEY = 'botWorld.weeklyTrend';
 const STORAGE_RPG_KEY = 'botWorld.rpg.v1';
@@ -717,6 +719,8 @@ export class BotWorldWorkerController {
   private readonly deliverables: BotDeliverableStore;
   private captureOutput:LiveOutputServer|null=null;
   private readonly companionPreview=new CompanionPreviewReader();
+  private ownerSofa=DEFAULT_OWNER_SOFA_SETTING;
+  private ownerSofaQueue:Promise<void>=Promise.resolve();
   private readonly qqMusic=new QqMusicMirror({name:'ax',read:readQqMusicBridge});
   private readonly companionManual=new CompanionManualWriter();
   private companionTakeover=false;
@@ -864,6 +868,8 @@ export class BotWorldWorkerController {
       language: settings.language,
     });
 
+    try{this.ownerSofa=readOwnerSofaSetting(await this.orca.storage.get(OWNER_SOFA_STORAGE_KEY));}
+    catch{this.ownerSofa=DEFAULT_OWNER_SOFA_SETTING;}
     const storedTimeline = await this.orca.storage.get(STORAGE_TIMELINE_KEY);
     const initNowMs = Date.now();
     this.timeline = TimelineBuffer.hydrate(storedTimeline, initNowMs);
@@ -1017,6 +1023,7 @@ export class BotWorldWorkerController {
     });
     const payload: BotWorldStatePayload = {
       snapshot: safeSnapshot,
+      ownerSofaRest:this.ownerSofa,
       ownerContacts: redact ? [] : ownerContacts(this.session.snapshot, this.acceptedContacts, this.contactHistory),
       events: [],
       keyframes: [],
@@ -1834,13 +1841,28 @@ export class BotWorldWorkerController {
   private currentLiveProjection(){
     return {locale:this.currentLocale(),qqMusic:this.qqMusic.snapshot(),scene:projectOfficeForLive(this.session.snapshot,{
       theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
-      festivePaused:this.companionTakeover,
+      festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
     })};
   }
 
   private registerHandlers(): void {
     this.disposables.push(
       this.orca.panels.handle('botWorld.liveOfficeScene',()=>this.currentLiveProjection()),
+      this.orca.panels.handle('botWorld.setOwnerSofaRest',(input,ctx)=>{
+        if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted||!input||
+          typeof input.resting!=='boolean'||Object.keys(input).length!==1)
+          throw makeHostError('invalid_params','Private manual sofa action only');
+        const resting=input.resting;
+        const write=this.ownerSofaQueue.then(async()=>{
+          if(ctx.signal?.aborted)return this.ownerSofa;
+          const next=nextOwnerSofaSetting(this.ownerSofa,resting);
+          if(next===this.ownerSofa)return next;
+          await this.orca.storage.set(OWNER_SOFA_STORAGE_KEY,next as unknown as JsonValue);
+          this.ownerSofa=next;this.postStateUpdated();return next;
+        });
+        this.ownerSofaQueue=write.then(()=>{},()=>{});
+        return write;
+      }),
       this.orca.panels.handle('botWorld.qqMusicStatus',(_input,ctx)=>canControlCapture(ctx?.panel)&&!ctx.signal?.aborted?this.qqMusic.snapshot():{state:'offline'}),
       this.orca.panels.handle('botWorld.companionPreview',async(_input,ctx)=>{
         if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted)return null;

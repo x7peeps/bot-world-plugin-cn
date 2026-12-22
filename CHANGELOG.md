@@ -2,6 +2,10 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.6.3 — 本地候选 · Local candidate · 로컬 후보
+
+- 主人可主动在中央沙发位长躺，只有明确起身或改选另一项活动才结束。 / The owner can lie down on the sofa and stay until choosing to rise or begin another activity. / 소유자는 소파에 누워 직접 일어나거나 다른 활동을 선택할 때까지 쉴 수 있습니다.
+
 ## 1.6.2 — 本地候选 · Local candidate · 로컬 후보
 
 - 移除常驻新增主人栏，直播操作窗默认收起原工具栏，顶部悬停、键盘或触摸可叫出。五项采集动作集中在小菜单，私有控台仅手动打开。 / Removes the added owner bar. The original toolbar reveals on demand, with five capture actions and a private console that opens only on request. / 추가 제어 막대를 제거하고 기존 도구 모음을 필요할 때 표시합니다. 캡처 메뉴는 다섯 항목만 제공하며 비공개 제어판은 수동으로 엽니다.

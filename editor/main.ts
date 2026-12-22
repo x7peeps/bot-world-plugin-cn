@@ -1,3 +1,5 @@
+import {OWNER_SOFA_SLOT,OwnerSofaPreference,ownerSofaFoot} from '../shared/owner-sofa-rest.ts';
+import {OWNER_SOFA_COPY} from '../shared/i18n-owner-sofa.ts';
 import {LiveCaptureMenu} from '../shared/live-capture-menu.ts';
 import {QqMusicPanelPoll} from '../shared/qq-music.ts';
 import {OfficeLiveConsole} from '../shared/live-office-console.ts';
@@ -8,7 +10,7 @@ import { HolidayMenu, currentHoliday, christmasPreviewSelected } from '../shared
 import {OfficeMenu} from '../shared/office-menu.ts';
 import { OfficeMapAccess, requestOfficeFacility, requestOfficeSeat } from '../shared/office-access.ts';
 import { deskPreferencesAfterDrop } from '../shared/petal-seats.ts';
-import { handlePetalFacilityTap } from '../shared/petal-recreation.ts';
+import { petalFacilityAt,handlePetalFacilityTap } from '../shared/petal-recreation.ts';
 import { awardDeskKeepsakes, type DeskKeepsake } from '../src/desk-keepsakes.ts';
 import { diffSnapshots } from '../src/events.ts';
 import '../src/protocol.ts';
@@ -244,6 +246,7 @@ const soundscape = new SoundscapeEngine();
 const liveMilestones = new MilestoneTracker();
 const demoMilestones = new MilestoneTracker();
 const ownerAvatar = new OwnerAvatarController();
+const ownerSofaPreference=new OwnerSofaPreference(resting=>orca.plugin.request('botWorld.setOwnerSofaRest',{resting}));
 const studioSoundscape=bindStudioSoundscape(soundscape,()=>({
   theme: activeThemeId(),
   replay: replay.isReplay,
@@ -407,7 +410,7 @@ const captureMenu=new LiveCaptureMenu({
 },(locale,anchor)=>liveConsole.open(locale,anchor,false),open=>liveScene.setCaptureMenuOpen(open));
 const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),scene:projectOfficeForLive(state.payload.snapshot,{
   theme:activeThemeId(),atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
-  festivePaused:companionFestivePaused,
+  festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),
 })}),document.body,{toolbar,closeMenu:()=>captureMenu.close()});
 const liveConsole=new OfficeLiveConsole(document.body,new LiveRoomControl(),{
   companion:async()=>{
@@ -942,10 +945,14 @@ const renderer = new StageRenderer(canvasEl, {
     updateCameraHud(currentLocale());
   },
   onDoubleClickFloor: (nx, ny) => {
-    if (!ownerAvatar.roaming || isPetMode() || replay.isReplay) return;
+    if (isPetMode() || replay.isReplay) return;
     const geometry=ownerPetalTheme();
-    ownerAvatar.configurePetalFloor(geometry?.designSize);
     const props=geometry?.officeInteractions;
+    if(geometry&&props&&activeViewMode()==='office'&&petalFacilityAt(nx*geometry.designSize[0],ny*geometry.designSize[1])==='sofa'){
+      officeMap.openSofa();return;
+    }
+    if(!ownerAvatar.roaming)return;
+    ownerAvatar.configurePetalFloor(geometry?.designSize);
     if(!geometry||!props||!handlePetalFacilityTap(ownerAvatar,liveMotion,currentDisplayedSnapshot(),props,
       nx*geometry.designSize[0],ny*geometry.designSize[1]))ownerAvatar.walkToNormalized(nx,ny);
     syncOwnerRoamLoop();
@@ -1436,7 +1443,8 @@ const officeMap = new OfficeMapAccess({
     return {theme,locale,selected:resolveSelectedBotId(snap),desks:liveMotion.layout.botDesks,writable:isDemoMode()||Boolean(docSession&&!docSession.readOnly),
       visits:liveMotion.officeVisits,participants:officeMenu.life.party?.ids,
       botOptions:orderedSnapshotBotIds(snap).map(id=>({id,label:activeRedactMode()?getBotRedactedAlias(id,snap,locale):scrubAll(snap.bots[id].name)})),
-      ownerFacility:ownerAvatar.facility,botFacility:liveMotion.officeBreak?.kind,botFacilities:liveMotion.officeVisits.map(v=>v.kind)};
+      ownerFacility:ownerAvatar.facility,ownerLongSofa:ownerAvatar.longSofa,ownerSofaArrived:ownerAvatar.sofaResting,
+      ownerSofaSaving:ownerSofaPreference.saving,ownerSofaEnabled:!isDemoMode(),botFacility:liveMotion.officeBreak?.kind,botFacilities:liveMotion.officeVisits.map(v=>v.kind)};
   },
   select:id=>renderer.selectOfficeBot(id),
   move:(id,slot)=>{
@@ -1451,11 +1459,17 @@ const officeMap = new OfficeMapAccess({
     if(!ownerAvatar.roaming)await toggleRoamMode();
     const geometry=ownerPetalTheme()?.officeInteractions;
     if(!geometry||activeViewMode()!=='office')return 'unavailable';
-    const result=requestOfficeFacility(ownerAvatar,liveMotion,currentDisplayedSnapshot(),geometry,id);
+    if(ownerSofaPreference.saving)return 'unavailable';
+    const wasResting=ownerAvatar.longSofa;
+    const result=requestOfficeFacility(ownerAvatar,liveMotion,currentDisplayedSnapshot(),geometry,id,true);
+    const waking=wasResting&&result==='started'?ownerSofaPreference.set(false):null;
     syncOwnerRoamLoop();renderUi();
+    if(waking&&!await waking){renderUi();return 'unavailable';}
+    if(waking)renderUi();
     return result;
   },
   stop:()=>{ownerAvatar.cancelFacility();renderUi();},
+  rest:()=>chooseOwnerSofa(true),rise:()=>chooseOwnerSofa(false),
   pauseKeys:()=>ownerAvatar.clearKeys(),
 });
 stageWrap.appendChild(officeMap.root);
@@ -1465,7 +1479,7 @@ const officeMenu=new OfficeMenu({
     snapshot:currentDisplayedSnapshot(),payload:state.payload,locale:currentLocale(),
     demo:isDemoMode(),redact:activeRedactMode()
   }:null,
-  home:()=>{ownerAvatar.setRoaming(false);syncOwnerRoamLoop();},
+  home:()=>{if(ownerAvatar.longSofa){void chooseOwnerSofa(false);return;}ownerAvatar.setRoaming(false);syncOwnerRoamLoop();},
   render:()=>renderUi(),
   toast:message=>showStageToast(message),
   send:(botIds,message)=>orca.plugin.request('botWorld.sendConfirmedBrief',{botIds,message,confirmed:true},{timeoutMs:10000+botIds.length*5000}),
@@ -1662,6 +1676,43 @@ function ownerPetalTheme() {
     !activeCreatorAssets().customBackground?getThemeConfig(id,currentLocale()):undefined;
 }
 
+function ownerSofaDesk(){
+  return normalizedBotPositions(currentDisplayedSnapshot(),activeThemeId(),currentLocale()).bossDeskNorm;
+}
+
+function alignOwnerSofa(){
+  ownerSofaPreference.ingest(state.payload.ownerSofaRest);
+  const theme=ownerPetalTheme();
+  if(!theme?.officeInteractions||isDemoMode()){
+    if(ownerAvatar.longSofa){ownerAvatar.configurePetalFloor(undefined);ownerAvatar.setRoaming(false);}
+    return;
+  }
+  if(activeViewMode()!=='office')return;
+  if(ownerSofaPreference.active&&!ownerAvatar.longSofa){
+    ownerAvatar.configurePetalFloor(theme.designSize);
+    ownerAvatar.restoreLongSofa(ownerSofaFoot(theme.officeInteractions),ownerSofaDesk());
+  }else if(!ownerSofaPreference.active&&ownerAvatar.longSofa)ownerAvatar.leaveLongSofa(ownerSofaDesk());
+}
+
+async function chooseOwnerSofa(wantsRest:boolean):Promise<boolean>{
+  const theme=ownerPetalTheme();
+  if(!theme?.officeInteractions||activeViewMode()!=='office'||isDemoMode()||ownerSofaPreference.saving)return false;
+  ownerAvatar.configurePetalFloor(theme.designSize);
+  const desk=ownerSofaDesk();
+  if(wantsRest){
+    if(ownerAvatar.longSofa)return true;
+    if(!ownerAvatar.startLongSofa(ownerSofaFoot(theme.officeInteractions),desk))return false;
+    officeMenu.life.reset(liveMotion);
+    liveMotion.reserveStudioFacility('sofa',OWNER_SOFA_SLOT,true);
+  }else if(!ownerAvatar.leaveLongSofa(desk))return false;
+  const saving=ownerSofaPreference.set(wantsRest);
+  syncOwnerRoamLoop();renderUi();
+  const ok=await saving;
+  if(!ok)showStageToast(OWNER_SOFA_COPY[currentLocale()].failed);
+  alignOwnerSofa();syncOwnerRoamLoop();renderUi();
+  return ok;
+}
+
 async function triggerOwnerProximityInteraction(action: OwnerInteractionAction): Promise<void> {
   if (!ownerAvatar.roaming || isPetMode() || replay.isReplay) return;
   const snap = currentDisplayedSnapshot();
@@ -1748,6 +1799,7 @@ function syncOwnerRoamLoop(): void {
               nearbyBotId,
               ownerTag: s.ownerTag,
               facility: ownerAvatar.facility,facilitySlot:ownerAvatar.facilitySlot,
+              ownerLongSofa:ownerAvatar.longSofa,ownerSofaResting:ownerAvatar.sofaResting,
               recreation: ownerAvatar.recreation,
             },
             motion: replay.isReplay ? replay.motion : liveMotion,
@@ -2974,6 +3026,7 @@ function renderStageFrame(
         nearbyBotId,
         ownerTag: s.ownerTag,
               facility: ownerAvatar.facility,facilitySlot:ownerAvatar.facilitySlot,
+              ownerLongSofa:ownerAvatar.longSofa,ownerSofaResting:ownerAvatar.sofaResting,
               recreation: ownerAvatar.recreation,
       },
       motion: activeMotion,
@@ -3256,6 +3309,7 @@ function syncReplayLoop(): void {
 }
 
 function renderUi(forceSidePanels = false): void {
+  alignOwnerSofa();
   const locale = currentLocale();
   const themeId = activeThemeId();
   const redactMode = activeRedactMode();

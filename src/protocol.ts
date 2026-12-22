@@ -1,3 +1,4 @@
+import type {OwnerSofaSetting} from '../shared/owner-sofa-rest.ts';
 import type {QqMusicDisplay} from '../shared/qq-music.ts';
 import type {CaptureVisualCommand} from '../shared/live-visual-contract.ts';
 import type {VisualStatus} from './live-visual-revisions.ts';
@@ -46,6 +47,7 @@ declare module 'orca' {
     'botWorld.captureOutputStop': {input?:undefined;output:CaptureOutputStatus};
     'botWorld.captureRehearsalCue': {input:{kind:ReplyKind|null};output:boolean};
     'botWorld.liveOfficeScene': {input?:undefined;output:{scene:LiveOfficeScene;locale:UiLocale;qqMusic?:QqMusicDisplay}};
+    'botWorld.setOwnerSofaRest': {input:{resting:boolean};output:OwnerSofaSetting};
     'botWorld.qqMusicStatus': {input?:undefined;output:QqMusicDisplay};
 
     'botWorld.deliveryCatalog': {input?:undefined;output:string[]};

@@ -38,7 +38,7 @@ export type PetalSocial = {
 
 export function requestOfficeFacility(
   owner:import('./owner-avatar.ts').OwnerAvatarController,motion:import('./motion.ts').MotionDirector,
-  snapshot:import('../src/types.ts').WorldSnapshot,g:OfficeInteractions,kind:PetalFacility,
+  snapshot:import('../src/types.ts').WorldSnapshot,g:OfficeInteractions,kind:PetalFacility,explicitInterrupt=false,
 ):'started'|'occupied'|'current'|'unavailable'{
   if(!PETAL_FACILITIES.includes(kind))return 'unavailable';
   if(owner.facility===kind)return 'current';
@@ -46,7 +46,7 @@ export function requestOfficeFacility(
     const used=new Set(motion.officeVisits.filter(v=>v.kind===kind&&(v.phase!=='inbound'||v.time<.35)).map(v=>v.slot??0));
     const slots=facilitySeats(kind,g),slot=slots.findIndex((_,i)=>!used.has(i));
     if(slot<0)return 'occupied';
-    if(!owner.visitFacility(kind,slots[slot],slot,()=>motion.reserveStudioFacility()))return 'unavailable';
+    if(!owner.visitFacility(kind,slots[slot],slot,()=>motion.reserveStudioFacility(),explicitInterrupt))return 'unavailable';
     motion.reserveStudioFacility(kind,slot);
     return 'started';
   }
@@ -55,12 +55,12 @@ export function requestOfficeFacility(
     const busy=new Set(motion.officeVisits.filter(v=>v.kind===kind&&!v.waking&&(v.phase!=='inbound'||v.time<.35)).map(v=>v.slot??0));
     const slot=[1,0,2].find(i=>slots[i]&&!busy.has(i));
     if(slot===undefined)return 'occupied';
-    if(!owner.visitFacility(kind,slots[slot],slot,()=>motion.reserveStudioFacility()))return 'unavailable';
+    if(!owner.visitFacility(kind,slots[slot],slot,()=>motion.reserveStudioFacility(),explicitInterrupt))return 'unavailable';
     motion.reserveStudioFacility(kind,slot);return 'started';
   }
   if(petalFacilityBusy(owner.facility,motion.officeVisits.map(v=>v.kind),kind))return 'occupied';
   if(kind==='arcade' && motion.officeVisits.some(v=>v.kind==='arcade' && v.slot===1 && v.phase!=='inbound'))return 'occupied';
-  if(!owner.visitFacility(kind,petalOwnerFoot(g,kind)))return 'unavailable';
+  if(!owner.visitFacility(kind,petalOwnerFoot(g,kind),0,undefined,explicitInterrupt))return 'unavailable';
   if(kind==='arcade')motion.invitePetalArcade(snapshot);
   return 'started';
 }
