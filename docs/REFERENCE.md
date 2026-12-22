@@ -190,6 +190,12 @@ orca plugin test . --json
 
 ---
 
+## 1.6.1 local capture candidate
+
+- [Owner toolbar and renderer fallback](live-office-recovery.md): capture capabilities remain panel-scoped. The protected output does not contain the toolbar or private console. Rendering retries are bounded, and explicit source revocation is never undone by recovery.
+- [Visual rehearsal](live-office-hot-reload-plan.md): allowlisted PNG layers only; offscreen proof, operator confirmation, on-canvas receipt, and single manual rollback. No actual live deployment.
+- [QQ Music mirror](qq-music-mirror.md): read only, single bounded local source, no playback APIs, no internal song catalogue, stale and paused content excluded.
+
 ## Release History (`v0.1.0` → `v1.6.1`)
 
 - **`v1.6.1`**: [Local visual rehearsal candidate](releases/1.6.1.md).

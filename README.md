@@ -8,6 +8,8 @@
 
 **1.6.1 local candidate**: preload bundled capture art, confirm twice, and switch it in the same window. Bad assets preserve the previous image; rollback is manual. Isolated rehearsal only, not a live plugin upgrade. See the [rehearsal guide](docs/live-office-hot-reload-plan.md).
 
+Office and capture views use [read-only QQ Music status](docs/qq-music-mirror.md). [Owner controls and anonymous recovery](docs/live-office-recovery.md) keep the separate capture free of private UI.
+
 ![Bot World live preview](assets/showcase/preview.gif)
 
 *Virtual Office, Boss Raid & Pomodoro Co-op (`X`), Git History Theater (`Y`), Pocket Pet Terrarium (`G`), Broadcast Chroma Bar (`B`), Creator Studio (`U`), Bot RPG (`V`/`H`/`K`), Quick Send & Decision Reply, Stuck Watchdog, and 24h Digest (`I`) — all running locally inside Orca.*
