@@ -1,3 +1,4 @@
+import {QQ_MUSIC_COPY} from './i18n-qq-music.ts';
 import {COMPANION_MANUAL_COPY} from './i18n-companion-manual.ts';
 import {LIVE_REPLY_MAX,isSafeLiveReply,liveReplyLength} from './live-reply-policy.ts';
 import {approvedLivePreset} from './i18n-live-office.ts';
@@ -5,7 +6,6 @@ import type {CompanionTestCommand,CompanionTestDraft,CompanionTestResponse} from
 import type {UiLocale} from '../src/types.ts';
 
 export type CompanionManualApi=(input:CompanionTestCommand)=>Promise<CompanionTestResponse>;
-type Track=Readonly<{id:string;title:string}>;
 const element=<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string)=>{
   const dom=document.createElement(tag);if(text!==undefined)dom.textContent=text;return dom;
 };
@@ -14,10 +14,8 @@ export class CompanionManualControls{
   private session=0;
   private language:UiLocale='zh-CN';
   private inProgress=false;
-  private tracks:readonly Track[]=[];
   private candidate:CompanionTestDraft|null=null;
   private input='';
-  private track='';
   private canVoice=false;
   private result:CompanionTestResponse=null;
   private clock:ReturnType<typeof setInterval>|null=null;
@@ -26,22 +24,21 @@ export class CompanionManualControls{
     this.root.className='bw-live-manual';
     this.root.dataset.companionManual='1';
   }
-  open(language:UiLocale,tracks:readonly Track[]){
+  open(language:UiLocale){
     if(this.language!==language||!this.input)this.input=approvedLivePreset(language,'office')??'';
-    this.language=language;this.tracks=tracks;
-    if(!this.tracks.some(v=>v.id===this.track))this.track='';
+    this.language=language;
     this.paint();
   }
   close(){
     this.session++;this.inProgress=false;this.result=null;this.candidate=null;this.canVoice=false;
-    this.track='';this.input='';this.root.open=false;this.tracks=[];this.stopClock();
+    this.input='';this.root.open=false;this.stopClock();
     this.root.replaceChildren();
     void this.api({op:'close'}).catch(()=>{});
   }
   private stopClock(){if(this.clock!==null){clearInterval(this.clock);this.clock=null;}}
   private async go(command:CompanionTestCommand,event:MouseEvent){
     if(!event.isTrusted||this.inProgress||document.hidden||!this.visible())return;
-    if(command.op==='prepare'&&(this.candidate||!this.root.open))return;
+    if(command.op==='prepare'&&(command.value.kind==='music'||this.candidate||!this.root.open))return;
     if(command.op==='commit'&&(!this.candidate||this.candidate.handle!==command.handle||this.candidate.expiresAt<=Date.now()))return;
     if(command.op==='voice'&&!this.canVoice)return;
     const who=this.session;this.inProgress=true;
@@ -114,21 +111,11 @@ export class CompanionManualControls{
     input.addEventListener('input',()=>{this.input=input.value;attempted=0;countIt();});
     countIt();
     this.root.append(label,count,reply);
-    if(this.canVoice)this.root.append(this.makeButton(c.voice,'voice',()=>({op:'voice'})));
+    if(this.canVoice)this.root.append(this.makeButton(c.voice,'voice',()=>({op:'voice'})),element('p',QQ_MUSIC_COPY[this.language].voiceTip));
     const approve=this.makeButton(c.qaApprove,'qa-approve',()=>({op:'prepare',value:{kind:'qa',id:'qa-prev-001',action:'edit_and_approve',
       text:approvedLivePreset(this.language,'office')}}));
     const reject=this.makeButton(c.qaReject,'qa-reject',()=>({op:'prepare',value:{kind:'qa',id:'qa-prev-002',action:'reject'}}));
     this.root.append(element('h4',c.qaTitle),approve,reject);
-    const field=element('label',c.choose),select=element('select');select.dataset.v14='tracks';select.disabled=this.inProgress;
-    const empty=element('option',c.choose);empty.value='';select.append(empty);
-    for(const track of this.tracks){const item=element('option',track.title);item.value=track.id;select.append(item);}
-    select.value=this.track;
-    const one=this.makeButton(c.musicSelect,'music-preview',()=>({op:'prepare',value:{kind:'music',action:'play_2better',trackId:select.value}}),!this.track);
-    // A selection is only an editable local draft. The preview and final
-    // confirmation buttons still require separate trusted user gestures.
-    select.addEventListener('change',()=>{this.track=select.value;one.disabled=this.inProgress||!select.value;});
-    field.append(select);
-    const stop=this.makeButton(c.musicStop,'music-stop',()=>({op:'prepare',value:{kind:'music',action:'stop'}}));
-    this.root.append(element('h4',c.musicTitle),field,one,stop,status);
+    this.root.append(status);
   }
 }

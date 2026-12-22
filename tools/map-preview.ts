@@ -285,17 +285,18 @@ const renderer = new StageRenderer(canvas, {
 const input: StageRenderInput = {
   holiday: holidayPreview,
   christmasPreview: showcase==='christmas',
-  ...(recordProof==='quiet'||recordProof==='lesson'||recordProof==='capture' ? {
-    publishRecordPlayer:recordProof==='capture',
-    recordPlayer:recordProof==='quiet'?null:{scope:'fixture',title:'窗边夜曲（试音）',atMs:1480,active:true,
-      cues:[{ms:900,text:'让窗外的雨慢慢歇一会'}]},
-  }:{}),
+  ...(recordProof==='capture'?{publishRecordPlayer:true}:{}),
   snapshot, themeId, locale: 'zh-CN', atmosphereMode: light, weatherMode: wantedWeather,
   selectedBotId: null, redactMode: false, botAppearances, motion,
   timelapseActive: !recordProof && !scene && !leisureProof && !groupProof && !propsEnabled && !crewEnabled && !helpersEnabled && !screensEnabled && !skyProof,
   deskKeepsakes: qaRoles??(propsEnabled ? awardDeskKeepsakes({},snapshot.bots) : undefined),
   rpgProfiles:qaRpg,
 };
+if(recordProof&&recordProof!=='quiet'){
+  const t=Date.now();
+  renderer.setQqMusic({state:'playing',title:'合成窗边夜曲',artist:'合成乐队',line:'让窗外的雨慢慢歇一会',
+    lineAt:t-900,until:t+10_000,fixture:true});
+}
 function syncOwner(){
   input.ownerAvatar={roaming:owner.roaming,x:owner.x,y:owner.y,facing:owner.facing,walkPhase:owner.walkPhase,
     isMoving:owner.isMoving,ripple:owner.ripple,nearbyBotId:null,ownerTag:'主人',facility:owner.facility,facilitySlot:owner.facilitySlot,recreation:owner.recreation};
@@ -1047,7 +1048,7 @@ async function capture() {
       });
   }
   if(recordProof)document.documentElement.dataset.recordProof=JSON.stringify(visibleStrings.filter(t=>
-    ['♪ QQ 音乐','♪ 2_better Music','静音','待机'].includes(t)||t.includes('试音')||t.includes('雨慢慢')));
+    ['♪ QQ 音乐','未检测到 QQ 音乐'].includes(t)||t.includes('合成')||t.includes('雨慢慢')));
   document.documentElement.dataset.renderReady = 'true';
 }
 capture().catch((e) => { document.documentElement.dataset.renderError = String(e); console.error(e); });

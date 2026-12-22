@@ -1,4 +1,4 @@
-import {RecordPreview} from '../shared/record-preview.ts';
+import {QqMusicPanelPoll} from '../shared/qq-music.ts';
 import {OfficeLiveConsole} from '../shared/live-office-console.ts';
 import {OfficeLiveSceneOverlay} from '../shared/live-office-scene.ts';
 import {LiveRoomControl,projectOfficeForLive} from '../shared/live-office-model.ts';
@@ -346,7 +346,6 @@ const toolbarChrome = createToolbarChrome('editor', initialLocale, {
   onToggleBroadcast: () => void toggleBroadcastMode().catch(() => {}),
   onLiveScene: () => {
     liveConsole.close();
-    recordPreview.stop();
     liveScene.open(currentLocale(),toolbarChrome.liveSceneBtn);
   },
   onLiveConsole: () => {
@@ -398,7 +397,7 @@ const toolbarChrome = createToolbarChrome('editor', initialLocale, {
 const toolbar = toolbarChrome.root;
 const refreshBtn = toolbarChrome.refreshBtn;
 let companionFestivePaused=false;
-const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),scene:projectOfficeForLive(state.payload.snapshot,{
+const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),scene:projectOfficeForLive(state.payload.snapshot,{
   theme:activeThemeId(),atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
   festivePaused:companionFestivePaused,
 })}),document.body);
@@ -900,13 +899,10 @@ function syncDeliverables(locale:UiLocale,redact:boolean,replaying:boolean,offic
     :null);
 }
 
-const recordPreview=new RecordPreview(document.body,{
-  catalog:()=>orca.plugin.request('botWorld.privateRecordCatalog'),
-  clip:(id)=>orca.plugin.request('botWorld.privateRecordClip',{id}),
-},()=>renderUi());
+
+const qqMusicView=new QqMusicPanelPoll(()=>orca.plugin.request('botWorld.qqMusicStatus'),q=>renderer.setQqMusic(q));
 
 const renderer = new StageRenderer(canvasEl, {
-  onRecordPlayer:()=>{if(!liveScene.dialog.open&&!isPetMode())void recordPreview.open(currentLocale());},
   deliveryIds:()=>deliverables.ids,
   onDeliveryAnchors:(anchors)=>deliverables.anchors(anchors),
 
@@ -2881,6 +2877,7 @@ function renderStageFrame(
     redactMode,
     locale,
   });
+  qqMusicView.show(!redactMode&&!replay.isReplay&&!petActive&&activeThemeId()==='startup_office');
   renderer.setActive(!petActive);
   petRenderer.setActive(petActive);
   if (petActive) {
@@ -2946,10 +2943,8 @@ function renderStageFrame(
     });
     updateRaidHudBadge(locale);
     syncRaidLoop();
-    if(redactMode||replay.isReplay||themeId!=='startup_office')recordPreview.stop();
     renderer.update({
       snapshot: snap,
-      recordPlayer:recordPreview.visual,
       themeId,
       atmosphereMode: atmoMode,
       weatherMode: wMode,
@@ -4385,13 +4380,13 @@ function cleanup(): void {
   tooltipController.dispose();
   liveScene.dispose();
   liveConsole.dispose();
-  recordPreview.destroy();
   broadcastBar.dispose();
   docSession?.dispose();
   petRenderer.dispose();
   holidayMenu.destroy();
   officeMenu.destroy();
   deliverables.sync(null);
+  qqMusicView.close();
   renderer.dispose();
 }
 

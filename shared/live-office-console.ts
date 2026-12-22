@@ -150,13 +150,12 @@ export class OfficeLiveConsole{
     const c=COMPANION_DETAILS_COPY[this.locale];
     const details=node('details');details.dataset.companionReadOnly='1';
     details.append(node('summary',c.title));
-    if(v.catalog)details.append(node('p',c.catalog.replace('{total}',String(v.catalog.length))));
     if(v.archive){
       const a=v.archive;
       details.append(node('p',c.archive.replace('{total}',String(a.total)).replace('{approved}',String(a.approved))
         .replace('{song}',String(a.songRequests)).replace('{feedback}',String(a.feedback))));
     }
-    for(const [title,rows] of [[c.requests,v.requests.map(row=>(row.title||c.unknown)+' · '+c.matched.replace('{total}',String(row.matchedCount)))],
+    for(const [title,rows] of [[c.requests,v.requests.map(row=>row.title||c.unknown)],
       [c.feedback,v.feedback.map(row=>row.text)]] as const){
       details.append(node('h3',title));
       if(!rows.length){details.append(node('p',c.empty));continue;}
@@ -195,7 +194,7 @@ export class OfficeLiveConsole{
           layout.append(node('p',c.pending.replace('{total}',String(v.pending)).replace('{blocked}',String(v.blocked))),
             node('p',v.dalu==='ready'?c.dalu:c.daluOff));
           if(v.details)layout.append(this.renderDetails(v.details));
-          if(this.manual){this.manual.open(this.locale,v.details?.catalog??[]);layout.append(this.manual.root);}
+          if(this.manual){this.manual.open(this.locale);layout.append(this.manual.root);}
         }
       }
       const form=node('form');

@@ -1,5 +1,6 @@
+import {qqMusicLook,safeQqMusic,type QqMusicDisplay} from './qq-music.ts';
 import type {CaptureVisualLayer} from './live-visual-contract.ts';
-import {recordLook,isRecordPlayerPoint,recordGesture} from './record-player.ts';
+import {isRecordPlayerPoint,recordGesture} from './record-player.ts';
 import {paintRecordPlayer} from './record-player-paint.ts';
 import {placeDeliverablePin,type DeliverableAnchor} from './deliverables-view.ts';
 import { HOLIDAY_ART, type HolidayTheme } from './holiday-art.ts';
@@ -294,7 +295,6 @@ export type StageRenderInput = {
   selectedBotId: string | null;
   redactMode: boolean;
   /** Private presentation only; desktop capture cannot adopt this source. */
-  recordPlayer?:unknown;
   publishRecordPlayer?:boolean;
   botAppearances: Record<string, CharacterId>;
   customDeskPositions?: Readonly<Record<string, DeskCoordinate>>;
@@ -347,6 +347,7 @@ export class StageRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly captureOutput?:Readonly<{width:number;height:number;frameMs:number}>;
   private captureVisual:CaptureVisualLayer|null=null;
+  private qqMusic:QqMusicDisplay={state:'offline'};
   private readonly ctx: CanvasRenderingContext2D;
   private readonly verticalWalk = new VerticalWalkFrames();
   private readonly imageCache = new Map<string, HTMLImageElement>();
@@ -833,7 +834,8 @@ export class StageRenderer {
 
   private shouldAnimate(input: StageRenderInput): boolean {
     if (!this.active || !this.pageVisible) return false;
-    if(input.recordPlayer&&!input.redactMode&&!input.replay?.isReplay&&!this.reduceStudioMotion?.matches&&
+    if(this.qqMusic.state==='playing'&&'until' in this.qqMusic&&this.qqMusic.until>Date.now()&&
+      (!input.redactMode||input.publishRecordPlayer||this.captureOutput)&&!input.replay?.isReplay&&!this.reduceStudioMotion?.matches&&
       this.allowsStudioDeskProps(input))return true;
     if(input.holiday==='christmas'&&!input.christmasPaused&&!this.reduceStudioMotion?.matches&&
       this.christmas.inFlight(input.christmasClock?.()??Date.now()))return true;
@@ -1369,6 +1371,15 @@ export class StageRenderer {
     }
   }
 
+  setQqMusic(raw:unknown){
+    const last=this.qqMusic,music=safeQqMusic(raw,Date.now(),true);
+    this.qqMusic=music;
+    if(last.state===music.state&&(!('title' in last)||'title' in music&&last.title===music.title&&
+      last.artist===music.artist&&last.line===music.line&&last.fixture===music.fixture))return;
+    if(this.lastInput&&this.active&&this.pageVisible&&!this.destroyed){
+      this.renderNow();this.ensureAnimationLoopIfNeeded();
+    }
+  }
   /** Only this already-mounted dedicated renderer can replace its visual layer. */
   setCaptureVisual(layer:CaptureVisualLayer|null):boolean{
     if(!this.captureOutput||!this.lastInput||!this.active||!this.pageVisible||this.destroyed)return false;
@@ -1519,9 +1530,8 @@ export class StageRenderer {
       if(layer==='below'&&petalScene)paintPetalFacilities(ctx,geometry,visits,petalNight,reducedPetal);
       if(petalScene&&!input.replay?.isReplay&&!input.timelapseActive&&!input.gitTheater?.isActive()&&!customBgUrl){
         const published=!!this.captureOutput||input.publishRecordPlayer===true;
-        paintRecordPlayer(ctx,atmospherePhase,recordLook(input.recordPlayer,{
-          privateAllowed:!redactMode,locale,published,reduced:reducedPetal,
-        }),motion.elapsedSecs,layer,reducedPetal,recordGesture(visits.find(v=>v.kind==='records'&&v.phase==='action'),reducedPetal));
+        paintRecordPlayer(ctx,atmospherePhase,qqMusicLook(published||!redactMode?this.qqMusic:null,locale,Date.now(),reducedPetal),
+          motion.elapsedSecs,layer,reducedPetal,recordGesture(visits.find(v=>v.kind==='records'&&v.phase==='action'),reducedPetal));
       }
       for(const visit of visits){
         if(visit.manual && (visit.cargoProgress??0)<1)continue;

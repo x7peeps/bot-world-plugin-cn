@@ -6,7 +6,7 @@ export function isRecordPlayerPoint(x:number,y:number){
   return Math.abs(x-RECORD_POSITION.x)<=35&&y>=RECORD_POSITION.y-47&&y<=RECORD_POSITION.y+29;
 }
 export type LyricCue=Readonly<{ms:number;text:string}>;
-export type RecordPresentation=Readonly<{title:string;brand:string;notice:string|null;rehearsal:boolean;spinning:boolean;cue:(LyricCue&{progress:number;opacity:number})|null}>;
+export type RecordPresentation=Readonly<{title:string;brand:string;artist?:string;notice:string|null;rehearsal:boolean;spinning:boolean;cue:(LyricCue&{progress:number;opacity:number})|null}>;
 type Projection={privateAllowed:boolean;published:boolean;locale:UiLocale;reduced:boolean};
 const textUnsafe=/[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>]|(?:[a-z]+:\/\/)|(?:^|\s)\/(?:Users|home|tmp)\/|\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/iu;
 const itemId=/^[a-zA-Z0-9_:\p{Script=Han}-]{1,64}$/u;

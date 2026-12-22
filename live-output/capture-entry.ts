@@ -1,3 +1,4 @@
+import {QQ_MUSIC_INTERVAL} from '../shared/qq-music.ts';
 import {CaptureVisualBuffer} from './capture-visual-buffer.ts';
 import {VISUAL_ACK_URL} from '../shared/live-visual-contract.ts';
 import {LiveScenePainter} from '../shared/live-office-scene.ts';
@@ -41,6 +42,7 @@ function fit(){
 function paint(state:CaptureState){
   const sceneKey=JSON.stringify([state.scene,state.locale]);
   if(signature!==sceneKey){signature=sceneKey;painter.render(state.scene,state.locale);}
+  painter.setQqMusic(state.qqMusic);
   if(hudTimer!==null)clearTimeout(hudTimer);
   hudTimer=null;
   const fresh=state.cue&&state.cue.expiresAt>Date.now();
@@ -70,7 +72,7 @@ function unavailable(){
   if(old){
     // Keep the room quietly alive, but never imply work is still running after loss.
     const scene=now-lastSeen<12_000?old.scene:idleOfflineScene(old.scene);
-    paint({...old,scene,feed:'retrying',cue:null});
+    paint({...old,scene,feed:'retrying',cue:null,qqMusic:{state:'offline'}});
   }else paint(safeCaptureState(null,now));
 }
 async function poll(){
@@ -92,6 +94,7 @@ async function poll(){
       lastSeen=Date.now();delay=retries.success();
       if(main.dataset.transport!=='ready'&&previous)paint(previous);
       if(previous?.visual&&previous.scene.theme==='startup_office')visuals.observe(previous.visual);
+      if(previous?.qqMusic)delay=QQ_MUSIC_INTERVAL;
       if(previous?.visual?.candidate)delay=300;
       main.dataset.transport='ready';return;
     }
@@ -103,6 +106,7 @@ async function poll(){
     lastSeen=Date.now();previous=state;etag=r.headers.get('etag')??'';
     main.dataset.transport='ready';delay=retries.success();paint(state);
     if(state.visual&&state.scene.theme==='startup_office')visuals.observe(state.visual);
+    if(state.qqMusic)delay=QQ_MUSIC_INTERVAL;
     if(state.visual?.candidate)delay=300;
   }catch{
     if(!controller.signal.aborted&&!closed){delay=retries.failed();unavailable();}

@@ -63,6 +63,7 @@ export class CaptureVisualBuffer{
   private locked=false;
   private failed='';
   private done='';
+  private confirmedPaint='';
   private work:AbortController|null=null;
   private cachedReceipt:{key:string;tries:number;ok:boolean}|null=null;
   constructor(private readonly replace:(visual:CaptureVisualLayer|null)=>boolean,private readonly report:Delivery,
@@ -83,12 +84,17 @@ export class CaptureVisualBuffer{
   }
   private async receipt(work:Work,stage:CaptureVisualAck['stage']){
     if(this.locked)return;
-    const ix=reference(work)+':'+stage;
+    const ref=reference(work);
+    if(stage==='applied'&&this.confirmedPaint===ref)return;
+    const ix=ref+':'+stage;
     if(this.cachedReceipt?.key!==ix)this.cachedReceipt={key:ix,tries:0,ok:false};
     const current=this.cachedReceipt;
     if(current.ok||current.tries>=3)return;
     current.tries++;
-    try{current.ok=await this.report({...work.revision,source:work.source,stage});}catch{}
+    try{
+      current.ok=await this.report({...work.revision,source:work.source,stage});
+      if(current.ok&&stage==='applied')this.confirmedPaint=ref;
+    }catch{}
   }
   private async pump(){
     if(this.locked||!this.state||this.busy)return;

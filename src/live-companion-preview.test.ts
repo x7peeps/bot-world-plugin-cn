@@ -1,5 +1,10 @@
 import {test,assert} from 'orca/testing';
 import {CompanionPreviewReader} from './live-companion-preview.ts';
+// Historical licensed inventory is an explicit test-only path.
+const legacyReader=(...args:ConstructorParameters<typeof CompanionPreviewReader>)=>{
+  const [credential,transport,now,proof]=args;
+  return new CompanionPreviewReader(credential,transport,now,proof,true);
+};
 const now=1797952500000;
 const key='qa_test_token_abcdef123456789';
 const sha='b'.repeat(64);
@@ -29,7 +34,7 @@ const fixture=new Map<string,unknown>([
 const signal=()=>new AbortController().signal;
 test('worker only reads pinned v1.3 preview routes and strips credentials, pending text, media URLs, archive paths and raw event data',async()=>{
   const calls:string[]=[];
-  const c=new CompanionPreviewReader(async()=>key,async(url,init)=>{
+  const c=legacyReader(async()=>key,async(url,init)=>{
     assert.equal(init.method,'GET');assert.equal(init.redirect,'error');
     assert.equal((init.headers as Record<string,string>)['X-Local-Token'],key);calls.push(url);
     return answer(fixture.get(url));
@@ -46,36 +51,50 @@ test('worker only reads pinned v1.3 preview routes and strips credentials, pendi
 });
 test('no token, unavailable health, real mode, recording, outbound enabled or takeover cannot poll preview content',async()=>{
   let calls=0;
-  const missing=new CompanionPreviewReader(async()=>null,async()=>{calls++;return answer(health);},()=>now,proof);
+  const missing=legacyReader(async()=>null,async()=>{calls++;return answer(health);},()=>now,proof);
   assert.equal((await missing.read(signal())).status,'blocked');assert.equal(calls,0);
   for(const extra of [{mode:'live_readonly'},{recordingEnabled:true},{outboundDanmuEnabled:true},{takeoverLocked:true},{complianceHealthy:false}]){
     const routes:string[]=[];
-    const r=await new CompanionPreviewReader(async()=>key,async(url)=>{routes.push(url);return answer({...health,...extra});},()=>now,proof).read(signal());
+    const r=await legacyReader(async()=>key,async(url)=>{routes.push(url);return answer({...health,...extra});},()=>now,proof).read(signal());
     assert.equal(r.status,'blocked');assert.equal(r.takeover,true);assert.equal(r.batch,null);assert.equal(r.details,null);
     assert.deepEqual(routes,[api('health')]);
   }
-  const missingHealth=await new CompanionPreviewReader(async()=>key,async()=>new Response(null,{status:404}),()=>now,proof).read(signal());
+  const missingHealth=await legacyReader(async()=>key,async()=>new Response(null,{status:404}),()=>now,proof).read(signal());
   assert.equal(missingHealth.status,'retry');assert.equal(missingHealth.batch,null);
 });
 test('QA takeover race clears previously returned feed and stops before Dalu, music, archive or feedback',async()=>{
   const calls:string[]=[];
-  const r=await new CompanionPreviewReader(async()=>key,async url=>{
+  const r=await legacyReader(async()=>key,async url=>{
     calls.push(url);return answer(url.includes('/qa-review')?{...pending,takeoverLocked:true}:fixture.get(url));
   },()=>now,proof).read(signal());
   assert.equal(r.takeover,true);assert.equal(r.batch,null);assert.equal(r.details,null);
   assert.deepEqual(calls,[...fixture.keys()].slice(0,3));
 });
 test('oversize catalog or non-preview aggregate payload cannot reach the private console',async()=>{
-  const r=await new CompanionPreviewReader(async()=>key,async url=>url.includes('/music/catalog')
+  const r=await legacyReader(async()=>key,async url=>url.includes('/music/catalog')
     ?answer({...catalog,padding:'x'.repeat(550_000)}):
       answer(url.includes('/archive')?{...archive,isPreview:false}:fixture.get(url)),()=>now,proof).read(signal());
   assert.equal(r.details?.catalog,null);assert.equal(r.details?.archive,null);
   assert.equal(r.details?.requests[0]?.matchedCount,0);
 });
 test('operator grant digest mismatch excludes the track even when a loopback server marks it liveAllowed',async()=>{
-  const r=await new CompanionPreviewReader(async()=>key,async url=>answer(fixture.get(url)),()=>now,async()=>[
+  const r=await legacyReader(async()=>key,async url=>answer(fixture.get(url)),()=>now,async()=>[
     {id:track.trackId,title:'本机授权夜曲',sha256:'c'.repeat(64)},
   ]).read(signal());
   assert.deepEqual(r.details?.catalog,[]);
   assert.equal(r.details?.requests[0]?.matchedCount,0);
+});
+
+test('production preview can show advisory suggestions without fetching the old song catalog or checking local track files',async()=>{
+  let oldGrants=0;
+  const calls:string[]=[];
+  const live=new CompanionPreviewReader(async()=>key,async url=>{
+    calls.push(url);return answer(fixture.get(url));
+  },()=>now,async()=>{oldGrants++;return proof();});
+  const r=await live.read(signal());
+  assert.equal(r.status,'ready');
+  assert.equal(oldGrants,0);
+  assert.ok(calls.every(url=>!url.includes('/music/catalog')));
+  assert.equal(r.details?.catalog,null);
+  assert.deepEqual(r.details?.requests.map(row=>row.title),['夜曲']);
 });

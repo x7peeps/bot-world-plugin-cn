@@ -64,7 +64,7 @@ export function paintRecordPlayer(c:CanvasRenderingContext2D,phase:'day'|'sunset
   capsule(c,-35,2,70,11,night?'#1b2b28e8':'#314339ed','#b28c58');
   c.fillStyle='#f5d691';c.fillText('♪ '+v.brand,0,8);
   c.font='600 8px system-ui,sans-serif';c.fillStyle=night?'#fff1cc':'#fff6db';
-  const title=downsize(c,v.title,85),width=Math.min(96,c.measureText(title).width+14);
+  const title=downsize(c,v.artist?v.title+' · '+v.artist:v.title,98),width=Math.min(96,c.measureText(title).width+14);
   capsule(c,-width/2,14,width,13,night?'#201d17e8':'#4b3528e8');
   c.fillStyle=night?'#fff1cc':'#fff6db';c.fillText(title,0,21);
   if(v.cue&&(reduce||v.cue.opacity>.045)){

@@ -18,8 +18,9 @@ async function update(){
     if(!closed&&own===epoch&&!document.hidden){
       canvas.setAttribute('aria-label',LIVE_COPY[data.locale]?.live??LIVE_COPY.en.live);
       painter.render(safeOfficeScene(data.scene),data.locale);
+      painter.setQqMusic(data.qqMusic);
     }
-  }catch{if(!closed&&own===epoch)black();}
+  }catch{if(!closed&&own===epoch){painter.setQqMusic(null);black();}}
   finally{sampling=false;}
 }
 function stop(){

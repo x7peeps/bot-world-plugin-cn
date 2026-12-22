@@ -1,8 +1,7 @@
+import type {QqMusicDisplay} from '../shared/qq-music.ts';
 import type {CaptureVisualCommand} from '../shared/live-visual-contract.ts';
 import type {VisualStatus} from './live-visual-revisions.ts';
 import type {CompanionTestCommand,CompanionTestResponse} from './live-companion-manual.ts';
-import type {PrivateRecordClip} from './record-local-library.ts';
-import type {RecordCandidate} from '../shared/record-player.ts';
 import type {CompanionPreview} from './live-companion-preview.ts';
 import type {CaptureOutputStatus,CaptureStartResult} from './live-output-server.ts';
 import type {ReplyKind} from '../shared/live-office-model.ts';
@@ -39,8 +38,6 @@ export type { DeliveryMode, ItemReplyResponse, QuickSendResponse };
 
 declare module 'orca' {
   interface PluginRequests {
-    'botWorld.privateRecordCatalog': {input?:undefined;output:readonly RecordCandidate[]};
-    'botWorld.privateRecordClip': {input:{id:string};output:PrivateRecordClip|null};
     'botWorld.companionPreview': {input?:undefined;output:CompanionPreview|null};
     'botWorld.companionTestAction':{input:CompanionTestCommand;output:CompanionTestResponse};
     'botWorld.captureOutputStatus': {input?:undefined;output:CaptureOutputStatus};
@@ -48,7 +45,8 @@ declare module 'orca' {
     'botWorld.captureVisual': {input:CaptureVisualCommand;output:VisualStatus|null};
     'botWorld.captureOutputStop': {input?:undefined;output:CaptureOutputStatus};
     'botWorld.captureRehearsalCue': {input:{kind:ReplyKind|null};output:boolean};
-    'botWorld.liveOfficeScene': {input?:undefined;output:{scene:LiveOfficeScene;locale:UiLocale}};
+    'botWorld.liveOfficeScene': {input?:undefined;output:{scene:LiveOfficeScene;locale:UiLocale;qqMusic?:QqMusicDisplay}};
+    'botWorld.qqMusicStatus': {input?:undefined;output:QqMusicDisplay};
 
     'botWorld.deliveryCatalog': {input?:undefined;output:string[]};
     'botWorld.deliveryList': {input:{botId:string};output:DeliverableEntry[]};

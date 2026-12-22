@@ -74,7 +74,7 @@ export class CompanionPreviewReader{
   private lastRequest=-Infinity;
   private reading=false;
   constructor(private readonly credential=companionPreviewToken,private readonly transport:Requester=fetch,
-    private readonly now=Date.now,private readonly proof=ownerApprovedLocalTracks){
+    private readonly now=Date.now,private readonly proof=ownerApprovedLocalTracks,private readonly legacyMusic=false){
     this.feed=new LocalCompanionV1ReadOnly(credential,transport,now);
   }
   private clear(status:CompanionRead['status'],takeover=false,retryMs=5000):CompanionPreview{
@@ -104,10 +104,10 @@ export class CompanionPreviewReader{
         if(!q)return this.clear('retry');
         if(q.mode!=='preview_offline'||q.takeoverLocked!==false||q.ok!==true)return this.clear('blocked',true);
         const d=await run(DALU);
-        const catalog=await run(CATALOG);
+        const catalog=this.legacyMusic?await run(CATALOG):null;
         if(catalog&&(catalog.mode!=='preview_offline'||catalog.recordingEnabled!==false))return this.clear('blocked',true);
         const requests=await run(REQUESTS),archive=await run(ARCHIVE),feedback=await run(FEEDBACK);
-        const grants=signal.aborted?[]:await this.proof();
+        const grants=signal.aborted||!this.legacyMusic?[]:await this.proof();
         if(signal.aborted)return INACTIVE;
         const pending=decodePendingQa(q,true);
         this.checks={pending:pending.length,blocked:pending.filter(x=>x.shouldReject).length,takeover:false,

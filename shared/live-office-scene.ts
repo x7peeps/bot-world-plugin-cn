@@ -1,3 +1,4 @@
+import type {QqMusicDisplay} from './qq-music.ts';
 import type {CaptureVisualLayer} from './live-visual-contract.ts';
 import {CAPTURE_WIDTH,CAPTURE_HEIGHT,CAPTURE_STEP_MS} from './live-output-state.ts';
 import {currentHoliday,christmasPreviewSelected} from './holiday-menu.ts';
@@ -9,7 +10,7 @@ import {StageRenderer} from './stage-renderer.ts';
 import type {UiLocale} from '../src/types.ts';
 
 const fresh=()=>safeOfficeScene(null);
-type SceneEnvelope={scene:LiveOfficeScene;locale:UiLocale};
+type SceneEnvelope={scene:LiveOfficeScene;locale:UiLocale;qqMusic?:QqMusicDisplay};
 export type SceneReader=()=>Promise<SceneEnvelope>;
 
 /** A read-only canvas. Its renderer receives projected data, never the office's own snapshot or motions. */
@@ -36,6 +37,7 @@ export class LiveScenePainter{
       snapshot,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
       holiday:this.observedHoliday,christmasPaused:clean.festivePaused,christmasPreview:christmasPreviewSelected(),showZones:false,showCollabNetwork:false,bossRaidSuppressed:true});
   }
+  setQqMusic(music:unknown){this.stage.setQqMusic(music);}
   setCaptureVisual(layer:CaptureVisualLayer|null){return this.stage.setCaptureVisual(layer);}
   setActive(active:boolean){this.active=active;this.stage.setActive(active);}
   dispose(){clearInterval(this.timer);this.scene=null;this.active=false;this.stage.dispose();}
@@ -113,7 +115,8 @@ export class OfficeLiveSceneOverlay{
       if(payload.locale==='en'||payload.locale==='ko'||payload.locale==='zh-CN')this.locale=payload.locale;
       this.repaintCopy();
       this.painter?.render(safeOfficeScene(payload.scene),this.locale);
-    }catch{if(gen===this.generation)this.painter?.render(fresh(),this.locale);}
+      this.painter?.setQqMusic(payload.qqMusic);
+    }catch{if(gen===this.generation){this.painter?.render(fresh(),this.locale);this.painter?.setQqMusic(null);}}
     finally{if(gen===this.generation)this.reading=false;}
   }
   private mask(){
