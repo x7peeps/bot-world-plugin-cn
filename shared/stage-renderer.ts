@@ -1,3 +1,4 @@
+import { VerticalWalkFrames, walkFacing, walkFlip } from './walk-facing.ts';
 import { speechFont, speechLayout, placeSpeechBubble } from './speech-layout.ts';
 import { ActorNameMetrics } from './actor-labels.ts';
 import type {OfficeLife} from './office-life.ts';
@@ -7,7 +8,7 @@ import { paintPetalCargo, petalCargoKind, type PetalCargo } from './petal-cargo.
 import { petalFacilityDrop, resolvePetalDrop,type DeskPlacement } from './petal-seats.ts';
 import { petalFacilityAt, type PetalFacility } from './petal-recreation.ts';
 import {paintPetalFacilities,paintPetalFacilityAction,paintPetalFacilityHints,paintPetalSocial} from './petal-recreation-paint.ts';
-import { fitnessPose, paintFitness } from './fitness-motion.ts';
+import { fitnessPose, paintFitness, maskIdleGrip } from './fitness-motion.ts';
 import type { OfficeBreakVisual } from './office-breaks.ts';
 import { paintPetalScreenSpill, PETAL_GLASS_PATH, PETAL_WEATHER_MS, PetalWindowWeather,
   petalBackground, petalLocalWarmth, petalScreenSpillStrength, showsPetalWindows } from './petal-atmosphere.ts';
@@ -332,6 +333,7 @@ type DragCandidate = {
   isDragging: boolean;
   currentPos: DeskCoordinate;
   pickedUpMs?: number;
+  facing?: Facing;
 };
 
 type PanDragState = {
@@ -345,6 +347,7 @@ export class StageRenderer {
   private readonly actorNames = new ActorNameMetrics();
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
+  private readonly verticalWalk = new VerticalWalkFrames();
   private readonly imageCache = new Map<string, HTMLImageElement>();
   private readonly failedImagePaths = new Set<string>();
   private readonly onSelectBot: (botId: string) => void;
@@ -455,6 +458,7 @@ export class StageRenderer {
   }
 
   private readonly handleScreenMotionPreference = (): void => {
+    this.cancelScreenWake();
     if (this.active && this.pageVisible) this.renderNow();
     this.ensureAnimationLoopIfNeeded();
   };
@@ -830,7 +834,7 @@ export class StageRenderer {
     // Most screens share the existing stage cadence. A quiet studio with only an active assistant
     // wakes once per film tick while a display is actually visible, never starting a new RAF loop.
     if (!this.active || !this.pageVisible || !this.studioScreenVisible ||
-        this.reduceStudioMotion?.matches || !this.allowsStudioScreens(this.lastInput)) {
+        (this.reduceStudioMotion?.matches && !Number.isFinite(this.studioScreens.nextLockAt)) || !this.allowsStudioScreens(this.lastInput)) {
       this.cancelScreenWake();
       return;
     }
@@ -841,7 +845,7 @@ export class StageRenderer {
           this.renderNow();
           this.ensureAnimationLoopIfNeeded();
         }
-      }, STUDIO_SCREEN_TICK_MS);
+      }, this.reduceStudioMotion?.matches ? Math.max(1,this.studioScreens.nextLockAt-performance.now()) : STUDIO_SCREEN_TICK_MS);
     }
   }
 
@@ -871,6 +875,7 @@ export class StageRenderer {
     const isPlayingReplay = Boolean(input.replay?.isReplay && input.replay.isPlaying);
     if (!isPlayingReplay && !input.timelapseActive) {
       const drag = this.dragCandidate?.isDragging ? {id:this.dragCandidate.botId,position:this.dragCandidate.currentPos} : undefined;
+      input.motion.setOfficeConversationPaused(Boolean(drag || input.officeLife?.party || this.reduceStudioMotion?.matches));
       input.motion.step(dtSecs, input.snapshot, theme, input.customDeskPositions,
         this.allowsOfficeBreaks(input, Boolean(theme.officeInteractions)),drag);
       if(petal)input.officeLife?.step(dtSecs,input.snapshot,input.motion);
@@ -1079,10 +1084,13 @@ export class StageRenderer {
       if (this.dragCandidate.isDragging && this.lastViewport) {
         const dxDesign = (ev.clientX - this.dragCandidate.startClientX) / this.lastViewport.scale;
         const dyDesign = (ev.clientY - this.dragCandidate.startClientY) / this.lastViewport.scale;
+        const prior = this.dragCandidate.currentPos;
         this.dragCandidate.currentPos = clampDeskCoordinate({
           x: Math.round(this.dragCandidate.startDesignX + dxDesign),
           y: Math.round(this.dragCandidate.startDesignY + dyDesign),
         });
+        const next = this.dragCandidate.currentPos;
+        if(next.x!==prior.x || next.y!==prior.y)this.dragCandidate.facing=walkFacing(next.x-prior.x,next.y-prior.y);
         this.renderNow();
       }
       return;
@@ -1389,7 +1397,14 @@ export class StageRenderer {
     const host=social?.owner;
     const seatedOwner=life&&!host&&!input.ownerAvatar?.roaming;
     const ownerVisit = petalScene ? input.ownerAvatar?.recreation : undefined;
+    const sharingFacility=(a:OfficeBreakVisual)=>a.phase==='action' && (
+      (ownerVisit && a!==ownerVisit && ownerVisit.kind===a.kind) ||
+      officeVisits.some(v=>v!==a && v.phase==='action' && v.kind===a.kind));
     const reducedPetal=Boolean(this.reduceStudioMotion?.matches);
+    motion.setOfficeConversationPaused(Boolean(this.dragCandidate?.isDragging || life?.party || reducedPetal));
+    const greeting=motion.bubbles.find(b=>b.encounter);
+    const speaker=greeting?.anchorActorKey?.slice(4);
+    const talkingAt=officeVisits.find(v=>v.botId===speaker && v.phase==='action')?.kind;
     const paintBreak = (layer: 'below' | 'above') => {
       const geometry=theme.officeInteractions;
       if(!geometry)return;
@@ -1516,6 +1531,7 @@ export class StageRenderer {
     const workerOverlays: WorkerOverlay[] = [];
     const deskProps: DeskMiniProp[] = [];
     const studioPresentation = this.allowsStudioDeskProps(input);
+    const awaySeats = new Set<string>();
     const studioActors = studioPresentation ? sampledCrew?.actors??motion.studioAssistants.actors() : [];
     const crewEffects = studioPresentation&&!this.reduceStudioMotion?.matches
       ? sampledCrew?.effects??createStudioCrewFrame(studioActors,locale,false).effects : [];
@@ -1573,24 +1589,40 @@ export class StageRenderer {
         this.dragCandidate?.isDragging && this.dragCandidate.botId === bot.id
       );
       const rawPose = motion.actorPose(`bot:${bot.id}`, [desk.x, desk.y]);
-      const guest=social?.bots.get(bot.id);
+      const participant=social?.bots.get(bot.id);
+      // Faster returnees sit down immediately, even while others are still on the road.
+      const guest=social?.phase==='return' && participant && !participant.moving &&
+        Math.hypot(participant.footX-desk.x,participant.footY-desk.y)<.1 ? undefined : participant;
       const studioMove = !guest && deskDisplays.has(bot.id) && !isDraggingBot ? motion.deskMoves.frame(bot.id) : null;
       const pose = isDraggingBot
         ? {
             ...rawPose,
+            facing:this.dragCandidate!.facing??rawPose.facing,
             footX: this.dragCandidate!.currentPos.x,
             footY: this.dragCandidate!.currentPos.y,
             isWalking: false,
           }
         : guest ? {...guest,isWalking:true,carryProp:null,yBobPx:guest.moving&&!reducedPetal?-Math.abs(Math.sin(elapsedSecs*16))*3:0}
-        : studioMove ? { ...rawPose, footX: studioMove.position.x, footY: studioMove.position.y, isWalking: studioMove.phase!=='place' }
+        : studioMove ? { ...rawPose, facing:studioMove.phase==='place'?rawPose.facing:studioMove.facing, footX: studioMove.position.x, footY: studioMove.position.y, isWalking: studioMove.phase!=='place' }
         : rawPose;
       const charId = resolveCharacterIdWithPrefs(botAppearances, bot.id, bot.name);
       const spec = CHARACTER_SPECS[charId];
       const visit = !isDraggingBot && !guest ? officeVisits.find(v=>v.botId===bot.id) : null;
+      if (visit && visit.phase==='action' && visit.kind===talkingAt &&
+          (talkingAt==='tea' || talkingAt==='books' || talkingAt==='sofa')) {
+        const peers=officeVisits.filter(v=>v.kind===talkingAt && v.phase==='action' && v.botId!==bot.id);
+        const other=peers.find(v=>v.botId===speaker) ?? peers.sort((a,b)=>
+          Math.abs(a.position[0]-pose.footX)-Math.abs(b.position[0]-pose.footX))[0];
+        if(other)pose.facing=other.position[0]<pose.footX?'Left':'Right';
+      }
       const puttingDown = visit?.manual && (visit.cargoProgress??0)<1;
-      const officeMotion = visit && !puttingDown ? officeBreakActorMotion(visit) : undefined;
+      const officeMotion = visit && !puttingDown ? officeBreakActorMotion(visit,sharingFacility(visit)) : undefined;
       const sofa = !puttingDown && visit?.kind === 'sofa' && visit.phase === 'action';
+      // Use the displayed pose, including a held drag, social activities,
+      // handoffs and desk moves. Custom avatar images still occupy their seat.
+      if (desk.screen && (isDraggingBot || pose.isWalking || guest ||
+          (visit && visit.kind!=='slack' && visit.kind!=='nap') ||
+          Math.hypot(pose.footX-desk.x, pose.footY-desk.y)>2)) awaySeats.add(bot.id);
       const monitorSeat = Boolean(desk.screen && !input.customBackground && !pose.isWalking && !isDraggingBot);
 
       let yBobPx = 0;
@@ -1614,6 +1646,10 @@ export class StageRenderer {
         }
       }
 
+      if (greeting && speaker===bot.id && !isDraggingBot) {
+        const beat=Math.min(1,(greeting.maxTtl-greeting.ttl)/.38);
+        yBobPx+=1.6*vt.scale*Math.sin(Math.PI*beat);
+      }
       const selected = selectedBotId === bot.id;
       const needsOwner = bot.status.kind === 'NeedsOwner';
       const grayscale = bot.status.kind === 'Paused';
@@ -1636,7 +1672,9 @@ export class StageRenderer {
         kind:petalCargoKind(bot.id,display?.items[0]?.id),
         placed:visit?.cargoProgress??0,
         mood:isDraggingBot?'lift':visit?.phase==='action'?'happy':'return',
-        time:visit?.time??elapsedSecs, facility:visit?.kind,
+        time:visit?.time??elapsedSecs, facility:visit?.kind, slot:visit?.slot, sharing:Boolean(visit && sharingFacility(visit)),
+        quiet: Boolean(greeting && (speaker===bot.id || (visit && visit.kind===talkingAt))),
+        rise:officeMotion?.rise,
       }:undefined;
       if(display) {
         const picked=this.dragCandidate?.pickedUpMs;
@@ -1701,7 +1739,8 @@ export class StageRenderer {
         basePx: BOT_SPRITE_DESIGN_PX,
         yBobPx,
         facing: pose.facing,
-        spriteFlip: pose.facing === 'Left' && !towardMonitor ? 'horizontal' : 'none',
+        spriteFlip: !isSeated ? walkFlip(charId,pose.facing)
+          : pose.facing === 'Left' && !towardMonitor ? 'horizontal' : 'none',
         cargo,
         carryProp: cargo ? null : pose.carryProp,
         grayscale,
@@ -1812,7 +1851,7 @@ export class StageRenderer {
           seatOffsetX: (natural?.x ?? 0)+(flourish?.slide ?? 0), seatOffsetY: natural?.y ?? 0,
           scale: OFFICE_ADJACENT_HELPER_SCALE, anchor: workerSpec.anchor,
           basePx: WORKER_SPRITE_DESIGN_PX, yBobPx: (a.bob-(flourish?.lift??0))*vt.scale,
-          facing: a.facing, spriteFlip: a.facing === 'Left' && !towardMonitor ? 'horizontal' : 'none',
+          facing: a.facing, spriteFlip: seated ? (a.facing==='Left' && !towardMonitor?'horizontal':'none') : walkFlip('worker_helper',a.facing),
           carryProp: null, grayscale: false, dimmed, filterHighlighted: false, spotlighted: false,
           selected: false, needsOwner: false, isWorker: true,
           crew: Boolean(crewFamily?.assistantIds.has(a.id)),
@@ -1876,7 +1915,7 @@ export class StageRenderer {
           basePx: WORKER_SPRITE_DESIGN_PX,
           yBobPx,
           facing: pose.facing,
-          spriteFlip: pose.facing === 'Left' ? 'horizontal' : 'none',
+          spriteFlip: workerSeated ? (pose.facing==='Left'?'horizontal':'none') : walkFlip('worker_helper',pose.facing),
           carryProp: pose.carryProp,
           grayscale: worker.liveness === 'Exited',
           dimmed: workerDimmed,
@@ -1933,7 +1972,7 @@ export class StageRenderer {
           basePx: WORKER_SPRITE_DESIGN_PX,
           yBobPx: pose.yBobPx,
           facing: pose.facing,
-          spriteFlip: pose.facing === 'Left' ? 'horizontal' : 'none',
+          spriteFlip: walkFlip('worker_helper',pose.facing),
           carryProp: pose.carryProp,
           grayscale: meta.kind === 'Leaving' && meta.liveness === 'Exited',
           dimmed: motionDimmed,
@@ -1984,7 +2023,7 @@ export class StageRenderer {
       const bob = host ? (host.moving&&!reducedPetal?-Math.abs(Math.sin(elapsedSecs*16))*4*vt.scale:0) : input.ownerAvatar!.isMoving
         ? -Math.abs(Math.sin(input.ownerAvatar!.walkPhase)) * 4.5 * vt.scale
         : petalScene ? 0 : Math.sin(elapsedSecs * 2.5) * 0.9 * vt.scale;
-      const leisure=ownerVisit ? officeBreakActorMotion(ownerVisit) : undefined;
+      const leisure=ownerVisit ? officeBreakActorMotion(ownerVisit,sharingFacility(ownerVisit)) : undefined;
       actors.push({
         botId: null,
         footX: ownerFootX,
@@ -2072,7 +2111,7 @@ export class StageRenderer {
       const screenClock = performance.now();
       const reducedScreens = Boolean(this.reduceStudioMotion?.matches);
       const animations = this.studioScreens.playback(layout, studioActors, officeBreak, screenClock,
-        reducedScreens).filter(p=>!petalScene || p.seat!==null);
+        reducedScreens,awaySeats).filter(p=>!petalScene || p.seat!==null);
       const atlas = animations.length ? this.loadImage(STUDIO_SCREEN_ATLAS) : null;
       if (atlas) {
         if (petalNight) petalFilms = animations;
@@ -2083,7 +2122,8 @@ export class StageRenderer {
         paintStudioScreens(ctx,atlas,animations,vt,cssW,cssH,filterSet);
       }
       if (petalScene) {
-        const monitors = petalMonitorStates(layout, snapshot, screenClock, reducedScreens, animations)
+        const locked = this.studioScreens.lockedSeats(layout,snapshot,awaySeats,animations,screenClock);
+        const monitors = petalMonitorStates(layout, snapshot, screenClock, reducedScreens, animations, locked)
           .filter(m => !atlas || !animations.some(p => p.seat !== null && p.seat === m.seat && (p.film === 'game' || p.film === 'lock')));
         paintPetalMonitors(ctx, monitors, vt, cssW, cssH, filterSet, {
           workingFilmsPainted: Boolean(atlas && animations.length),
@@ -2141,7 +2181,7 @@ export class StageRenderer {
           ctx.save();
           ctx.translate(vt.originX,vt.originY);
           ctx.scale(vt.scale,vt.scale);
-          paintFitness(ctx,fitness,true,()=>this.paintOwnerAvatar(ctx,0,33,1,actor.facing,'',1,0,1,true));
+          paintFitness(ctx,fitness,'owner',()=>this.paintOwnerAvatar(ctx,0,11,1,actor.facing,'',1,0,1,true));
           ctx.restore();
           const [nx,ny]=designToScreen(vt,...fitness.neck);
           this.paintOwnerTag(ctx,nx,ny-38*vt.scale-15*uiScale,actor.ownerTag??'YOU',uiScale);
@@ -2173,11 +2213,18 @@ export class StageRenderer {
       const primarySprite = this.loadImage(actor.spritePath);
       const fallbackSprite = !primarySprite && actor.fallbackSpritePath
         ? this.loadImage(actor.fallbackSpritePath) : null;
-      const spriteImg =
+      const north = actor.facing==='Up';
+      const verticalSource = !actor.isCustomAvatar && !fitness && actor.spritePath.endsWith('/idle.png')
+        ? north ? this.loadImage(actor.spritePath.replace('/idle.png','/sit-back.png'))
+          : actor.facing==='Down' ? primarySprite : null
+        : null;
+      const stride = !reducedPetal && Math.sin(elapsedSecs*14)>0;
+      const verticalFrame = verticalSource && this.verticalWalk.frame(actor.spritePath,verticalSource,stride,north);
+      const spriteImg = verticalFrame ??
         primarySprite ??
         fallbackSprite ??
         (actor.idleFallbackSpritePath ? this.loadImage(actor.idleFallbackSpritePath) : null);
-      const spriteKey = outlineSourceKey(
+      const spriteKey = verticalFrame ? actor.spritePath+'#'+actor.facing+Number(stride) : outlineSourceKey(
         primarySprite ? actor.spritePath : fallbackSprite ? actor.fallbackSpritePath! :
           actor.idleFallbackSpritePath ?? actor.spritePath,
         Boolean(actor.isCustomAvatar),
@@ -2222,14 +2269,15 @@ export class StageRenderer {
           ctx.save();
           ctx.translate(vt.originX,vt.originY);
           ctx.scale(vt.scale,vt.scale);
-          paintFitness(ctx,fitness,false,()=>{
+          const character=actor.isCustomAvatar?'custom':actor.spritePath.split('/').at(-2)??'';
+          paintFitness(ctx,fitness,character,()=>{
             const custom=actor.isCustomAvatar;
-            const size=custom?28:49;
-            const x=-size/2, y=custom?-25:-26;
+            const size=BOT_SPRITE_DESIGN_PX*actor.scale*(custom?.8:1);
+            const x=-size/2, y=custom?-size:-size*.79;
             ctx.beginPath();
-            const visor=actor.spritePath.includes('/cve/');
-            ctx.roundRect(visor?-12:-17,y,visor?23:34,visor?27:30,[6,6,11,11]);
+            ctx.roundRect(x,y,size,-y,[5,5,15,15]);
             ctx.clip();
+            if(!custom)maskIdleGrip(ctx,character);
             if(!custom && (fitness.equipment==='bike' ? !/(personal_assist|internal_tools|cve)\//.test(actor.spritePath) : actor.spriteFlip==='horizontal'))ctx.scale(-1,1);
             if(outline)stampOutline(ctx,x,y,size,size);
             ctx.drawImage(spriteImg,x,y,size,size);
@@ -2322,7 +2370,7 @@ export class StageRenderer {
           spriteScreenPx: sb[2],
           isWorker: actor.isWorker,
           backView: petalScene && !actor.isCustomAvatar,
-          facing: actor.facing,
+          facing: actor.facing==='Left'?'Left':'Right',
           reduced: reducedPetal,
           degraded: this.handAnimationsDegraded,
         });
@@ -3936,16 +3984,16 @@ export class StageRenderer {
     uiScale: number,
     turn=0,
     light=1,
-    headOnly=false,
+    exerciseBody=false,
   ): void {
     const s = Math.max(0.55, scale);
-    const dir = facing === 'Left' ? -1 : 1;
+    const dir = facing === 'Left' ? -1 : facing==='Right'?1:0;
     ctx.save();
     ctx.save();
     if(light!==1)ctx.globalAlpha*=Math.min(1,light);
     if(turn){ctx.translate(fx,fy);ctx.rotate(turn);ctx.translate(-fx,-fy);}
     // Crisp pixel-style Owner Avatar (navy coat, warm face, headset/crown badge)
-    if(headOnly){ctx.beginPath();ctx.rect(fx-14*s,fy-68*s,28*s,36*s);ctx.clip();}
+    if(exerciseBody){ctx.beginPath();ctx.rect(fx-14*s,fy-68*s,28*s,58*s);ctx.clip();}
     // Legs / shoes
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(fx - 8 * s, fy - 12 * s, 6 * s, 10 * s);
@@ -3958,11 +4006,11 @@ export class StageRenderer {
     ctx.lineWidth = 1.4 * s;
     ctx.stroke();
     // Tie / collar accent
-    ctx.fillStyle = '#facc15';
+    ctx.fillStyle = facing==='Up'?'#0f172a':'#facc15';
     ctx.fillRect(fx - 2 * s, fy - 31 * s, 4 * s, 11 * s);
     // Head
     drawRoundedRect(ctx, fx - 11 * s, fy - 53 * s, 22 * s, 20 * s, 7 * s);
-    ctx.fillStyle = '#fde68a';
+    ctx.fillStyle = facing==='Up'?'#334155':'#fde68a';
     ctx.fill();
     ctx.strokeStyle = '#78350f';
     ctx.lineWidth = 1.2 * s;
@@ -3972,7 +4020,7 @@ export class StageRenderer {
     ctx.fillStyle = '#334155';
     ctx.fill();
     // Eyes (shifted slightly toward facing direction)
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = facing==='Up'?'#334155':'#0f172a';
     ctx.fillRect(fx + (dir * 2 - 4) * s, fy - 44 * s, 2.5 * s, 3.2 * s);
     ctx.fillRect(fx + (dir * 2 + 2) * s, fy - 44 * s, 2.5 * s, 3.2 * s);
     // Golden crown accent on top
@@ -3993,7 +4041,7 @@ export class StageRenderer {
 
     ctx.restore();
     ctx.restore();
-    if(!headOnly)this.paintOwnerTag(ctx,fx,fy-82*s,ownerTag,uiScale);
+    if(!exerciseBody)this.paintOwnerTag(ctx,fx,fy-82*s,ownerTag,uiScale);
   }
 
   private paintOwnerTag(ctx:CanvasRenderingContext2D,fx:number,tagY:number,ownerTag:string,uiScale:number):void {

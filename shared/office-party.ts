@@ -1,3 +1,4 @@
+import { walkFacing, type WalkFacing } from './walk-facing.ts';
 import type { BotState, WorldSnapshot } from '../src/types.ts';
 import type { OfficePoint } from './assets-catalog.ts';
 import { petalClosestFloor, petalFloorSegmentClear, petalWalkRoute } from './map-navigation.ts';
@@ -5,7 +6,7 @@ import { idleForOfficeBreak } from './office-breaks.ts';
 
 export { idleForOfficeBreak as isPartyIdle };
 export type PartyKind = 'game' | 'meeting' | 'talk' | 'dispatch' | 'security';
-export type PartyPose = {footX:number; footY:number; facing:'Left'|'Right'; moving:boolean};
+export type PartyPose = {footX:number; footY:number; facing:WalkFacing; moving:boolean};
 export type PartyFrame = {
   kind:PartyKind;
   phase:'gather'|'hold'|'return';
@@ -105,7 +106,7 @@ function pose({points,ms}:Route,elapsed:number,face:PartyPose['facing']):PartyPo
       const dx=bx-ax, dy=by-ay, length=Math.hypot(dx,dy);
       if(travel<length){
         return {footX:ax+dx*travel/length, footY:ay+dy*travel/length,
-          facing:(dx || x-ax)<0?'Left':'Right', moving:elapsed>=0};
+          facing:walkFacing(dx,dy), moving:elapsed>=0};
       }
       travel-=length;
     }

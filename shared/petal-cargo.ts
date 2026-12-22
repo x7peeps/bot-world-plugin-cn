@@ -4,7 +4,7 @@ import type { DeskOrnament } from './desk-display.ts';
 import { paintDeskOrnament } from './desk-keepsake-paint.ts';
 
 export type CargoKind = DeskOrnament | 'folder' | 'gamepad';
-export type PetalCargo = { kind:CargoKind; placed:number; mood:'lift'|'happy'|'return'; time:number; facility?:OfficeBreakKind };
+export type PetalCargo = { kind:CargoKind; placed:number; mood:'lift'|'happy'|'return'; time:number; facility?:OfficeBreakKind; quiet?:boolean; slot?:number; sharing?:boolean; rise?:number };
 
 /** Use the actual exhibit first. Unfurnished desks get a deterministic studio prop. */
 export function petalCargoKind(id:string, exhibit?:DeskOrnament):CargoKind {
@@ -25,11 +25,22 @@ const remarks = {
   yoga:['深呼吸～','Breathe!','심호흡!'],dumbbell:['再举一次！','One more rep!','하나 더!'],
   sofa:['好舒服～','So cozy!','포근해!'],cycle:['加把劲！','Let’s go!','힘내자!'],
 };
+// Respond to the neighbour without quoting live tasks or chat text.
+const replies = {
+  tea:[['来一杯！','Me too!','나도 한 잔!'],['慢慢喝～','Sip slowly!','천천히~']],
+  books:[['这本妙！','Great read!','재밌다!'],['借我看～','Me next!','다음엔 나!']],
+  sofa:[['靠一靠～','So soft!','푹신해!'],['眯一会～','Nap time!','졸려~']],
+  arcade:[['接招吧！','Game on!','덤벼!']],
+  dumbbell:[['一起练！','Together!','같이 해!']],
+};
 export function cargoText(cargo:PetalCargo, locale:UiLocale):string {
   const i=locale==='zh-CN'?0:locale==='ko'?2:1;
   const key=cargo.facility;
   if(cargo.mood==='lift')return ['出发啦！','Off we go!','출발!'][i];
   if(!key || key==='nap' || key==='slack')return '';
+  if(cargo.sharing && cargo.slot && key!=='cycle' && key!=='stretch' && key!=='yoga') {
+    return replies[key][cargo.slot-1]?.[i] ?? remarks[key][i];
+  }
   return remarks[key][i];
 }
 
@@ -44,7 +55,12 @@ export function paintPetalCargo(c:CanvasRenderingContext2D, cargo:PetalCargo, re
   };
   c.save();
   const mat=cargo.facility==='stretch'||cargo.facility==='yoga';
-  c.translate(x+(mat?6:0)*(1-grip),y+(mat?18:0)*(1-grip));
+  const slot=cargo.slot??0;
+  const shared=cargo.sharing && cargo.mood==='happy';
+  const bench=shared && (cargo.facility==='sofa'||cargo.facility==='books'||cargo.facility==='arcade');
+  // Foot-level bags sit in front of close seats. Keep both players' hands clear.
+  const side=slot===1?1:slot===2||cargo.facility==='arcade'?-1:0;
+  c.translate(bench?side*12*(1-grip):x+(mat?6:0)*(1-grip),y+(bench?23:mat?18:0)*(1-grip));
   if(grip<.5)dot(0,1,14,3,'rgba(50,28,22,.24)');
   if(cargo.kind==='folder'){
     box(-14,-14,28,16,ink);box(-13,-13,26,14,'#c07e43');
@@ -66,15 +82,19 @@ export function paintPetalCargo(c:CanvasRenderingContext2D, cargo:PetalCargo, re
     }
   }
   c.restore();
-  if(cargo.mood==='return'||(cargo.mood==='happy' && grip>.05))return;
+  if(cargo.quiet||cargo.mood==='return'||(cargo.mood==='happy' && grip>.05))return;
   c.save();
   // Clear the raised hand, grips and head at every point of a repetition.
-  const height=mat?84:cargo.facility==='cycle'?91:cargo.facility==='dumbbell'?67:54;
-  c.translate(mat?-39:19,-height+(reduced?0:Math.sin(cargo.time*4)));
+  const height=mat?68:cargo.facility==='cycle'?91:cargo.facility==='dumbbell'?67:54;
   const label=cargoText(cargo,locale);
+  c.font='bold 10px sans-serif';
+  const w=c.measureText(label).width+17;
+  const outward=bench?side:cargo.facility==='dumbbell'?(slot===1?-1:1):0;
+  const dx=outward<0?-w+2:outward>0?16:5-w/2;
+  const recline=cargo.facility==='sofa'?(cargo.rise??0):0;
+  c.translate(shared?dx:mat?-39:19,-height-recline-(shared?7:0)+(reduced?0:Math.sin(cargo.time*4+slot)));
   if(label && (cargo.mood==='lift'||cargo.time<4||cargo.time%9<3)){
-    c.font='bold 10px sans-serif';c.textAlign='left';c.textBaseline='middle';
-    const w=c.measureText(label).width+17;
+    c.textAlign='left';c.textBaseline='middle';
     box(0,-8,w,16,ink);box(0,-7,w-1,14,'#fff5dc');
     c.fillStyle=ink;c.fillText(label,12,0);
   }
@@ -82,7 +102,11 @@ export function paintPetalCargo(c:CanvasRenderingContext2D, cargo:PetalCargo, re
   if(cargo.mood==='lift'){
     box(-1.5,-5,3,6,'#c66522');box(-1.5,3,3,2,'#c66522');
   }else{
-    for(const sign of [-1,1]){box(sign*4-1.5,-3,3,2,ink);box(sign*5-1,-1,2,1,ink);}
+    for(const sign of [-1,1]){
+      if(shared && slot===2) box(sign*4-2,-2,4,1.5,ink);
+      else if(shared && slot===1 && sign===1) box(2,-3,4,1.5,ink);
+      else {box(sign*4-1.5,-3,3,2,ink);box(sign*5-1,-1,2,1,ink);}
+    }
     box(-3,1,6,2,'#bf5345');box(-2,3,4,1,'#bf5345');
   }
   c.restore();

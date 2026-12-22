@@ -10,6 +10,7 @@ export const STUDIO_SCREEN_ATLAS = '../assets/themes/startup_office/screen-atlas
 export const STUDIO_SCREEN_FILMS = ['code','research','writing','media','design','ops','general','dashboard','game','lock'] as const;
 export const STUDIO_SCREEN_W = 64, STUDIO_SCREEN_H = 28, STUDIO_SCREEN_FRAMES = 12;
 export const STUDIO_SCREEN_TICK_MS = 240;
+export const STUDIO_IDLE_LOCK_MS = 60_000;
 type Film = typeof STUDIO_SCREEN_FILMS[number];
 type WorkFilm = Exclude<Film,'game'|'lock'|'dashboard'>;
 export type StudioScreenPlayback = { seat: string | null; screen: OfficeScreen; film: Film; frame: number; opacity: number };
@@ -65,6 +66,8 @@ export class StudioScreens {
   private enabled = false;
   private bots = new Map<string,WorkingDisplay>();
   private reserved = new Set<string>();
+  private idle = new Map<string,{since:number; activity:number|null; slot:number}>();
+  nextLockAt = Infinity;
   private workers = new Map<string,WorkingDisplay>();
 
   sync(snapshot: WorldSnapshot, enabled: boolean): void {
@@ -72,7 +75,7 @@ export class StudioScreens {
     this.workers.clear();
     this.reserved.clear();
     this.enabled = enabled;
-    if (!enabled) return;
+    if (!enabled) { this.idle.clear(); this.nextLockAt = Infinity; return; }
     for (const bot of Object.values(snapshot.bots)) {
       const state = monitorStateForBot(bot);
       if (state === 'off' || state === 'needsOwner' || state === 'error') this.reserved.add(bot.id);
@@ -87,16 +90,43 @@ export class StudioScreens {
     }
   }
 
+  // Use monotonic local time, not the age of a task or the host clock. An
+  // arrival or a real activity change starts a fresh minute of standby.
+  lockedSeats(layout:StageLayout, snapshot:WorldSnapshot, away:ReadonlySet<string>,
+      films:readonly StudioScreenPlayback[], now:number): ReadonlySet<string> {
+    const locked = new Set(away);
+    const active = new Set(films.map(f=>f.seat));
+    this.nextLockAt = Infinity;
+    for (const id of this.idle.keys()) if (!layout.botDesks.has(id)) this.idle.delete(id);
+    for (const [id,desk] of layout.botDesks) {
+      const bot = snapshot.bots[id];
+      if (!desk.screen || away.has(id) || active.has(id) || bot?.status.kind!=='Idle') {
+        this.idle.delete(id);
+        continue;
+      }
+      let timer = this.idle.get(id);
+      if (!timer || timer.activity!==bot.lastActivityAt || timer.slot!==desk.slot || timer.since>now) {
+        timer = {since:now,activity:bot.lastActivityAt,slot:desk.slot};
+        this.idle.set(id,timer);
+      }
+      const deadline = timer.since+STUDIO_IDLE_LOCK_MS;
+      if (now>=deadline) locked.add(id);
+      else this.nextLockAt = Math.min(this.nextLockAt,deadline);
+    }
+    return locked;
+  }
+
   playback(layout: StageLayout, assistants: readonly StudioAssistantActor[], activity: OfficeBreakVisual | null,
-    clockMs: number, reduced: boolean): StudioScreenPlayback[] {
+    clockMs: number, reduced: boolean, away?: ReadonlySet<string>): StudioScreenPlayback[] {
     if (!this.enabled || !layout.officeInteractions) return [];
     const results: StudioScreenPlayback[] = [];
     const active = new Map(this.bots);
+    away?.forEach(id=>active.delete(id));
     const tick = Math.floor(Math.max(0,clockMs)/STUDIO_SCREEN_TICK_MS);
     // At most one participant per real parent screen. Stable priority: the pet then the first seated assistant by ID.
     const seated = assistants.filter(a => a.phase==='working').sort((a,b)=>a.id.localeCompare(b.id));
     for (const a of seated) {
-      if (this.reserved.has(a.parentBotId) || active.has(a.parentBotId) || !layout.botDesks.get(a.parentBotId)?.screen) continue;
+      if (away?.has(a.parentBotId) || this.reserved.has(a.parentBotId) || active.has(a.parentBotId) || !layout.botDesks.get(a.parentBotId)?.screen) continue;
       const w = this.workers.get(a.id);
       if (!w) continue;
       active.set(a.parentBotId,w);
@@ -111,7 +141,7 @@ export class StudioScreens {
       results.push({seat:null,screen:layout.officeInteractions.bossScreen,film:'dashboard',
         frame:reduced ? 4 : (Math.floor(tick/2)+2)%STUDIO_SCREEN_FRAMES,opacity:.92});
     }
-    if (activity?.phase==='action' && !this.reserved.has(activity.botId) && !active.has(activity.botId) && (activity.kind==='slack' || activity.kind==='nap')) {
+    if (activity?.phase==='action' && !away?.has(activity.botId) && !this.reserved.has(activity.botId) && !active.has(activity.botId) && (activity.kind==='slack' || activity.kind==='nap')) {
       const screen=layout.botDesks.get(activity.botId)?.screen;
       if (screen && screen.every((v,i)=>v===activity.screen?.[i])) {
         const p=activity.progress, t=activity.time;
@@ -147,9 +177,8 @@ export function paintStudioScreens(ctx: CanvasRenderingContext2D, atlas: CanvasI
   ctx.restore();
 }
 
-// Unassigned glass and paused seats are unpowered. An idle bot still owns a
-// lit desktop even when away from its desk. A seated assistant can borrow it.
-export type WorkMonitorState = 'off' | 'working' | 'idle' | 'needsOwner' | 'error';
+// Off takes priority over the lock. A lock takes priority over all powered states.
+export type WorkMonitorState = 'off' | 'locked' | 'working' | 'idle' | 'needsOwner' | 'error';
 
 export interface PetalMonitorState {
   seat: string | null;
@@ -179,6 +208,7 @@ export function petalMonitorStates(
   clockMs: number,
   reduced: boolean,
   playback: readonly StudioScreenPlayback[] = [],
+  locked?: ReadonlySet<string>,
 ): PetalMonitorState[] {
   if (!layout.officeInteractions) return [];
   const tick = Math.floor(Math.max(0, Number.isFinite(clockMs) ? clockMs : 0) / STUDIO_SCREEN_TICK_MS);
@@ -189,6 +219,7 @@ export function petalMonitorStates(
   return layout.officeInteractions.screens.map(screen => {
     const seat = seats.get(screen) ?? null;
     let state: WorkMonitorState = seat && snapshot.runtime.connected ? monitorStateForBot(snapshot.bots[seat]) : 'off';
+    if (seat && state!=='off' && locked?.has(seat)) state='locked';
     if (state === 'idle' && playback.some(p => p.seat === seat && p.film !== 'game' && p.film !== 'lock')) {
       state = 'working';
     }
@@ -235,6 +266,23 @@ function paintPanel(ctx: CanvasRenderingContext2D, x: number, y: number, w: numb
   }
   if (state === 'off') {
     box('#020306', 0,0,40,18);
+    return;
+  }
+  if (state === 'locked') {
+    // Draw an opaque sleeping panel even before the film atlas is ready.
+    box('#10182e',0,0,40,18);
+    const pulse = 1-Math.abs(6-frame)/6;
+    const x = 14+Math.round(2*pulse);
+    const ink = `rgba(190,216,255,${.65+.3*pulse})`;
+    box(ink,x+3,2,5,2);
+    box(ink,x+1,4,2,4);
+    box(ink,x+8,4,2,4);
+    box(ink,x,8,11,7);
+    box('#273350',x+4,9,3,3);
+    box('#273350',x+5,12,1,2);
+    box('#6478ae',6,8,2,2);
+    box('#6478ae',31,5,2,2);
+    box(ink,36,15,3,2);
     return;
   }
   if (state === 'working') {
@@ -316,7 +364,7 @@ export function paintPetalMonitors(
     const h = dh * view.scale;
     if (x >= width || y >= height || x + w <= 0 || y + h <= 0 || w < 3 || h < 2) continue;
     ctx.save();
-    if (filter && monitor.state !== 'off' && monitor.seat !== null && !filter.has(monitor.seat)) ctx.globalAlpha *= 0.24;
+    if (filter && monitor.state !== 'off' && monitor.state !== 'locked' && monitor.seat !== null && !filter.has(monitor.seat)) ctx.globalAlpha *= 0.24;
     ctx.beginPath();
     ctx.rect(x, y, w, h);
     ctx.clip();

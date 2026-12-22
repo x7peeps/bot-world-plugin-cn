@@ -1,3 +1,4 @@
+import { walkFacing, type WalkFacing } from './walk-facing.ts';
 import { isWorkerActive, type WorkerState, type WorldEvent, type WorldSnapshot } from '../src/types.ts';
 import { OFFICE_ADJACENT_HELPER_SCALE, OFFICE_MONITOR_SEAT_SCALE } from './assets-catalog.ts';
 import { petalClosestFloor, petalWalkRoute, officeWalkRoute, petalExitRoute, petalFloorSegmentClear, PETAL_FLOOR_OBSTACLES, type PetalExitLane } from './map-navigation.ts';
@@ -28,7 +29,7 @@ export type StudioAssistantActor = {
   x: number;
   y: number;
   bob: number;
-  facing: 'Left' | 'Right';
+  facing: WalkFacing;
   alpha: number;
   warning: boolean;
   age?: number;
@@ -568,7 +569,7 @@ export class StudioAssistants {
         t.distance += travel;
         budget -= travel;
         a.x=next[0];a.y=next[1];
-        if (leg.to[0] !== leg.from[0]) a.facing=leg.to[0]<leg.from[0] ? 'Left' : 'Right';
+        a.facing=walkFacing(leg.to[0]-leg.from[0],leg.to[1]-leg.from[1]);
         a.bob=-Math.abs(Math.sin(t.distance * .12))*2.2*Math.min(1, t.distance/8);
         if (ratio >= 1-1e-9) t.path.shift();
       }

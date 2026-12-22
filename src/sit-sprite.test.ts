@@ -165,8 +165,8 @@ function makeRecordingContext() {
     clip: () => {},
     fill: () => { fills.push(ctx.fillStyle); },
     stroke: () => {},
-    drawImage: (img: { src?: string }, x: number, y: number, w: number, h: number) => {
-      draws.push({ src: String(img?.src ?? ''), x, y, w, h, flipped, bounds: bounds(x,y,w,h),turn });
+    drawImage: (img: { src?: string; dataset?: {walkSource?:string} }, x: number, y: number, w: number, h: number) => {
+      draws.push({ src: String(img?.src ?? img?.dataset?.walkSource ?? ''), x, y, w, h, flipped, bounds: bounds(x,y,w,h),turn });
     },
     fillText: (text: string, x: number, y: number) => {
       texts.push({ text, x, y });
@@ -225,7 +225,7 @@ function withStage<T>(run: (stage: StageHarness) => T): T {
   g.window = { devicePixelRatio: 1, addEventListener: () => {}, removeEventListener: () => {} };
   g.document = {
     hidden: false,
-    createElement: () => ({ width: 0, height: 0, getContext: () => makeRecordingContext().ctx }),
+    createElement: () => ({ dataset:{}, width: 0, height: 0, getContext: () => makeRecordingContext().ctx }),
     addEventListener: () => {},
     removeEventListener: () => {},
   };
@@ -648,6 +648,30 @@ describe('Sit sprites (item 245)', () => {
       assert.ok(plaque.y>=149 && plaque.y<=166);
       assert.ok(stage.texts.some(t=>t.text.includes('Entrance')));
       assert.ok(stage.texts.some(t=>t.text.includes('Automation Board')));
+    });
+  });
+
+  test('native standing sprites face the current leg and clear the mirror on returning to a monitor',()=>{
+    withStage(stage=>{
+      const snap=makeSnapshot(1);
+      for(const [id,right] of [['ddochi',false],['security',false],['cve',true],['personal_assist',true]] as const){
+        const botAppearances={b0:id};
+        for(const [dx,dy,face] of [[50,0,'Right'],[-50,0,'Left'],[0,-40,'Up'],[0,40,'Down']] as const){
+          const motion=new MotionDirector();
+          startWalk(motion,'bot:b0',[870,400],[870+dx,400+dy]);
+          stage.draws.length=0;
+          stage.render(snap,{motion,botAppearances});
+          const walk=findDraw(stage,id);
+          assert.equal(walk.src,IDLE(id));
+          assert.equal(walk.flipped,dx!==0 && (dx>0)!==right);
+          assert.equal(motion.actorPose('bot:b0',[0,0]).facing,face);
+        }
+        stage.draws.length=0;
+        stage.render(snap,{botAppearances});
+        const seated=findDraw(stage,id);
+        assert.equal(seated.src,BACK(id));
+        assert.equal(seated.flipped,false);
+      }
     });
   });
 

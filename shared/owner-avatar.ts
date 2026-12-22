@@ -1,3 +1,4 @@
+import { walkFacing } from './walk-facing.ts';
 import { type WorldSnapshot, isSafeKey } from '../src/types.ts';
 import type { Facing } from './motion.ts';
 import type { OfficePoint } from './assets-catalog.ts';
@@ -213,8 +214,7 @@ export class OwnerAvatarController {
       const stepDist = OWNER_WALK_SPEED * dt;
       const dx = (vx / len) * stepDist;
       const dy = (vy / len) * stepDist;
-      if (dx < -0.0001) this.facing = 'Left';
-      else if (dx > 0.0001) this.facing = 'Right';
+      this.facing=walkFacing(dx,dy);
       const [nx, ny] = this.floor ? [this.x+dx,this.y+dy] : clampOwnerCoord(this.x + dx, this.y + dy);
       if(this.floor){
         const [w,h]=this.floor;
@@ -241,8 +241,7 @@ export class OwnerAvatarController {
         this.targetY=next?.[1]??null;
         this.isMoving=Boolean(next);
       } else {
-        if (dx < -0.0001) this.facing = 'Left';
-        else if (dx > 0.0001) this.facing = 'Right';
+        this.facing=walkFacing(dx,dy);
         const x=this.x+(dx/dist)*stepDist, y=this.y+(dy/dist)*stepDist;
         const [nx,ny]=this.floor?[x,y]:clampOwnerCoord(x,y);
         this.x = nx;

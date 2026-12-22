@@ -1,5 +1,6 @@
 import { bikeCrank, bikeGrips, bikeSaddle, cadence, pedalAt } from './fitness-motion.ts';
 import type { OfficeInteractions, OfficePoint } from './assets-catalog.ts';
+import { activityProgress } from './office-break-effects.ts';
 import type { OfficeBreakVisual } from './office-breaks.ts';
 import { petalFacilityLabel, PETAL_FACILITIES, type PetalFacility, type PetalSocial } from './petal-recreation.ts';
 import type { UiLocale } from '../src/types.ts';
@@ -36,11 +37,11 @@ function spinBike(c:CanvasRenderingContext2D,[x,y]:OfficePoint,t:number,active:b
   }
   line(c,[[-18,8],[-8,-17],[15,-1],[-18,8]],'#263634',5);
   line(c,[[-18,7],[-8,-17],[15,-1],[-18,7]],'#8f9d82',2.1);
-  line(c,[[-8,-17],[-13,-30],[-23,-30]],'#35413b',4);
+  line(c,[[-8,-17],[-10,-18],bikeSaddle],'#35413b',4);
   box(c,bikeSaddle[0]-11,bikeSaddle[1],21,6,2.5,'#5a3d2b');
-  line(c,[[16,-4],[23,-26],[29,-34],[22,-38]],'#263936',4);
-  line(c,[[21,-21],[25,-31],[29,-34],[22,-38]],'#94aa91',1.6);
-  box(c,14,-38,12,6,2,active?'#ecca83':'#536752');
+  line(c,[[16,-4],[23,-26],[24,-34],bikeGrips[0]],'#263936',4);
+  line(c,[[21,-21],[25,-31],[24,-34],bikeGrips[0]],'#94aa91',1.6);
+  box(c,11,-37,10,6,2,active?'#ecca83':'#536752');
   line(c,bikeGrips,'#1e343d',4);
   for(const side of [0,1]){
     const pedal=pedalAt(active?t:0,side);
@@ -115,10 +116,11 @@ function book(c:CanvasRenderingContext2D,[x,y]:OfficePoint,open:number):void {
 export function paintPetalFacilityAction(c:CanvasRenderingContext2D,a:OfficeBreakVisual,g:OfficeInteractions,
   layer:'below'|'above',reduced:boolean):void {
   if(a.phase!=='action' || (a.manual && (a.cargoProgress ?? 0)<1))return;
-  const [x,y]=a.position,p=a.progress,t=reduced?0:a.time;
+  const [x,y]=a.position,p=activityProgress(a),t=reduced?0:a.time+.47*(a.slot??0);
   if(a.kind==='books'&&layer==='above') {
-    const [bx,by]=g.spots.books.detail;
-    const taking=smooth(p/.22)*smooth((1-p)/.24);
+    const [sx,by]=g.spots.books.detail;
+    const bx=sx+x-g.spots.books.foot[0];
+    const taking=smooth(p/.08)*smooth((1-p)/.08);
     const open=.6+.4*Math.sin(t*3);
     box(c,bx-3,by-8,6,14,1.2,taking>.5?'#49352c':'#c58461');
     book(c,[lerp(bx,x-12,taking),lerp(by,y-37,taking)-Math.sin(Math.PI*taking)*7],open);
@@ -129,11 +131,11 @@ export function paintPetalFacilityAction(c:CanvasRenderingContext2D,a:OfficeBrea
   } else if(a.kind==='arcade'&&layer==='above') {
     const pulse=.7+.3*Math.sin(t*10);
     const tx=x+(x<g.spots.arcade.prop[0]?12:-12);
-    c.globalAlpha=smooth(p/.14)*smooth((1-p)/.12);
+    c.save();c.globalAlpha*=smooth(p/.14)*smooth((1-p)/.12);
     box(c,tx-9,y-31,18,8,4,'#2b2b35');
     oval(c,tx-4,y-27,1.5,1.5,'#85af9a');
     oval(c,tx+4,y-27,1.4+pulse*.45,1.4+pulse*.45,'#f5c378');
-    c.globalAlpha=1;
+    c.restore();
   }
 }
 

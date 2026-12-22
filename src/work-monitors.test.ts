@@ -217,7 +217,7 @@ describe('Petal workstation monitors show working / idle / needs-owner states (1
   test('compact screens retain distinct moving marks inside the glass without drawing text', () => {
     const screen = theme.officeInteractions!.screens[0];
     const tiny = {...view, scale:0.48};
-    for (const state of ['idle','working','error','needsOwner'] as const) {
+    for (const state of ['idle','working','error','needsOwner','locked'] as const) {
       function render(frame: number) {
         const r = recordingCtx();
         paintPetalMonitors(r.ctx, [{seat:'x',state,screen,frame}],tiny,1400,800,null,{workingFilmsPainted:true});
@@ -235,4 +235,54 @@ describe('Petal workstation monitors show working / idle / needs-owner states (1
       if (state === 'idle') assert.ok(first.some(f=>f.style==='#f0ffff'));
     }
   });
+});
+
+test('away overrides every powered state, returns restore live statuses, even without atlas',()=>{
+  const s=makeSnapshot(5);
+  s.bots['bot-0'].status={kind:'Working',tool:'apply_patch'};
+  s.bots['bot-2'].status={kind:'NeedsOwner',count:1,prompt:'private',optionsCount:1};
+  s.bots['bot-3'].status={kind:'Error',message:'private'};
+  s.bots['bot-4'].status={kind:'Paused'};
+  const layout=StageLayout.fromSnapshot(s,theme), screens=new StudioScreens();
+  const before=JSON.stringify(s);
+  screens.sync(s,true);
+  const away=new Set(s.botOrder);
+  assert.deepEqual(screens.playback(layout,[],null,1000,false,away),[]);
+  const locks=screens.lockedSeats(layout,s,away,[],1000);
+  const asleep=petalMonitorStates(layout,s,1000,true,[],locks);
+  assert.deepEqual(asleep.slice(0,6).map(m=>m.state),['locked','locked','locked','locked','off','off']);
+  assert.deepEqual(asleep,petalMonitorStates(layout,s,9000,true,[],locks));
+  const recorder=recordingCtx();
+  paintPetalMonitors(recorder.ctx,asleep,view,1400,800);
+  assert.equal(recorder.fills.filter(f=>f.style==='#10182e').length,4);
+  assert.ok(!recorder.fills.some(f=>f.style==='#123b34'));
+  assert.equal(recorder.texts.length,0);
+  away.clear();
+  const films=screens.playback(layout,[],null,3000,false,away);
+  assert.equal(films[0].film,'code');
+  const restored=screens.lockedSeats(layout,s,away,films,3000);
+  assert.deepEqual(petalMonitorStates(layout,s,3000,false,films,restored).slice(0,5).map(m=>m.state),
+    ['working','idle','needsOwner','error','off']);
+  assert.equal(JSON.stringify(s),before);
+});
+
+test('standby locks after one continuous minute, resets for new activity, return and disconnection',()=>{
+  const s=makeSnapshot(1), screens=new StudioScreens(), id='bot-0';
+  const locked=(now:number,away=false)=>screens.lockedSeats(StageLayout.fromSnapshot(s,theme),s,
+    new Set(away?[id]:[]),[],now).has(id);
+  screens.sync(s,true);
+  assert.equal(locked(250),false);
+  assert.equal(screens.nextLockAt,60250);
+  screens.sync(s,true);
+  assert.equal(locked(60249),false);
+  assert.equal(locked(60250),true);
+  assert.equal(screens.nextLockAt,Infinity);
+  s.bots[id].lastActivityAt=1;
+  assert.equal(locked(61000),false);
+  assert.equal(locked(62000,true),true);
+  assert.equal(locked(123000),false);
+  assert.equal(locked(183000),true);
+  screens.sync(s,false);
+  screens.sync(s,true);
+  assert.equal(locked(184000),false);
 });

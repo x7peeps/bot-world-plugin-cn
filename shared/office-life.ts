@@ -25,9 +25,12 @@ export class OfficeLife {
       origins.set(id,[current.footX,current.footY]);
       homes.set(id,[d.x,d.y]);
     }
-    if(kind==='game'&&!targetId){
-      const player=motion.officeVisits.find(v=>v.kind==='arcade');
+    if(kind==='game'){
+      const players=motion.officeVisits.filter(v=>v.kind==='arcade' && v.phase!=='inbound');
+      if(players.length>1)return false;
+      const player=players[0];
       if(player){
+        if(targetId && targetId!==player.botId)return false;
         if(!isPartyIdle(snapshot.bots[player.botId],snapshot))return false;
         targetId=player.botId;
       }

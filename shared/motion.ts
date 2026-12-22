@@ -1,3 +1,5 @@
+import { walkFacing, type WalkFacing } from './walk-facing.ts';
+import { OfficeEncounters, type Visitor } from './office-encounters.ts';
 import { bindPetalDesks } from './petal-seats.ts';
 import type { PetalFacility, PetalSocial } from './petal-recreation.ts';
 import { DeskMoveDirector } from './desk-moves.ts';
@@ -169,7 +171,7 @@ export type FlyingCourier = {
   duration: number;
 };
 
-export type Facing = 'Left' | 'Right';
+export type Facing = WalkFacing;
 
 export type CarryProp =
   | 'YellowEnvelope'
@@ -207,6 +209,7 @@ export type SpeechBubble = {
   maxTtl: number;
   event?: WorldEvent;
   seqHint?: number;
+  encounter?: boolean;
   banterPairIdx?: number;
   banterBeat?: 'a' | 'b';
 };
@@ -501,7 +504,7 @@ function currentWalkPos(walk: ActiveWalk): {
   const y = seg.from[1] + (seg.to[1] - seg.from[1]) * eased;
   const yBobPx = seg.to[0] === seg.from[0] && seg.to[1] === seg.from[1]
     ? 0 : -Math.abs(Math.sin(rawT * Math.PI * 4)) * 5;
-  const facing: Facing = seg.to[0] < seg.from[0] - 0.5 ? 'Left' : 'Right';
+  const facing: Facing = walkFacing(seg.to[0]-seg.from[0],seg.to[1]-seg.from[1]);
   return { x, y, yBobPx, facing, carry: seg.carry };
 }
 
@@ -648,6 +651,7 @@ export class MotionDirector {
   private breakExclusions = new Set<string>();
   excludeOfficeBreaks(ids: Iterable<string>): void {
     this.breakExclusions = new Set(ids);
+    if (this.breakExclusions.size) this.silenceConversation();
     for (const id of this.breakExclusions) this.cancelOfficeBreakFor(id);
   }
   ownerSocial:PetalSocial|null=null;
@@ -687,6 +691,22 @@ export class MotionDirector {
   private rngSeed = 0x9e3779b9;
   locale: UiLocale = 'en';
   banterEnabled = true;
+  encounters = new OfficeEncounters();
+  private conversationPaused = false;
+  private nextEncounterScan = 0;
+
+  setOfficeConversationPaused(paused:boolean) {
+    this.conversationPaused=paused;
+    if (paused) this.silenceConversation();
+  }
+
+  private silenceConversation() {
+    this.encounters.cancel();
+    this.pendingBanterReply=null;
+    if (this.bubbles.some(b=>b.encounter || b.banterPairIdx!==undefined)) {
+      this.bubbles=this.bubbles.filter(b=>!b.encounter && b.banterPairIdx===undefined);
+    }
+  }
   private banterCooldownSecs = 14;
   private pendingBanterReply: {
     actorKey: string;
@@ -698,6 +718,8 @@ export class MotionDirector {
   setLocale(locale: UiLocale): void {
     if (this.locale === locale) return;
     this.locale = locale;
+    this.encounters.cancel();
+    this.bubbles=this.bubbles.filter(b=>!b.encounter);
     const pairs = tStrings(locale).banterPairs;
     for (const b of this.bubbles) {
       if (b.event) {
@@ -740,6 +762,8 @@ export class MotionDirector {
     const fp = `${theme.id}|${theme.designSize.join('x')}|${snapshot.botOrder.join(',')}|${Object.keys(snapshot.bots).length}|${workerKeys}|${customFp}`;
     if (this.layoutFingerprint !== fp) {
       this.officeBreaks.reset();
+      this.encounters.reset();
+      this.bubbles=this.bubbles.filter(b=>!b.encounter);
       this.layout = StageLayout.fromSnapshot(snapshot, theme, customDeskPositions);
       this.layoutFingerprint = fp;
     }
@@ -759,6 +783,8 @@ export class MotionDirector {
     this.lastBotPairKey = null;
     this.pendingBanterReply = null;
     this.banterCooldownSecs = 14;
+    this.encounters.reset();
+    this.nextEncounterScan=0;
     this.ownerSocial=null;
     this.officeBreaks.reset();
     this.deskMoves.reset();
@@ -1060,13 +1086,21 @@ export class MotionDirector {
         return seats;
       });
     }
-    if (this.banterEnabled) {
+    if (!this.banterEnabled || this.conversationPaused || studioDrag || this.breakExclusions.size) {
+      this.silenceConversation();
+    } else if (allowBreakWalks && theme.officeNavigation?.storageDivider) {
+      this.stepEncounters(snapshot);
+    } else {
       this.stepBanter(dt, snapshot);
     }
   }
 
   /** Render updates also call this, so Working, replay and timelapse win before the next frame. */
   syncOfficeBreak(snapshot: WorldSnapshot, allow: boolean): void {
+    if (!allow) this.encounters.cancel();
+    if (this.bubbles.some(b=>b.encounter && (!allow || !b.anchorActorKey || !idleForOfficeBreak(snapshot.bots[b.anchorActorKey.slice(4)],snapshot)))) {
+      this.silenceConversation();
+    }
     this.officeBreaks.reconcile(allow, (id, manualStatus) => {
       if (manualStatus === undefined) return this.canTakeOfficeBreak(snapshot, id);
       const bot = snapshot.bots[id];
@@ -1087,6 +1121,36 @@ export class MotionDirector {
       const points = officeWalkRoute(nav, seg.from, seg.to);
       return points.length < 2 ? [{ ...seg, from: points[0] ?? seg.from, to: points[0] ?? seg.from }] : pathSegments(points, seg.duration, seg.carry, seg.onDoneBurst);
     });
+  }
+
+  private stepEncounters(snapshot:WorldSnapshot) {
+    if (this.elapsedSecs<this.nextEncounterScan) return;
+    this.nextEncounterScan=this.elapsedSecs+.1;
+    if (this.bubbles.some(b=>!b.encounter)) {
+      this.encounters.cancel();
+      return;
+    }
+    const visitors:Visitor[]=[];
+    const eligible=(id:string)=>!this.deskMoves.frame(id) && idleForOfficeBreak(snapshot.bots[id],snapshot);
+    for (const v of this.officeVisits) {
+      if (!eligible(v.botId) || v.kind==='slack' || v.kind==='nap') continue;
+      if (v.phase==='action' ? v.time<.3 || v.progress>.9 : v.time<.4 || v.progress>.95) continue;
+      visitors.push({id:v.botId,at:v.position,activity:v.phase==='action'?v.kind:'walk'});
+    }
+    for (const walk of this.activeWalks) {
+      if (!walk.actorKey.startsWith('bot:')) continue;
+      const id=walk.actorKey.slice(4);
+      if (!eligible(id)) continue;
+      const p=currentWalkPos(walk);
+      visitors.push({id,at:[p.x,p.y],activity:'walk'});
+    }
+    const beat=this.encounters.step(this.elapsedSecs,visitors,this.locale);
+    if (!beat) return;
+    // A short exchange has at most one visible line, even on a slow frame.
+    this.bubbles=[{
+      id:this.nextId++,anchorActorKey:'bot:'+beat.speaker.id,fallbackPos:[...beat.speaker.at],
+      normalText:beat.line,redactedText:beat.line,encounter:true,kind:'Normal',ttl:beat.ttl,maxTtl:beat.ttl,
+    }];
   }
 
   private stepBanter(dt: number, snapshot: WorldSnapshot): void {
@@ -1798,6 +1862,8 @@ export class MotionDirector {
     banterPairIdx?: number,
     banterBeat?: 'a' | 'b'
   ): void {
+    this.encounters.cancel();
+    if (this.bubbles.some(b=>b.encounter)) this.silenceConversation();
     if (anchorActorKey) {
       const existing = this.bubbles.find((b) => b.anchorActorKey === anchorActorKey);
       if (existing) {

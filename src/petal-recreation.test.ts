@@ -114,7 +114,13 @@ test('gym taps and drops use the painted mats, dumbbell rack and bike independen
     const visit=motion.officeVisits.find(v=>v.kind===kind);
     assert.deepEqual(visit?.position,foot);
     assert.equal(visit?.cargoProgress,0);
-    assert.equal(motion.dropOfficeBot(snapshot,'pet-9',kind),false);
+    const full = kind==='stretch'; // The left mat is already in use.
+    assert.equal(motion.dropOfficeBot(snapshot,'pet-9',kind),!full);
+    if (!full) {
+      const other = motion.officeVisits.find(v=>v.botId==='pet-9')!;
+      assert.notDeepEqual(other.position,foot);
+      motion.cancelOfficeBreakFor('pet-9');
+    }
   }
   for(let i=0;i<12;i++)motion.step(.1,snapshot,theme,undefined,true);
   assert.equal(motion.officeVisits.length,4);

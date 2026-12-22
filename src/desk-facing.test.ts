@@ -152,16 +152,9 @@ describe('Desk facing propagation (item 245)', () => {
 
   test('stage-renderer bot/worker actor spriteFlip matches desk facing', () => {
     const src = fs.readFileSync(path.resolve('shared/stage-renderer.ts'), 'utf8');
-    // Bot actor push must set spriteFlip based on pose.facing
-    assert.ok(
-      /facing: pose\.facing,\n\s+spriteFlip: pose\.facing === 'Left' && !towardMonitor \? 'horizontal' : 'none',/.test(src),
-      'bot actor push should set spriteFlip from pose.facing'
-    );
-    // Worker actor pushes must also set spriteFlip from pose.facing
-    assert.ok(
-      (src.match(/facing: pose\.facing,\n\s+spriteFlip: pose\.facing === 'Left' \? 'horizontal' : 'none',/g) || []).length >= 2,
-      'worker actor pushes should set spriteFlip from pose.facing'
-    );
+    assert.ok(src.includes('walkFlip(charId,pose.facing)'), 'standing bots use the orientation of the chosen artwork');
+    assert.ok(src.includes("pose.facing === 'Left' && !towardMonitor"),'rear seated sprites stay unmirrored');
+    assert.equal(src.split("walkFlip('worker_helper',").length-1,3,'all worker drawing paths account for native facing');
     // Drawing code must apply horizontal flip
     assert.ok(src.includes("ctx.scale(actor.spriteFlip === 'horizontal' ? -1 : 1"), 'draw code should handle horizontal spriteFlip');
     assert.ok(src.includes("actor.spriteFlip === 'horizontal' ? -1 : 1, actor.officeMotion?.squash ?? 1"), 'horizontal mirror preserves normal height');

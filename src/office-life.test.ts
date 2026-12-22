@@ -47,3 +47,14 @@ test('a new assignment interrupts a recreational invitation and participants ret
   assert.equal(life.party,null);
   assert.equal(snapshot.bots[id].status.kind,'Working');
 });
+
+test('the owner cannot occupy a third arcade place, and can join after one controller is released',()=>{
+  const {life,motion,snapshot}=setup();
+  assert.ok(motion.dropOfficeBot(snapshot,'b','arcade'));
+  assert.ok(motion.dropOfficeBot(snapshot,'d','arcade'));
+  assert.equal(life.start('game',snapshot,motion),false);
+  assert.equal(motion.officeVisits.length,2);
+  motion.cancelOfficeBreakFor('d');
+  assert.ok(life.start('game',snapshot,motion));
+  assert.deepEqual(life.party!.ids,['b']);
+});

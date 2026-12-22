@@ -151,3 +151,21 @@ test('each work film has a distinctive high-contrast pixel mark for narrow works
    return .2126*s[0]+.7152*s[1]+.0722*s[2];};
  for(const [bg,glyph] of swatches)assert.ok((light(glyph)+.05)/(light(bg)+.05)>=4.5,'tiny category icon readable without relying on hue');
 });
+
+test('absent parent blocks borrowed assistant film, glow and on-desk easter eggs until return',()=>{
+  const s=create(['main']);
+  s.workers.a=worker('a','main','working','video');
+  const crew=[visual(s.workers.a,'working')];
+  const screens=new StudioScreens();
+  const layout=StageLayout.fromSnapshot(s,theme);
+  screens.sync(s,true);
+  const away=new Set(['main']);
+  const game=activity(layout,'slack',.4);
+  assert.deepEqual(screens.playback(layout,crew,game,500,false,away),[]);
+  assert.deepEqual(screens.playback(layout,[],game,500,true,away),[]);
+  const films=screens.playback(layout,crew,null,500,false);
+  assert.equal(films[0].film,'media');
+  screens.lockedSeats(layout,s,new Set(),[],100);
+  assert.equal(screens.lockedSeats(layout,s,new Set(),films,65000).size,0);
+  assert.equal(screens.lockedSeats(layout,s,new Set(),[],66000).size,0);
+});

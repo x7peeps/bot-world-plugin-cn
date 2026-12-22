@@ -1,3 +1,4 @@
+import { walkFacing, type WalkFacing } from './walk-facing.ts';
 import type { DeskCoordinate } from '../src/types.ts';
 
 import { petalWalkRoute } from './map-navigation.ts';
@@ -5,7 +6,7 @@ import { petalWalkRoute } from './map-navigation.ts';
 type Point = Readonly<DeskCoordinate>;
 type Transition = { from: Point; to: Point; time: number; duration: number; placedOnly: boolean; route?:[number,number][]; length:number };
 export type DeskDrop = { id: string; at: Point };
-export type DeskMoveFrame = { position: Point; lift: number; carry: number; progress: number; phase: 'lift' | 'carry' | 'place' };
+export type DeskMoveFrame = { facing:WalkFacing; position: Point; lift: number; carry: number; progress: number; phase: 'lift' | 'carry' | 'place' };
 const same = (a?: Point,b?: Point) => a?.x === b?.x && a?.y === b?.y;
 const clamp = (n: number) => Math.max(0,Math.min(1,n));
 const ease = (n: number) => { const p=clamp(n); return p*p*(3-2*p); };
@@ -58,6 +59,7 @@ export class DeskMoveDirector {
     const phase=move.placedOnly || p >= .74 ? 'place' : p < .23 ? 'lift' : 'carry';
     const travel=ease((p-.18)/.56);
     const carry=phase==='place'? 1-ease((p-(move.placedOnly?0:.74))/(move.placedOnly?1:.26)) : phase==='lift'?ease(p/.23):1;
+    let facing = walkFacing(move.to.x-move.from.x,move.to.y-move.from.y);
     let position = { x:move.from.x+(move.to.x-move.from.x)*travel, y:move.from.y+(move.to.y-move.from.y)*travel };
     if (move.route) {
       let remaining = move.length * travel;
@@ -66,13 +68,14 @@ export class DeskMoveDirector {
         const [x,y] = move.route[i-1], [u,v] = move.route[i];
         const leg = Math.hypot(u-x,v-y);
         if (remaining < leg) {
+          facing = walkFacing(u-x,v-y);
           position = {x:x+(u-x)*remaining/leg,y:y+(v-y)*remaining/leg};
           break;
         }
         remaining -= leg;
       }
     }
-    return { position,
+    return { facing, position,
       phase,lift:carry*(8+.9*Math.sin(p*22)), carry,progress:p };
   }
 }

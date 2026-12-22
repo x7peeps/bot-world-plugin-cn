@@ -23,7 +23,7 @@ const themeId = isValidThemeId(requestedTheme) ? requestedTheme : 'startup_offic
 const canvas = document.querySelector('canvas')!;
 const snapshot = createEmptySnapshot();
 const theme = getThemeConfig(themeId);
-const propsEnabled = query.get('props') === '1' || query.get('showcase')==='drag';
+const propsEnabled = query.get('props') === '1' || ['drag','lock'].includes(query.get('showcase')??'');
 const ornamentProof = query.get('ornaments') === '1';
 const waitingHelpers = query.get('helpers') === 'waiting';
 const helpersEnabled = query.get('helpers') === '1' || waitingHelpers;
@@ -205,7 +205,7 @@ if (labelProbe || screensEnabled || crewEnabled || crewFxEnabled || leisureProof
 }
 const paint = ctx.drawImage.bind(ctx);
 const countDraw = (...args: unknown[]) => {
-  const src = (args[0] as HTMLImageElement).src ?? '';
+  const src = (args[0] as HTMLImageElement).src ?? (args[0] as HTMLCanvasElement).dataset?.walkSource ?? '';
   if(skyProof){
     const source=args[0] as HTMLCanvasElement;
     if(!src&&source.width===PETAL_GLASS_W&&source.height===PETAL_GLASS_H){glassLayers++;glassOrder=framePaints;}
@@ -289,7 +289,110 @@ async function cueShowcase(kind:string) {
   const {OfficeLife}=await import('../shared/office-life.ts');
   const life=input.officeLife=new OfficeLife();
   if(kind==='mixed'||kind==='drag')return;
+  if (kind === 'lock') {
+    // Playwright performs a real pointer drag. Freeze only the simulation clock
+    // between observations and keep the work status unchanged for the whole trip.
+    const step = motion.step.bind(motion);
+    motion.syncOfficeBreak(snapshot,true);
+    motion.step = () => {};
+    Object.assign(window,{qaLock:(ticks:number)=>{
+      for(let i=0;i<ticks;i++)step(.025,snapshot,theme,undefined,true);
+      renderer.update(input);
+      const id='qa-4';
+      const [x,y,w,h]=motion.layout.botDesks.get(id)!.screen!;
+      const rgba=ctx.getImageData(x,y,w,h).data;
+      let dark=0, bright=0;
+      for(let i=0;i<rgba.length;i+=4){
+        if(Math.abs(rgba[i]-16)+Math.abs(rgba[i+1]-24)+Math.abs(rgba[i+2]-46)<6) dark++;
+        if(Math.min(rgba[i],rgba[i+1],rgba[i+2])>130) bright++;
+      }
+      return {
+        dark:dark/(w*h),bright,film:displayTiles.find(tile=>tile.x===x && tile.y===y)?.film,
+        neighbour:displayTiles.find(tile=>tile.x===motion.layout.botDesks.get('qa-5')!.screen![0] && tile.y===y)?.film,
+        phase:motion.officeVisits.find(v=>v.botId===id)?.phase,
+        status:snapshot.bots[id].status.kind, leak:visibleStrings.some(t=>t.includes('PRIVATE_FIXTURE')),
+      };
+    }});
+    return;
+  }
+  if (kind === 'heading') {
+    // Follow one real coffee trip. Compare both directions on the same stretch
+    // of open floor, then verify the desk sprite after the return.
+    const id='qa-0',desk=motion.layout.botDesks.get(id)!;
+    const tick=motion.step.bind(motion);
+    motion.step=()=>{};
+    const seek=(target:'outbound'|'inbound'|'desk'|'up'|'down')=>{
+      const phase=target==='up'?'inbound':target==='down'?'outbound':target;
+      const vertical=target==='up'||target==='down';
+      for(let frame=0;frame<1100;frame++){
+        const previous=motion.officeVisits[0];
+        tick(.025,snapshot,theme,undefined,true);
+        const now=motion.officeVisits[0];
+        if(phase==='desk'){
+          if(previous?.phase==='inbound' && !now)return;
+        }else if(vertical){
+          if(now?.phase!==phase || previous?.phase!==phase || Math.abs(now.position[1]-430)>4)continue;
+          const dy=now.position[1]-previous.position[1];
+          const pose=motion.actorPose('bot:'+id,[desk.x,desk.y]);
+          if(Math.abs(dy)<5 || pose.facing!==(dy>0?'Down':'Up'))throw Error('Vertical turn does not match displacement');
+          return;
+        }else if(now?.phase===phase && previous?.phase===phase && Math.abs(now.position[0]-881)<4){
+          const dx=now.position[0]-previous.position[0];
+          const pose=motion.actorPose('bot:'+id,[desk.x,desk.y]);
+          if(Math.abs(dx)<5 || pose.facing!==(dx>0?'Right':'Left'))throw Error('Heading does not match displacement');
+          return;
+        }
+      }
+      throw Error('Trip phase not reached: '+phase);
+    };
+    seek('outbound');
+    Object.assign(window,{qaHeading:(phase:'inbound'|'desk'|'up'|'down'|undefined)=>{
+      if(phase)seek(phase);
+      renderer.update(input);
+      const actor=metrics.find(m=>m.src.startsWith('ddochi/'));
+      if(!actor)throw Error('Missing painted bot');
+      return {...actor,mirrored:Math.cos(actor.turn)<0,
+        position:motion.officeVisits[0]?.position??[desk.x,desk.y]};
+    }});
+    return;
+  }
   if (kind === 'monitors') return;
+  if (kind === 'coffee-chat' || kind === 'walk-chat') {
+    const {OfficeEncounters}=await import('../shared/office-encounters.ts');
+    // Production proximity, cooldown, and bubble rendering; force the probability roll only here.
+    motion.encounters=new OfficeEncounters(()=>0);
+    motion.setLocale('zh-CN');
+    motion.banterEnabled=true;
+    motion.syncOfficeBreak(snapshot,true);
+    if(kind==='coffee-chat'){
+      for(const id of ['qa-0','qa-1']){
+        if(!motion.dropOfficeBot(snapshot,id,'tea'))throw Error('Expected shared coffee seats');
+      }
+    }
+    const tick=motion.step.bind(motion);
+    motion.step=()=>{};
+    const current=()=>motion.bubbles.filter(b=>b.encounter);
+    const advance=(previous?:string)=>{
+      for(let i=0;i<320;i++){
+        tick(.025,snapshot,theme,undefined,true);
+        const active=current();
+        if(active.length>1)throw Error('Overlapping conversation turns');
+        if(active.length && active[0].anchorActorKey!==previous)return;
+      }
+      throw Error('Missing encounter turn: '+kind);
+    };
+    advance();
+    Object.assign(window,{qaChat:(previous?:string)=>{
+      if(previous){
+        advance(previous);
+        renderer.update(input);
+      }
+      const [bubble]=current();
+      return {speaker:bubble.anchorActorKey,text:bubble.normalText,drawn:[...visibleStrings],
+        visits:motion.officeVisits.map(v=>({kind:v.kind,phase:v.phase,position:v.position}))};
+    }});
+    return;
+  }
   if (kind === 'names') {
     for (const [index, normalText] of [[0, '大家早，准备好了吗？'], [7, '已完成检查！']] as const) {
       const desk = motion.layout.botDesks.get('qa-'+index)!;
@@ -298,6 +401,47 @@ async function cueShowcase(kind:string) {
         normalText, redactedText:'', kind:'Normal', ttl:15, maxTtl:15,
       });
     }
+    return;
+  }
+  if (kind === 'concurrent' || kind === 'wave') {
+    // Keep production scheduling, pathfinding, set-down and drawing. Only control the clock.
+    motion.syncOfficeBreak(snapshot,true);
+    const step = motion.step.bind(motion);
+    const advance = (ticks:number) => {
+      for(let i=0;i<ticks;i++)step(.025,snapshot,theme,undefined,true);
+    };
+    motion.step = () => {};
+    if(kind==='concurrent'){
+      const places = ['tea','tea','tea','books','books','books','sofa','sofa','sofa','arcade','arcade'] as const;
+      for (const [i,place] of places.entries()) {
+        const id = 'qa-'+(i<2 ? i : i+2);
+        if(!motion.dropOfficeBot(snapshot,id,place))throw Error('Concurrent drop failed: '+place+' '+id);
+      }
+      advance(100);
+      const visitors = motion.officeVisits.filter(v=>v.manual);
+      if(visitors.length!==places.length || visitors.some(v=>v.phase!=='action'||v.cargoProgress!==1))
+        throw Error('Expected eleven concurrent interactions after cargo set-down');
+      return;
+    }
+    // Exactly three eligible idle bots with count=11. Check they go together, not sequentially.
+    advance(48);
+    const wave = motion.officeVisits;
+    if(wave.length!==3 || wave.some(v=>v.manual || v.phase!=='outbound'))
+      throw Error('Expected three simultaneous departures after 1.2 s');
+    advance(62);
+    if(motion.officeVisits.some(v=>v.phase!=='outbound'||v.progress<=0))
+      throw Error('Expected simultaneous walkers');
+    Object.assign(window,{qaArrive:()=>{
+      for(let i=0;i<400;i++){
+        advance(1);
+        const visits = motion.officeVisits;
+        if(wave.every(a=>visits.some(b=>a.botId===b.botId && a.kind===b.kind && b.phase==='action' && b.time>1))){
+          renderer.update(input);
+          return visits.map(v=>v.position);
+        }
+      }
+      throw Error('Not all members of the first wave reached their destinations');
+    }});
     return;
   }
   if (kind === 'fitness') {
@@ -386,7 +530,9 @@ async function capture() {
       if (clicked === `qa-${labels.indexOf(label.name)}`) avatarNameHits.push(label.name);
     }
   }
-  const proof = { ...(showcase==='names'?{names:labels.slice(0,count)}:{}), ...(showcase?{showcase,visits:motion.officeVisits.map(v=>v.kind)}:{}), idleCoffeeBadges, overlapPairs, renderedBoxes: renderedBoxes.length, count, themeId, visited, drawn: { ...drawn },
+  const proof = {
+    ...(showcase==='concurrent' || showcase==='wave' ? {positions:motion.officeVisits.map(v=>v.position)} : {}),
+    ...(showcase==='names'?{names:labels.slice(0,count)}:{}), ...(showcase?{showcase,visits:motion.officeVisits.map(v=>v.kind)}:{}), idleCoffeeBadges, overlapPairs, renderedBoxes: renderedBoxes.length, count, themeId, visited, drawn: { ...drawn },
     hitCount: hits.length, clicked, backgroundDecoded: true, ...(labelProbe ? {
       paintedNames: [...paintedNames], avatarNameHits, darkPlates,
     } : {}), ...(screensEnabled ? {displayTiles:[...displayTiles],visibleStrings:[...visibleStrings]} : {}),

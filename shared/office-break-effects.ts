@@ -6,15 +6,24 @@ const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const smooth = (n: number) => { const k = clamp(n); return k * k * (3 - 2 * k); };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-export function officeBreakActorMotion(a: OfficeBreakVisual): ActorMotion {
+// Offset only the motion inside a visit, preserving pickup and return timing.
+export function activityProgress(a:OfficeBreakVisual):number {
+  return a.progress + .055*(a.slot??0)*Math.sin(Math.PI*a.progress);
+}
+
+export function officeBreakActorMotion(a: OfficeBreakVisual, sharing=false): ActorMotion {
   const still = { slide: 0, rise: 0, turn: 0, squash: 1 };
   if (a.phase !== 'action') return still;
-  const p = a.progress;
+  const p = activityProgress(a);
   const blend = smooth(p / .18) * smooth((1 - p) / .17);
-  const breath = Math.sin(a.time * 3.2);
+  const breath = Math.sin((a.time+.47*(a.slot??0)) * 3.2);
   if (a.kind === 'tea') {
     const sip = Math.sin(Math.PI * clamp((p - .49) / .32));
     return { slide: -3 * blend, rise: 3 * sip, turn: -.08 * sip, squash: 1 };
+  }
+  if (a.kind === 'sofa' && sharing) {
+    const lean = a.slot===1 ? 1 : a.slot===2 ? -1 : 0;
+    return { slide: 0, rise: 25*blend, turn: (.22*lean+.035*breath)*blend, squash: 1-(.14-.03*breath)*blend };
   }
   if (a.kind === 'sofa') return { slide: -8 * blend, rise: 28 * blend, turn: -.68 * blend, squash: 1 - .23 * blend + .027 * breath * blend };
   if (a.kind === 'stretch' || a.kind === 'yoga') {
@@ -22,10 +31,10 @@ export function officeBreakActorMotion(a: OfficeBreakVisual): ActorMotion {
     return { slide: flex * 9, rise: Math.abs(flex) * 7, turn: flex * .23, squash: 1 + Math.abs(flex) * .11 };
   }
   if (a.kind === 'slack') return { slide: 4 * blend, rise: -2 * blend, turn: -.11 * blend + .035 * breath * blend, squash: 1 };
-  if (a.kind === 'books') return {slide:-2*blend,rise:0,turn:.035*blend*Math.sin(a.time*2.5),squash:1};
+  if (a.kind === 'books') return {slide:-2*blend,rise:0,turn:.035*blend*Math.sin(a.time*2.5+(a.slot??0)),squash:1};
   if (a.kind === 'cycle') return {slide:-8,rise:16,turn:0,squash:1};
   if (a.kind === 'dumbbell') return still;
-  if (a.kind === 'arcade') return {slide:.9*blend*Math.sin(a.time*6),rise:0,turn:.05*blend,squash:1};
+  if (a.kind === 'arcade') return {slide:.9*blend*Math.sin(a.time*6+(a.slot??0)*2),rise:0,turn:.05*blend,squash:1};
   const doze = smooth((p - .11) / .26) * smooth((.85 - p) / .13);
   const wake = Math.sin(Math.PI * clamp((p - .76) / .24));
   return { slide: 4 * doze, rise: -2 * doze + 7 * wake, turn: -.23 * doze + .07 * wake * Math.sin(a.time * 38), squash: 1 - .21 * doze + .035 * breath * doze };
@@ -65,8 +74,8 @@ export function paintOfficeBreakProps(
 ): void {
   if (a.manual && (a.cargoProgress ?? 0) < 1) return;
   const [x, y] = a.position;
-  const p = a.progress;
-  const t = a.time;
+  const p = activityProgress(a);
+  const t = a.time+.47*(a.slot??0);
   if (a.phase === 'inbound' && a.kind === 'tea' && layer === 'above') {
     cup(ctx, x + (a.heading === 'Left' ? -18 : 18), y - 33);
     steam(ctx, x + (a.heading === 'Left' ? -18 : 18), y - 39, t, .5);
@@ -75,12 +84,15 @@ export function paintOfficeBreakProps(
   const blend = smooth(p / .15) * smooth((1 - p) / .12);
   if (a.kind === 'tea' && layer === 'above') {
     const spot = geometry.spots.tea;
-    const [mx, my] = spot.prop, [lx, ly] = spot.detail;
+    // The first person pours at the machine. Neighbours take cups from
+    // the counter directly in front of them, never through another visitor.
+    const [mx, my] = a.slot ? [x-14,spot.prop[1]+8] : spot.prop;
+    const [lx, ly] = spot.detail;
     const take = smooth((p - .30) / .19);
     const sip = Math.sin(Math.PI * clamp((p - .48) / .32));
     const cx = lerp(mx, x - 17 - sip * 6, take);
     const cy = lerp(my, y - 31 - sip * 18, take) - Math.sin(Math.PI * take) * 11;
-    if (p < .34) {
+    if (!a.slot && p < .34) {
       ellipse(ctx, lx, ly, 2.1, 2.1, '#ffd086');
       const pour = smooth(p * 8) * smooth((.34 - p) * 10);
       ctx.strokeStyle = `rgba(232,162,85,${pour})`; ctx.lineWidth = 2;
@@ -88,10 +100,10 @@ export function paintOfficeBreakProps(
     }
     cup(ctx, cx, cy); steam(ctx, cx, cy - 5, t, .85);
   } else if (a.kind === 'sofa' && layer === 'below') {
-    const [cx, cy] = geometry.spots.sofa.prop;
-    const [px, py] = geometry.spots.sofa.detail;
+    const cx=x, cy=y-43;
+    const px=x+9, py=y-42;
     const breathe = .5 + .5 * Math.sin(t * 3.2);
-    ellipse(ctx, cx - 4, cy + 3, 31, 8 + breathe * 2, `rgba(65,26,20,${blend * .38})`);
+    ellipse(ctx, cx - 4, cy + 3, 20, 8 + breathe * 2, `rgba(65,26,20,${blend * .38})`);
     const pillow = ctx.createRadialGradient(px, py, 2, px, py, 15);
     pillow.addColorStop(0, `rgba(255,228,163,${blend * (.28 + breathe * .19)})`);
     pillow.addColorStop(1, 'rgba(255,228,163,0)');

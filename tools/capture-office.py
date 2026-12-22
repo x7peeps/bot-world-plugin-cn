@@ -1,12 +1,15 @@
 """Run python3 tools/capture-office.py DESTINATION [scene ...] with Node 22.13+ and Playwright Chromium."""
 import argparse
+from collections import Counter
+from itertools import combinations
+from math import dist
 import json
 from pathlib import Path
 import subprocess
 from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 
-SCENES = ['mixed', 'breaks', 'sit', 'smoke', 'drink', 'phone', 'game', 'meeting', 'talk', 'dispatch', 'security', 'walking', 'drag', 'menu', 'names', 'monitors', 'fitness']
+SCENES = ['heading', 'coffee-chat', 'walk-chat', 'mixed', 'breaks', 'sit', 'smoke', 'drink', 'phone', 'game', 'meeting', 'talk', 'dispatch', 'security', 'walking', 'drag', 'menu', 'names', 'monitors', 'fitness', 'concurrent', 'wave', 'lock']
 
 
 def exercise_menu(page, destination):
@@ -79,7 +82,7 @@ def detail(page, path, x, y, width, height, scale=3):
 
 
 def capture(page, url, destination, scene):
-    query = dict(count=8 if scene == 'monitors' else 14, screens=1)
+    query = dict(count={'heading': 1, 'coffee-chat': 10, 'walk-chat': 10, 'monitors': 8, 'wave': 11, 'concurrent': 13}.get(scene, 14), screens=1)
     if scene != 'baseline':
         query['showcase'] = scene
     errors = []
@@ -94,6 +97,43 @@ def capture(page, url, destination, scene):
     assert 'PRIVATE_FIXTURE' not in str(proof['visibleStrings'])
     if scene == 'sit':
         detail(page, destination / 'owner-desk.png', 560, 40, 255, 180, 4)
+    if scene in ('coffee-chat', 'walk-chat'):
+        first = page.evaluate('qaChat()')
+        if scene == 'coffee-chat':
+            assert all(v['kind'] == 'tea' and v['phase'] == 'action' for v in first['visits']), first
+        else:
+            assert all(v['phase'] == 'outbound' for v in first['visits']), first
+        page.locator('canvas').screenshot(path=destination / f'{scene}.png')
+        assert len(first['visits']) == 2 and dist(*(v['position'] for v in first['visits'])) <= 84
+        for suffix in ('ab' if scene == 'coffee-chat' else 'a'):
+            turn = first if suffix == 'a' else page.evaluate('speaker => qaChat(speaker)', first['speaker'])
+            assert turn['text'] in turn['drawn'] and 'PRIVATE_FIXTURE' not in str(turn['drawn']), turn
+            assert len(turn['visits']) == 2
+            if suffix == 'b':
+                assert first['speaker'] != turn['speaker'] and first['text'] != turn['text'], turn
+            points = [v['position'] for v in turn['visits']]
+            x, y = (round((a+b)/2) for a,b in zip(*points))
+            detail(page, destination / f'{scene}-{suffix}.png', x-170, y-126, 340, 176)
+    if scene == 'heading':
+        right = page.evaluate('qaHeading()')
+        page.locator('canvas').screenshot(path=destination / 'heading.png')
+        x, y = map(round, right['position'])
+        detail(page, destination / 'heading-right.png', x-96, y-100, 192, 144, 5)
+        for direction in ('down','up'):
+            vertical = page.evaluate('dir=>qaHeading(dir)', direction)
+            assert vertical['src'] == 'ddochi/idle.png', vertical
+            vx, vy = map(round, vertical['position'])
+            detail(page, destination / f'heading-{direction}.png', vx-96, vy-100, 192, 144, 5)
+        left = page.evaluate("qaHeading('inbound')")
+        assert dist(right['position'], left['position']) < 8
+        assert right['src'] == left['src'] == 'ddochi/idle.png', (right, left)
+        # The original ddochi sprite faces left.
+        assert right['mirrored'] and not left['mirrored'], (right, left)
+        detail(page, destination / 'heading-left.png', x-96, y-100, 192, 144, 5)
+        desk = page.evaluate("qaHeading('desk')")
+        assert desk['src'] == 'ddochi/sit-back.png' and not desk['mirrored'], desk
+        x, y = map(round, desk['position'])
+        detail(page, destination / 'heading-desk.png', x-96, y-112, 192, 144, 5)
     if scene == 'names':
         painted = ''.join(proof['visibleStrings']).replace(' ', '')
         for name in proof['names']:
@@ -112,6 +152,15 @@ def capture(page, url, destination, scene):
         }''')
         assert max(off, vacant) < 25 and idle > 75, (off, idle, vacant)
         detail(page, destination / 'monitors-detail.png', 127, 194, 444, 245)
+    if scene == 'concurrent':
+        assert Counter(proof['visits']) == dict(tea=3, books=3, sofa=3, arcade=2), proof['visits']
+        assert all(dist(a, b) >= 30 for a, b in combinations(proof['positions'], 2)), proof['positions']
+        detail(page, destination / 'concurrent-cafe.png', 906, 348, 352, 187)
+        detail(page, destination / 'concurrent-books.png', 602, 240, 280, 196)
+        detail(page, destination / 'concurrent-lounge.png', 981, 510, 310, 252)
+    if scene == 'wave':
+        assert Counter(proof['visits']) == dict(tea=2, sofa=1), proof['visits']
+        assert proof['drawn']['standing'] >= 3
     if scene == 'fitness':
         assert set(proof['visits']) >= {'cycle', 'stretch', 'yoga', 'dumbbell'}
         detail(page, destination / 'fitness-a.png', 933, 83, 360, 240)
@@ -130,6 +179,41 @@ def capture(page, url, destination, scene):
             window.handsMoved ||= hands !== first.hands;
             return window.screenMoved && window.handsMoved;
         }''', timeout=5000)
+    if scene == 'lock':
+        # Capture the same physical monitor in all three states. Check actual
+        # pixels as well as the drawn atlas so an opaque cover cannot mask a leak.
+        def sample(ticks):
+            proof = page.evaluate('ticks => qaLock(ticks)', ticks)
+            assert proof['status'] == 'Working' and proof.get('neighbour') and not proof['leak'], proof
+            return proof
+
+        def locked(proof):
+            assert not proof.get('film') and proof['dark'] > .4 and proof['bright'] >= 5, proof
+
+        desk = page.evaluate("qaDesk.state('qa-4').desk")
+        before = sample(0)
+        assert before.get('film') and before['dark'] < .4, before
+        detail(page, destination / 'lock-before.png', 112, 310, 221, 91, 6)
+        page.mouse.move(desk['x'], desk['y'] - 35)
+        page.mouse.down()
+        page.mouse.move(912, 521, steps=8)
+        page.wait_for_function("() => document.querySelector('canvas').style.cursor==='grabbing'")
+        locked(sample(0))
+        page.mouse.move(1124, 663, steps=6)
+        page.mouse.up()
+        away = sample(150)
+        assert away.get('phase') == 'action' and page.evaluate("qaDesk.state('qa-4').visit.kind==='sofa'")
+        locked(away)
+        detail(page, destination / 'lock-away.png', 112, 310, 221, 91, 6)
+        page.locator('canvas').screenshot(path=destination / 'lock.png')
+        inbound = sample(820)
+        assert inbound.get('phase') == 'inbound', inbound
+        locked(inbound)
+        back = sample(360)
+        assert not back.get('phase') and back.get('film') == before['film'] and back['dark'] < .4, back
+        assert page.evaluate("qaDesk.state('qa-4').released.length===0")
+        detail(page, destination / 'lock-back.png', 112, 310, 221, 91, 6)
+        print('lock samples', before, away, inbound, back, flush=True)
     if scene == 'drag':
         desk = page.evaluate("qaDesk.state('qa-13').desk")
         page.mouse.move(desk['x'], desk['y']-35)
@@ -144,8 +228,12 @@ def capture(page, url, destination, scene):
         page.wait_for_function("() => qaDesk.state('qa-13').visit?.time>=.9", timeout=6000)
     if scene == 'menu':
         exercise_menu(page, destination)
-    else:
+    elif scene not in ('heading', 'lock', 'walk-chat', 'coffee-chat'):
         page.locator('canvas').screenshot(path=destination / f'{scene}.png')
+    if scene == 'wave':
+        points = page.evaluate('qaArrive()')
+        assert len(points) == 3 and all(dist(a, b) >= 30 for a, b in combinations(points, 2)), points
+        page.locator('canvas').screenshot(path=destination / 'wave-arrived.png')
     if errors:
         raise RuntimeError(errors)
     print(scene, proof['drawn'], proof.get('visits', []), flush=True)
