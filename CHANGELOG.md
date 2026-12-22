@@ -2,6 +2,10 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.6.1 — 本地热切换候选 · Local visual rehearsal candidate · 시각 전환 리허설 후보
+
+- 新增本地采集视觉白名单和预加载、二次确认、限频、回退协议。 / Defines the local allowlist, preflight, final confirmation, rate limits and rollback protocol. / 로컬 승인 목록, 준비 확인, 최종 확인, 빈도 제한과 되돌리기 규칙을 정의합니다.
+
 ## 1.6.0 — 本地候选版 · Local candidate · 로컬 검토용 버전
 
 - 休息区新增唱片机，显示待机、私下曲名和同步歌词预览；空闲同事偶尔会来拨唱针，只表演不切歌；采集画面默认静音，不含候选歌词。

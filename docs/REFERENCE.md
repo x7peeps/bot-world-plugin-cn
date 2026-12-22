@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.6.0`)
+# Bot World Technical Reference (`v1.6.1`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history.
 
@@ -190,8 +190,9 @@ orca plugin test . --json
 
 ---
 
-## Release History (`v0.1.0` → `v1.6.0`)
+## Release History (`v0.1.0` → `v1.6.1`)
 
+- **`v1.6.1`**: [Local visual rehearsal candidate](releases/1.6.1.md).
 - **`v1.6.0`**: [Lounge record player](releases/1.6.0.md), private timed lyric preview and a muted capture projection.
 - **`v1.5.0`**: [Live Mode · 直播模式 · 라이브 모드](releases/1.5.0.md). The capture pane and separate 1080p loopback source consume anonymous projections only; the private console has no task bridge. See the [24-hour capture runbook](live-office-24h.md).
 - **`v1.4.0`**: [Holiday decor · 节日装饰 · 기념일 장식](releases/1.4.0.md)
