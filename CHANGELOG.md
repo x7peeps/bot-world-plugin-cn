@@ -33,8 +33,11 @@
 3. 无需迁移既有数据：设置键、`botWorld.prefs`、时间轴/摘要、RPG 与桌面收藏记录保持兼容；未新增权限、网络请求或需要用户开启的音频。
 4. 校验命令：`orca plugin validate . --json`、`orca plugin check . --json`、`orca plugin test . --json`。
 
-### 已知限制
-- 本工作树未在真实 Orca 原生 WebView 中安装验收，也未重新截取 showcase 截图（旧截图路径仍有效；待发布助理安装后补拍 1.3.0 截图）。
+### 验收进展与已知限制
+
+- 小助理已在真实 Orca 桌面端以开发插件方式加载 `local.bot-world-cn` 1.3.0，打开 Bot World 面板并保存截图，截图结果为 `errors=[]`。插件目录继续使用原有展示图。
+- `orca plugin validate` 和 `orca plugin check` 均通过。工作树内在沙箱外运行 `orca plugin test`，291/291 项通过。
+- **真实消息投递仍待主人验收。** 本次仅模拟发送，未向真实同事发送任务或消息。
 - 描边依赖宿主的 Canvas 离屏合成能力（正常浏览器/Orca WebView 可用）；无法创建离屏画布时仅回退到角色外框描边，不影响命中与布局。
 - 未新增 VoiceOver/屏幕阅读器专项验证；低帧率降级基于帧间隔阈值，具体表现取决于宿主性能。
 
