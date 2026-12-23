@@ -951,13 +951,25 @@ describe('compact office map level tags',()=>{
       }
     }
   }));
+  test('a legacy watchdog warning and a level tag get separate rows, and hiding levels keeps the warning',()=>withStage(stage=>{
+    const snap=makeSnapshot(1);
+    const stuckAlerts=[{targetKind:'bot' as const,botId:'b0',botName:'Bot 0',elapsedMs:1020000,elapsedMinutes:17,
+      lastChangedAtMs:1000,lastStatusKind:'Working',lastTool:null,lastTaskTitle:null}];
+    const settings={themeId:'cozy_cafe' as const,rpgProfiles:{b0:computeBotRpgProfile('b0',{xp:750})},stuckAlerts};
+    stage.render(snap,settings);
+    const level=stage.texts.find(t=>t.text==='Lv.7'), warning=stage.texts.find(t=>t.text==='⏳ 17m');
+    assert.ok(level&&warning&&level.y-warning.y>=13);
+    stage.texts.length=0;stage.render(snap,{...settings,showBotLevels:false});
+    assert.ok(stage.texts.some(t=>t.text==='⏳ 17m'));
+    assert.ok(!stage.texts.some(t=>t.text.startsWith('Lv.')));
+  }));
   test('live/capture paint the same projected levels, and dense name groups stay in the canvas',()=>withStage(stage=>{
     const snap=makeSnapshot(20,true);
     snap.bots.b0.name='VERY PRIVATE LONG NAME THAT IS NEVER A CAPTURE LABEL';
     const source=projectOfficeForLive(snap,{theme:'startup_office',atmosphere:'night',weather:'clear',appearances:{},
       rpgProfiles:{b0:{xp:750},b1:{xp:500}}});
     const {snapshot,appearances,botLevels}=liveSceneSnapshot(source);
-    stage.size.width=960;stage.size.height=540;
+    stage.size.width=960;stage.size.height=540;stage.emit('resize');
     stage.render(snapshot,{redactMode:true,botAppearances:appearances,botLevels,showBotLevels:source.showBotLevels});
     const tags=stage.texts.filter(t=>t.text.startsWith('Lv.'));
     assert.equal(tags.length,20);

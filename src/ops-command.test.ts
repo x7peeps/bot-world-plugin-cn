@@ -1068,11 +1068,9 @@ describe('Bot World Stage-2 Operational Command Center & Stage-1 Polish', () => 
       assert.equal(inputs[1].disabled, true);
     });
 
-    // 6. Report modal header wrap CSS & top-clamp badge horizontal fallback exist
+    // 6. Report modal header and actions wrap instead of crowding narrow windows.
     const css = fs.readFileSync(path.resolve('shared/styles.css'), 'utf8');
     assert.ok(/\.bw-modal-header\s*\{[^}]*flex-wrap:\s*wrap/.test(css));
     assert.ok(/\.bw-modal-actions\s*\{[^}]*flex-wrap:\s*wrap/.test(css));
-    const rendererSrc = fs.readFileSync(path.resolve('shared/stage-renderer.ts'), 'utf8');
-    assert.ok(rendererSrc.includes('stuckX = lvRightEdge;'));
   });
 });

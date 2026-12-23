@@ -3084,7 +3084,8 @@ export class StageRenderer {
         const lineH = fontPx+2, lw = width+4+levelSpace, lh = Math.max(lineH*lines.length+1,level?.h??0);
         const others = botOverlays.filter(o=>o!==overlay).map(o=>o.spriteRect);
         // Prefer the lower body. At crossings, stack names independently of sprite depth.
-        const cx = x+w/2, base = overlay.exercising ? overlay.screenY+lh/2+5*vt.scale : y+.79*h;
+        // Keep the moving name anchored to the actor; the group extends toward the chip.
+        const cx = x+w/2+(text?levelSpace/2:0), base = overlay.exercising ? overlay.screenY+lh/2+5*vt.scale : y+.79*h;
         let label: Rect = [cx-lw/2,base-lh/2,lw,lh];
         let best = Infinity;
         for (const dy of [0,-.08*h,-.14*h,.12*h,lh,-lh,2*lh,-2*lh,3*lh,-3*lh]) {
