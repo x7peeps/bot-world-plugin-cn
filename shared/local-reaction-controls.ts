@@ -1,5 +1,5 @@
-import {LOCAL_ANSWER_REVIEW_COPY,LOCAL_REACTION_ARM_COPY,LOCAL_REACTION_MENU_COPY,OWNER_GESTURE_COPY} from './i18n-local-reactions.ts';
-import {ownerPreviewReaction,OWNER_PREVIEW_GESTURES,safeOperatorReaction,safeOwnerReactionPulse,safeRoomAnswerReview,type OperatorReaction,type OwnerPreviewGesture,type OwnerReactionPulse,type RoomAnswerReview} from './local-reaction-policy.ts';
+import {LOCAL_ANSWER_REVIEW_COPY,LOCAL_REACTION_ARM_COPY,LOCAL_REACTION_MENU_COPY,OWNER_GESTURE_COPY,PUBLIC_FIXED_COPY} from './i18n-local-reactions.ts';
+import {ownerPreviewReaction,PUBLIC_FIXED_ACTIONS,type PublicFixedAction,OWNER_PREVIEW_GESTURES,safeOperatorReaction,safeOwnerReactionPulse,safeRoomAnswerReview,type OperatorReaction,type OwnerPreviewGesture,type OwnerReactionPulse,type RoomAnswerReview} from './local-reaction-policy.ts';
 import type {LocalReactionArmBlock,LocalReactionCommand,LocalReactionStatus} from '../src/local-reaction-channel.ts';
 import type {UiLocale} from '../src/types.ts';
 import {OwnerVoiceControls,type OwnerVoiceClient} from './room-owner-voice-controls.ts';
@@ -12,6 +12,14 @@ const e=<K extends keyof HTMLElementTagNameMap>(tag:K)=>document.createElement(t
 /** Operator-only: confirms an already-live room, never starts a stream. */
 export class LocalReactionControls{
  readonly root=e('details');
+ readonly fixedBar=e('section');
+ private readonly fixedPicker=e('select');
+ private readonly fixedShow=e('button');
+ private readonly fixedResult=e('p');
+ private fixedReady=false;
+ private fixedPending=false;
+ private fixedSent=false;
+ private fixedSequence=0;
  private readonly summary=e('summary');
  private readonly stateLine=e('p');
  private readonly note=e('small');
@@ -46,11 +54,19 @@ export class LocalReactionControls{
  private currentRead:Promise<OperatorReaction|null>|null=null;
  private wake:ReturnType<typeof setTimeout>|null=null;
  constructor(private request:LocalReactionClient,private readonly onChange:(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null)=>void,
-   voice?:{request:OwnerVoiceClient;secrets:CredentialsUiHost}){
+   voice?:{request:OwnerVoiceClient;secrets:CredentialsUiHost},private readonly fixedBot:()=>string|null=()=>null){
   this.voice=voice?new OwnerVoiceControls(voice.request,voice.secrets,cue=>{
    this.manualCue=cue;this.emit();this.schedule();
   }):null;
   this.root.className='bw-local-reactions';
+  this.fixedBar.className='bw-local-reactions';
+  this.fixedBar.hidden=true;
+  this.fixedShow.type='button';this.fixedResult.setAttribute('role','status');
+  for(const action of PUBLIC_FIXED_ACTIONS){
+    const option=e('option');option.value=action;this.fixedPicker.append(option);
+  }
+  this.fixedBar.append(this.fixedPicker,this.fixedShow,this.fixedResult);
+  this.fixedShow.addEventListener('click',ev=>void this.showFixed(ev));
   this.stateLine.setAttribute('role','status');
   [this.test,this.enable,this.pause,this.cancel].forEach(b=>b.type='button');
   this.test.dataset.localReaction='preview';
@@ -76,6 +92,37 @@ export class LocalReactionControls{
   this.cancel.addEventListener('click',e=>{if(e.isTrusted){this.confirming=false;this.paint();}});
   this.paint();
  }
+ setFixedReady(ready:boolean){
+  this.fixedReady=ready;this.paintFixed();
+ }
+ private paintFixed(){
+  const c=PUBLIC_FIXED_COPY[this.locale];
+  this.fixedBar.hidden=!this.privateMenu||!this.operator||!this.fixedReady;
+  this.fixedPicker.setAttribute('aria-label',c.title);
+  PUBLIC_FIXED_ACTIONS.forEach((action,i)=>{
+    const option=this.fixedPicker.options?.item(i);
+    if(option)option.textContent=c[action];
+  });
+  this.fixedShow.textContent=c.show;this.fixedShow.disabled=this.fixedPending;
+ }
+ private async showFixed(ev:MouseEvent){
+  if(!ev.isTrusted||document.hidden||!document.hasFocus()||!this.privateMenu||!this.operator||!this.fixedReady||this.fixedPending)return;
+  const action=this.fixedPicker.value as PublicFixedAction;
+  if(!PUBLIC_FIXED_ACTIONS.includes(action))return;
+  const gen=++this.fixedSequence,botId=action==='office'?this.fixedBot():null;
+  this.fixedPending=true;this.fixedResult.textContent='';this.paintFixed();
+  try{
+   const result=await this.request({op:'showFixed',action,...(botId?{botId}:{})});
+   if(gen!==this.fixedSequence||!this.operator||document.hidden)return;
+   const raw=result?.reaction,cue=safeOperatorReaction(raw,Date.now());
+   if(cue?.scope==='live'&&cue.kind===action){
+    this.fixedSent=true;this.manualCue=cue;this.emit();this.schedule();
+    this.fixedResult.textContent=PUBLIC_FIXED_COPY[this.locale].shown;
+   }else this.fixedResult.textContent=PUBLIC_FIXED_COPY[this.locale].blocked;
+  }catch{
+   if(gen===this.fixedSequence)this.fixedResult.textContent=PUBLIC_FIXED_COPY[this.locale].blocked;
+  }finally{if(gen===this.fixedSequence){this.fixedPending=false;this.paintFixed();}}
+ }
  setMenu(locale:UiLocale,shown:boolean){
   this.locale=locale;this.privateMenu=shown;
   if(!shown){this.confirming=false;this.reviewing=null;this.publication=null;this.armFailed=false;this.root.open=false;this.clearManual();}
@@ -90,6 +137,8 @@ export class LocalReactionControls{
   this.operator=next;
   if(next){this.paint();if(this.privateMenu&&this.root.open)void this.read(true);return;}
   const actionInFlight=this.pending;
+  if(this.fixedPending||this.fixedSent)void this.request({op:'clearFixed'}).catch(()=>null);
+  this.fixedSequence++;this.fixedSent=false;this.fixedPending=false;this.fixedResult.textContent='';
   this.pending=false;this.confirming=false;this.armBlock=null;this.armFailed=false;this.cue=null;this.review=null;this.reviewing=null;this.publication=null;
   this.manualCue=null;this.pulse=null;this.epoch++;this.clearWake();this.onChange(null,null);
   if(this.status.armed||this.status.mode==='preview'||actionInFlight){
@@ -190,6 +239,7 @@ export class LocalReactionControls{
   },delay);
  }
  private paint(){
+  this.paintFixed();
   const c=LOCAL_REACTION_MENU_COPY[this.locale],s=this.status;
   this.voice?.setContext(this.locale,this.operator&&this.privateMenu&&this.root.open,s.armed);
   const armCopy=LOCAL_REACTION_ARM_COPY[this.locale];

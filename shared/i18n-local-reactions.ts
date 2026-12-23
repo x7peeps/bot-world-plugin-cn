@@ -3,9 +3,9 @@ import type {LocalReactionKind} from './local-reaction-policy.ts';
 import type {LocalReactionArmBlock} from '../src/local-reaction-channel.ts';
 
 export const LOCAL_REACTION_LINES:Readonly<Record<UiLocale,Readonly<Record<LocalReactionKind,string>>>>={
- 'zh-CN':{wave:'你好呀！',heart:'谢谢喜欢！',office:'这里是小伙伴的办公室。',idea:'谢谢建议！',music:'主人可以手动挑一首。',thanks:'谢谢你来玩！',like:'收到点赞，谢谢！',gift:'谢谢送的礼物，感谢支持！',enter:'欢迎来办公室坐坐！'},
- en:{wave:'Hello!',heart:'Glad you like it!',office:'This is the bots’ office.',idea:'Thanks for the idea!',music:'The host can pick a song.',thanks:'Thanks for stopping by!',like:'Thanks for the likes!',gift:'Thank you for the gift!',enter:'Welcome to the office!'},
- ko:{wave:'안녕하세요!',heart:'마음에 든다니 기뻐요!',office:'여기는 동료들의 사무실이에요.',idea:'제안 고마워요!',music:'호스트가 직접 고를 수 있어요.',thanks:'들러 주셔서 고마워요!',like:'좋아요 고마워요!',gift:'선물 고마워요!',enter:'사무실에 오신 걸 환영해요!'},
+ 'zh-CN':{wave:'你好呀！',heart:'谢谢喜欢！',office:'这里是小伙伴的办公室。',idea:'谢谢建议！',music:'主人可以手动挑一首。',thanks:'谢谢你来玩！',like:'收到点赞，谢谢！',gift:'谢谢送的礼物，感谢支持！',enter:'欢迎来办公室坐坐！',nod:'好呀。'},
+ en:{wave:'Hello!',heart:'Glad you like it!',office:'This is the bots’ office.',idea:'Thanks for the idea!',music:'The host can pick a song.',thanks:'Thanks for stopping by!',like:'Thanks for the likes!',gift:'Thank you for the gift!',enter:'Welcome to the office!',nod:'Okay!'},
+ ko:{wave:'안녕하세요!',heart:'마음에 든다니 기뻐요!',office:'여기는 동료들의 사무실이에요.',idea:'제안 고마워요!',music:'호스트가 직접 고를 수 있어요.',thanks:'들러 주셔서 고마워요!',like:'좋아요 고마워요!',gift:'선물 고마워요!',enter:'사무실에 오신 걸 환영해요!',nod:'좋아요!'},
 };
 export const PREVIEW_LOCAL_ANSWER:Readonly<Record<UiLocale,string>>={
  'zh-CN':'这里是花瓣办公室，空闲同事会去休息。',
@@ -23,6 +23,12 @@ export const LOCAL_REACTION_MENU_COPY:Readonly<Record<UiLocale,MenuCopy>>={
  en:{title:'Office reactions',test:'Preview an effect (not real chat)',testing:'Showing a synthetic effect',arm:'Already live? Enable reactions',confirm:'I am live; enable reactions',pause:'Pause reactions',waiting:'Waiting for a live room',ready:'Office-only reactions are on',off:'Reactions are off',configure:'Enable the read-only chat bridge in plugin settings',small:'Preview · Not real chat',cancel:'Cancel',note:'Office effects; answers stay private. No sends or automatic voice.',label:'Office reaction status'},
  ko:{title:'사무실 반응',test:'효과 미리 보기 (실제 채팅 아님)',testing:'테스트 효과를 표시하고 있어요',arm:'방송 중인가요? 반응 켜기',confirm:'방송 중입니다. 반응을 켭니다',pause:'반응 일시 정지',waiting:'방송 시작 확인 중',ready:'사무실 반응만 켜졌어요',off:'반응이 꺼져 있어요',configure:'플러그인 설정에서 읽기 전용 채팅 연동을 켜세요',small:'미리 보기 · 실제 채팅 아님',cancel:'취소',note:'답변은 개인 조작 창에만 표시하며 메시지나 음성을 자동 전송하지 않아요.',label:'사무실 반응 상태'},
 };
+
+export const PUBLIC_FIXED_COPY={
+ 'zh-CN':{title:'采集画面动作（固定短句）',enter:'欢迎',thanks:'谢谢',heart:'比心',nod:'点头',wave:'挥手',office:'让同事说一句',show:'显示在直播画面',shown:'已上屏，只显示动作和固定台词。',blocked:'当前无法上屏：请确认公开互动设置、采集状态或等待当前动作结束。'},
+ en:{title:'Capture action (fixed line)',enter:'Welcome',thanks:'Thanks',heart:'Heart',nod:'Nod',wave:'Wave',office:'Let a coworker speak',show:'Show on the capture',shown:'Shown with a fixed line and gesture only.',blocked:'Not shown: check public effects, capture readiness, or wait for the current effect to finish.'},
+ ko:{title:'캡처 동작 (고정 문구)',enter:'환영',thanks:'감사',heart:'하트',nod:'끄덕임',wave:'손인사',office:'동료의 한마디',show:'캡처에 표시',shown:'정해진 문구와 동작만 표시했어요.',blocked:'표시할 수 없어요. 공개 동작 설정과 캡처 상태를 확인하거나 현재 동작이 끝날 때까지 기다리세요.'},
+} as const;
 
 export const LOCAL_ANSWER_REVIEW_COPY={
  'zh-CN':{label:'即将公开的答案（仅此一句）',open:'审阅后上屏',confirm:'确认公开此答案',published:'已批准此条字幕',failed:'这条已过期或已撤销'},

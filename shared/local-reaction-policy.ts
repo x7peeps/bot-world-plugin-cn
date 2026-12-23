@@ -1,9 +1,9 @@
 import {isSafeLiveReply} from './live-reply-policy.ts';
-export const LOCAL_REACTION_KINDS=['wave','heart','office','idea','music','thanks','like','gift','enter'] as const;
+export const LOCAL_REACTION_KINDS=['wave','heart','office','idea','music','thanks','like','gift','enter','nod'] as const;
 export type LocalReactionKind=typeof LOCAL_REACTION_KINDS[number];
 export type LocalReactionScope='preview'|'live';
 type ReactionTiming=Readonly<{scope:LocalReactionScope;startsAt:number;endsAt:number}>;
-export type LocalReaction=Readonly<{kind:LocalReactionKind}>&ReactionTiming;
+export type LocalReaction=Readonly<{kind:LocalReactionKind;speaker?:number}>&ReactionTiming;
 export type OperatorAnswer=Readonly<{kind:'answer';scope:'live';answer:string;startsAt:number;endsAt:number}>|Readonly<{kind:'answer';scope:'preview';startsAt:number;endsAt:number}>;
 export type OperatorReaction=LocalReaction|OperatorAnswer|Readonly<{kind:'nod'|'voiceTest';scope:'preview';startsAt:number;endsAt:number}>;
 
@@ -11,6 +11,8 @@ export const REACTION_DURATION_MS=5000;
 export const OWNER_PULSE_MS=2450;
 export const OWNER_PREVIEW_GESTURES=['thanks','heart','nod','wave','enter','answer'] as const;
 export type OwnerPreviewGesture=typeof OWNER_PREVIEW_GESTURES[number];
+export const PUBLIC_FIXED_ACTIONS=['enter','thanks','heart','nod','wave','office'] as const;
+export type PublicFixedAction=typeof PUBLIC_FIXED_ACTIONS[number];
 export type OwnerReactionPulse=Readonly<{startsAt:number;endsAt:number}>;
 
 /** Publicly drawable rhythm only, without count, sender, chat or arbitrary text. */
@@ -61,8 +63,10 @@ function reactionTiming(raw:unknown,now:number,scope?:LocalReactionScope):Reacti
 export function safeLocalReaction(raw:unknown,now:number,scope?:LocalReactionScope):LocalReaction|null{
  const timing=reactionTiming(raw,now,scope);
  if(!timing)return null;
- const kind=(raw as Record<string,unknown>).kind as LocalReactionKind;
- return LOCAL_REACTION_KINDS.includes(kind)?{kind,...timing}:null;
+ const r=raw as Record<string,unknown>,kind=r.kind as LocalReactionKind,speaker=r.speaker;
+ if(!LOCAL_REACTION_KINDS.includes(kind))return null;
+ if(speaker!==undefined&&(kind!=='office'||timing.scope!=='live'||typeof speaker!=='number'||!Number.isSafeInteger(speaker)||speaker<0||speaker>=20))return null;
+ return {kind,...timing,...(typeof speaker==='number'?{speaker}:{})};
 }
 /** Treat bridge answers as data. Do not trim/truncate/repair them. The extra
  * checks here are stricter than for a short manually confirmed reply. */
@@ -96,7 +100,7 @@ export function safeOperatorReaction(raw:unknown,now:number):OperatorReaction|nu
  if(fixed)return fixed;
  const t=reactionTiming(raw,now);if(!t)return null;
  const r=raw as Record<string,unknown>;
- if((r.kind==='nod'||r.kind==='voiceTest')&&t.scope==='preview')return {kind:r.kind,...t,scope:'preview'};
+ if(r.kind==='voiceTest'&&t.scope==='preview')return {kind:r.kind,...t,scope:'preview'};
  if(r.kind!=='answer')return null;
  if(t.scope==='preview')return r.answer===undefined?{kind:'answer',...t,scope:'preview'}:null;
  const answer=safeRoomAnswer(r.answer);

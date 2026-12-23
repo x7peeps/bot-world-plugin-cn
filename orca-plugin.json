@@ -155,11 +155,18 @@
         "description": "只支持显式 http://127.0.0.1:端口/danmu，不扫描端口或文件。 / Explicit http://127.0.0.1:PORT/danmu only; no port or file discovery. / http://127.0.0.1:포트/danmu만 허용하며 포트나 파일을 검색하지 않습니다."
       },
       {
+        "key": "publicRoomFixedActionsEnabled",
+        "title": "采集画面显示固定小互动 / Show fixed office reactions in capture / 캡처에 고정 반응 표시",
+        "type": "boolean",
+        "default": true,
+        "description": "开启真实直播互动仍需本人两次确认。手动点击的固定动作可在采集画面显示；关闭后保留私有操作。不会公开私聊或播放语音。 / Live audience reactions still require two confirmations. Manually chosen fixed cues can appear in capture; turn this off to keep effects private. No private chats or audio. / 실제 시청자 반응에는 두 번의 확인이 필요합니다. 직접 선택한 고정 동작은 캡처에 표시할 수 있으며 끄면 비공개로 유지됩니다. 비공개 채팅과 음성은 포함하지 않습니다."
+      },
+      {
         "key": "publicRoomWelcomeEnabled",
         "title": "采集画面显示匿名欢迎 / Show anonymous welcome in capture / 캡처에 익명 환영 표시",
         "type": "boolean",
-        "default": false,
-        "description": "默认关闭。主人确认开启本场互动后，才可在采集画面显示固定欢迎语和挥手；不显示观众资料、人数，不发弹幕或语音。 / Off by default. After the owner confirms this session’s reactions, capture may show a stock welcome and wave. No viewer data, counts, chat posts or audio. / 기본 꺼짐입니다. 현재 방송의 반응을 직접 켠 뒤에만 고정 환영 문구와 손인사를 표시합니다. 시청자 정보, 인원수, 채팅 전송이나 음성은 포함하지 않습니다."
+        "default": true,
+        "description": "主人确认开启本场互动后，才可在采集画面显示固定欢迎语和挥手。可单独关闭；不显示观众资料或人数，不发弹幕或语音。 / Only after the owner confirms this session’s reactions. Can be turned off separately. No viewer data, counts, chat posts or audio. / 현재 방송의 반응을 직접 켠 뒤에만 표시합니다. 별도로 끌 수 있으며 시청자 정보, 인원수, 채팅 전송이나 음성은 포함하지 않습니다."
       },
       {
         "key": "publicRoomAnswerReviewEnabled",

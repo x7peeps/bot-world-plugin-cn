@@ -36,9 +36,12 @@ for(const path of ['orca-plugin.json','README.md','README.zh-CN.md','README.ko.m
  if(/local candidate|本地候选|로컬 후보/iu.test(s))issues.push([path,'non-release label']);
 }
 if(manifest.contributes.settings.find(x=>x.key==='showTokenUsageBoard')?.default!==false)issues.push(['orca-plugin.json','unexpected token board default']);
-for(const key of ['localCompanionEnabled','qqMusicBridgeEnabled','tokenUsageBridgeEnabled','localRoomReactionsEnabled','publicRoomWelcomeEnabled','publicRoomAnswerReviewEnabled','ownerRoomVoiceEnabled','ownerRoomVoiceUrl','localCompanionUrl','qqMusicBridgeUrl','tokenUsageBridgeUrl','localRoomReactionsUrl']){
+for(const key of ['localCompanionEnabled','qqMusicBridgeEnabled','tokenUsageBridgeEnabled','localRoomReactionsEnabled','publicRoomAnswerReviewEnabled','ownerRoomVoiceEnabled','ownerRoomVoiceUrl','localCompanionUrl','qqMusicBridgeUrl','tokenUsageBridgeUrl','localRoomReactionsUrl']){
  const expected=key.endsWith('Enabled')?false:'';
  if(manifest.contributes.settings.find(x=>x.key===key)?.default!==expected)issues.push(['orca-plugin.json','unexpected bridge defaults']);
+}
+for(const key of ['publicRoomFixedActionsEnabled','publicRoomWelcomeEnabled']){
+ if(manifest.contributes.settings.find(x=>x.key===key)?.default!==true)issues.push(['orca-plugin.json','unexpected fixed visual default']);
 }
 if(issues.length){
  for(const [file,kind] of issues)console.error(kind+': '+file);

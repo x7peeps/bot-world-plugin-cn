@@ -15,7 +15,7 @@ import {fileURLToPath} from 'node:url';
 import {safeVisualCommand} from '../shared/live-visual-contract.ts';
 import {LiveOutputServer} from './live-output-server.ts';
 import {CAPTURE_HEIGHT,CAPTURE_WIDTH,type CaptureCue} from '../shared/live-output-state.ts';
-import {projectOfficeForLive} from '../shared/live-office-model.ts';
+import {liveOfficeCoworkerIds,projectOfficeForLive} from '../shared/live-office-model.ts';
 import {BotDeliverableStore,defaultDeliveryRoots,type DeliverableAccess,type LocalBotIdentity} from './bot-deliverables.ts';
 import { localOwnerHistory, ownerContacts } from './owner-contacts.ts';
 import { DESK_KEEPSAKE_STORAGE_KEY, awardDeskKeepsakes, sanitizeDeskKeepsakes, visibleDeskKeepsakes, type DeskKeepsake } from './desk-keepsakes.ts';
@@ -1879,13 +1879,16 @@ export class BotWorldWorkerController {
 
   private readonly captureHelperAliases=new AnonymousOfficeHelpers();
   private currentLiveProjection(){
-    const cue=safeLocalReaction(this.currentReaction(),this.nowMs());
-    const reaction=cue?.kind==='enter'&&!this.localReactions.publicWelcome()?null:cue;
+    const room=safeLocalReaction(this.currentReaction(),this.nowMs());
+    const allowed=this.liveReactionAllowed()&&this.localReactions.publicFixedEnabled;
+    if(!allowed)this.localReactions.clearFixed();
+    const manual=allowed&&this.capturePanelId?this.localReactions.readFixed(this.capturePanelId,liveOfficeCoworkerIds(this.session.snapshot)):null;
+    const reaction=allowed?(manual??(room?.kind==='enter'&&!this.localReactions.publicWelcome()?null:room)):null;
     return {locale:this.currentLocale(),qqMusic:publicQqMusic(this.integrations.music(),this.nowMs()),scene:projectOfficeForLive(this.session.snapshot,{
       theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
       festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
       owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard:this.currentTokenBoard(),reaction,
-      reactionPulse:this.localReactions.ownerPulse(),
+      reactionPulse:allowed&&!manual?this.localReactions.ownerPulse():null,
     },this.captureHelperAliases,this.nowMs())};
   }
 
@@ -1986,6 +1989,14 @@ export class BotWorldWorkerController {
         const owner=ctx.panel.id,phase=this.captureOutput?.status().phase;
         const owns=owner===this.capturePanelId;
         const status=this.localReactions.status();
+        if(cmd.op==='clearFixed'){this.localReactions.clearFixed(owner);return null;}
+        if(cmd.op==='showFixed'){
+          if(!owns||!this.liveReactionAllowed(phase)||!this.session.snapshot.runtime.connected||!this.session.snapshot.initialSyncComplete)return null;
+          const ids=liveOfficeCoworkerIds(this.session.snapshot);
+          const botId=cmd.action==='office'?(cmd.botId??ids[0]):undefined;
+          if(botId&&!ids.includes(botId)||!this.localReactions.showFixed(owner,cmd.action,botId))return null;
+          return {status,reaction:this.localReactions.readFixed(owner,ids)};
+        }
         const denied=(armBlock:LocalReactionArmBlock)=>({armBlock,reaction:null,
           status:{configured:status.configured,armed:false,mode:'off' as const}});
         // Tell a trusted operator why they cannot arm, without revealing the

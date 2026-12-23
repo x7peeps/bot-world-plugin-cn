@@ -31,7 +31,7 @@ export function safeOfficeScene(value:unknown,now=Date.now()):LiveOfficeScene{
   const row=record(value);
   const theme=isValidThemeId(row?.theme)?row.theme:'startup_office';
   const owner=safeLiveOwnerPose(row?.owner,theme);
-  const reaction=theme==='startup_office'?safeLocalReaction(row?.reaction,now):null;
+  let reaction=theme==='startup_office'?safeLocalReaction(row?.reaction,now):null;
   const reactionPulse=theme==='startup_office'&&row?.connected===true?safeOwnerReactionPulse(row.reactionPulse,now):null;
   const tokenBoard=theme==='startup_office'?tokenBoardDisplay(row?.tokenBoard,now):null;
   const connected=row?.connected===true;
@@ -43,6 +43,10 @@ export function safeOfficeScene(value:unknown,now=Date.now()):LiveOfficeScene{
     if(!c||typeof status!=='string'||!statuses.has(status as BotActivityStatus['kind']))continue;
     visibleIndexes.set(i,coworkers.length);
     coworkers.push({status:status as BotActivityStatus['kind'],character:isValidCharacterId(c.character)?c.character:null});
+  }
+  if(reaction?.speaker!==undefined){
+    const speaker=visibleIndexes.get(reaction.speaker);
+    reaction=speaker===undefined||!connected?null:{...reaction,speaker};
   }
   const helpers:AnonymousOfficeHelper[]=[],seen=new Set<number>(),counts=new Map<number|null,number>();
   if(connected&&Array.isArray(row?.helpers)){

@@ -4,7 +4,8 @@
 
 ## 1.6.10 — 匿名进房欢迎 · Anonymous room welcomes · 익명 입장 인사
 
-- 匿名进房事件合并为主人挥手和固定欢迎语，15 秒内最多一次；不报昵称或人数，不发弹幕、不出声，独立采集默认不显示。 / Anonymous arrivals trigger a fixed welcome and wave at most once every 15 seconds, with no names, counts, posts or voice; separate-capture welcomes are off by default. / 익명 입장을 합쳐 15초에 한 번만 고정 환영 문구와 손인사를 표시합니다. 이름, 인원수, 채팅 전송과 음성은 없으며 별도 캡처에서는 기본으로 숨깁니다.
+- 匿名进房事件合并为主人挥手和固定欢迎语，15 秒内最多一次；不报昵称或人数，不发弹幕、不出声。确认开启本场互动后默认显示于独立采集，可关闭。 / Anonymous arrivals trigger a fixed welcome and wave at most once every 15 seconds, with no names, counts, posts or voice; they can appear in the separate capture after the room is confirmed, and can be turned off. / 익명 입장을 합쳐 15초에 한 번만 고정 환영 문구와 손인사를 표시합니다. 이름, 인원수, 채팅 전송과 음성은 없으며 방송 확인 후 별도 캡처에 표시되며 끌 수 있습니다.
+- 直播采集菜单新增主人固定动作快捷选项和同事安全台词。只显示固定台词和无身份动作，不发送消息或播放语音。 / The capture menu can show manual stock gestures and a coworker’s preset line without a chat bridge. It never sends or plays anything. / 캡처 메뉴에서 브리지 없이 정해진 동작과 동료의 고정 문구를 표시합니다. 채팅이나 음성은 전송하지 않습니다.
 - 私有菜单的「欢迎进房（测试）」无需桥即可静音演示，合成演示不会进入独立采集。 / The private “Welcome (test)” button works without the bridge and never enters the separate capture. / 비공개 ‘입장 환영 (테스트)’ 버튼은 브리지 없이 작동하며 별도 캡처에 표시되지 않습니다.
 
 ## 1.6.9 — 小互动开播诊断 · Live reaction activation · 라이브 반응 켜기

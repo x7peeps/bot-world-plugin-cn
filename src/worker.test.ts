@@ -819,8 +819,8 @@ test('owner voice worker keeps preparation on the owning room and excludes off-a
  }finally{await worker.deactivate();}
 });
 
-test('a fresh welcome reaches the operator before capture, requires a separate public switch, and never offers voice',async()=>{
- const options={localRoomReactionsEnabled:true,localRoomReactionsUrl:'http://127.0.0.1:21993/danmu'};
+test('a fresh welcome can be kept private and never offers voice',async()=>{
+ const options={localRoomReactionsEnabled:true,localRoomReactionsUrl:'http://127.0.0.1:21993/danmu',publicRoomWelcomeEnabled:false};
  const host=mockHost({settings:{defaultTheme:'startup_office',...options}});
  const {client}=createMockClient();
  const {LocalReactionChannel}=await import('./local-reaction-channel.ts');
@@ -837,6 +837,7 @@ test('a fresh welcome reaches the operator before capture, requires a separate p
   controller=new BotWorldWorkerController({...orca,panels} as typeof orca,client,{nowMs:()=>t});
   Object.assign(controller,{localReactions:transport});
   await controller.init({disableAutoLoop:true});
+  await controller.runPollTick(true);
   Object.assign(controller,{capturePanelId:'owner',captureOutput:{status:()=>({phase:'ready'}),dispose(){}}});
  },deactivate:()=>controller.dispose()},{host});
  const ctx=(id:string)=>({panel:{id,contributionId:'bot-world-stage',surface:'editor'},signal:new AbortController().signal});
@@ -844,6 +845,14 @@ test('a fresh welcome reaches the operator before capture, requires a separate p
  const projected=()=>handlers.get('botWorld.liveOfficeScene')!().scene;
  const tick=()=>new Promise<void>(r=>setImmediate(r));
  try{
+  assert.equal(op({op:'showFixed',action:'office',botId:'fake'}),null);
+  assert.equal(op({op:'showFixed',action:'office'},'other'),null);
+  assert.equal(op({op:'showFixed',action:'office',botId:'bot-sec'}).reaction?.speaker,0);
+  assert.equal(projected().reaction?.speaker,0);
+  assert.equal(projected().reaction?.kind,'office');
+  assert.doesNotMatch(JSON.stringify(projected()),/bot-sec/);
+  op({op:'clearFixed'});
+  assert.equal(projected().reaction,undefined);
   assert.equal(op({op:'arm',confirmLive:true}).status.armed,true);
   await tick(); // First snapshot is baseline.
   t+=3000;++seq;op({op:'lease'});await tick();

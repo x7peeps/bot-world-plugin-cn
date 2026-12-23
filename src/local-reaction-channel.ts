@@ -1,4 +1,4 @@
-import {classifyLocalReaction,LOCAL_REACTION_KINDS,localReactionUrl,REACTION_DURATION_MS,OWNER_PULSE_MS,safeOwnerReactionPulse,safeOperatorReaction,safeRoomAnswer,isRoomQuestionOrRequest,ROOM_ANSWER_REVIEW_MS,PUBLIC_ROOM_ANSWER_MS,safeRoomAnswerReview,safePublishedRoomAnswer,
+import {PUBLIC_FIXED_ACTIONS,type PublicFixedAction,type LocalReaction,classifyLocalReaction,LOCAL_REACTION_KINDS,localReactionUrl,REACTION_DURATION_MS,OWNER_PULSE_MS,safeOwnerReactionPulse,safeOperatorReaction,safeRoomAnswer,isRoomQuestionOrRequest,ROOM_ANSWER_REVIEW_MS,PUBLIC_ROOM_ANSWER_MS,safeRoomAnswerReview,safePublishedRoomAnswer,
  type OperatorReaction,type LocalReactionKind,type RoomAnswerReview,type PublishedRoomAnswer,type OwnerReactionPulse} from '../shared/local-reaction-policy.ts';
 
 const BODY_LIMIT=36_864, EVENT_LIMIT=50, KNOWN_IDS=512, FRESH_MS=6500, FUTURE_MS=1500;
@@ -9,12 +9,12 @@ export const WELCOME_COOLDOWN_MS=15_000;
 type Fetch=(url:string,init:RequestInit)=>Promise<Response>;
 type Effect={kind:LocalReactionKind}|{kind:'answer';answer:string};
 type DecodedItem={id:string;seq:number;at:number;effect:Effect|null};
-const priorities:Record<Effect['kind'],number>={gift:4,answer:3,like:2,wave:1,heart:1,office:1,idea:1,music:1,thanks:1,enter:0};
+const priorities:Record<Effect['kind'],number>={gift:4,answer:3,like:2,wave:1,heart:1,office:1,idea:1,music:1,thanks:1,enter:0,nod:0};
 type DecodedBatch={mode:'waiting'|'live';at:number;items:DecodedItem[]};
 export type LocalReactionStatus=Readonly<{configured:boolean;armed:boolean;mode:'off'|'waiting'|'live'|'preview';hasFreshEffect?:true}>;
 export type LocalReactionArmBlock='capture-not-ready'|'different-capture-owner'|'rehearsal'|'takeover'|'office-required'|'bridge-not-configured';
 export type LocalReactionCommand={op:'status'|'preview'|'lease'|'pause'}|{op:'arm';confirmLive:true}|
-  {op:'publishAnswer';reviewId:number;confirm:true};
+  {op:'publishAnswer';reviewId:number;confirm:true}|{op:'showFixed';action:PublicFixedAction;botId?:string}|{op:'clearFixed'};
 const obj=(raw:unknown):Record<string,unknown>|null=>raw&&typeof raw==='object'&&!Array.isArray(raw)?raw as Record<string,unknown>:null;
 const clockPattern=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/u;
 const eventPattern=/^ax-(dm|gift|like|enter)-\d{5,12}$/u;
@@ -82,6 +82,13 @@ function parse(raw:unknown,now:number):DecodedBatch|null{
 export function readLocalReactionCommand(raw:unknown):LocalReactionCommand|null{
  const x=obj(raw);
  if(!x||!Object.hasOwn(x,'op'))return null;
+ if(x.op==='showFixed'&&typeof x.action==='string'&&PUBLIC_FIXED_ACTIONS.includes(x.action as PublicFixedAction)){
+  if(Object.keys(x).length===2)return {op:'showFixed',action:x.action as PublicFixedAction};
+  if(x.action==='office'&&Object.keys(x).length===3&&typeof x.botId==='string'&&x.botId.length>0&&x.botId.length<=128&&
+    !/[\p{Cc}\p{Cf}\p{Cs}]/u.test(x.botId))return {op:'showFixed',action:x.action,botId:x.botId};
+  return null;
+ }
+ if(x.op==='clearFixed'&&Object.keys(x).length===1)return {op:'clearFixed'};
  if(x.op==='publishAnswer'&&Object.keys(x).length===3&&x.confirm===true&&
    typeof x.reviewId==='number'&&Number.isSafeInteger(x.reviewId)&&x.reviewId>0)
     return {op:'publishAnswer',reviewId:x.reviewId,confirm:true};
@@ -103,6 +110,8 @@ export class LocalReactionChannel{
  private nextWelcome=0;
  private welcomeBaseline=-1;
  private allowPublicWelcome=false;
+ private allowPublicFixed=true;
+ private fixed:{owner:string;cue:LocalReaction;botId?:string}|null=null;
  private welcomePublicAt=-1;
  private recent=new Set<string>();
  private watermark=-1;
@@ -122,7 +131,9 @@ export class LocalReactionChannel{
   const r=obj(raw),address=r?.localRoomReactionsEnabled===true?localReactionUrl(r.localRoomReactionsUrl):null;
   if(this.address!==address)this.stop();
   this.reviewEnabled=Boolean(address)&&r?.publicRoomAnswerReviewEnabled===true;
-  this.allowPublicWelcome=Boolean(address)&&r?.publicRoomWelcomeEnabled===true;
+  this.allowPublicFixed=r?.publicRoomFixedActionsEnabled!==false;
+  if(!this.allowPublicFixed)this.fixed=null;
+  this.allowPublicWelcome=this.allowPublicFixed&&Boolean(address)&&r?.publicRoomWelcomeEnabled!==false;
   if(!this.allowPublicWelcome)this.welcomePublicAt=-1;
   if(!this.reviewEnabled)this.clearReview();
   this.address=address;
@@ -131,6 +142,7 @@ export class LocalReactionChannel{
   if(this.holder&&(now>=this.holdUntil||now<this.lastNow))this.stop();
   if(now<this.lastNow)this.nextWelcome=now+WELCOME_COOLDOWN_MS;
   this.lastNow=now;
+  if(this.fixed&&this.fixed.cue.endsAt<=now)this.fixed=null;
   if(this.cue&&this.cue.endsAt<=now){this.cue=null;this.previewHolder=null;}
   if(this.reviewSlot&&this.reviewSlot.expiresAt<=now)this.reviewSlot=null;
   if(this.publishedSlot&&this.publishedSlot.expiresAt<=now)this.publishedSlot=null;
@@ -152,6 +164,7 @@ export class LocalReactionChannel{
   this.stop();return true;
  }
  stop(){
+  this.fixed=null;
   this.holder=this.previewHolder=null;this.pending?.abort();this.pending=null;
   this.cue=null;this.nextCue=0;this.nextPoll=0;this.holdUntil=0;this.recent.clear();this.clearWindow();
  }
@@ -169,7 +182,7 @@ export class LocalReactionChannel{
   if(this.cue)return this.cue;
   // Explicit and clearly synthetic, regardless of bridge configuration.
   this.previewHolder=owner;
-  const options=['like','gift','answer',...LOCAL_REACTION_KINDS.filter(k=>k!=='like'&&k!=='gift'&&k!=='enter')] as const;
+  const options=['like','gift','answer',...LOCAL_REACTION_KINDS.filter(k=>k!=='like'&&k!=='gift'&&k!=='enter'&&k!=='nod')] as const;
   this.cue=Object.freeze({kind:options[this.previewRound++%options.length],scope:'preview',
     startsAt:now,endsAt:now+REACTION_DURATION_MS});
   return this.cue;
@@ -183,7 +196,23 @@ export class LocalReactionChannel{
   const now=this.now();this.expire(now);
   return this.holder&&this.bridgeReady?safeOwnerReactionPulse(this.pulse,now):null;
  }
- /** Separate default-off capture permission. Enabling it cannot promote a
+ get publicFixedEnabled(){return this.allowPublicFixed;}
+ clearFixed(owner?:string){if(!owner||this.fixed?.owner===owner)this.fixed=null;}
+ showFixed(owner:string,action:PublicFixedAction,botId?:string){
+  const now=this.now();this.expire(now);
+  if(!this.allowPublicFixed||this.fixed||!owner||!PUBLIC_FIXED_ACTIONS.includes(action)||action==='office'&&!botId)return false;
+  this.fixed={owner,cue:Object.freeze({kind:action,scope:'live',startsAt:now,endsAt:now+REACTION_DURATION_MS}),botId};
+  return true;
+ }
+ readFixed(owner:string,ids:readonly string[]):LocalReaction|null{
+  this.expire(this.now());
+  if(!this.allowPublicFixed||this.fixed?.owner!==owner)return null;
+  const {cue,botId}=this.fixed;
+  if(!botId)return cue;
+  const speaker=ids.indexOf(botId);
+  return speaker<0||speaker>=20?null:{...cue,speaker};
+ }
+ /** Separate capture permission, enabled for fixed visuals by default after arming. Enabling it cannot promote a
   * private event already on screen; an operator preview is never eligible. */
  publicWelcome():boolean{
   const now=this.now();this.expire(now);

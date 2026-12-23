@@ -380,7 +380,7 @@ test('new anonymous room entries produce one private welcome every 15s, ignore s
  async function step(make:(ts:number)=>unknown[]=()=>[],advance=REACTION_POLL_MS+2){
   t+=advance;c.lease('host',true);body=room(t,make(t));c.read();await tick();return c.read();
  }
- c.configure(opts);assert.equal(c.arm('host',false),false);
+ c.configure({...opts,publicRoomWelcomeEnabled:false});assert.equal(c.arm('host',false),false);
  assert.equal(await step(ts=>[enter(1,ts)]),null);
  assert.equal(c.arm('host',true),true);
  assert.equal(await step(ts=>[enter(1,ts)]),null); // Seed the live sliding window.
@@ -398,7 +398,7 @@ test('new anonymous room entries produce one private welcome every 15s, ignore s
  assert.equal(await step(ts=>[enter(7,ts)],5000-REACTION_POLL_MS-3),null,'14999ms still in cooldown');
  const approved=await step(ts=>[enter(8,ts)]);
  assert.equal(approved?.kind,'enter');assert.equal(c.publicWelcome(),true);
- c.configure(opts);
+ c.configure({...opts,publicRoomWelcomeEnabled:false});
  assert.equal(c.publicWelcome(),false,'opt-out takes effect before the current visual times out');
  c.configure({...opts,publicRoomWelcomeEnabled:true});
  assert.equal(c.publicWelcome(),false);
@@ -464,4 +464,44 @@ test('welcome copy is fixed, private welcome preview never reaches capture, only
  assert.equal(safeCaptureState({scene,feed:'retrying'},now).scene.reaction,undefined);
  assert.equal(safeCaptureState({scene,rehearsal:true},now,true).scene.reaction,undefined);
  assert.equal(idleOfflineScene(projected.scene).reaction,undefined);
+});
+
+test('operator fixed shortcuts have no audience dependency or arbitrary text and anonymize a chosen coworker',async()=>{
+ const {safeOfficeScene}=await import('../shared/live-office-model.ts');
+ const {safeCaptureState}=await import('../shared/live-output-state.ts');
+ let t=now,reads=0;
+ const c=new LocalReactionChannel(async()=>{reads++;return json(null);},()=>t);
+ c.configure(null);assert.equal(c.publicFixedEnabled,true);
+ assert.equal(readLocalReactionCommand({op:'showFixed',action:'answer'}),null);
+ assert.equal(readLocalReactionCommand({op:'showFixed',action:'gift',text:'fake'}),null);
+ assert.equal(readLocalReactionCommand({op:'showFixed',action:'office',botId:'local',text:'fake'}),null);
+ assert.equal(readLocalReactionCommand({op:'showFixed',action:'wave',botId:'local'}),null);
+ assert.equal(readLocalReactionCommand({op:'showFixed',action:'office',botId:'bad\nid'}),null);
+ assert.deepEqual(readLocalReactionCommand({op:'showFixed',action:'office',botId:'private-ref'}),{op:'showFixed',action:'office',botId:'private-ref'});
+ assert.equal(c.showFixed('host','office'),false);
+ assert.equal(c.showFixed('host','office','private-ref'),true);
+ assert.equal(c.showFixed('host','wave'),false);
+ assert.equal(c.readFixed('other',['private-ref']),null);
+ assert.equal(c.readFixed('host',['another-bot']),null);
+ const action=c.readFixed('host',['first','private-ref']);
+ assert.deepEqual(action,{kind:'office',scope:'live',startsAt:t,endsAt:t+5000,speaker:1});
+ assert.equal(c.voiceOffer('host',t),null);
+ assert.equal(c.status().armed,false);
+ assert.equal(c.read(),null);assert.equal(reads,0);
+ const scene={theme:'startup_office',connected:true,coworkers:[{status:'unknown'},{status:'Idle'}],
+  reaction:{...action,text:'PRIVATE_TEXT',botId:'private-ref'}};
+ const live=safeCaptureState({scene},t);
+ assert.deepEqual(live.scene.reaction,{...action,speaker:0});
+ assert.doesNotMatch(JSON.stringify(live),/PRIVATE_TEXT|private-ref/);
+ assert.equal(safeOfficeScene({...scene,coworkers:[{status:'Idle'}]},t).reaction,undefined);
+ assert.equal(safeCaptureState({scene,rehearsal:true},t,true).scene.reaction,undefined);
+ assert.equal(safeCaptureState({scene,feed:'retrying'},t).scene.reaction,undefined);
+ assert.equal(safeLocalReaction({...action,kind:'gift'},t),null);
+ c.clearFixed('other');assert.equal(c.readFixed('host',['first','private-ref'])?.speaker,1);
+ c.configure({publicRoomFixedActionsEnabled:false});assert.equal(c.readFixed('host',['first','private-ref']),null);
+ assert.equal(c.showFixed('host','nod'),false);
+ c.configure({publicRoomFixedActionsEnabled:true});assert.equal(c.readFixed('host',['private-ref']),null);
+ assert.equal(c.showFixed('host','nod'),true);
+ assert.equal(c.readFixed('host',[])?.kind,'nod');
+ t+=5000;assert.equal(c.readFixed('host',[]),null);
 });

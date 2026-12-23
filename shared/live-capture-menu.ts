@@ -51,7 +51,7 @@ export class LiveCaptureMenu{
     privateChat?:{input:()=>PrivateBotConversationInput;speak:(cue:PrivateBotSpeech|null)=>void;open:(botId:string,chatId:string)=>void},
     voices?:{request:OwnerVoiceClient;secrets:CredentialsUiHost}){
     this.visualTools=client.visual?new CaptureVisualControls(client.visual):null;
-    this.reactions=reactionClient?new LocalReactionControls(reactionClient,reactionChanged??(()=>{}),voices):null;
+    this.reactions=reactionClient?new LocalReactionControls(reactionClient,reactionChanged??(()=>{}),voices,()=>privateChat?.input().botId??null):null;
     this.privateConversation=privateChat?new PrivateBotConversation(privateChat.input,privateChat.speak,privateChat.open):null;
     this.root.id=popoverID;this.root.className='bw-office-capture-menu';this.root.hidden=true;
     this.root.setAttribute('role','group');
@@ -60,7 +60,7 @@ export class LiveCaptureMenu{
     this.manualLink.spellcheck=false;this.manualLink.hidden=true;
     this.actions.forEach((action,i)=>this.buttons[i].addEventListener('click',ev=>void this.action(action,ev)));
     this.root.append(this.state,this.black,...this.buttons,this.privateHint,this.hint,this.feedback,this.manualLink);
-    if(this.reactions)this.root.append(this.reactions.root);
+    if(this.reactions)this.root.append(this.reactions.fixedBar,this.reactions.root);
     this.conversation.className='bw-live-conversation-tool';this.conversation.hidden=true;
     this.conversation.append(this.conversationLabel);
     if(this.conversationTool)this.root.append(this.conversation);
@@ -179,6 +179,7 @@ export class LiveCaptureMenu{
     const c=LIVE_CAPTURE_MENU_COPY[this.locale],phase=this.status?.phase;
     this.conversationLabel.textContent=c.botConversation;
     this.root.setAttribute('aria-label',c.title);this.reactions?.setMenu(this.locale,this.opened);
+    this.reactions?.setFixedReady(phase==='ready'&&this.status?.canManage===true&&!this.rehearsal);
     this.state.textContent=phase==='ready'?c.running:c.stopped;
     this.black.textContent=phase==='ready'&&this.rehearsal?c.test:c.black;
     this.black.hidden=phase==='ready'&&!this.rehearsal;

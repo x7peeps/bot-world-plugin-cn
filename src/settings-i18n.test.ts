@@ -23,9 +23,10 @@ function trilingual(label:string) {
 
 describe('static Orca surfaces carry Chinese, English and Korean together',()=>{
   test('every setting ships with three titles and descriptions',()=>{
-    assert.deepEqual(settings.map(s=>s.key),['localRoomReactionsEnabled','localRoomReactionsUrl','publicRoomWelcomeEnabled','publicRoomAnswerReviewEnabled','ownerRoomVoiceEnabled','ownerRoomVoiceUrl','showTokenUsageBoard','tokenUsageBridgeEnabled','tokenUsageBridgeUrl','localCompanionEnabled','localCompanionUrl','qqMusicBridgeEnabled','qqMusicBridgeUrl','defaultTheme','redactMode','pollIntervalSec','language',
+    assert.deepEqual(settings.map(s=>s.key),['localRoomReactionsEnabled','localRoomReactionsUrl','publicRoomFixedActionsEnabled','publicRoomWelcomeEnabled','publicRoomAnswerReviewEnabled','ownerRoomVoiceEnabled','ownerRoomVoiceUrl','showTokenUsageBoard','tokenUsageBridgeEnabled','tokenUsageBridgeUrl','localCompanionEnabled','localCompanionUrl','qqMusicBridgeEnabled','qqMusicBridgeUrl','defaultTheme','redactMode','pollIntervalSec','language',
       'atmosphereMode','weatherMode','viewMode','allowQuickSend','desktopNotifications','stuckThresholdMin','bossRaidMode']);
-    for(const key of ['publicRoomWelcomeEnabled','publicRoomAnswerReviewEnabled'])assert.equal(settings.find(s=>s.key===key)?.default,false);
+    assert.equal(settings.find(s=>s.key==='publicRoomAnswerReviewEnabled')?.default,false);
+    for(const key of ['publicRoomFixedActionsEnabled','publicRoomWelcomeEnabled'])assert.equal(settings.find(s=>s.key===key)?.default,true);
     for(const setting of settings){
       trilingual(setting.title);
       trilingual(setting.description);

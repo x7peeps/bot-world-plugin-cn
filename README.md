@@ -6,7 +6,7 @@
 
 ![Version 1.6.10](https://img.shields.io/badge/version-1.6.10-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
-**1.6.10**: New viewers can be greeted with a quiet, anonymous wave and a fixed welcome, at most once every 15 seconds. The read-only bridge and a two-step room confirmation are required. Separate-capture welcomes are independently off by default. [1.6.10](docs/releases/1.6.10.md).
+**1.6.10**: New viewers can be greeted with a quiet, anonymous wave and a fixed welcome, at most once every 15 seconds. The read-only bridge and a two-step room confirmation are required. Confirmed room welcomes and other fixed cues appear in capture by default; both can be switched off. The operator can also click a fixed action without a chat bridge. [1.6.10](docs/releases/1.6.10.md).
 
 **1.6.9**: If verified live reactions cannot be enabled, the private menu explains the blocking condition. Capture ownership, two-step confirmation, and the text-only output stay unchanged. [1.6.9](docs/releases/1.6.9.md).
 
