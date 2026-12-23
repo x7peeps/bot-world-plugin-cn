@@ -11,7 +11,7 @@ import {officePropClear,releaseBoardPart,snapVersionBoard,STATIC_OFFICE_PROPS} f
 import {VERSION_BOARD_COPY} from './i18n-version-board.ts';
 import {readVersionBoardDisplay,versionBoardBody,versionBoardPoint,type VersionBoardDisplay} from './version-board.ts';
 import {MOVIE_BOARD_IDS,movieBillboardBody,movieBillboardPositions,movieBoardPart,paintMovieBoardGrip,snapMovieBoard,type MovieBoardId,type MovieBoardPlacements} from './movie-billboards.ts';
-import type {MoviePosterDisplay} from './movie-poster-store.ts';
+import type {PublicMoviePosters} from './movie-poster-store.ts';
 import {MOVIE_PLACEMENT_COPY} from './i18n-movie-billboards.ts';
 import {paintMovieBillboards} from './movie-billboards-paint.ts';
 import {paintVersionBoard} from './version-board-paint.ts';
@@ -340,7 +340,7 @@ export type StageRenderInput = {
   movieBoardPlacements?:MovieBoardPlacements|null;
   versionBoardEditable?:boolean;
   showMovieBillboards?:boolean;
-  approvedMoviePosters?:MoviePosterDisplay|null;
+  approvedMoviePosters?:PublicMoviePosters|null;
   deliveryPreview?:DeliveryPreview|null;
   expandDeliveryReports?:boolean;
   localReaction?:LocalReaction|null;
@@ -2733,7 +2733,7 @@ export class StageRenderer {
       const guide=movieDrag?.snap??movieDrag?.raw;
       const inside=guide&&guide[0]>=28&&guide[0]<=1348&&guide[1]>=78&&guide[1]<=764;
       const drawn=movieDrag&&inside?moviePoints.map((p,i)=>MOVIE_BOARD_IDS[i]===movieDrag.kind?guide:p):moviePoints;
-      paintMovieBillboards(ctx,drawn,locale,atmospherePhase,input.approvedMoviePosters);
+      paintMovieBillboards(ctx,drawn,atmospherePhase,input.approvedMoviePosters);
       if(this.allowMovieDrag())for(const [i,p] of drawn.entries()){
         if(!this.movieVisible(MOVIE_BOARD_IDS[i]))continue;
         paintMovieBoardGrip(ctx,p,movieDrag?.kind===MOVIE_BOARD_IDS[i]?(movieDrag.snap?'valid':'invalid'):undefined);

@@ -58,7 +58,7 @@ declare module 'orca' {
     'botWorld.captureOutputStatus': {input?:undefined;output:CaptureOutputStatus};
     'botWorld.setCaptureResolution': {input:{resolution:CaptureResolution};output:boolean};
     'botWorld.captureOutputLink': {input?:undefined;output:string|null};
-    'botWorld.captureOutputStart': {input:{rehearsal:boolean};output:CaptureStartResult};
+    'botWorld.captureOutputStart': {input:{rehearsal:boolean;createNew?:true};output:CaptureStartResult};
     'botWorld.captureOutputResetLink': {input:{confirm:true};output:CaptureResetResult};
     'botWorld.captureOutputAdopt': {input:{confirm:true};output:CaptureStartResult};
     'botWorld.captureOutputImportLink': {input:{confirm:true;url:string};output:CaptureResetResult};

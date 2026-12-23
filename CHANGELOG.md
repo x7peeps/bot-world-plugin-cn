@@ -2,6 +2,14 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.13 — 纯图电影灯箱 · Image-only lightboxes · 이미지 전용 영화 안내판
+
+- 放大两块灯箱的图片区（面积约 +29%），不裁切或拉伸已导入的图。普通办公室、直播与独立采集不再叠加海报标题；空位为无字图框。
+- Existing approved imports, slot locations, restore defaults, visibility, and read-only capture links stay unchanged. The optional private label may be blank and never enters the public scene.
+- 저장된 사진, 위치, 복원 기본값과 읽기 전용 캡처 링크는 그대로 유지됩니다. 선택 사항인 비공개 라벨을 화면에 표시하지 않습니다.
+
+- 修复私有采集链接设置未挂载。没有纪录时直接展示「保留旧采集链接」与两步确认的新建选项；已有地址、已存运行意图与 1440p 等档位不变。
+
 ## 1.7.12 — 稳定采集链接 · Stable capture link · 고정 캡처 링크
 
 - 明确开启后可保持原采集链接；正常重启只恢复本机匿名采集，不自动开播或恢复语音。停止遮黑，直到主人再次启动。

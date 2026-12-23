@@ -2275,7 +2275,8 @@ export class BotWorldWorkerController {
         if(!canControlCapture(ctx?.panel))throw makeHostError('invalid_params','Private control panel only');
         const s=this.captureOutput?.status()??closedCapture();
         const canImport=s.phase==='stopped'&&!this.captureStarting&&await this.captureKeys.canImport();
-        return {...s,preferredResolution:this.preferredCaptureResolution,
+        const linkVerified=s.phase==='ready'?await this.captureOutput?.verifyPersistedLink?.():undefined;
+        return {...s,...(typeof linkVerified==='boolean'?{linkVerified}:{}),preferredResolution:this.preferredCaptureResolution,
           ...(this.captureRecoveryError?{error:this.captureRecoveryError}:{}),
           ...(canImport?{canImport:true}:{}),
           ...(s.phase==='ready'?{rehearsal:this.captureRehearsal,canManage:ctx.panel.id===this.capturePanelId,...(this.capturePanelId===null?{canAdopt:true}:{})}:{})};
@@ -2298,8 +2299,10 @@ export class BotWorldWorkerController {
         return this.captureOutput.currentOwnerLink();
       }),
       this.orca.panels.handle('botWorld.captureOutputStart',async(input,ctx)=>{
-        if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted||
-          !input||typeof input.rehearsal!=='boolean'||Object.keys(input).length!==1)
+        if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted||this.disposed||
+          !input||typeof input.rehearsal!=='boolean'||
+          Object.keys(input).some(k=>k!=='rehearsal'&&k!=='createNew')||
+          (Object.hasOwn(input,'createNew')&&input.createNew!==true))
           throw makeHostError('invalid_params','Private capture control only');
         const current=this.captureOutput?.status();
         if(this.captureStarting)return current??closedCapture();
@@ -2307,13 +2310,19 @@ export class BotWorldWorkerController {
           (input.rehearsal!==this.captureRehearsal||ctx.panel.id!==this.capturePanelId))
           return {...current,canManage:ctx.panel.id===this.capturePanelId}; // Never reveal the capability to another panel.
         if(current?.phase==='closing')return {...current,error:'closing'};
-        if(!this.captureOutput||current?.phase==='stopped'){
-          this.assignCaptureOwner(ctx.panel.id,input.rehearsal);
-        }
-        const output=this.captureServer();
         const generation=++this.captureGeneration;this.captureStarting=true;this.captureRecoveryError=undefined;
         try{
-          const result=await output.start({owner:ctx.panel.id,rehearsal:input.rehearsal});
+          if(!this.captureOutput||current?.phase==='stopped'){
+            // Old mounted UI/IPC clients only send {rehearsal}. That is
+            // sufficient to reuse a saved key, never to create the first key
+            // and silently consume the one-time migration choice.
+            if(input.createNew!==true&&await this.captureKeys.canImport())
+              return {...closedCapture(),canImport:true,error:'choose-link' as const,preferredResolution:this.preferredCaptureResolution};
+            if(generation!==this.captureGeneration||ctx.signal?.aborted||this.disposed)return closedCapture();
+            this.assignCaptureOwner(ctx.panel.id,input.rehearsal);
+          }
+          const output=this.captureServer();
+          const result=await output.start({owner:ctx.panel.id,rehearsal:input.rehearsal,...(input.createNew===true?{createNew:true as const}:{})});
           if(generation!==this.captureGeneration)return output.status();
           if(ctx.signal?.aborted){await output.stop();this.clearCaptureOwner();return output.status();}
           if(result.phase!=='ready')this.clearCaptureOwner();
@@ -2354,7 +2363,10 @@ export class BotWorldWorkerController {
           return {...(current??closedCapture()),canManage:false};
         if(this.captureStarting)return {...(current??closedCapture()),error:'closing' as const};
         this.captureGeneration++;this.clearCaptureOwner();this.captureRecoveryError=undefined;this.captureStarting=true;
-        try{const result=await this.captureServer().resetLink();this.captureRecoveryError=result.error;return {...result,preferredResolution:this.preferredCaptureResolution};}
+        try{
+          if(await this.captureKeys.canImport())return {...closedCapture(),canImport:true,error:'choose-link' as const,preferredResolution:this.preferredCaptureResolution};
+          const result=await this.captureServer().resetLink();this.captureRecoveryError=result.error;return {...result,preferredResolution:this.preferredCaptureResolution};
+        }
         finally{this.captureStarting=false;}
       }),
       this.orca.panels.handle('botWorld.captureOutputAdopt',async(input,ctx)=>{

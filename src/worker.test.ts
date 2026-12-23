@@ -247,7 +247,7 @@ describe('BotWorld worker lifecycle & panel requests', () => {
       await controller.init({disableAutoLoop:true});
     },deactivate:()=>controller?.dispose()},{host});
     try{
-      const board={runningVersion:'1.7.12',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink']};
+      const board={runningVersion:'1.7.13',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly']};
       assert.deepEqual((await w.request('botWorld.getState')).versionBoard,board);
       assert.deepEqual((await w.request('botWorld.liveOfficeScene')).scene.versionBoard,board);
       assert.equal((await w.request('botWorld.getState')).showMovieBillboards,true);
@@ -963,14 +963,19 @@ test('movie poster import persists approved local poster pixels through private 
   assert.equal(await op()(cmd,publicCtx),false);
   assert.equal(await op()({...cmd,poster:{...cmd.poster,approved:false}},privateCtx),false);
   assert.equal(await op()(cmd,privateCtx),true);
-  const scene=handlers.get('botWorld.liveOfficeScene')!().scene;
-  assert.equal(scene.approvedMoviePosters.owner.title,'Local Artwork');
-  assert.ok(!JSON.stringify(scene).includes('/private/photo.jpg'));
-  assert.equal(await op()({op:'rename',slot:'owner',title:'New Poster'},privateCtx),true);
+  const frame={approved:true,pixels:cmd.poster.pixels};
+  const getPublic=()=>handlers.get('botWorld.liveOfficeScene')!().scene;
+  assert.deepEqual(getPublic().approvedMoviePosters.owner,frame);
+  assert.ok(!JSON.stringify(getPublic()).includes('/private/photo.jpg'));
+  assert.equal((await worker.request('botWorld.getState')).approvedMoviePosters.owner.title,'Local Artwork');
+  assert.equal(await op()({op:'rename',slot:'owner',title:''},privateCtx),true);
+  assert.equal((await worker.request('botWorld.getState')).approvedMoviePosters.owner.title,'');
+  assert.deepEqual(getPublic().approvedMoviePosters.owner,frame);
   assert.equal(await op()({op:'restore',slot:'owner'},privateCtx),true);
-  assert.equal(handlers.get('botWorld.liveOfficeScene')!().scene.approvedMoviePosters.owner.title,'Local Artwork');
+  assert.equal((await worker.request('botWorld.getState')).approvedMoviePosters.owner.title,'Local Artwork');
   await worker.deactivate();worker=await launch();
-  assert.equal(handlers.get('botWorld.liveOfficeScene')!().scene.approvedMoviePosters.owner.title,'Local Artwork');
+  assert.deepEqual(getPublic().approvedMoviePosters.owner,frame,'previously approved raster survives the worker restart without reimport');
+  assert.equal((await worker.request('botWorld.getState')).approvedMoviePosters.owner.title,'Local Artwork');
   assert.equal(await op()({op:'visibility',slot:'owner',enabled:false},privateCtx),true);
   assert.equal(handlers.get('botWorld.liveOfficeScene')!().scene.approvedMoviePosters.owner,false);
  }finally{await worker.deactivate();}
@@ -1127,5 +1132,41 @@ test('persisted capture startup is anonymous until explicit adoption; one-time i
   const late=await migration;
   assert.equal(lateServers,0,'a deactivated worker cannot start a newly imported source');
   assert.equal(late.phase,'stopped');assert.equal(late.imported,true);assert.equal(plan,null);assert.ok(!Object.hasOwn(late,'url'));
+ }finally{await worker.deactivate();}
+});
+
+test('the first capture requires explicit creation or migration even from a still-mounted older private pane',async()=>{
+ const host=mockHost(),{client}=createMockClient();
+ const handlers=new Map<string,Function>();let controller!:BotWorldWorkerController;
+ let fresh=true,phase:'stopped'|'ready'='stopped',starts:unknown[]=[];
+ const link='http://127.0.0.1:18767/capture/#key='+'31'.repeat(24);
+ const store={canImport:async()=>fresh,readResume:async()=>null,hasPendingRunMarker:async()=>false,rememberStopped:async()=>true};
+ const output={status:()=>({phase,width:1920,height:1080,seenAt:null,startedAt:null}),
+  start:async(v:{owner:string;rehearsal:boolean;createNew?:true})=>{
+    starts.push(v);if(fresh&&!v.createNew)throw Error('would accidentally consume migration');
+    fresh=false;phase='ready';return {phase,url:link};
+  },stop:async()=>{phase='stopped';return {phase};},resetLink:async()=>{throw Error('must not reset a first link');},dispose(){}};
+ const worker=await mountWorker({default:async orca=>{
+  const panels={...orca.panels,handle:(name:string,fn:Function)=>{handlers.set(name,fn);return orca.panels.handle(name as never,fn as never);}};
+  controller=new BotWorldWorkerController({...orca,panels} as typeof orca,client);
+  await controller.init({disableAutoLoop:true});Object.assign(controller,{captureKeys:store,captureOutput:output});
+ },deactivate:()=>controller.dispose()},{host});
+ const ctx={panel:{id:'owner',contributionId:'bot-world-stage',surface:'editor'},signal:new AbortController().signal};
+ const req=(name:string,input:unknown)=>handlers.get('botWorld.'+name)!(input,ctx);
+ const internal=controller as unknown as {capturePanelId:string|null;voiceCaptureEpoch:string|null;restoreSavedCapture:()=>Promise<void>};
+ try{
+  await internal.restoreSavedCapture();assert.equal(starts.length,0);assert.equal(phase,'stopped');
+  assert.equal((await req('captureOutputStatus',undefined)).canImport,true);
+  assert.equal((await req('captureOutputStart',{rehearsal:false})).error,'choose-link');
+  assert.equal((await req('captureOutputStart',{rehearsal:true})).error,'choose-link');
+  assert.equal((await req('captureOutputResetLink',{confirm:true})).error,'choose-link');
+  assert.equal(starts.length,0);assert.equal(internal.capturePanelId,null);assert.equal(internal.voiceCaptureEpoch,null);
+  assert.equal((await req('captureOutputStatus',undefined)).canImport,true);
+  await assert.rejects(()=>req('captureOutputStart',{rehearsal:false,createNew:false}));
+  assert.equal((await req('captureOutputStart',{rehearsal:false,createNew:true})).url,link);
+  assert.deepEqual(starts,[{owner:'owner',rehearsal:false,createNew:true}]);
+  assert.equal((await req('captureOutputStop',undefined)).phase,'stopped');
+  assert.equal((await req('captureOutputStart',{rehearsal:false})).url,link);
+  assert.deepEqual(starts.at(-1),{owner:'owner',rehearsal:false});
  }finally{await worker.deactivate();}
 });

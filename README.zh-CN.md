@@ -4,7 +4,9 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.7.12](https://img.shields.io/badge/version-1.7.12-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.13](https://img.shields.io/badge/version-1.7.13-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.13**：两块电影灯箱只显示获准的本机图片，不再叠加标题；图面面积扩大约 29%，保留原导入、位置和默认图，内部标签可留空。首次采集会直接显示保留旧地址与确认新建的选择；已存地址不变。[1.7.13](docs/releases/1.7.13.md)。
 
 **1.7.12**：正常重启或手动停止后再启动，可继续使用同一个本机采集链接；断网恢复时原页自动连回，不刷新、不补播。只有明确重置才换链接。[1.7.12](docs/releases/1.7.12.md)。
 

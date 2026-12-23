@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.12",
-  "description": "像素办公室展示 Orca 同事、工位和活动。1.7.12 保持本机采集链接稳定并支持断线恢复。 / A pixel office for Orca. 1.7.12 keeps local capture links stable and restores read-only connections. / Orca 동료의 픽셀 사무실입니다. 1.7.12에서는 로컬 캡처 링크를 유지하고 읽기 전용 연결을 복구합니다.",
+  "version": "1.7.13",
+  "description": "像素办公室展示 Orca 同事、工位和活动。1.7.13 恢复采集链接设置，电影灯箱只显示获准的图片。 / A pixel office for Orca. 1.7.13 restores capture link settings and enlarges the image-only movie lightboxes. / Orca 동료의 픽셀 사무실입니다. 1.7.13에서는 캡처 링크 설정을 복원하고 이미지 전용 영화 안내판을 넓혔습니다.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",

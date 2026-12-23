@@ -43,6 +43,8 @@ Open the private Capture menu and choose the preferred output size (720p = 1280�
 The renderer allocates the selected pixel dimensions exactly, without multiplying by device pixel ratio. The same scene is centered, preserving its aspect ratio, and only scales down to fit a smaller viewport. A larger viewport will show margins, not an upscaled image. Existing capture drawing cadence (50 ms minimum frame interval, approximately 20 fps) remains unchanged; 1440p uses about 78% more canvas pixels than 1080p, so use 1080p/900p if the computer is busy. 4K is not offered. Real live-stream frame rate and encoder quality remain host-dependent.
 
 ### 持久采集链接 / Stable local source
-- 首次明确启动时，插件 secrets:own 使用系统加密存储生成并读回 24 字节随机能力。普通存储仅留不含密钥的运行意图随机标记；两份记录必须吻合才自动恢复。没有记录默认关闭。端口冲突或加密存储失败不会接管端口、扫描端口或退回明文。停止优先立即遮黑；若两个存储同时无法保存停止，菜单明确报告未能持久保存，修复存储并重试停止后再退出。
-- 若从历史随机链接版本升级且需要保留旧源：不要事先创建新链接，也不要点击旧版本 Stop。进入可信本机操作窗「直播采集 → 采集链接设置 → 保留旧采集链接（一次性）」，只粘贴自己的原始本机链接并确认恢复。输入遮蔽、仅本机处理、不显示/打印能力；仅接受精确 127.0.0.1:18767/capture/ 地址、合法分辨率查询及唯一随机能力片段，且仅在没有既有记录时允许一次。成功后同一旧源恢复，不需更改直播软件的来源地址。旧脚本若收到停止并已清除 sessionStorage 能力，请在伴侣用其**既有同一原始地址刷新一次**，而非更换地址；只有确实没有原链接可用才需最后一次复制新链接。
+- 首次明确选择新建（无旧链接才确认新建）时，插件 secrets:own 使用系统加密存储生成并读回 24 字节随机能力。普通存储仅留不含密钥的运行意图随机标记；两份记录必须吻合才自动恢复。没有记录默认关闭。端口冲突或加密存储失败不会接管端口、扫描端口或退回明文。停止优先立即遮黑；若两个存储同时无法保存停止，菜单明确报告未能持久保存，修复存储并重试停止后再退出。
+- 若从历史随机链接版本升级且需要保留旧源：不要事先创建新链接，也不要点击旧版本 Stop。进入可信本机操作窗「直播采集 → 保留旧采集链接（一次性）」；首次选项直接可见，无需展开设置。旧面板发来的普通启动请求不会创建随机链接，只有明确确认新建才消耗首次导入机会。只粘贴自己的原始本机链接并确认恢复。输入遮蔽、仅本机处理、不显示/打印能力；仅接受精确 127.0.0.1:18767/capture/ 地址、合法分辨率查询及唯一随机能力片段，且仅在没有既有记录时允许一次。成功后同一旧源恢复，不需更改直播软件的来源地址。旧脚本若收到停止并已清除 sessionStorage 能力，请在伴侣用其**既有同一原始地址刷新一次**，而非更换地址；只有确实没有原链接可用才需最后一次复制新链接。
 - 正常停止不会生成新能力；再次手动启动，或运行状态下插件更新、工作器重启，都沿用地址。自动恢复仅为匿名办公室画面，操作窗可手动选择“管理已恢复的采集”取得本次私有控制。只有“重置采集链接”确认后更换能力，旧地址收到 401/403 终止；不要把此选项当作正常停止。不要公开或转发链接。浏览器或伴侣冻结、宿主停机、端口冲突时不能保证零黑屏或恢复时长。
+
+操作窗仅显示持久链接读回核验结果，不显示密钥。已有安全密钥记录的来源不会再显示首次迁移入口；例行更新、重新启动、停止再启动、复制或改变首选分辨率都沿用原密钥。不要为了恢复入口删除密钥记录。只有明确重置链接才更换。

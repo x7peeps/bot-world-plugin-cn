@@ -36,7 +36,7 @@ export function importedCaptureKey(raw:unknown):string|null{
  return /^#key=[a-f0-9]{48}$/.test(hash)?hash.slice(5):null;
 }
 export interface CaptureKeySource{
- loadOrCreate():Promise<string|null>;
+ loadOrCreate(confirmedFirstCreation?:boolean):Promise<string|null>;
  readResume():Promise<CaptureResumePlan|null>;
  rememberRunning(key:string,rehearsal:boolean):Promise<boolean>;
  rememberStopped():Promise<boolean>;
@@ -73,11 +73,11 @@ export class CaptureKeyStore implements CaptureKeySource{
  }
  canImport(){return this.serial(()=>this.fresh());}
  hasPendingRunMarker(){return this.serial(async()=>{try{return !!readMarker(await this.host.storage.get(CAPTURE_INTENT_MARKER))?.nonce;}catch{return false;}});}
- loadOrCreate(){return this.serial(async()=>{
+ loadOrCreate(confirmedFirstCreation=false){return this.serial(async()=>{
   try{
    const raw=await this.read();
    if(raw!==null)return readSecret(raw)?.key??null;
-   if(await this.host.storage.get(CAPTURE_INTENT_MARKER)!==null)return null;
+   if(!confirmedFirstCreation||await this.host.storage.get(CAPTURE_INTENT_MARKER)!==null)return null;
    const key=randomBytes(24).toString('hex');
    return await this.write(stopped(key))&&await this.mark(null)?key:null;
   }catch{return null;}
@@ -101,6 +101,9 @@ export class CaptureKeyStore implements CaptureKeySource{
   }catch{return false;}
  });}
  rememberStopped(){return this.serial(async()=>{
+  // A stale Stop from an old pane on a never-configured installation must
+  // not write a marker and inadvertently disable the original-link import.
+  if(await this.fresh())return true;
   const marker=await this.mark(null);
   let secret=false;
   try{
@@ -110,6 +113,7 @@ export class CaptureKeyStore implements CaptureKeySource{
   return marker||secret; // either verified stop is enough to defeat auto-resume
  });}
  rotate(){return this.serial(async()=>{
+  if(await this.fresh())return null;
   const key=randomBytes(24).toString('hex');
   await this.mark(null);
   return await this.write(stopped(key))?key:null;

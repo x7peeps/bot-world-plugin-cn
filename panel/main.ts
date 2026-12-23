@@ -439,8 +439,8 @@ const captureMenu=new LiveCaptureMenu({
     const result=await orca.plugin.request('botWorld.captureOutputResetLink',{confirm:true});
     if(result.phase!=='ready')captureOwnerPublisher.setActive(false);return result;
   },
-  start:async rehearsal=>{
-    const result=await orca.plugin.request('botWorld.captureOutputStart',{rehearsal});
+  start:async (rehearsal,createNew)=>{
+    const result=await orca.plugin.request('botWorld.captureOutputStart',{rehearsal,...(createNew===true?{createNew:true as const}:{})});
     captureOwnerPublisher.setActive(result.phase==='ready'&&(!!result.url||result.canManage===true));sampleLiveOwner(true);
     return result;
   },

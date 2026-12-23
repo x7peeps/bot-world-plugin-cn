@@ -10,7 +10,7 @@ export function moviePosterEditor(locale:UiLocale,initial:MoviePosterDisplay|nul
   const section=el('section',{className:'bw-creator-section'},el('div',{className:'bw-modal-title'},copy.editorTitle),el('p',null,copy.editorNote));
   for(const slot of MOVIE_POSTER_SLOTS){
     const previous=initial?.[slot];
-    const title=el('input',{type:'text',className:'bw-input',ariaLabel:copy.title+' · '+copy[slot].title,maxLength:MOVIE_POSTER_TITLE_MAX,value:previous?previous.title:copy[slot].title});
+    const title=el('input',{type:'text',className:'bw-input',ariaLabel:copy.title+' · '+copy[slot].title,maxLength:MOVIE_POSTER_TITLE_MAX,value:previous?previous.title:''});
     const file=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',ariaLabel:copy.select+' · '+copy[slot].title});
     const approved=el('input',{type:'checkbox',ariaLabel:copy.approve});
     const setDefault=el('input',{type:'checkbox',ariaLabel:copy.makeDefault});

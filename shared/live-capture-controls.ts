@@ -14,7 +14,7 @@ export type CaptureControlsApi={
   importLink?:(url:string)=>Promise<CaptureResetResult>;
   resetLink?:()=>Promise<CaptureResetResult>;
   status:()=>Promise<CaptureOutputStatus>;
-  start:(rehearsal:boolean)=>Promise<CaptureStartResult>;
+  start:(rehearsal:boolean,createNew?:true)=>Promise<CaptureStartResult>;
   stop:()=>Promise<CaptureOutputStatus>;
 };
 const q=<K extends keyof HTMLElementTagNameMap>(tag:K,t?:string)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=t;return n;};
@@ -74,8 +74,8 @@ export class LiveCaptureControls{
   private paint(){
     const c=CAPTURE_CONTROL_COPY[this.locale],header=q('h3',c.title),note=q('p',c.note);
     const phase=this.result?.phase??'stopped';
-    const badge=q('p',this.trouble?this.trouble==='occupied'?c.occupied:this.trouble==='closing'?c.closing:this.trouble==='key-unavailable'?c.keyUnavailable:c.error:
-      phase==='ready'?c.ready:phase==='closing'?c.closing:c.off);
+    const badge=q('p',this.trouble?this.trouble==='occupied'?c.occupied:this.trouble==='closing'?c.closing:this.trouble==='key-unavailable'?c.keyUnavailable:this.trouble==='choose-link'?c.chooseLink:c.error:
+      phase==='ready'?c.ready:phase==='closing'?c.closing:this.result?.canImport?c.chooseLink:c.off);
     badge.className='bw-capture-source-phase';badge.setAttribute('role','status');this.root.replaceChildren(header,note,badge);
     this.picker.paint(this.locale,this.resolution,this.running||this.resolutionSaving||phase==='closing'||this.result?.canManage===false||!this.client.setResolution);
     this.root.append(this.picker.root);

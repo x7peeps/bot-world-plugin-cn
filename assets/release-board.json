@@ -1,5 +1,5 @@
 {
-  "packagedFor": "1.7.12",
+  "packagedFor": "1.7.13",
   "changes": [
     "advisorGestures",
     "versionBoard",
@@ -12,6 +12,7 @@
     "movieLightboxControls",
     "ownerVoiceDefault",
     "captureResolution",
-    "stableCaptureLink"
+    "stableCaptureLink",
+    "movieImageOnly"
   ]
 }

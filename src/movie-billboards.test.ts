@@ -46,7 +46,8 @@ test('public office projection may only hide the static movie props, never carry
 test('only an explicitly approved bounded metadata-free local poster is carried across the anonymous scene and capture',()=>{
   const image={approved:true,title:'Poster One',pixels:packed('f81f'),sourcePath:'/tmp/private.jpg',rawImage:'PRIVATE_RAW'};
   const clean=safeOfficeScene({theme:'startup_office',approvedMoviePosters:{owner:image,cinema:{...image,approved:false}}});
-  assert.deepEqual((clean as any).approvedMoviePosters,{owner:{approved:true,title:'Poster One',pixels:image.pixels}});
+  assert.deepEqual(clean.approvedMoviePosters,{owner:{approved:true,pixels:image.pixels}});
+  assert.ok(!JSON.stringify(clean).includes('Poster One'));
   assert.ok(!JSON.stringify(clean).includes('private.jpg'));
   assert.ok(!JSON.stringify(clean).includes('PRIVATE_RAW'));
   const captured=safeCaptureState({feed:'connected',scene:clean},3000);
@@ -162,4 +163,41 @@ test('shared board relocation never makes both unedited movie roles vanish',asyn
    const version=exactVersionBoard([x,728],token);
    if(version)assert.equal(movieBillboardPositions(token,version).length,2,JSON.stringify({token,version}));
  }
+});
+
+test('poster import and rename accept an empty internal label while still requiring approval and safe pixels',async()=>{
+ const store=await import('../shared/movie-poster-store.ts');
+ const pixels=packed('fe00');
+ const cmd=store.readMoviePosterCommand({op:'import',slot:'owner',poster:{approved:true,title:'',pixels},makeDefault:false});
+ assert.ok(cmd);
+ const imported=store.applyMoviePosterCommand(store.readMoviePosterStore(null),cmd!);
+ assert.equal(imported.owner.current?.title,'');
+ assert.equal(store.readApprovedMoviePoster({approved:false,title:'',pixels}),null);
+ assert.equal(store.readApprovedMoviePoster({approved:true,title:'../../private.png',pixels}),null);
+ assert.equal(store.readMoviePosterCommand({op:'rename',slot:'owner',title:''})?.op,'rename');
+ const capture=safeCaptureState({scene:{theme:'startup_office',approvedMoviePosters:store.moviePosterDisplay(imported)}},3000);
+ assert.deepEqual(capture.scene.approvedMoviePosters,{owner:{approved:true,pixels}});
+});
+
+test('the shared day/night painter shows approved pixels only; either empty lightbox uses art without any title',async()=>{
+ const {paintMovieBillboards}=await import('../shared/movie-billboards-paint.ts');
+ const words:string[]=[], draw:unknown[][]=[];
+ const legacy={owner:{approved:true as const,title:'Old internal label',pixels:packed('0001')}};
+ const fakeContext=new Proxy({}, {get:(_obj,key)=>key==='fillText'||key==='strokeText'?(value:string)=>{words.push(value);}:
+   key==='drawImage'?(...args:unknown[])=>{draw.push(args);} : ()=>{}});
+ const existing=Object.getOwnPropertyDescriptor(globalThis,'document');
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({getContext:()=>({fillRect(){}})})}});
+ try{
+   for(const phase of ['day','sunset','night'] as const){
+     paintMovieBillboards(fakeContext as CanvasRenderingContext2D,[[77,732],[156,732]],phase,legacy);
+   }
+   assert.equal(draw.length,3);
+   for(const args of draw){
+     const [x,y,w,h]=args.slice(1) as number[];
+     assert.equal(w,50);assert.equal(x+w/2,0);
+     assert.ok(Math.abs(w/h-44/50)<1e-9&&w*h>44*50*1.28,'the image is proportionally enlarged by about 29%');
+     assert.ok(y>=-74&&y+h<=-12,'poster fills the former title/caption space without expanding its board');
+   }
+   assert.deepEqual(words,[]);
+ }finally{if(existing)Object.defineProperty(globalThis,'document',existing);else Reflect.deleteProperty(globalThis,'document');}
 });

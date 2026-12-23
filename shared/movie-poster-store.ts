@@ -7,7 +7,9 @@ export const MOVIE_POSTER_PACKED_LENGTH=Math.ceil(PIXEL_BYTES/3)*4;
 export const MOVIE_POSTER_TITLE_MAX=24;
 export const MOVIE_POSTER_SLOTS=['owner','cinema'] as const;
 export type MoviePosterSlot=typeof MOVIE_POSTER_SLOTS[number];
-export type ApprovedMoviePoster=Readonly<{approved:true;title:string;pixels:string}>;
+export type MoviePosterFrame=Readonly<{approved:true;pixels:string}>;
+export type ApprovedMoviePoster=MoviePosterFrame&Readonly<{title:string}>;
+export type PublicMoviePosters=Readonly<Partial<Record<MoviePosterSlot,MoviePosterFrame|false>>>;
 export type MoviePosterDisplay=Readonly<Partial<Record<MoviePosterSlot,ApprovedMoviePoster|false>>>;
 type Slot=Readonly<{enabled:boolean;current:ApprovedMoviePoster|null;default:ApprovedMoviePoster|null}>;
 export type MoviePosterStore=Readonly<{version:1;owner:Slot;cinema:Slot}>;
@@ -15,18 +17,25 @@ const record=(v:unknown)=>v!==null&&typeof v==='object'&&!Array.isArray(v)?v as 
 const isSlot=(v:unknown):v is MoviePosterSlot=>v==='owner'||v==='cinema';
 const blank=():Slot=>({enabled:true,current:null,default:null});
 export function posterTitle(v:unknown):v is string{
-  return typeof v==='string'&&v===v.trim()&&!/[\\/]/u.test(v)&&isSafeLiveDisplayText(v,MOVIE_POSTER_TITLE_MAX);
+  return typeof v==='string'&&v===v.trim()&&!/[\\/]/u.test(v)&&(v===''||isSafeLiveDisplayText(v,MOVIE_POSTER_TITLE_MAX));
+}
+function readMoviePosterFrame(v:ReturnType<typeof record>):MoviePosterFrame|null{
+  return v?.approved===true&&typeof v.pixels==='string'&&v.pixels.length===MOVIE_POSTER_PACKED_LENGTH&&/^[A-Za-z0-9+/]+=$/u.test(v.pixels)?
+    {approved:true,pixels:v.pixels}:null;
 }
 export function readApprovedMoviePoster(input:unknown):ApprovedMoviePoster|null{
-  const v=record(input);
-  return v?.approved===true&&posterTitle(v.title)&&typeof v.pixels==='string'&&v.pixels.length===MOVIE_POSTER_PACKED_LENGTH&&/^[A-Za-z0-9+/]+=$/u.test(v.pixels)?
-    {approved:true,title:v.title,pixels:v.pixels}:null;
+  const v=record(input),frame=readMoviePosterFrame(v);
+  return frame&&posterTitle(v?.title)?{...frame,title:v.title}:null;
 }
-export function readMoviePosterDisplay(input:unknown):MoviePosterDisplay|null{
-  const v=record(input),out:Partial<Record<MoviePosterSlot,ApprovedMoviePoster|false>>={};
+/** An approved map image contains artwork only, even when the old local store still has a title. */
+export function readPublicMoviePosters(input:unknown):PublicMoviePosters|null{
+  const v=record(input),out:Partial<Record<MoviePosterSlot,MoviePosterFrame|false>>={};
   for(const s of MOVIE_POSTER_SLOTS){
     if(v?.[s]===false){out[s]=false;continue;}
-    const p=readApprovedMoviePoster(v?.[s]);if(p)out[s]=p;
+    const row=record(v?.[s]);
+    if(row&&Object.hasOwn(row,'title')&&!posterTitle(row.title))continue;
+    const frame=readMoviePosterFrame(row);
+    if(frame)out[s]=frame;
   }
   return Object.keys(out).length?out:null;
 }

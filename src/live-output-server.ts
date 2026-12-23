@@ -13,10 +13,10 @@ export const CAPTURE_USAGE_ID='bot-world-live-output';
 const LOOPBACK='127.0.0.1';
 const policy="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; frame-ancestors 'none'; form-action 'none'; media-src 'none'; worker-src 'none'";
 const encode=new TextEncoder();
-type VisualOwner=Readonly<{owner:string;rehearsal:boolean}>;
+type VisualOwner=Readonly<{owner:string;rehearsal:boolean;createNew?:true}>;
 type Stats={stateHits:number;notModified:number;refused:number;staticHits:number;errors:number};
 type Activity={readonly at:number;readonly kind:'open'|'closing'|'denied'|'projection-failed'};
-export type CaptureOutputStatus={phase:'stopped'|'ready'|'closing';width:1920;height:1080;seenAt:number|null;startedAt:number|null;canManage?:boolean;canAdopt?:boolean;canImport?:boolean;rehearsal?:boolean;preferredResolution?:CaptureResolution;error?:'occupied'|'unavailable'|'closing'|'key-unavailable'|'stop-unconfirmed'};
+export type CaptureOutputStatus={phase:'stopped'|'ready'|'closing';width:1920;height:1080;seenAt:number|null;startedAt:number|null;canManage?:boolean;canAdopt?:boolean;canImport?:boolean;linkVerified?:boolean;rehearsal?:boolean;preferredResolution?:CaptureResolution;error?:'occupied'|'unavailable'|'closing'|'key-unavailable'|'stop-unconfirmed'|'choose-link'};
 export type CaptureStartResult=CaptureOutputStatus&{url?:string};
 export type CaptureResetResult=CaptureOutputStatus&{reset?:true;imported?:true};
 
@@ -45,6 +45,7 @@ export class LiveOutputServer{
   private stopRequested=false;
   private currentPort=0;
   private activeKey='';
+  private activeRehearsal=false;
   private retiredKey='';
   private startedAt:number|null=null;
   private seenAt:number|null=null;
@@ -90,6 +91,16 @@ export class LiveOutputServer{
   }
   /** The worker, not an HTTP request, must authenticate the private owning panel before calling. */
   currentOwnerLink():string|null{return this.activeKey?this.withUrl().url??null:null;}
+  /** Non-secret readback evidence for the private operator window. A proof
+   * never exposes the current capability, nonce or storage contents. */
+  async verifyPersistedLink():Promise<boolean>{
+    const key=this.activeKey,rehearsal=this.activeRehearsal;
+    if(!key||this.disposed)return false;
+    try{
+      const plan=await this.options.keyStore?.readResume();
+      return !!plan&&plan.key===key&&plan.rehearsal===rehearsal&&this.activeKey===key&&!this.disposed;
+    }catch{return false;}
+  }
   adopt(visual:VisualOwner):CaptureStartResult{
     if(!this.activeKey||!visual.owner||this.disposed)return {...this.status(),error:'unavailable'};
     this.revisions.begin(randomBytes(12).toString('hex'),visual.owner,!!this.options.rehearsalFixtures&&visual.rehearsal);
@@ -105,7 +116,7 @@ export class LiveOutputServer{
       // A second read of the two durable intent records avoids resuming stale
       // plans after a stop, migration or reset was requested.
       const verified=plan?await keyStore?.readResume():null;
-      const key=plan?verified?.key===plan.key&&verified.rehearsal===plan.rehearsal?plan.key:null:await keyStore?.loadOrCreate();
+      const key=plan?verified?.key===plan.key&&verified.rehearsal===plan.rehearsal?plan.key:null:await keyStore?.loadOrCreate(visual?.createNew===true);
       if(typeof key!=='string'||!/^[a-f0-9]{48}$/.test(key))return {...this.status(),error:'key-unavailable'};
       this.assets??=await prepareCaptureAssets(this.root);
       if(this.disposed||this.stopRequested)return {...this.status(),error:'unavailable'};
@@ -148,7 +159,7 @@ export class LiveOutputServer{
         if(!previous){bound.close();bound.closeAllConnections();}return {...this.status(),error:'key-unavailable'};
       }
       if(this.disposed||this.stopRequested){if(!previous){bound.close();bound.closeAllConnections();}return {...this.status(),error:'unavailable'};}
-      this.server=bound;this.activeKey=key;this.retiredKey='';this.currentPort=address.port;
+      this.server=bound;this.activeKey=key;this.activeRehearsal=visual?.rehearsal===true;this.retiredKey='';this.currentPort=address.port;
       this.stats=emptyStats();this.activities=[];
       this.startedAt=this.now();this.seenAt=null;this.currentProjection=null;this.currentProjectionBody=null;this.etag='';
       this.revisions.begin(randomBytes(12).toString('hex'),visual?.owner??'',!!this.options.rehearsalFixtures&&visual?.rehearsal===true);
@@ -171,6 +182,7 @@ export class LiveOutputServer{
     this.revisions.close();
     if(this.activeKey){this.retiredKey=preserveKey?this.activeKey:'';this.activeKey='';this.add('closing');}
     if(!preserveKey)this.retiredKey='';
+    this.activeRehearsal=false;
     this.startedAt=null;this.seenAt=null;this.currentProjection=null;this.currentProjectionBody=null;this.etag='';
   }
   /** Explicit private owner revocation, never a public HTTP route. The old

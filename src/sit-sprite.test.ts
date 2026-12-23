@@ -1,7 +1,6 @@
 import {broadcastReportDuration,readBroadcastReport} from '../shared/broadcast-report.ts';
 import {BROADCAST_REPORT_COPY} from '../shared/i18n-broadcast-report.ts';
 import {DELIVERY_PREVIEW_COPY} from '../shared/i18n-delivery-preview.ts';
-import {MOVIE_BILLBOARDS_COPY} from '../shared/i18n-movie-billboards.ts';
 import {VERSION_BOARD_COPY} from '../shared/i18n-version-board.ts';
 import {versionBoardSummary} from '../shared/version-board-paint.ts';
 import { computeBotRpgProfile } from '../shared/bot-rpg.ts';
@@ -1044,23 +1043,25 @@ test('the ordinary and projected offices draw the same version board, including 
 },true));
 
 
-test('original cinema labels are drawn by the office and anonymous painter; hide leaves the existing boards and alternate themes alone',()=>withStage(stage=>{
+test('both empty movie frames are text-free in ordinary and anonymous offices; hiding never removes the version board',()=>withStage(stage=>{
   const original=makeSnapshot(15,true);
   const versionBoard={runningVersion:'1.7.5',changes:['movieBillboards'] as const};
+  const captions=()=>stage.texts.filter(t=>t.x===0&&(t.y===-70||t.y===-11));
+  const frames=()=>stage.rectFills.filter(color=>color==='#322b40').length;
+  const clear=()=>{stage.texts.length=0;stage.rectFills.length=0;};
   for(const locale of ['zh-CN','en','ko'] as const){
-    const words=MOVIE_BILLBOARDS_COPY[locale],labels=[words.owner.title,words.owner.caption,words.cinema.title,words.cinema.caption];
     for(const atmosphereMode of ['day','night'] as const){
-      stage.texts.length=0;stage.render(original,{locale,atmosphereMode,versionBoard});
-      assert.ok(labels.every(label=>stage.texts.some(t=>t.text===label)));
+      clear();stage.render(original,{locale,atmosphereMode,versionBoard});
+      assert.equal(frames(),2);assert.deepEqual(captions(),[]);
       const scene=projectOfficeForLive(original,{theme:'startup_office',atmosphere:atmosphereMode,weather:'clear',appearances:{},versionBoard});
       const {snapshot,appearances}=liveSceneSnapshot(scene,locale);
-      stage.texts.length=0;stage.render(snapshot,{locale,atmosphereMode,versionBoard,redactMode:true,botAppearances:appearances});
-      assert.ok(labels.every(label=>stage.texts.some(t=>t.text===label)));
-      stage.texts.length=0;stage.render(snapshot,{locale,atmosphereMode,versionBoard,showMovieBillboards:false});
-      assert.ok(labels.every(label=>!stage.texts.some(t=>t.text===label)));
+      clear();stage.render(snapshot,{locale,atmosphereMode,versionBoard,redactMode:true,botAppearances:appearances});
+      assert.equal(frames(),2);assert.deepEqual(captions(),[]);
+      clear();stage.render(snapshot,{locale,atmosphereMode,versionBoard,showMovieBillboards:false});
+      assert.equal(frames(),0);
       assert.ok(stage.texts.some(t=>t.text===VERSION_BOARD_COPY[locale].title.replace('{version}','1.7.5')));
-      stage.texts.length=0;stage.render(original,{themeId:'cozy_cafe',locale,atmosphereMode,versionBoard});
-      assert.ok(labels.every(label=>!stage.texts.some(t=>t.text===label)));
+      clear();stage.render(original,{themeId:'cozy_cafe',locale,atmosphereMode,versionBoard});
+      assert.equal(frames(),0);
     }
   }
 },true));
@@ -1128,30 +1129,33 @@ test('a version board grip drags and resets only in the normal editor, never whi
 
 test('the cumulative board shows numbered language groups without catalog text',()=>withStage(stage=>{
  const snapshot=makeSnapshot(1);
- const changes=['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink'] as const;
- const versionBoard={runningVersion:'1.7.12',publishedVersion:'1.7.8',changes};
+ const changes=['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly'] as const;
+ const versionBoard={runningVersion:'1.7.13',publishedVersion:'1.7.8',changes};
  for(const locale of ['zh-CN','en','ko'] as const){
    stage.texts.length=0;
    stage.render(snapshot,{locale,versionBoard});
    for(const line of versionBoardSummary(versionBoard,locale))assert.ok(stage.texts.some(t=>t.text===line),line);
    for(const number of ['1.','2.','3.','4.'])assert.ok(stage.texts.some(t=>t.text===number),number);
-   assert.ok(stage.texts.some(t=>t.text===VERSION_BOARD_COPY[locale].title.replace('{version}','1.7.12')));
+   assert.ok(stage.texts.some(t=>t.text===VERSION_BOARD_COPY[locale].title.replace('{version}','1.7.13')));
    assert.ok(!stage.texts.some(t=>/Running 1\.7|运行版 1\.7|실행 버전 1\.7|1\.7\.8|目录|Catalog|카탈로그/.test(t.text)));
  }
 }));
 
-test('an approved real poster uses a cached metadata-free raster in ordinary and projected scenes; hidden slot leaves other board intact',()=>withStage(stage=>{
+const posterFrame=(d:DrawCall)=>!d.src&&d.x===-25&&Math.abs(d.y-(-43-1250/44))<1e-8&&d.w===50&&Math.abs(d.h-2500/44)<1e-8;
+
+test('approved raster enlarges without stretch or legacy titles in the operator or anonymous renderer',()=>withStage(stage=>{
  const snapshot=makeSnapshot(2,true);
  const poster={approved:true as const,title:'Approved Poster',pixels:btoa(String.fromCharCode(...Array.from({length:88*100},()=>[7,224]).flat()))};
  stage.render(snapshot,{approvedMoviePosters:{owner:poster,cinema:false},locale:'en'});
- assert.ok(stage.texts.some(t=>t.text==='Approved Poster'));
- assert.ok(!stage.texts.some(t=>t.text===MOVIE_BILLBOARDS_COPY.en.cinema.title));
- assert.ok(stage.draws.some(t=>!t.src&&t.w>=40&&t.h>=40),'the approved raster rather than ASCII/path');
+ assert.equal(stage.draws.filter(posterFrame).length,1,'one image at the enlarged design size and original aspect ratio');
+ assert.ok(!stage.texts.some(t=>t.text==='Approved Poster'));
  const scene=projectOfficeForLive(snapshot,{theme:'startup_office',atmosphere:'day',weather:'clear',appearances:{},approvedMoviePosters:{owner:poster}});
  const live=liveSceneSnapshot(scene,'zh-CN');
- stage.texts.length=0;
+ assert.deepEqual(scene.approvedMoviePosters,{owner:{approved:true,pixels:poster.pixels}});
+ stage.texts.length=0;stage.draws.length=0;
  stage.render(live.snapshot,{redactMode:true,locale:'zh-CN',botAppearances:live.appearances,approvedMoviePosters:scene.approvedMoviePosters});
- assert.ok(stage.texts.some(t=>t.text==='Approved Poster'));
+ assert.equal(stage.draws.filter(posterFrame).length,1);
+ assert.ok(!stage.texts.some(t=>t.text==='Approved Poster'));
 },true));
 
 test('left and right movie boards drag and reset independently in the ordinary editor only',()=>{
@@ -1192,8 +1196,7 @@ test('two approved rasters retain their slot, follow the drag preview and saved 
  const pixels=(lo:number,hi:number)=>btoa(String.fromCharCode(...Array.from({length:88*100},()=>[lo,hi]).flat()));
  const posters={owner:{approved:true as const,title:'Local Owner Poster',pixels:pixels(32,129)},
   cinema:{approved:true as const,title:'Local Cinema Poster',pixels:pixels(47,166)}};
- const during=(stage:StageHarness)=>stage.draws.filter(d=>!d.src&&d.x===-22&&d.y===-64&&d.w===44&&d.h===50)
-   .map(d=>d.bounds[0]+22);
+ const during=(stage:StageHarness)=>stage.draws.filter(posterFrame).map(d=>d.bounds[0]+25);
  withStage(stage=>{
   stage.render(snapshot,{approvedMoviePosters:posters});
   assert.deepEqual(during(stage).slice(-2),[77,156]);

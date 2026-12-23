@@ -4,7 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.7.12](https://img.shields.io/badge/version-1.7.12-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.13](https://img.shields.io/badge/version-1.7.13-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.13**: 영화 안내판은 승인된 로컬 사진만 표시합니다. 이미지 영역을 약 29% 넓혔으며 저장된 이미지, 위치와 복원 기본값은 그대로 유지합니다. 내부 라벨은 화면에 표시되지 않습니다. 처음에는 기존 링크를 유지하거나 새 링크를 만들지 직접 확인하며, 저장된 주소는 바뀌지 않습니다. [1.7.13](docs/releases/1.7.13.md).
 
 **1.7.12**: 일반적인 재시작이나 수동 중지 후에도 같은 비공개 로컬 캡처 링크를 사용할 수 있습니다. 일시적으로 끊겨도 같은 페이지에서 다시 연결하며 직접 초기화할 때만 링크가 바뀝니다. [1.7.12](docs/releases/1.7.12.md).
 
