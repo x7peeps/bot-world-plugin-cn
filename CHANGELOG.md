@@ -2,15 +2,18 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.6.10 — 匿名进房欢迎 · Anonymous room welcomes · 익명 입장 인사
+
+- 匿名进房事件合并为主人挥手和固定欢迎语，15 秒内最多一次；不报昵称或人数，不发弹幕、不出声，独立采集默认不显示。 / Anonymous arrivals trigger a fixed welcome and wave at most once every 15 seconds, with no names, counts, posts or voice; separate-capture welcomes are off by default. / 익명 입장을 합쳐 15초에 한 번만 고정 환영 문구와 손인사를 표시합니다. 이름, 인원수, 채팅 전송과 음성은 없으며 별도 캡처에서는 기본으로 숨깁니다.
+- 私有菜单的「欢迎进房（测试）」无需桥即可静音演示，合成演示不会进入独立采集。 / The private “Welcome (test)” button works without the bridge and never enters the separate capture. / 비공개 ‘입장 환영 (테스트)’ 버튼은 브리지 없이 작동하며 별도 캡처에 표시되지 않습니다.
+
 ## 1.6.9 — 小互动开播诊断 · Live reaction activation · 라이브 반응 켜기
 
 - 私有菜单区分采集未就绪、其他窗口控制、演练、接管、办公室条件和桥设置，并在条件恢复后要求重新两步确认。不会更改采集归属、自动开播或发声。 / The private menu explains why reactions cannot be enabled and asks for fresh confirmation when the blocker clears. It never transfers capture control, starts a stream or plays sound. / 비공개 메뉴에서 반응을 켤 수 없는 이유를 표시하고 문제가 해소되면 다시 확인을 요청합니다. 캡처 제어 권한을 이전하거나 방송을 시작하거나 소리를 내지 않습니다.
 
 - 直播操作窗原 Bot 对话入口补回当前 Bot 的已同步请求/回复，真正新回复可短暂显示气泡；完整会话由主人点开 Orca，私聊不进独立采集。 / The private Live Mode conversation tool shows synced requests and replies for the selected bot, with a short bubble for new replies. Full history opens in Orca and never enters separate capture. / 비공개 라이브 대화 도구에 선택한 봇의 동기화된 요청과 답변을 표시합니다. 새 답변은 짧은 말풍선으로 나오며 전체 대화는 Orca에서 열고 별도 캡처에는 표시하지 않습니다.
 
-- 主人头像会挥手、比心、点头或感谢；合规新弹幕在字幕冷却中只给一个合并的无字动作。主人可以在私有菜单手动测试六种动作，不读取直播数据、不进独立采集、不播放语音。 / The owner avatar waves, nods, makes hearts and thanks viewers. Eligible new events merge into one wordless cue during text cooldown. Six manual previews stay local and silent, without reading the live bridge or entering separate capture. / 소유자 아바타가 손을 흔들거나 끄덕이며 하트와 감사를 표현합니다. 자막 대기 중에는 허용된 새 이벤트를 말 없는 동작 하나로 합칩니다. 여섯 가지 수동 미리 보기는 채팅을 읽지 않으며 로컬 화면에만 조용히 표시됩니다.
-
-- 新进房的匿名事件合并为主人挥手和固定欢迎语，15 秒内最多一次；不报昵称和人数、不自动发弹幕或语音，独立采集默认不显示。 / Anonymous arrivals trigger a fixed welcome and wave at most once every 15 seconds, never speaking or posting; separate-capture welcomes are off by default. / 익명 입장을 합쳐 15초에 한 번만 고정 환영 문구와 손인사를 표시합니다. 채팅 전송과 음성은 없으며 별도 캡처에서는 기본으로 숨깁니다.
+- 主人头像会挥手、比心、点头或感谢；合规新弹幕在字幕冷却中只给一个合并的无字动作。主人可以在私有菜单手动测试五种动作，不读取直播数据、不进独立采集、不播放语音。 / The owner avatar waves, nods, makes hearts and thanks viewers. Eligible new events merge into one wordless cue during text cooldown. Five manual previews stay local and silent, without reading the live bridge or entering separate capture. / 소유자 아바타가 손을 흔들거나 끄덕이며 하트와 감사를 표현합니다. 자막 대기 중에는 허용된 새 이벤트를 말 없는 동작 하나로 합칩니다. 다섯 가지 수동 미리 보기는 채팅을 읽지 않으며 로컬 화면에만 조용히 표시됩니다.
 
 - 本机语音客户端默认关闭；需显式配置独立合成服务、插件自身加密凭据和逐条确认。没有自动公播、弹幕发送或 QQ 混音；真实服务仍待验收。 / The optional owner voice client defaults to off and requires a dedicated synthesis service, a plugin-owned encrypted credential and per-line confirmation. No automatic public speech, chat posts or QQ mixing; real service acceptance is pending. / 선택형 로컬 음성은 기본 꺼짐이며 전용 합성 서비스, 자체 암호화 자격 증명과 문장별 확인이 필요합니다. 자동 공개 발화, 채팅 전송 또는 QQ 믹싱은 없습니다. 실제 서비스는 별도 검증이 필요합니다.
 

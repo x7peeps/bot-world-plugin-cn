@@ -4,9 +4,11 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.6.9](https://img.shields.io/badge/version-1.6.9-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.6.10](https://img.shields.io/badge/version-1.6.10-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
-**1.6.9**：小互动未能开启时，操作窗显示拦截原因；采集控制权、两步确认和文字输出不变。[1.6.9](docs/releases/1.6.9.md)。 确认开播后，主人可对新进房观众挥手并显示固定欢迎语，最快每 15 秒合并一次。不叫名、不报人数、不出声；独立采集展示欢迎需另开启，默认关闭。
+**1.6.10**：确认开播后，主人可对新进房观众挥手并显示固定欢迎语，最多每 15 秒一次。不叫名、不报人数、不出声；独立采集展示需另开启，默认关闭。[1.6.10](docs/releases/1.6.10.md)。
+
+**1.6.9**：小互动未能开启时，操作窗显示拦截原因；采集控制权、两步确认和文字输出不变。[1.6.9](docs/releases/1.6.9.md)。
 
 **1.6.5**：独立采集遇遮挡继续更新；新增默认关闭的办公室小互动，只读本机桥，确认开播才启用，不发弹幕。 [1.6.5](docs/releases/1.6.5.md).
 

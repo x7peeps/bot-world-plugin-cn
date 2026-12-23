@@ -1,6 +1,6 @@
 # Independent live-room reaction plan
 
-This is the original 1.6.5 design. [1.6.8 changes](releases/1.6.8.md) add likes, private prepared answers and an explicitly enabled, individually approved public caption. The original boundaries below still apply to unapproved messages. [1.6.9](releases/1.6.9.md) adds anonymous welcome waves and a separate default-off setting for showing them in capture.
+This is the original 1.6.5 design. [1.6.8 changes](releases/1.6.8.md) add likes, private prepared answers and an explicitly enabled, individually approved public caption. The original boundaries below still apply to unapproved messages. [1.6.10](releases/1.6.10.md) adds anonymous welcome waves and a separate default-off setting for showing them in capture.
 
 **Goal:** let an operator opt into small anonymous office reactions without HUD, a model, platform writes, recording, or system controls.
 
