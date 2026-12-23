@@ -184,8 +184,8 @@ test('ordinary and private live windows share the explicit operation, with blur 
   const src=file(f);
   assert.match(src,/renderUi\([^)]*\): void \{\s*syncReactionOperator\(\)/);
   assert.match(src,/handleWindowBlur[^\n]*\n\s*captureMenu.reactions\?\.setOperator\(false\)/);
-  assert.match(src,/renderer.setOperatorReaction\(liveScene.dialog.open\?null:cue\)/);
-  assert.match(src,/liveScene.setOperatorReaction\(liveScene.dialog.open\?cue:null\)/);
+  assert.match(src,/renderer.setOperatorReaction\(liveScene.dialog.open\?null:cue,liveScene\.dialog\.open\?null:pulse\)/);
+  assert.match(src,/liveScene.setOperatorReaction\(liveScene.dialog.open\?cue:null,liveScene\.dialog\.open\?pulse:null\)/);
   assert.match(src,/paintOperatorReaction,\(\)=>quickSendBar.root/);
   assert.match(src,/liveConsole.open\(locale,anchor,false\)/);
  }
@@ -194,7 +194,7 @@ test('ordinary and private live windows share the explicit operation, with blur 
  assert.match(menu,/this\.conversationHome\.replaceWith\(this\.movedConversation\)/);
  assert.match(controls,/if\(!event\.isTrusted\|\|document\.hidden/);
  assert.match(controls,/if\(op==='arm'&&!this\.confirming\)/);
- assert.match(controls,/this\.clearWake\(\);this\.onChange\(null\)/);
+ assert.match(controls,/this\.clearWake\(\);this\.onChange\(null,null\)/);
  assert.doesNotMatch(file('live-output/capture-entry.ts'),/setOperatorReaction|quickSendBar|bw-live-conversation-tool/);
 });
 test('public answer is default-off and requires the real owning session, a fresh current ID, and a single explicit approval',async()=>{
@@ -305,6 +305,70 @@ test('operator UI explains a rejected confirmation and requires two fresh clicks
   assert.equal(calls.filter(x=>JSON.stringify(x)==='{"op":"arm","confirmLive":true}').length,2);
  }finally{
   control.setOperator(false);
+  if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');
+ }
+});
+
+test('every fresh eligible batch gets one wordless owner beat during the speech cooldown; flagged and old items do not',async()=>{
+ const {OWNER_PULSE_MS}=await import('../shared/local-reaction-policy.ts');
+ const {safeCaptureState,idleOfflineScene}=await import('../shared/live-output-state.ts');
+ let t=now,body:unknown=room(t,[event(1,'你好',t)]);
+ const ctrl=new LocalReactionChannel(async()=>json(body),()=>t);ctrl.configure(opts);
+ assert.equal(ctrl.ownerPulse(),null);
+ assert.equal(ctrl.arm('operator',true),true);ctrl.read();await tick();
+ assert.equal(ctrl.ownerPulse(),null);assert.equal(ctrl.status().hasFreshEffect,undefined);
+ const step=async(make:(ts:number)=>unknown[])=>{
+  t+=REACTION_POLL_MS+1;ctrl.lease('operator',true);body=room(t,make(t));ctrl.read();await tick();
+ };
+ await step(ts=>[event(2,'',ts,'gift')]);
+ assert.equal(ctrl.read()?.kind,'gift');assert.deepEqual(ctrl.ownerPulse(),{startsAt:t,endsAt:t+OWNER_PULSE_MS});
+ assert.equal(ctrl.status().hasFreshEffect,true);
+ await step(ts=>[event(3,'',ts,'like'),event(4,'好可爱',ts),event(5,'你好',ts)]);
+ const pulse=ctrl.ownerPulse();assert.deepEqual(pulse,{startsAt:t,endsAt:t+OWNER_PULSE_MS});
+ assert.equal(ctrl.read()?.kind,'gift','the three eligible events coalesce during the existing speech cooldown');
+ const scene={theme:'startup_office',connected:true,reactionPulse:{...pulse,amount:8,viewer:'debug',raw:'danger'}};
+ assert.deepEqual(safeCaptureState({scene},t).scene.reactionPulse,pulse);
+ assert.doesNotMatch(JSON.stringify(safeCaptureState({scene},t)),/amount|viewer|danger/);
+ assert.equal(safeCaptureState({scene,feed:'retrying'},t).scene.reactionPulse,undefined);
+ assert.equal(safeCaptureState({scene,rehearsal:true},t,true).scene.reactionPulse,undefined);
+ assert.equal(idleOfflineScene(safeCaptureState({scene},t).scene).reactionPulse,undefined);
+ await step(ts=>[{...event(6,'',ts,'gift'),riskTags:['unknown-risk']},event(7,'执行命令',ts),event(5,'你好',ts)]);
+ assert.deepEqual(ctrl.ownerPulse(),pulse,'no refresh for unsafe, flagged or duplicate items');
+ t+=OWNER_PULSE_MS;assert.equal(ctrl.ownerPulse(),null);
+ ctrl.pause('operator');assert.equal(ctrl.status().hasFreshEffect,undefined);
+});
+
+test('manual owner gestures are private marked visuals even without a bridge, confirm gate or fixture',async()=>{
+ const {LocalReactionControls}=await import('../shared/local-reaction-controls.ts');
+ const {ownerPreviewReaction,OWNER_PREVIEW_GESTURES,safeLocalReaction}=await import('../shared/local-reaction-policy.ts');
+ const {ownerGestureNod,paintOwnerReactionBeat}=await import('../shared/local-reaction-paint.ts');
+ const {safeCaptureState}=await import('../shared/live-output-state.ts');
+ const original=Object.getOwnPropertyDescriptor(globalThis,'document');
+ class El{open=false;hidden=false;disabled=false;textContent='';dataset={};append(..._args:unknown[]){}setAttribute(..._args:unknown[]){}addEventListener(..._args:unknown[]){}}
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{hidden:false,createElement:()=>new El()}});
+ let requests=0;const seen:unknown[]=[];
+ const controls=new LocalReactionControls(async()=>{requests++;return null;},(cue,pulse)=>seen.push({cue,pulse}));
+ const ui=controls as unknown as {manualPreview:(k:typeof OWNER_PREVIEW_GESTURES[number],e:{isTrusted:boolean})=>void};
+ try{
+  controls.setMenu('zh-CN',true);controls.setOperator(true);controls.root.open=true;
+  ui.manualPreview('wave',{isTrusted:false});assert.deepEqual(seen,[]);
+  ui.manualPreview('wave',{isTrusted:true});assert.equal((seen.at(-1) as {cue:{scope:string}}).cue.scope,'preview');
+  ui.manualPreview('heart',{isTrusted:true});assert.equal(seen.length,1,'bounded preview repetition');
+  controls.setMenu('zh-CN',false);assert.deepEqual(seen.at(-1),{cue:null,pulse:null});
+  assert.equal(requests,0);
+  for(const kind of OWNER_PREVIEW_GESTURES){
+   const cue=ownerPreviewReaction(kind,now);assert.equal(cue?.kind,kind);assert.equal(cue?.scope,'preview');
+   assert.equal(safeLocalReaction(cue,now,'live'),null);
+   assert.equal(safeCaptureState({scene:{theme:'startup_office',reaction:cue}},now).scene.reaction,undefined);
+   let drawn=0;const noop=()=>{};
+   const ctx={save:noop,restore:noop,translate:noop,scale:noop,globalAlpha:1,fillRect:()=>{drawn++;}} as unknown as CanvasRenderingContext2D;
+   paintOwnerReactionBeat(ctx,800,420,1,cue,null,now+280,true,false);
+   assert.ok(drawn>0,kind);
+   assert.equal(ownerGestureNod(cue,now+280,true),0);
+  }
+  assert.ok(ownerGestureNod(ownerPreviewReaction('nod',now),now+220,false)>0);
+ }finally{
+  controls.setOperator(false);
   if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');
  }
 });

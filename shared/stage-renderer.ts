@@ -1,7 +1,7 @@
 import {QqRecordStatusHint} from './qq-record-status-hint.ts';
 import {OfficeFrameClock,OFFICE_TAB_FALLBACK_MS,CAPTURE_FALLBACK_MS,shouldKeepOfficeRendering} from './office-frame-clock.ts';
-import {paintLocalReaction} from './local-reaction-paint.ts';
-import {safeLocalReaction,safeOperatorReaction,safePublishedRoomAnswer,type LocalReaction,type OperatorReaction,type PublishedRoomAnswer} from './local-reaction-policy.ts';
+import {ownerGestureNod,paintLocalReaction,paintOwnerReactionBeat} from './local-reaction-paint.ts';
+import {safeLocalReaction,safeOperatorReaction,safeOwnerReactionPulse,safePublishedRoomAnswer,type LocalReaction,type OperatorReaction,type OwnerReactionPulse,type PublishedRoomAnswer} from './local-reaction-policy.ts';
 import {tokenBoardDisplay,snapTokenBoard,type TokenBoardDisplay} from './token-board.ts';
 import {paintTokenBoard,tokenBoardPart} from './token-board-paint.ts';
 import {TOKEN_BOARD_COPY} from './i18n-token-board.ts';
@@ -318,6 +318,7 @@ export type StageRenderInput = {
   projectedOwnerDesk?:OwnerDeskAction;
   tokenBoard?:TokenBoardDisplay|null;
   localReaction?:LocalReaction|null;
+  localReactionPulse?:OwnerReactionPulse|null;
   motion: MotionDirector;
   replay?: ReplayController | null;
   locale?: UiLocale;
@@ -369,6 +370,7 @@ export class StageRenderer {
   private readonly qqStatusHelp:QqRecordStatusHint|null;
   private readonly operatorDisplay:boolean;
   private operatorReaction:OperatorReaction|null=null;
+  private operatorReactionPulse:OwnerReactionPulse|null=null;
   private privateBotSpeech:OperatorStageSpeech|null=null;
   private privateSpeechTimer:ReturnType<typeof setTimeout>|null=null;
   private publicOwnerAnswer:PublishedRoomAnswer|null=null;
@@ -947,7 +949,7 @@ export class StageRenderer {
   private shouldAnimate(input: StageRenderInput): boolean {
     if (!this.active || !this.pageVisible||this.recovery.blocked) return false;
     const now=Date.now();
-    if((this.officeReaction(input,now)||this.approvedOwnerSpeech(input,now))&&!this.reduceStudioMotion?.matches)return true;
+    if((this.officeReaction(input,now)||this.approvedOwnerSpeech(input,now)||this.officeReactionPulse(input,now))&&!this.reduceStudioMotion?.matches)return true;
     if(input.ownerAvatar?.ownerSofaResting&&!this.reduceStudioMotion?.matches&&this.allowsStudioDeskProps(input))return true;
     if(this.qqMusic.state==='playing'&&'until' in this.qqMusic&&this.qqMusic.until>Date.now()&&
       (!input.redactMode||input.publishRecordPlayer||this.captureOutput)&&!input.replay?.isReplay&&!this.reduceStudioMotion?.matches&&
@@ -1586,11 +1588,13 @@ export class StageRenderer {
     if(this.active&&this.pageVisible&&!this.destroyed){this.renderNow();this.ensureAnimationLoopIfNeeded();}
   }
 
-  setOperatorReaction(raw:unknown){
+  setOperatorReaction(raw:unknown,rawPulse:unknown=null){
     if(!this.operatorDisplay||this.destroyed)return;
-    const next=safeOperatorReaction(raw,Date.now()),old=this.operatorReaction;
-    if(next?.kind===old?.kind&&next?.scope===old?.scope&&next?.startsAt===old?.startsAt&&next?.endsAt===old?.endsAt)return;
-    this.operatorReaction=next;
+    const now=Date.now(),next=safeOperatorReaction(raw,now),old=this.operatorReaction;
+    const pulse=safeOwnerReactionPulse(rawPulse,now);
+    if(next?.kind===old?.kind&&next?.scope===old?.scope&&next?.startsAt===old?.startsAt&&next?.endsAt===old?.endsAt&&
+      pulse?.startsAt===this.operatorReactionPulse?.startsAt)return;
+    this.operatorReaction=next;this.operatorReactionPulse=pulse;
     if(this.lastInput&&this.active&&this.pageVisible){
       this.renderNow();this.ensureAnimationLoopIfNeeded();
     }
@@ -1625,6 +1629,13 @@ export class StageRenderer {
       return safeOperatorReaction(this.operatorReaction,now);
     }
     return input.publishRecordPlayer?safeLocalReaction(input.localReaction,now):null;
+  }
+  private officeReactionPulse(input:StageRenderInput,now:number):OwnerReactionPulse|null{
+    if(!this.allowsStudioDeskProps(input))return null;
+    if(this.operatorDisplay&&this.windowVisible&&(!input.redactMode||this.liveOnlyControls)&&this.operatorReactionPulse){
+      return safeOwnerReactionPulse(this.operatorReactionPulse,now);
+    }
+    return input.publishRecordPlayer?safeOwnerReactionPulse(input.localReactionPulse,now):null;
   }
 
   setQqMusic(raw:unknown){
@@ -1739,9 +1750,10 @@ export class StageRenderer {
     const ownerSofa=petalScene&&input.ownerAvatar?.ownerLongSofa===true;
     const host=ownerSofa?undefined:social?.owner;
     const speechNow=Date.now();
-    const reaction=this.officeReaction(input,speechNow),reviewedSpeech=this.approvedOwnerSpeech(input,speechNow);
+    const reaction=this.officeReaction(input,speechNow),reviewedSpeech=this.approvedOwnerSpeech(input,speechNow),
+      ownerPulse=this.officeReactionPulse(input,speechNow),ownerGesture=reaction??reviewedSpeech;
     const seatedOwner=petalScene&&!host&&!input.ownerAvatar?.roaming?
-      (life?.action??input.projectedOwnerDesk??(reaction||reviewedSpeech?'sit':undefined)):undefined;
+      (life?.action??input.projectedOwnerDesk??(ownerGesture||ownerPulse?'sit':undefined)):undefined;
     const ownerVisit = petalScene ? input.ownerAvatar?.recreation : undefined;
     const sharingFacility=(a:OfficeBreakVisual)=>a.phase==='action' && (
       (ownerVisit && a!==ownerVisit && ownerVisit.kind===a.kind) ||
@@ -2610,7 +2622,7 @@ export class StageRenderer {
         }else this.paintOwnerAvatar(
           ctx,
           fx,
-          fy + actor.yBobPx,
+          fy + actor.yBobPx + ownerGestureNod(ownerGesture,speechNow,reducedPetal)*vt.scale,
           vt.scale,
           actor.facing,
           s.ownerTag,
@@ -2619,6 +2631,8 @@ export class StageRenderer {
           petalNight ? .81+.20*petalLocalWarmth(actor.footX,actor.footY) : 1,
           false, holiday,
         );
+        paintOwnerReactionBeat(ctx,fx,fy+actor.yBobPx,vt.scale,ownerGesture,ownerPulse,speechNow,reducedPetal,
+          Boolean(actor.ownerSofaResting||fitness));
         ctx.restore();
         continue;
       }

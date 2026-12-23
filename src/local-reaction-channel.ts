@@ -1,5 +1,5 @@
-import {classifyLocalReaction,LOCAL_REACTION_KINDS,localReactionUrl,REACTION_DURATION_MS,safeOperatorReaction,safeRoomAnswer,isRoomQuestionOrRequest,ROOM_ANSWER_REVIEW_MS,PUBLIC_ROOM_ANSWER_MS,safeRoomAnswerReview,safePublishedRoomAnswer,
- type OperatorReaction,type LocalReactionKind,type RoomAnswerReview,type PublishedRoomAnswer} from '../shared/local-reaction-policy.ts';
+import {classifyLocalReaction,LOCAL_REACTION_KINDS,localReactionUrl,REACTION_DURATION_MS,OWNER_PULSE_MS,safeOwnerReactionPulse,safeOperatorReaction,safeRoomAnswer,isRoomQuestionOrRequest,ROOM_ANSWER_REVIEW_MS,PUBLIC_ROOM_ANSWER_MS,safeRoomAnswerReview,safePublishedRoomAnswer,
+ type OperatorReaction,type LocalReactionKind,type RoomAnswerReview,type PublishedRoomAnswer,type OwnerReactionPulse} from '../shared/local-reaction-policy.ts';
 
 const BODY_LIMIT=36_864, EVENT_LIMIT=50, KNOWN_IDS=512, FRESH_MS=6500, FUTURE_MS=1500;
 export const REACTION_POLL_MS=2000;
@@ -10,7 +10,7 @@ type Effect={kind:LocalReactionKind}|{kind:'answer';answer:string};
 type DecodedItem={id:string;seq:number;at:number;effect:Effect|null};
 const priorities:Record<Effect['kind'],number>={gift:4,answer:3,like:2,wave:1,heart:1,office:1,idea:1,music:1,thanks:1};
 type DecodedBatch={mode:'waiting'|'live';at:number;items:DecodedItem[]};
-export type LocalReactionStatus=Readonly<{configured:boolean;armed:boolean;mode:'off'|'waiting'|'live'|'preview'}>;
+export type LocalReactionStatus=Readonly<{configured:boolean;armed:boolean;mode:'off'|'waiting'|'live'|'preview';hasFreshEffect?:true}>;
 export type LocalReactionArmBlock='capture-not-ready'|'different-capture-owner'|'rehearsal'|'takeover'|'office-required'|'bridge-not-configured';
 export type LocalReactionCommand={op:'status'|'preview'|'lease'|'pause'}|{op:'arm';confirmLive:true}|
   {op:'publishAnswer';reviewId:number;confirm:true};
@@ -61,11 +61,11 @@ function parse(raw:unknown,now:number):DecodedBatch|null{
     !i.eventId.startsWith(i.type==='danmu'?'ax-dm-':'ax-'+i.type+'-'))continue;
   // No raw amount, gift name, account, like count or sender is projected.
   let effect:Effect|null=null;
-  if(i.type==='gift'||i.type==='like')effect={kind:i.type};
+  if(i.riskTags!==undefined&&(!Array.isArray(i.riskTags)||i.riskTags.length!==0))effect=null;
+  else if(i.type==='gift'||i.type==='like')effect={kind:i.type};
   else if(Object.hasOwn(i,'replyText')){
    const answer=safeRoomAnswer(i.replyText);
-   const clean=i.riskTags===undefined||Array.isArray(i.riskTags)&&i.riskTags.length===0;
-   if(answer!==null&&clean){
+   if(answer!==null){
     if(isRoomQuestionOrRequest(i.text))effect={kind:'answer',answer};
     else if(classifyLocalReaction(i.text)==='wave')effect={kind:'wave'};
    }
@@ -103,6 +103,8 @@ export class LocalReactionChannel{
  private bridgeReady=false;
  private pending:AbortController|null=null;
  private cue:OperatorReaction|null=null;
+ private pulse:OwnerReactionPulse|null=null;
+ private hasFreshEffect=false;
  private previewRound=0;
  private reviewEnabled=false;
  private reviewSlot:RoomAnswerReview|null=null;
@@ -145,6 +147,7 @@ export class LocalReactionChannel{
  private clearReview(){this.reviewSlot=null;this.publishedSlot=null;}
  private clearWindow(){
   this.clearReview();
+  this.pulse=null;this.hasFreshEffect=false;
   if(this.cue?.scope==='live')this.cue=null;
   this.bridgeReady=false;this.watermark=-1;this.lastPacket=-1;
  }
@@ -161,7 +164,12 @@ export class LocalReactionChannel{
  }
  status():LocalReactionStatus{
   this.expire(this.now());return {configured:!!this.address,armed:!!this.holder,
-    mode:this.holder?(this.bridgeReady?'live':'waiting'):this.cue?.scope==='preview'?'preview':'off'};
+    mode:this.holder?(this.bridgeReady?'live':'waiting'):this.cue?.scope==='preview'?'preview':'off',
+    ...(this.holder&&this.bridgeReady&&this.hasFreshEffect?{hasFreshEffect:true as const}:{})};
+ }
+ ownerPulse():OwnerReactionPulse|null{
+  const now=this.now();this.expire(now);
+  return this.holder&&this.bridgeReady?safeOwnerReactionPulse(this.pulse,now):null;
  }
  get publicReviewEnabled(){return this.reviewEnabled;}
  review(owner:string):RoomAnswerReview|null{
@@ -202,7 +210,9 @@ export class LocalReactionChannel{
    if(!this.remember(i.id))continue;
    if(i.at>=this.armedAt&&i.effect&&(!best||priorities[i.effect.kind]>priorities[best.kind]))best=i.effect;
   }
-  // Discard excess events, even during cooldown. Never store a pending reply.
+  // Every newly suitable sample gets one wordless, coalesced visual beat,
+  // even during the text cooldown. Never store a pending reply or event count.
+  if(best){this.pulse=Object.freeze({startsAt:now,endsAt:now+OWNER_PULSE_MS});this.hasFreshEffect=true;}
   if(best&&now>=this.nextCue){
    this.cue=Object.freeze({...best,scope:'live',startsAt:now,endsAt:now+REACTION_DURATION_MS});this.nextCue=now+REACTION_COOLDOWN_MS;
    if(best.kind==='answer'&&this.reviewEnabled){

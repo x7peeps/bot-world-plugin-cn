@@ -5,9 +5,27 @@ export type LocalReactionScope='preview'|'live';
 type ReactionTiming=Readonly<{scope:LocalReactionScope;startsAt:number;endsAt:number}>;
 export type LocalReaction=Readonly<{kind:LocalReactionKind}>&ReactionTiming;
 export type OperatorAnswer=Readonly<{kind:'answer';scope:'live';answer:string;startsAt:number;endsAt:number}>|Readonly<{kind:'answer';scope:'preview';startsAt:number;endsAt:number}>;
-export type OperatorReaction=LocalReaction|OperatorAnswer;
+export type OperatorReaction=LocalReaction|OperatorAnswer|Readonly<{kind:'nod';scope:'preview';startsAt:number;endsAt:number}>;
 
 export const REACTION_DURATION_MS=5000;
+export const OWNER_PULSE_MS=2450;
+export const OWNER_PREVIEW_GESTURES=['thanks','heart','nod','wave','answer'] as const;
+export type OwnerPreviewGesture=typeof OWNER_PREVIEW_GESTURES[number];
+export type OwnerReactionPulse=Readonly<{startsAt:number;endsAt:number}>;
+
+/** Publicly drawable rhythm only, without count, sender, chat or arbitrary text. */
+export function safeOwnerReactionPulse(raw:unknown,now:number):OwnerReactionPulse|null{
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+ const r=raw as Record<string,unknown>,start=r.startsAt,end=r.endsAt;
+ if(typeof start!=='number'||typeof end!=='number'||!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||
+    start>now||end<=now||end!==start+OWNER_PULSE_MS)return null;
+ return {startsAt:start,endsAt:end};
+}
+
+/** A local rehearsal cannot enter the live capture projection or voice gate. */
+export function ownerPreviewReaction(kind:OwnerPreviewGesture,now:number):OperatorReaction|null{
+ return OWNER_PREVIEW_GESTURES.includes(kind)?safeOperatorReaction({kind,scope:'preview',startsAt:now,endsAt:now+REACTION_DURATION_MS},now):null;
+}
 
 const allowed:readonly [LocalReactionKind,RegExp][]=[
  ['wave',/^(?:你好(?:呀|啊|哇)?|大家好|晚上好|早上好|嗨|哈喽|hello(?: there)?|hi(?: there)?|hey|good (?:morning|evening)|안녕(?:하세요)?|반가워요)$/u],
@@ -78,6 +96,7 @@ export function safeOperatorReaction(raw:unknown,now:number):OperatorReaction|nu
  if(fixed)return fixed;
  const t=reactionTiming(raw,now);if(!t)return null;
  const r=raw as Record<string,unknown>;
+ if(r.kind==='nod'&&t.scope==='preview')return {kind:'nod',...t,scope:'preview'};
  if(r.kind!=='answer')return null;
  if(t.scope==='preview')return r.answer===undefined?{kind:'answer',...t,scope:'preview'}:null;
  const answer=safeRoomAnswer(r.answer);

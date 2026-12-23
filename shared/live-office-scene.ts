@@ -1,7 +1,7 @@
 import {paintLiveOfficeButton} from './live-office-button.ts';
 import {captureOwnerPresentation,type LiveOwnerPose} from './live-owner-pose.ts';
 import {QuietLiveToolbar} from './quiet-live-toolbar.ts';
-import type {OperatorReaction,PublishedRoomAnswer} from './local-reaction-policy.ts';
+import type {OperatorReaction,OwnerReactionPulse,PublishedRoomAnswer} from './local-reaction-policy.ts';
 import type {PrivateBotSpeech} from './private-bot-conversation.ts';
 import type {QqMusicDisplay} from './qq-music.ts';
 import type {CaptureVisualLayer} from './live-visual-contract.ts';
@@ -48,7 +48,7 @@ export class LiveScenePainter{
     this.motion.setLocale(locale);
     const {avatar,desk}=captureOwnerPresentation(clean.theme,locale,clean.owner,clean.ownerSofaRest,this.motion.elapsedSecs);
     this.stage.update({themeId:clean.theme,atmosphereMode:clean.atmosphere,weatherMode:clean.weather,
-      snapshot,ownerAvatar:avatar,projectedOwnerDesk:desk,tokenBoard:clean.tokenBoard,localReaction:clean.reaction,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
+      snapshot,ownerAvatar:avatar,projectedOwnerDesk:desk,tokenBoard:clean.tokenBoard,localReaction:clean.reaction,localReactionPulse:clean.reactionPulse,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
       holiday:this.observedHoliday,christmasPaused:clean.festivePaused,christmasPreview:christmasPreviewSelected(),showZones:false,showCollabNetwork:false,bossRaidSuppressed:true});
   }
   setOwnerPose(owner:LiveOwnerPose|null){
@@ -60,7 +60,7 @@ export class LiveScenePainter{
     this.stage.setLiveOwnerPose(avatar,desk);
   }
   setQqMusic(music:unknown){this.stage.setQqMusic(music);}
-  setOperatorReaction(cue:OperatorReaction|null){this.stage.setOperatorReaction(cue);}
+  setOperatorReaction(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null=null){this.stage.setOperatorReaction(cue,pulse);}
   setPrivateBotSpeech(cue:OperatorStageSpeech|null){this.stage.setPrivateBotSpeech(cue);}
   setPublishedOwnerAnswer(answer:PublishedRoomAnswer|null){this.stage.setPublishedOwnerAnswer(answer);}
   setCaptureVisual(layer:CaptureVisualLayer|null){return this.stage.setCaptureVisual(layer);}
@@ -157,7 +157,7 @@ export class OfficeLiveSceneOverlay{
     finally{if(gen===this.generation)this.reading=false;}
   }
   setOwnerPose(owner:LiveOwnerPose|null){if(this.dialog.open)this.painter?.setOwnerPose(owner);}
-  setOperatorReaction(cue:OperatorReaction|null){if(this.dialog.open)this.painter?.setOperatorReaction(cue);}
+  setOperatorReaction(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null=null){if(this.dialog.open)this.painter?.setOperatorReaction(cue,pulse);}
   setPrivateBotSpeech(cue:PrivateBotSpeech|null){
     if(!this.dialog.open||!this.owner?.operator)return;
     this.privateSpeech=cue;this.paintPrivateBotSpeech();

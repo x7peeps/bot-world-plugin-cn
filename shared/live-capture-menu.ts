@@ -1,5 +1,5 @@
 import {LocalReactionControls,type LocalReactionClient} from './local-reaction-controls.ts';
-import type {OperatorReaction} from './local-reaction-policy.ts';
+import type {OperatorReaction,OwnerReactionPulse} from './local-reaction-policy.ts';
 import {LIVE_CAPTURE_MENU_COPY} from './i18n-live-capture-menu.ts';
 import {LiveCaptureControls,type CaptureControlsApi} from './live-capture-controls.ts';
 import {CaptureVisualControls} from './live-visual-controls.ts';
@@ -44,7 +44,7 @@ export class LiveCaptureMenu{
   private message:'copied'|'manual'|'busy'|'failed'|'closing'|'occupied'|null=null;
   constructor(private readonly client:CaptureControlsApi,private readonly privateRoom:(locale:UiLocale,trigger:HTMLElement)=>void,
     private readonly visibleChange?:(open:boolean)=>void,
-    reactionClient?:LocalReactionClient,reactionChanged?:(cue:OperatorReaction|null)=>void,
+    reactionClient?:LocalReactionClient,reactionChanged?:(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null)=>void,
     private readonly conversationTool?:()=>HTMLElement,
     privateChat?:{input:()=>PrivateBotConversationInput;speak:(cue:PrivateBotSpeech|null)=>void;open:(botId:string,chatId:string)=>void}){
     this.visualTools=client.visual?new CaptureVisualControls(client.visual):null;

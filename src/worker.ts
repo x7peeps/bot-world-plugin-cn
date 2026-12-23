@@ -1878,6 +1878,7 @@ export class BotWorldWorkerController {
       theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
       festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
       owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard:this.currentTokenBoard(),reaction:safeLocalReaction(this.currentReaction(),this.nowMs()),
+      reactionPulse:this.localReactions.ownerPulse(),
     },this.captureHelperAliases,this.nowMs())};
   }
 
@@ -1969,7 +1970,8 @@ export class BotWorldWorkerController {
         const published=cmd.op==='publishAnswer'&&allowed&&this.localReactions.publishAnswer(owner,cmd.reviewId);
         if(cmd.op==='preview'&&!this.localReactions.preview(owner,!this.companionTakeover&&
            this.prefs.activeTheme==='startup_office'&&(!phase||phase==='stopped'||phase==='ready'&&owns&&this.captureRehearsal)))return null;
-        return {reaction:this.currentReaction(),status:this.localReactions.status(),...(armBlock?{armBlock}:{}),
+        const reaction=this.currentReaction(),pulse=allowed?this.localReactions.ownerPulse():null;
+        return {reaction,status:this.localReactions.status(),...(pulse?{pulse}:{}),...(armBlock?{armBlock}:{}),
           ...(owns?{review:this.localReactions.review(owner),publicReviewEnabled:this.localReactions.publicReviewEnabled}:{}),
           ...(cmd.op==='publishAnswer'?{published}:{})};
       }),

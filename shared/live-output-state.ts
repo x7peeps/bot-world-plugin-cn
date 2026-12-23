@@ -28,10 +28,11 @@ export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false):
     cue={kind:c.kind as ReplyKind,expiresAt:c.expiresAt,scope:c.scope as CaptureCue['scope']};
   }
   const visual=rehearsal?safeVisualState(v.visual):null;
-  const {reaction,...scene}=safeOfficeScene(v.scene,now);
+  const {reaction,reactionPulse,...scene}=safeOfficeScene(v.scene,now);
   const effect=safeLocalReaction(reaction,now,rehearsal?'preview':'live');
+  const pulse=!rehearsal&&v.rehearsal!==true&&feed!=='retrying'?reactionPulse:null;
   const publicAnswer=!rehearsal&&v.rehearsal!==true&&feed!=='retrying'&&scene.theme==='startup_office'?safePublishedRoomAnswer(v.publicAnswer,now):null;
-  return {version:1,locale,scene:effect?{...scene,reaction:effect}:scene,feed,cue,rehearsal,...(publicAnswer?{publicAnswer}:{}),...(visual?{visual}:{}),
+  return {version:1,locale,scene:{...scene,...(effect?{reaction:effect}:{}),...(pulse?{reactionPulse:pulse}:{})},feed,cue,rehearsal,...(publicAnswer?{publicAnswer}:{}),...(visual?{visual}:{}),
     ...(Object.hasOwn(v,'qqMusic')?{qqMusic:publicQqMusic(v.qqMusic,now,rehearsal)}:{})};
 }
 export function publicHud(cue:CaptureCue,locale:UiLocale){
@@ -40,7 +41,7 @@ export function publicHud(cue:CaptureCue,locale:UiLocale){
 /** Transport loss is never an excuse to show stale work or send again. */
 export function idleOfflineScene(previous:LiveOfficeScene):LiveOfficeScene{
   const owner=previous.owner?.kind==='roam'&&previous.owner.moving?{...previous.owner,moving:false}:previous.owner;
-  const {reaction:_stale,helpers:_expiredHelpers,...quiet}=previous;
+  const {reaction:_stale,reactionPulse:_expiredPulse,helpers:_expiredHelpers,...quiet}=previous;
   return {...quiet,...(owner?{owner}:{}),coworkers:previous.coworkers.map(p=>({character:p.character,status:'Idle'}))};
 }
 export class RetryCadence{

@@ -12,6 +12,11 @@ export const PREVIEW_LOCAL_ANSWER:Readonly<Record<UiLocale,string>>={
  en:'Coworkers can relax in the lounge.',
  ko:'동료들은 휴게실에서 쉴 수 있어요.',
 };
+export const OWNER_GESTURE_COPY={
+ 'zh-CN':{title:'主人动作 · 只在本机演示',thanks:'谢谢',heart:'比心',nod:'点头',wave:'挥手',answer:'测试一句短答',nodLine:'好呀。',waitingForNew:'互动已启用，等待新的合规互动。旧消息不会重播。'},
+ en:{title:'Owner gestures · Local preview only',thanks:'Thank',heart:'Heart',nod:'Nod',wave:'Wave',answer:'Try a short answer',nodLine:'Okay!',waitingForNew:'Reactions are enabled. Waiting for new eligible events; old messages will not replay.'},
+ ko:{title:'소유자 동작 · 로컬 미리 보기',thanks:'감사',heart:'하트',nod:'끄덕임',wave:'손 흔들기',answer:'짧은 답변 테스트',nodLine:'좋아요!',waitingForNew:'반응이 켜졌습니다. 새로 허용된 이벤트를 기다립니다. 이전 메시지는 재생하지 않습니다.'},
+} as const;
 type MenuCopy={title:string;test:string;testing:string;arm:string;confirm:string;pause:string;waiting:string;ready:string;off:string;configure:string;small:string;cancel:string;note:string;label:string};
 export const LOCAL_REACTION_MENU_COPY:Readonly<Record<UiLocale,MenuCopy>>={
  'zh-CN':{title:'办公室小互动',test:'测试一个动效（非真实观众）',testing:'正在显示测试动效',arm:'已开播？开启小互动',confirm:'我已开播，确认开启',pause:'暂停互动',waiting:'等直播桥确认开播',ready:'仅办公室动画已启用',off:'互动未开启',configure:'在插件设置中启用只读弹幕桥',small:'测试 · 非真实观众',cancel:'取消',note:'点赞和礼物只播办公室动效；问答只在操作窗。不会发弹幕或自动播语音。',label:'办公室互动状态'},

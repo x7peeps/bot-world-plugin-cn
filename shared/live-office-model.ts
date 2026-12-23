@@ -1,5 +1,5 @@
 import {AnonymousOfficeHelpers,MAX_UNASSIGNED_LIVE_HELPERS,type AnonymousOfficeHelper} from './live-office-helpers.ts';
-import {safeLocalReaction,type LocalReaction} from './local-reaction-policy.ts';
+import {safeLocalReaction,safeOwnerReactionPulse,type LocalReaction,type OwnerReactionPulse} from './local-reaction-policy.ts';
 import {tokenBoardDisplay,type TokenBoardDisplay} from './token-board.ts';
 import {safeLiveOwnerPose,type LiveOwnerPose} from './live-owner-pose.ts';
 import {isSafeLiveReply,LIVE_REPLY_MAX} from './live-reply-policy.ts';
@@ -21,6 +21,7 @@ export type LiveOfficeScene = {
   readonly owner?:LiveOwnerPose;
   readonly tokenBoard?:TokenBoardDisplay;
   readonly reaction?:LocalReaction;
+  readonly reactionPulse?:OwnerReactionPulse;
   readonly helpers?:readonly AnonymousOfficeHelper[];
   readonly coworkers:readonly {status:BotActivityStatus['kind'];character:CharacterId|null}[];
 };
@@ -31,6 +32,7 @@ export function safeOfficeScene(value:unknown,now=Date.now()):LiveOfficeScene{
   const theme=isValidThemeId(row?.theme)?row.theme:'startup_office';
   const owner=safeLiveOwnerPose(row?.owner,theme);
   const reaction=theme==='startup_office'?safeLocalReaction(row?.reaction,now):null;
+  const reactionPulse=theme==='startup_office'&&row?.connected===true?safeOwnerReactionPulse(row.reactionPulse,now):null;
   const tokenBoard=theme==='startup_office'?tokenBoardDisplay(row?.tokenBoard,now):null;
   const connected=row?.connected===true;
   const rawCoworkers=Array.isArray(row?.coworkers)?row.coworkers.slice(0,LIVE_MAX_COWORKERS):[];
@@ -63,7 +65,7 @@ export function safeOfficeScene(value:unknown,now=Date.now()):LiveOfficeScene{
     ...(row?.festivePaused===true?{festivePaused:true as const}:{}),
     ...(row?.theme==='startup_office'&&row.ownerSofaRest===true?{ownerSofaRest:true as const}:{}),
     ...(owner?{owner}:{}),
-    ...(tokenBoard?{tokenBoard}:{}),...(reaction?{reaction}:{}),
+    ...(tokenBoard?{tokenBoard}:{}),...(reaction?{reaction}:{}),...(reactionPulse?{reactionPulse}:{}),
     coworkers,...(helpers.length?{helpers}:{}),
   };
 }
@@ -71,7 +73,7 @@ export function liveOfficeCoworkerIds(snapshot:WorldSnapshot):string[]{
   return snapshot.runtime.connected?snapshot.botOrder.filter(id=>Object.hasOwn(snapshot.bots,id)).slice(0,LIVE_MAX_COWORKERS):[];
 }
 export function projectOfficeForLive(
-  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;reaction?:LocalReaction|null},
+  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;reaction?:LocalReaction|null;reactionPulse?:OwnerReactionPulse|null},
   helperAliases=new AnonymousOfficeHelpers(),now=Date.now(),
 ):LiveOfficeScene{
   const ids=liveOfficeCoworkerIds(snapshot);

@@ -8,6 +8,8 @@
 
 - 直播操作窗原 Bot 对话入口补回当前 Bot 的已同步请求/回复，真正新回复可短暂显示气泡；完整会话由主人点开 Orca，私聊不进独立采集。 / The private Live Mode conversation tool shows synced requests and replies for the selected bot, with a short bubble for new replies. Full history opens in Orca and never enters separate capture. / 비공개 라이브 대화 도구에 선택한 봇의 동기화된 요청과 답변을 표시합니다. 새 답변은 짧은 말풍선으로 나오며 전체 대화는 Orca에서 열고 별도 캡처에는 표시하지 않습니다.
 
+- 主人头像会挥手、比心、点头或感谢；合规新弹幕在字幕冷却中只给一个合并的无字动作。主人可以在私有菜单手动测试五种动作，不读取直播数据、不进独立采集、不播放语音。 / The owner avatar waves, nods, makes hearts and thanks viewers. Eligible new events merge into one wordless cue during text cooldown. Five manual previews stay local and silent, without reading the live bridge or entering separate capture. / 소유자 아바타가 손을 흔들거나 끄덕이며 하트와 감사를 표현합니다. 자막 대기 중에는 허용된 새 이벤트를 말 없는 동작 하나로 합칩니다. 다섯 가지 수동 미리 보기는 채팅을 읽지 않으며 로컬 화면에만 조용히 표시됩니다.
+
 ## 1.6.8 — 点赞、礼物与审阅短答 · Likes, gifts and reviewed captions · 좋아요, 선물과 검토 자막
 
 - 直播与普通办公室共用可选小互动：匿名点赞、固定礼物感谢与私有短答。直播私有菜单保留原 Bot 选择和对话工具。 / Optional likes, gift thanks and private short answers work in regular and Live Mode offices. The original bot picker and conversation controls remain in the private Live Mode menu. / 일반 사무실과 라이브 모드에서 선택형 좋아요, 선물 감사, 비공개 답변을 제공합니다. 라이브 조작 창에 기존 봇 선택과 대화 도구를 유지합니다.

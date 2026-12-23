@@ -1,9 +1,9 @@
-import {LOCAL_ANSWER_REVIEW_COPY,LOCAL_REACTION_ARM_COPY,LOCAL_REACTION_MENU_COPY} from './i18n-local-reactions.ts';
-import {safeOperatorReaction,safeRoomAnswerReview,type OperatorReaction,type RoomAnswerReview} from './local-reaction-policy.ts';
+import {LOCAL_ANSWER_REVIEW_COPY,LOCAL_REACTION_ARM_COPY,LOCAL_REACTION_MENU_COPY,OWNER_GESTURE_COPY} from './i18n-local-reactions.ts';
+import {ownerPreviewReaction,OWNER_PREVIEW_GESTURES,safeOperatorReaction,safeOwnerReactionPulse,safeRoomAnswerReview,type OperatorReaction,type OwnerPreviewGesture,type OwnerReactionPulse,type RoomAnswerReview} from './local-reaction-policy.ts';
 import type {LocalReactionArmBlock,LocalReactionCommand,LocalReactionStatus} from '../src/local-reaction-channel.ts';
 import type {UiLocale} from '../src/types.ts';
 
-type Reply={status:LocalReactionStatus;reaction:OperatorReaction|null;review?:RoomAnswerReview|null;publicReviewEnabled?:boolean;published?:boolean;armBlock?:LocalReactionArmBlock};
+type Reply={status:LocalReactionStatus;reaction:OperatorReaction|null;pulse?:OwnerReactionPulse;review?:RoomAnswerReview|null;publicReviewEnabled?:boolean;published?:boolean;armBlock?:LocalReactionArmBlock};
 export type LocalReactionClient=(request:LocalReactionCommand)=>Promise<Reply|null>;
 const e=<K extends keyof HTMLElementTagNameMap>(tag:K)=>document.createElement(tag);
 
@@ -22,8 +22,13 @@ export class LocalReactionControls{
  private readonly reviewText=e('p');
  private readonly publish=e('button');
  private readonly publishResult=e('small');
+ private readonly gestures=e('section');
+ private readonly gestureLabel=e('small');
+ private readonly gestureButtons=OWNER_PREVIEW_GESTURES.map(()=>e('button'));
  private status:LocalReactionStatus={mode:'off',configured:false,armed:false};
  private cue:OperatorReaction|null=null;
+ private manualCue:OperatorReaction|null=null;
+ private pulse:OwnerReactionPulse|null=null;
  private locale:UiLocale='zh-CN';
  private privateMenu=false;
  private operator=false;
@@ -37,7 +42,7 @@ export class LocalReactionControls{
  private epoch=0;
  private currentRead:Promise<OperatorReaction|null>|null=null;
  private wake:ReturnType<typeof setTimeout>|null=null;
- constructor(private request:LocalReactionClient,private readonly onChange:(cue:OperatorReaction|null)=>void){
+ constructor(private request:LocalReactionClient,private readonly onChange:(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null)=>void){
   this.root.className='bw-local-reactions';
   this.stateLine.setAttribute('role','status');
   [this.test,this.enable,this.pause,this.cancel].forEach(b=>b.type='button');
@@ -48,9 +53,15 @@ export class LocalReactionControls{
   this.publish.type='button';this.publish.dataset.localReaction='publish-answer';
   this.publishResult.setAttribute('role','status');this.approval.className='bw-room-answer-review';
   this.approval.append(this.reviewLabel,this.reviewText,this.publish,this.publishResult);
-  this.root.append(this.summary,this.stateLine,this.enable,this.cancel,this.pause,this.test,this.note,this.approval);
+  this.gestures.className='bw-owner-gesture-preview';
+  this.gestures.append(this.gestureLabel,...this.gestureButtons);
+  OWNER_PREVIEW_GESTURES.forEach((kind,i)=>{
+   const button=this.gestureButtons[i];button.type='button';button.dataset.ownerPreview=kind;
+   button.addEventListener('click',ev=>this.manualPreview(kind,ev));
+  });
+  this.root.append(this.summary,this.stateLine,this.enable,this.cancel,this.pause,this.test,this.note,this.approval,this.gestures);
   this.publish.addEventListener('click',ev=>void this.publishAnswer(ev));
-  this.root.addEventListener('toggle',()=>{if(this.root.open)void this.read(true);else{this.confirming=false;this.reviewing=null;this.publication=null;this.paint();}});
+  this.root.addEventListener('toggle',()=>{if(this.root.open)void this.read(true);else{this.confirming=false;this.reviewing=null;this.publication=null;this.clearManual();this.paint();}});
   this.test.addEventListener('click',e=>void this.action('preview',e));
   this.enable.addEventListener('click',e=>void this.action('arm',e));
   this.pause.addEventListener('click',e=>void this.action('pause',e));
@@ -59,7 +70,7 @@ export class LocalReactionControls{
  }
  setMenu(locale:UiLocale,shown:boolean){
   this.locale=locale;this.privateMenu=shown;
-  if(!shown){this.confirming=false;this.reviewing=null;this.publication=null;this.armFailed=false;this.root.open=false;}
+  if(!shown){this.confirming=false;this.reviewing=null;this.publication=null;this.armFailed=false;this.root.open=false;this.clearManual();}
   this.paint();
  }
  refreshAvailability(){
@@ -71,13 +82,21 @@ export class LocalReactionControls{
   if(next){this.paint();if(this.privateMenu&&this.root.open)void this.read(true);return;}
   const actionInFlight=this.pending;
   this.pending=false;this.confirming=false;this.armBlock=null;this.armFailed=false;this.cue=null;this.review=null;this.reviewing=null;this.publication=null;
-  this.epoch++;this.clearWake();this.onChange(null);
+  this.manualCue=null;this.pulse=null;this.epoch++;this.clearWake();this.onChange(null,null);
   if(this.status.armed||this.status.mode==='preview'||actionInFlight){
    void this.request({op:'pause'}).catch(()=>null);
   }
   this.status={...this.status,armed:false,mode:'off'};
   this.paint();
  }
+ private manualPreview(kind:OwnerPreviewGesture,event:MouseEvent){
+  if(!event.isTrusted||document.hidden||!this.operator||!this.privateMenu||!this.root.open)return;
+  const now=Date.now();
+  if(this.manualCue&&now-this.manualCue.startsAt<650)return;
+  this.manualCue=ownerPreviewReaction(kind,now);this.emit();this.schedule();
+ }
+ private clearManual(){if(this.manualCue){this.manualCue=null;this.emit();this.schedule();}}
+ private emit(){this.onChange(this.manualCue??this.cue,this.manualCue?null:this.pulse);}
  // A single short poll only exists while the visible operator has explicitly
  // armed the room. Preview expiration is local and never polls the bridge.
  async read(force=false):Promise<OperatorReaction|null>{
@@ -128,9 +147,10 @@ export class LocalReactionControls{
   if(this.armBlock)this.confirming=false;
   const now=Date.now();
   this.cue=safeOperatorReaction(reply?.reaction,now);
+  this.pulse=this.status.armed?safeOwnerReactionPulse(reply?.pulse,now):null;
   this.review=reply?.publicReviewEnabled&&this.status.armed?safeRoomAnswerReview(reply.review,now):null;
   if(this.reviewing!==this.review?.reviewId)this.reviewing=null;
-  this.paint();this.onChange(this.cue);this.schedule();
+  this.paint();this.emit();this.schedule();
  }
  private clearWake(){
   if(this.wake!==null)clearTimeout(this.wake);
@@ -140,29 +160,37 @@ export class LocalReactionControls{
   this.clearWake();
   if(!this.operator||document.hidden)return;
   const now=Date.now(),remaining=Math.min(this.cue?Math.max(1,this.cue.endsAt-now):Infinity,
-    this.review?Math.max(1,this.review.expiresAt-now):Infinity);
+    this.review?Math.max(1,this.review.expiresAt-now):Infinity,this.manualCue?Math.max(1,this.manualCue.endsAt-now):Infinity,
+    this.pulse?Math.max(1,this.pulse.endsAt-now):Infinity);
   const delay=Math.min(remaining,this.status.armed?2000:Infinity);
   if(!Number.isFinite(delay))return;
   this.wake=setTimeout(()=>{
    this.wake=null;
    if(!this.operator||document.hidden)return;
-   if(this.cue&&this.cue.endsAt<=Date.now()){
-    this.cue=null;this.onChange(null);
+   const now=Date.now();let dirty=false;
+   if(this.cue&&this.cue.endsAt<=now){
+    this.cue=null;dirty=true;
     if(!this.status.armed){this.status={...this.status,mode:'off'};this.paint();}
    }
-   if(this.review&&this.review.expiresAt<=Date.now()){this.review=null;this.reviewing=null;this.paint();}
+   if(this.manualCue&&this.manualCue.endsAt<=now){this.manualCue=null;dirty=true;}
+   if(this.pulse&&this.pulse.endsAt<=now){this.pulse=null;dirty=true;}
+   if(dirty)this.emit();
+   if(this.review&&this.review.expiresAt<=now){this.review=null;this.reviewing=null;this.paint();}
+   this.schedule();
    if(this.status.armed)void this.read();
   },delay);
  }
  private paint(){
   const c=LOCAL_REACTION_MENU_COPY[this.locale],s=this.status;
   const armCopy=LOCAL_REACTION_ARM_COPY[this.locale];
+  const gestures=OWNER_GESTURE_COPY[this.locale];
   this.root.hidden=!this.operator;
   this.summary.textContent=c.title;
   this.stateLine.setAttribute('aria-label',c.label);
-  this.stateLine.textContent=s.mode==='live'?c.ready:s.mode==='waiting'?c.waiting:s.mode==='preview'?c.testing:
+  this.stateLine.textContent=s.mode==='live'?(s.hasFreshEffect?c.ready:gestures.waitingForNew):s.mode==='waiting'?c.waiting:s.mode==='preview'?c.testing:
     this.armBlock?armCopy[this.armBlock]:this.armFailed?armCopy.failed:s.configured?c.off:c.configure;
   this.note.textContent=c.note;
+  this.gestureLabel.textContent=gestures.title;OWNER_PREVIEW_GESTURES.forEach((kind,i)=>{this.gestureButtons[i].textContent=gestures[kind];});
   this.test.textContent=c.test;this.test.disabled=this.pending||s.armed||s.mode==='preview';
   this.enable.textContent=this.confirming?c.confirm:c.arm;
   this.enable.hidden=!s.configured||s.armed;this.enable.disabled=this.pending||this.armBlock!==null;

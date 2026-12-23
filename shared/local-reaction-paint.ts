@@ -1,6 +1,6 @@
 import type {OfficePoint} from './assets-catalog.ts';
-import {LOCAL_REACTION_LINES,LOCAL_REACTION_MENU_COPY,PREVIEW_LOCAL_ANSWER} from './i18n-local-reactions.ts';
-import type {OperatorReaction} from './local-reaction-policy.ts';
+import {LOCAL_REACTION_LINES,LOCAL_REACTION_MENU_COPY,OWNER_GESTURE_COPY,PREVIEW_LOCAL_ANSWER} from './i18n-local-reactions.ts';
+import type {OperatorReaction,OwnerReactionPulse} from './local-reaction-policy.ts';
 import type {UiLocale} from '../src/types.ts';
 
 const pixels:Readonly<Record<OperatorReaction['kind'],readonly string[]>>={
@@ -13,9 +13,10 @@ const pixels:Readonly<Record<OperatorReaction['kind'],readonly string[]>>={
  like:['0110110','1111111','1111111','0111110','0011100','0001000'],
  gift:['0100010','0010100','1111111','1111111','0111110','0111110','0111110'],
  answer:['0111110','1111111','1010101','1111111','1111111','0111110','0001000'],
+ nod:['0111110','1111111','1101011','1111111','0011100','0001000'],
 };
 const tint:Readonly<Record<OperatorReaction['kind'],string>>={
- wave:'#ffce7a',heart:'#ffa4b2',office:'#9fe3d4',idea:'#ffe58e',music:'#cdbcff',thanks:'#ffe0a8',like:'#ff92ad',gift:'#ffc685',answer:'#a9e3dc',
+ wave:'#ffce7a',heart:'#ffa4b2',office:'#9fe3d4',idea:'#ffe58e',music:'#cdbcff',thanks:'#ffe0a8',like:'#ff92ad',gift:'#ffc685',answer:'#a9e3dc',nod:'#acdcca',
 };
 export function reactionPlacement(foot:OfficePoint,age:number,reduced:boolean):OfficePoint{
  // Above the owner when practical. Stay clear of the caption strip, title,
@@ -44,7 +45,8 @@ export function paintLocalReaction(ctx:CanvasRenderingContext2D,reaction:Operato
  // A reviewed answer and a fixed gift can momentarily overlap in time. Keep
  // both visually anchored to the same anonymous owner, with a separate lane.
  const y=!secondary?anchorY:anchorY+(anchorY>=208?-88:88);
- const text=reaction.kind==='answer'?(reaction.scope==='preview'?PREVIEW_LOCAL_ANSWER[locale]:reaction.answer):LOCAL_REACTION_LINES[locale][reaction.kind];
+ const text=reaction.kind==='answer'?(reaction.scope==='preview'?PREVIEW_LOCAL_ANSWER[locale]:reaction.answer):
+   reaction.kind==='nod'?OWNER_GESTURE_COPY[locale].nodLine:LOCAL_REACTION_LINES[locale][reaction.kind];
  ctx.save();ctx.translate(Math.round(x),Math.round(y));ctx.textAlign='center';
  // Pixel motion belongs to the ornament, not the real actor, floor or task.
  ctx.globalAlpha*=reduced?1:Math.min(1,.23+age/180,remaining/650);
@@ -76,6 +78,46 @@ export function paintLocalReaction(ctx:CanvasRenderingContext2D,reaction:Operato
   const pill=Math.ceil(ctx.measureText(safeLabel).width)+18;
   ctx.fillStyle='#3d4839';ctx.fillRect(-pill/2,h+19,pill,16);
   ctx.fillStyle='#ffe7ad';ctx.fillText(safeLabel,0,h+30);
+ }
+ ctx.restore();
+}
+
+export function ownerGestureNod(cue:OperatorReaction|null,now:number,reduced:boolean):number{
+ if(reduced||!cue||!['nod','answer','gift','thanks'].includes(cue.kind)||cue.endsAt<=now)return 0;
+ const age=now-cue.startsAt;
+ if(age<0||age>760)return 0;
+ return 3.6*Math.abs(Math.sin(age/100))*Math.sin(Math.PI*age/760);
+}
+
+/** Small local pixel gestures, composited inside the owner's actor depth.
+ * Changes neither locomotion, triggers nor the selected office tool. */
+export function paintOwnerReactionBeat(ctx:CanvasRenderingContext2D,footX:number,footY:number,scale:number,
+ cue:OperatorReaction|null,pulse:OwnerReactionPulse|null,now:number,reduced:boolean,resting:boolean):void{
+ if(!cue&&!pulse)return;
+ const age=cue?now-cue.startsAt:0;
+ ctx.save();ctx.translate(footX,footY);ctx.scale(scale,scale);
+ if(pulse&&pulse.endsAt>now){
+  const t=reduced?0:(now-pulse.startsAt)/155;
+  ctx.fillStyle='#b2edd0';ctx.globalAlpha*=reduced?.92:Math.min(.96,(pulse.endsAt-now)/440);
+  for(const sign of [-1,1] as const){
+   const x=sign*(21+t),y=resting?-18-t:-42-t;
+   ctx.fillRect(Math.round(x)-1,Math.round(y)-4,3,9);ctx.fillRect(Math.round(x)-4,Math.round(y)-1,9,3);
+  }
+ }
+ if(cue&&age>=0&&cue.endsAt>now){
+  const hand=reduced?0:Math.round(Math.sin(age/125)*3);
+  ctx.fillStyle=tint[cue.kind];ctx.globalAlpha=reduced?1:Math.min(1,(cue.endsAt-now)/420);
+  if(cue.kind==='heart'||cue.kind==='like'){
+   pixels.heart.forEach((row,j)=>[...row].forEach((bit,i)=>{if(bit==='1')ctx.fillRect(18+i*2,(resting?-28:-59)+j*2-hand,2,2);}));
+  }else if(cue.kind==='wave'&&!resting){
+   pixels.wave.forEach((row,j)=>[...row].forEach((bit,i)=>{if(bit==='1')ctx.fillRect(15+i*2+hand,-38+j*2,2,2);}));
+  }else if(cue.kind==='gift'||cue.kind==='thanks'){
+   for(const sign of [-1,1] as const){const x=sign*(resting?15:9)+hand;
+    ctx.fillRect(x-2,resting?-24:-38,4,9);ctx.fillRect(x-4,resting?-22:-36,8,3);
+   }
+  }else if(cue.kind==='answer'||cue.kind==='nod'){
+   for(const [i,size] of [4,3,2].entries())ctx.fillRect(20+i*5,(resting?-22:-45)-hand+i*2,size,size);
+  }
  }
  ctx.restore();
 }

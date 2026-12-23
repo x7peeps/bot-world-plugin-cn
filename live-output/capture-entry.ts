@@ -115,7 +115,7 @@ async function poll(){
       if(previous?.visual&&previous.scene.theme==='startup_office')visuals.observe(previous.visual);
       if(previous?.qqMusic)delay=QQ_MUSIC_INTERVAL;
       if(previous?.scene.owner)delay=previous.scene.owner.kind==='roam'&&previous.scene.owner.moving?LIVE_OWNER_ACTIVE_POLL_MS:LIVE_OWNER_IDLE_POLL_MS;
-      if(previous?.scene.reaction)delay=Math.min(delay,650);
+      if((previous?.scene.reaction||previous?.scene.reactionPulse))delay=Math.min(delay,650);
       if(previous?.visual?.candidate)delay=Math.min(delay,300);
       health.hidden=true;boot.hidden=true;main.dataset.transport='ready';return;
     }
@@ -129,7 +129,7 @@ async function poll(){
     if(state.visual&&state.scene.theme==='startup_office')visuals.observe(state.visual);
     if(state.qqMusic)delay=QQ_MUSIC_INTERVAL;
     if(state.scene.owner)delay=state.scene.owner.kind==='roam'&&state.scene.owner.moving?LIVE_OWNER_ACTIVE_POLL_MS:LIVE_OWNER_IDLE_POLL_MS;
-    if(state.scene.reaction)delay=Math.min(delay,650);
+    if((state.scene.reaction||state.scene.reactionPulse))delay=Math.min(delay,650);
     if(state.visual?.candidate)delay=Math.min(delay,300);
   }catch{
     if(!controller.signal.aborted&&!closed){delay=retries.failed();unavailable();}

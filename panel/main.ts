@@ -1,5 +1,5 @@
 import {AnonymousOfficeHelpers} from '../shared/live-office-helpers.ts';
-import type {OperatorReaction} from '../shared/local-reaction-policy.ts';
+import type {OperatorReaction,OwnerReactionPulse} from '../shared/local-reaction-policy.ts';
 import {liveOwnerControls} from '../shared/live-owner-controls.ts';
 import {LiveOwnerPublisher,projectLiveOwner} from '../shared/live-owner-pose.ts';
 import {OWNER_SOFA_SLOT,OwnerSofaPreference,ownerSofaFoot} from '../shared/owner-sofa-rest.ts';
@@ -447,9 +447,9 @@ function syncReactionOperator(){
   captureMenu.reactions?.setOperator(!document.hidden&&document.hasFocus()&&!isDemoMode()&&!isPetMode()&&
     !replay.isReplay&&!timelapse.active&&!theaterEngine.isActive()&&!companionFestivePaused&&!state.payload.redactMode&&state.payload.activeTheme==='startup_office');
 }
-function paintOperatorReaction(cue:OperatorReaction|null){
-  renderer.setOperatorReaction(liveScene.dialog.open?null:cue);
-  liveScene.setOperatorReaction(liveScene.dialog.open?cue:null);
+function paintOperatorReaction(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null){
+  renderer.setOperatorReaction(liveScene.dialog.open?null:cue,liveScene.dialog.open?null:pulse);
+  liveScene.setOperatorReaction(liveScene.dialog.open?cue:null,liveScene.dialog.open?pulse:null);
 }
 const liveOwnerObserver=setInterval(()=>{
   if(!document.hidden&&(liveScene.dialog.open||captureOwnerPublisher.active))sampleLiveOwner();
