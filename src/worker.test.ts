@@ -247,7 +247,7 @@ describe('BotWorld worker lifecycle & panel requests', () => {
       await controller.init({disableAutoLoop:true});
     },deactivate:()=>controller?.dispose()},{host});
     try{
-      const board={runningVersion:'1.7.9',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls']};
+      const board={runningVersion:'1.7.10',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault']};
       assert.deepEqual((await w.request('botWorld.getState')).versionBoard,board);
       assert.deepEqual((await w.request('botWorld.liveOfficeScene')).scene.versionBoard,board);
       assert.equal((await w.request('botWorld.getState')).showMovieBillboards,true);
@@ -973,5 +973,61 @@ test('movie poster import persists approved local poster pixels through private 
   assert.equal(handlers.get('botWorld.liveOfficeScene')!().scene.approvedMoviePosters.owner.title,'Local Artwork');
   assert.equal(await op()({op:'visibility',slot:'owner',enabled:false},privateCtx),true);
   assert.equal(handlers.get('botWorld.liveOfficeScene')!().scene.approvedMoviePosters.owner,false);
+ }finally{await worker.deactivate();}
+});
+
+test('a persisted private voice choice restores only its exact scope in a fresh live owning capture; explicit room stop survives rebind',async()=>{
+ const settings={defaultTheme:'startup_office',ownerRoomAutoVoiceEnabled:true,ownerRoomAutoVoiceUrl:'http://127.0.0.1:29849/v2/owner-voice',localRoomReactionsEnabled:true,localRoomReactionsUrl:'http://127.0.0.1:29847/danmu'};
+ const host=mockHost({settings}),{client}=createMockClient();
+ const epoch='44e140af-79d9-4b91-bc51-9afe03de67fb',controlId='292581d0-3bb0-4ae8-935c-711d343cc307',started:unknown[]=[];
+ let controller!:BotWorldWorkerController,handler!:Function;
+ let now=1770000800000,roomStatus='live',phase:'ready'|'stopped'='stopped',granted=false;
+ const {LocalReactionChannel}=await import('./local-reaction-channel.ts');
+ const channel=new LocalReactionChannel(async()=>new Response(JSON.stringify({ok:true,updatedAt:new Date(now).toISOString(),roomStatus,items:[],reason:null}),{headers:{'content-type':'application/json'}}),()=>now);
+ channel.configure(settings);
+ const worker=await mountWorker({default:async orca=>{
+  const panels={...orca.panels,handle:(name:string,fn:Function)=>{
+   if(name==='botWorld.autoOwnerVoice')handler=fn;
+   return orca.panels.handle(name as never,fn as never);
+  }};
+  controller=new BotWorldWorkerController({...orca,panels} as typeof orca,client,{nowMs:()=>now});
+  await controller.init({disableAutoLoop:true});
+  Object.assign(controller,{capturePanelId:'owner',voiceCaptureEpoch:epoch,captureOutput:{status:()=>({phase}),dispose(){}},
+   localReactions:channel,
+   autoOwnerVoice:{configured:true,busy:false,canRemember:async()=>true,stop(){granted=false;},dispose(){},
+    start:async(owner:string,e:string,_control:string,scope:unknown,signal:AbortSignal,allow:()=>boolean)=>{
+     if(!signal.aborted&&allow()){started.push([owner,e,scope]);granted=true;return true;}return false;
+    },active:()=>granted,ping:async()=>granted}});
+ },deactivate:()=>controller.dispose()},{host});
+ const ctx=(id:string,contributionId='bot-world-stage')=>({panel:{id,contributionId,surface:'editor'},signal:new AbortController().signal});
+ const resume={op:'autoResume',controlId};
+ try{
+  assert.equal((await handler(resume,ctx('owner'))).status,'silent');
+  assert.equal((await handler({op:'saveDefault',scope:['welcome'],confirmAudible:true},ctx('owner','not-bot-world'))).status,'silent');
+  assert.equal((await handler({op:'saveDefault',scope:['welcome'],confirmAudible:true},ctx('owner'))).status,'saved');
+  assert.deepEqual(started,[]);assert.equal((await handler({op:'status'},ctx('owner'))).resumeReady,false);
+  phase='ready';
+  const session=(controller as unknown as {session:{snapshot:WorldSnapshot}}).session;
+  session.snapshot.runtime.connected=true;session.snapshot.initialSyncComplete=true;
+  assert.equal((await handler(resume,ctx('other'))).status,'silent');
+  assert.equal((await handler({...resume,scope:['gift']},ctx('owner'))).status,'silent');
+  assert.equal((await handler({op:'status'},ctx('owner'))).resumeReady,true);
+  assert.equal((await handler(resume,ctx('owner'))).status,'active');
+  assert.deepEqual(started,[['owner',epoch,['welcome']]]);
+  assert.equal(channel.nextAutomaticVoice('owner',controlId),null);
+  assert.equal((await handler({op:'pauseDefault'},ctx('owner'))).status,'saved');
+  assert.equal((await handler({op:'status'},ctx('owner'))).pausedForRoom,true);assert.equal(granted,false);
+  // Restarting the capture is not proof of a new room, and no arbitrary
+  // renderer-supplied scope may silently reauthorize.
+  Object.assign(controller,{voiceCaptureEpoch:'cbbdd7b6-ec17-4ab5-b8a2-2e588ebace10'});
+  channel.stop();
+  assert.equal((await handler(resume,ctx('owner'))).status,'silent');
+  roomStatus='not_running';now+=3000;assert.equal((await handler({op:'status'},ctx('owner'))).pausedForRoom,true);
+  roomStatus='idle';now+=3000;assert.equal((await handler({op:'status'},ctx('owner'))).pausedForRoom,false);
+  roomStatus='live';now+=3000;assert.equal((await handler(resume,ctx('owner'))).status,'active');
+  assert.deepEqual(started.at(-1),['owner','cbbdd7b6-ec17-4ab5-b8a2-2e588ebace10',['welcome']]);
+  assert.equal((await handler({op:'forgetDefault'},ctx('owner'))).status,'saved');
+  assert.equal((await handler(resume,ctx('owner'))).status,'silent');
+  assert.equal(granted,false);
  }finally{await worker.deactivate();}
 });

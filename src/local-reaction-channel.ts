@@ -15,7 +15,8 @@ type Fetch=(url:string,init:RequestInit)=>Promise<Response>;
 type Effect={kind:LocalReactionKind}|{kind:'answer';answer:string;publicSafe?:true;fallback?:LocalReactionKind};
 type DecodedItem={id:string;seq:number;at:number;effect:Effect|null};
 const priorities:Record<Effect['kind'],number>={gift:4,answer:3,like:2,wave:1,heart:1,office:1,idea:1,music:1,thanks:1,enter:0,nod:0,question:0,roomAside:0};
-type DecodedBatch={mode:'waiting'|'live';at:number;items:DecodedItem[]};
+type DecodedBatch={mode:'waiting'|'live';at:number;items:DecodedItem[];ended?:true};
+export type VerifiedRoomObservation=Readonly<{mode:'live'|'ended'|'unavailable';at:number}>;
 export type LocalReactionStatus=Readonly<{configured:boolean;armed:boolean;mode:'off'|'waiting'|'live'|'preview';hasFreshEffect?:true;automatic?:true}>;
 export type LocalReactionArmBlock='capture-not-ready'|'different-capture-owner'|'rehearsal'|'takeover'|'office-required'|'bridge-not-configured';
 export type LocalReactionCommand={op:'status'|'preview'|'lease'|'autoLease'|'pause'}|{op:'arm';confirmLive:true}|{op:'autoArm';confirmLive:true}|
@@ -54,8 +55,9 @@ function parse(raw:unknown,now:number):DecodedBatch|null{
    !Array.isArray(r.items)||r.items.length>EVENT_LIMIT)return null;
  const at=Date.parse(r.updatedAt);
  if(!Number.isFinite(at)||at<now-FRESH_MS||at>now+FUTURE_MS)return null;
- if(r.roomStatus==='idle'||r.roomStatus==='not_running'||r.roomStatus==='permission_denied'||r.roomStatus==='unavailable')
-    return {mode:'waiting',at,items:[]};
+ if(r.isPreview===true||r.mode==='preview_offline')return null;
+ if(r.roomStatus==='idle')return {mode:'waiting',at,items:[],ended:true};
+ if(r.roomStatus==='not_running'||r.roomStatus==='permission_denied'||r.roomStatus==='unavailable')return {mode:'waiting',at,items:[]};
  if(r.roomStatus!=='live'||r.reason!==null||r.isPreview===true||r.mode==='preview_offline')return null;
  const items:DecodedItem[]=[];
  for(const rawItem of r.items){
@@ -111,6 +113,9 @@ export function readLocalReactionCommand(raw:unknown):LocalReactionCommand|null{
  * New windows after disconnection/restart are always seeded, never replayed. */
 export class LocalReactionChannel{
  private address:string|null=null;
+ private probe:Promise<DecodedBatch|null>|null=null;
+ private probeAbort:AbortController|null=null;
+ private probeSample:{batch:DecodedBatch|null;receivedAt:number}|null=null;
  private autoRoom=false;
  private advisorArm=0;
  private advisorSeq=0;
@@ -150,7 +155,7 @@ export class LocalReactionChannel{
  constructor(private readonly transport:Fetch=fetch,private readonly now=Date.now,private readonly coworkerCount:()=>number=()=>0){}
  configure(raw:unknown){
   const r=obj(raw),address=r?.localRoomReactionsEnabled===true?localReactionUrl(r.localRoomReactionsUrl):null;
-  if(this.address!==address)this.stop();
+  if(this.address!==address){this.stop();this.probeAbort?.abort();this.probeAbort=null;this.probe=null;this.probeSample=null;}
   this.reviewEnabled=Boolean(address)&&r?.publicRoomAnswerReviewEnabled===true;
   this.allowPublicFixed=r?.publicRoomFixedActionsEnabled!==false;
   if(!this.allowPublicFixed){
@@ -201,6 +206,7 @@ export class LocalReactionChannel{
   this.stop();return true;
  }
  stop(){
+  if(this.probeSample?.batch?.mode==='live')this.probeSample=null;
   this.fixed=null;this.autoRoom=false;this.idleAt=0;this.idleRound=0;this.idleCueAt=-1;this.publicFallback=null;
   this.holder=this.previewHolder=null;this.pending?.abort();this.pending=null;
   this.cue=null;this.nextCue=0;this.nextPoll=0;this.holdUntil=0;this.recent.clear();this.clearWindow();
@@ -224,6 +230,43 @@ export class LocalReactionChannel{
   this.cue=Object.freeze({kind:options[this.previewRound++%options.length],scope:'preview',
     startsAt:now,endsAt:now+REACTION_DURATION_MS});
   return this.cue;
+ }
+ /** Opted-in persistent consent may read the same bounded bridge to establish
+  * current room continuity. No visual or voice effect is delivered by this read. */
+ async verifyDefaultRoom():Promise<VerifiedRoomObservation>{
+  const b=await this.defaultRoomBatch();
+  return b?{mode:b.mode==='live'?'live':b.ended?'ended':'unavailable',at:b.at}:{mode:'unavailable',at:0};
+ }
+ private async defaultRoomBatch():Promise<DecodedBatch|null>{
+  const address=this.address,now=this.now();
+  if(!address)return null;
+  const cache=this.probeSample;
+  if(cache&&now>=cache.receivedAt&&now-cache.receivedAt<REACTION_POLL_MS&&(!cache.batch||now-cache.batch.at<=FRESH_MS))return cache.batch;
+  if(this.probe)return this.probe;
+  const control=new AbortController();this.probeAbort=control;
+  const task=(async()=>{
+   const raw=await readReactionBatch(address,control.signal,this.transport),at=this.now();
+   if(control.signal.aborted||address!==this.address)return null;
+   const batch=parse(raw,at);this.probeSample={batch,receivedAt:at};return batch;
+  })();
+  this.probe=task;
+  try{return await task;}finally{if(this.probe===task){this.probe=null;this.probeAbort=null;}}
+ }
+ /** A persisted grant is proof supplied by the private worker, not by the
+  * bridge. Seed every newly verified room's watermark before any reaction. */
+ async resumeDefaultRoom(owner:string,allowed:()=>boolean):Promise<boolean>{
+  const now=this.now();this.expire(now);
+  if(!allowed()||!owner||!this.address||!this.allowPublicFixed)return false;
+  if(this.holder===owner&&this.autoRoom&&this.bridgeReady)return this.lease(owner,allowed());
+  if(this.holder&&(this.holder!==owner||!this.autoRoom))return false; // No upgrade of a manual grant.
+  const batch=await this.defaultRoomBatch(),receipt=this.now();this.expire(receipt);
+  if(!allowed()||!batch||batch.mode!=='live'||receipt-batch.at>FRESH_MS||
+   this.holder&&(this.holder!==owner||!this.autoRoom))return false;
+  if(this.holder===owner&&this.autoRoom&&this.bridgeReady)return this.lease(owner,allowed());
+  if(!this.startAuto(owner,true))return false;
+  this.pending?.abort();this.pending=null;
+  this.applyDecoded(batch,receipt);this.nextPoll=receipt+REACTION_POLL_MS;
+  return this.holder===owner&&this.autoRoom&&this.bridgeReady;
  }
  status():LocalReactionStatus{
   this.expire(this.now());return {configured:!!this.address,armed:!!this.holder,
@@ -315,7 +358,9 @@ export class LocalReactionChannel{
   return true;
  }
  private apply(data:unknown,now:number){
-  const b=parse(data,now);
+  const b=parse(data,now);this.probeSample={batch:b,receivedAt:now};this.applyDecoded(b,now);
+ }
+ private applyDecoded(b:DecodedBatch|null,now:number){
   if(!b||b.mode!=='live'){if(this.autoRoom)this.stop();else this.clearWindow();return;}
   const highest=b.items[b.items.length-1]?.seq??-1;
   if(!this.bridgeReady||b.at<this.lastPacket||highest>=0&&this.watermark>=0&&highest<this.watermark){
@@ -401,5 +446,5 @@ export class LocalReactionChannel{
   }
   return safeOperatorReaction(this.cue,now);
  }
- dispose(){this.stop();this.address=null;}
+ dispose(){this.stop();this.probeAbort?.abort();this.probeAbort=null;this.probe=null;this.probeSample=null;this.address=null;}
 }

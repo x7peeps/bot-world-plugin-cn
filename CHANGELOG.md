@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.10 — 主人语音授权 · Saved owner voice consent · 소유자 음성 승인
+
+- 首次明确保存私有默认授权后，在同一配置的新确认直播中恢复指定语音类目。配置改动或断流不能代替新的授权。
+- Stop for this broadcast survives refresh and rebind. A real local gesture may still be required by the browser before audio can play.
+- 이번 방송 중지는 새로고침 후에도 유지합니다. 음성은 유효한 저장 승인과 실제 방송 확인이 있어야 다시 시작됩니다.
+
 ## 1.7.9 — 电影灯箱本机换图与独立拖放 · Local posters and independent lightbox positions · 로컬 포스터와 개별 위치
 
 - 两块灯箱可分别导入获准公开展示的本机静态图片、修改短标题、隐藏或恢复默认图。原图、文件名和元数据不会进直播画面或公开包。

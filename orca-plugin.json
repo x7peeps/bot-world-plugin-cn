@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.9",
-  "description": "像素办公室展示 Orca 同事、工位和活动。1.7.9 支持两块电影灯箱分别导入已获准展示的本机图片并拖动位置。 / A pixel office for Orca. 1.7.9 adds approved local poster imports and independent placement for both cinema lightboxes. / Orca 동료의 픽셀 사무실입니다. 1.7.9에서는 두 영화 안내판에 승인된 로컬 이미지를 가져오고 각각 이동할 수 있습니다.",
+  "version": "1.7.10",
+  "description": "像素办公室展示 Orca 同事、工位和活动。1.7.10 可明确保存主人自动语音的默认授权，并保留本场暂停。 / A pixel office for Orca. 1.7.10 remembers explicit owner voice consent and per-broadcast pauses. / Orca 동료의 픽셀 사무실입니다. 1.7.10에서는 명시적인 음성 승인과 방송별 일시 중지를 기억합니다.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",
@@ -194,7 +194,7 @@
         "title": "允许配置本机自动语音 / Allow local automatic voice setup / 로컬 자동 음성 설정 허용",
         "type": "boolean",
         "default": false,
-        "description": "默认关闭。还须由主人在本场选择类别和明确授权；系统声音可能进直播。不自动发弹幕、不改系统或音乐音量。 / Off by default. The operator must choose categories and grant consent for each live session. System audio may be streamed. No platform replies or changes to volume. / 기본 꺼짐입니다. 방송마다 항목을 선택하고 직접 승인해야 합니다. 시스템 소리가 방송에 들어갈 수 있으며 채팅이나 음량을 바꾸지 않습니다."
+        "description": "默认关闭。主人明确保存一次类别及默认授权后，已核实直播中可自动恢复；可随时撤回或停止本场。系统声音可能进直播。不自动发弹幕、不改音量。 / Off by default. Once the operator saves categories and explicitly grants default consent, eligible live sessions can resume automatically; revoke or stop any time. System audio may be streamed. No platform replies or volume changes. / 기본 꺼짐입니다. 항목을 저장하고 기본 권한을 승인하면 확인된 방송에서 자동으로 복원할 수 있습니다. 언제든지 철회하거나 중지할 수 있습니다. 시스템 소리가 방송에 들어갈 수 있으며 채팅이나 음량을 바꾸지 않습니다."
       },
       {
         "key": "ownerRoomAutoVoiceUrl",

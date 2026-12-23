@@ -168,7 +168,7 @@ export class LiveCaptureMenu{
       const error=(ans as CaptureStartResult).error;
       this.message=error==='occupied'?'occupied':error==='closing'?'closing':error?'failed':null;
     }catch{if(gen===this.epoch)this.message='failed';}
-    finally{this.working=false;if(this.opened){this.paint();this.reactions?.refreshAvailability();void this.refresh();}}
+    finally{this.working=false;this.reactions?.captureChanged();if(this.opened){this.paint();this.reactions?.refreshAvailability();void this.refresh();}}
   }
   private async copy(){
     if(this.status?.phase!=='ready'||!this.link||this.status.canManage===false)return;

@@ -15,13 +15,15 @@ const token=/^[A-Za-z0-9_-]{32,96}$/u;
 const asObject=(v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
 export const autoSilent={status:'silent'} as const;
 export type AutoVoiceCommand=
- |{op:'status'}
- |{op:'autoPing'|'autoNext'|'autoStop';controlId:string}
+ |{op:'status'|'pauseDefault'|'forgetDefault'}
+ |{op:'saveDefault';scope:AutoVoiceKind[];confirmAudible:true}
+ |{op:'autoPing'|'autoNext'|'autoStop'|'autoResume';controlId:string}
  |{op:'autoStart';controlId:string;scope:AutoVoiceKind[];confirmAudible:true}
  |{op:'autoPart';controlId:string;handle:string;offset:number}
  |{op:'autoDone';controlId:string;handle:string};
 export type AutoVoiceReply=
- |{status:'autoStatus';configured:boolean;eligible:boolean;active:boolean}
+ |{status:'autoStatus';configured:boolean;eligible:boolean;active:boolean;defaultScope?:readonly AutoVoiceKind[];pausedForRoom?:boolean;resumeReady?:boolean}
+ |{status:'saved'}
  |{status:'active'}
  |{status:'wave';handle:string;size:number}
  |{status:'part';offset:number;data:string;done:boolean}
@@ -35,10 +37,13 @@ export function autoVoiceEndpoint(raw:unknown):string|null{
 export function readAutoVoiceCommand(raw:unknown):AutoVoiceCommand|null{
  const r=asObject(raw);if(!r||!Object.hasOwn(r,'op'))return null;
  const fields=Object.keys(r).length;
- if(fields===1&&r.op==='status')return {op:r.op};
+ if(fields===1&&(r.op==='status'||r.op==='pauseDefault'||r.op==='forgetDefault'))return {op:r.op};
+ if(r.op==='saveDefault'&&fields===3&&r.confirmAudible===true){
+  const scope=autoVoiceScope(r.scope);return scope?{op:r.op,scope,confirmAudible:true}:null;
+ }
  const controlId=r.controlId;
  if(typeof controlId!=='string'||!AUTO_VOICE_ID.test(controlId))return null;
- if(fields===2&&(r.op==='autoPing'||r.op==='autoNext'||r.op==='autoStop'))return {op:r.op,controlId};
+ if(fields===2&&(r.op==='autoPing'||r.op==='autoNext'||r.op==='autoStop'||r.op==='autoResume'))return {op:r.op,controlId};
  if(r.op==='autoStart'&&fields===4&&r.confirmAudible===true){
   const scope=autoVoiceScope(r.scope);return scope?{op:r.op,controlId,scope,confirmAudible:true}:null;
  }
@@ -87,6 +92,15 @@ export class AutoRoomVoiceService{
   !!this.host.host?.has('secrets.protection')&&!!this.host.host?.has('secrets.get');}
  get busy(){return !!(this.session||this.starting||this.pending||this.wave);}
  get audioInFlight(){return !!(this.pending||this.wave);}
+ /** Setup verifies the scoped OS credential without contacting or playing the service. */
+ async canRemember(signal:AbortSignal):Promise<boolean>{
+  const endpoint=this.endpoint;
+  if(!this.configured||!endpoint||signal.aborted)return false;
+  try{
+   const state=await this.host.host.call('secrets.protection',undefined,{signal});
+   return !signal.aborted&&state.status==='os-keyring'&&!!safeCompanionSecret(await this.host.secrets.get(OWNER_VOICE_SECRET))&&!signal.aborted&&endpoint===this.endpoint;
+  }catch{return false;}
+ }
  configure(raw:unknown){
   const r=asObject(raw),next=r?.ownerRoomAutoVoiceEnabled===true?autoVoiceEndpoint(r.ownerRoomAutoVoiceUrl):null;
   if(next!==this.endpoint)this.stop();this.endpoint=next;
@@ -128,6 +142,7 @@ export class AutoRoomVoiceService{
   if(s&&matches(s)){this.session=null;s.abort.abort();this.revoke(s);}
  }
  async start(owner:string,epoch:string,controlId:string,scope:readonly AutoVoiceKind[],signal:AbortSignal,allowed:()=>boolean):Promise<boolean>{
+  const expired=this.session;if(expired&&!this.valid(expired))this.stop(expired.owner,expired.controlId);
   const base=this.endpoint;
   // A fresh grant may be made after revoking the old one; no new synthesis
   // claims its slot until any cancelled old request has really settled.

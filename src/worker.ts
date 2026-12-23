@@ -12,6 +12,7 @@ import {LocalReactionChannel,readLocalReactionCommand,type LocalReactionArmBlock
 import {randomUUID} from 'node:crypto';
 import {AutoRoomVoiceService,autoSilent,readAutoVoiceCommand} from './auto-owner-voice-service.ts';
 import {autoVoiceLine} from '../shared/auto-owner-voice.ts';
+import {DefaultOwnerVoiceConsent} from './auto-owner-voice-default.ts';
 import {RoomOwnerVoiceService,readOwnerVoiceCommand,type OwnerVoiceKind} from './room-owner-voice-service.ts';
 import {LOCAL_REACTION_LINES} from '../shared/i18n-local-reactions.ts';
 import {OWNER_VOICE_COPY} from '../shared/i18n-owner-voice.ts';
@@ -714,6 +715,8 @@ export class BotWorldWorkerController {
   private readonly integrations:ConfiguredLocalServices;
   private readonly roomOwnerVoice:RoomOwnerVoiceService;
   private readonly autoOwnerVoice:AutoRoomVoiceService;
+  private readonly defaultOwnerVoice:DefaultOwnerVoiceConsent;
+  private defaultVoiceResume:{owner:string;controlId:string;epoch:string;openedRoom:boolean}|null=null;
   private readonly cli: OrcaClient;
   private readonly quickSendFn: QuickSendFn;
   private readonly itemReplyFn: ItemReplyFn;
@@ -865,6 +868,7 @@ export class BotWorldWorkerController {
     this.nowMs = options?.nowMs ?? (() => Date.now());
     this.roomOwnerVoice=new RoomOwnerVoiceService(orca,undefined,this.nowMs);
     this.autoOwnerVoice=new AutoRoomVoiceService(orca,undefined,this.nowMs);
+    this.defaultOwnerVoice=new DefaultOwnerVoiceConsent(orca.storage,this.nowMs);
     this.deliverables=new BotDeliverableStore(options?.testDeliveryRoot??defaultDeliveryRoots(),()=>this.deliveryAccess(),this.nowMs);
     this.gitRepoRegistry = new GitRepoRegistry({ execRunner: options?.gitExec });
     this.injectedRepoRoots = options?.localRepoRoots ? [...options.localRepoRoots] : [];
@@ -900,6 +904,7 @@ export class BotWorldWorkerController {
   async init(options?: { disableAutoLoop?: boolean }): Promise<void> {
     const [settings,versionBoard] = await Promise.all([this.readSettings(),loadVersionBoardPackage()]);
     this.versionBoard=versionBoard;
+    await this.defaultOwnerVoice.load();
     this.lastSettings = settings;
     this.pollIntervalSec = settings.pollIntervalSec;
     this.session.setPollIntervalSec(this.pollIntervalSec);
@@ -1002,6 +1007,7 @@ export class BotWorldWorkerController {
     try {
       const all = await this.orca.settings.get();
       this.integrations.configure(all);this.tokenUsage.configure(all);this.deliveryPreviews.configure(all);this.localReactions.configure(all);this.roomOwnerVoice.configure(all);this.autoOwnerVoice.configure(all);
+      await this.defaultOwnerVoice.configure(all);
       if(!this.autoOwnerVoice.configured)this.localReactions.clearAutomaticVoice();
       if (all && typeof all === 'object') {
         showBotLevels=all.showBotLevels!==false;
@@ -1041,6 +1047,7 @@ export class BotWorldWorkerController {
       }
     } catch {
       this.integrations.configure(null);this.tokenUsage.configure(null);this.deliveryPreviews.configure(null);this.localReactions.configure(null);this.roomOwnerVoice.configure(null);this.autoOwnerVoice.configure(null);
+      await this.defaultOwnerVoice.configure(null);
       // Fallback to defaults if settings cannot be read
     }
     return {
@@ -1694,6 +1701,9 @@ export class BotWorldWorkerController {
 
     const work = (async () => {
       const nowMs = this.nowMs();
+      // A stopped remembered grant may watch only for verified off-air proof,
+      // even between captures. This never starts a room, synthesizes or plays.
+      if(this.defaultOwnerVoice.paused)void this.observeDefaultVoiceRoomEnd();
       const hadPrevBots = Object.keys(this.prevSnapshot.bots).length > 0;
       const { snapshot } = await this.session.step(this.cli, { forceFull, forceFast, nowMs });
       if (this.disposed) return;
@@ -1918,6 +1928,11 @@ export class BotWorldWorkerController {
     return !this.disposed&&this.reactionRoomBlock(phase)===null&&
       (!automatic||this.session.snapshot.runtime.connected&&this.session.snapshot.initialSyncComplete);
   }
+  private async observeDefaultVoiceRoomEnd(){
+    if(this.disposed||!this.defaultOwnerVoice.paused)return;
+    const observed=await this.localReactions.verifyDefaultRoom();
+    if(!this.disposed&&observed.mode==='ended')await this.defaultOwnerVoice.observeEnded(observed.at);
+  }
   private currentReaction(){
     const phase=this.captureOutput?.status().phase;
     const status=this.localReactions.status(),allowed=this.liveReactionAllowed(phase,status.automatic===true);
@@ -2057,18 +2072,75 @@ export class BotWorldWorkerController {
         return silent;
       }),
       this.orca.panels.handle('botWorld.autoOwnerVoice',async(input,ctx)=>{
-        const cmd=readAutoVoiceCommand(input),voice=this.autoOwnerVoice;
+        const cmd=readAutoVoiceCommand(input),voice=this.autoOwnerVoice,pref=this.defaultOwnerVoice;
         if(!cmd||this.disposed||!canControlCapture(ctx?.panel)||ctx.signal?.aborted)return autoSilent;
         const owner=ctx.panel.id,epoch=this.voiceCaptureEpoch,signal=ctx.signal??new AbortController().signal;
+        const baseAllowed=()=>!this.disposed&&!signal.aborted&&!!epoch&&epoch===this.voiceCaptureEpoch&&owner===this.capturePanelId&&
+          this.liveReactionAllowed(undefined,true)&&this.localReactions.publicFixedEnabled;
         const allowed=()=>{
           const status=this.localReactions.status();
-          return !this.disposed&&!signal.aborted&&!!epoch&&epoch===this.voiceCaptureEpoch&&owner===this.capturePanelId&&
-            this.liveReactionAllowed(undefined,true)&&this.localReactions.publicFixedEnabled&&status.automatic===true&&status.mode==='live';
+          return baseAllowed()&&status.automatic===true&&status.mode==='live';
         };
-        if(cmd.op==='status')return {status:'autoStatus' as const,configured:voice.configured,eligible:allowed(),active:allowed()&&voice.active(owner,epoch)};
+        const stopAll=()=>{
+          this.defaultVoiceResume=null;voice.stop();this.localReactions.clearAutomaticVoice();
+        };
+        if(cmd.op==='saveDefault'){
+          // Only the private configuration surface sends this after the owner's
+          // explicit durable consent. It can be configured quietly when off air.
+          if(!voice.configured||!pref.ready||!await voice.canRemember(signal)||signal.aborted)return autoSilent;
+          stopAll();return await pref.save(cmd.scope)&&!signal.aborted?{status:'saved' as const}:autoSilent;
+        }
+        if(cmd.op==='forgetDefault'){
+          stopAll();return await pref.forget()?{status:'saved' as const}:autoSilent;
+        }
+        if(cmd.op==='pauseDefault'){
+          if(owner!==this.capturePanelId||!epoch)return autoSilent;
+          stopAll();return await pref.pause()?{status:'saved' as const}:autoSilent;
+        }
+        if(cmd.op==='status'){
+          // This only returns the private category preference and room readiness;
+          // unlike autoResume it never arms visuals or creates a gateway session.
+          let resumeReady=false;
+          if(pref.scope.length&&baseAllowed()&&voice.configured){
+            const observed=await this.localReactions.verifyDefaultRoom();
+            if(observed.mode==='ended'&&pref.paused)await pref.observeEnded(observed.at);
+            resumeReady=baseAllowed()&&!pref.paused&&observed.mode==='live';
+          }
+          return {status:'autoStatus' as const,configured:voice.configured,eligible:allowed(),active:allowed()&&voice.active(owner,epoch),
+            defaultScope:[...pref.scope],pausedForRoom:pref.paused,resumeReady};
+        }
+        if(!('controlId' in cmd))return autoSilent;
         const controlId=cmd.controlId;
-        const stop=()=>{voice.stop(owner,controlId);this.localReactions.clearAutomaticVoice(owner,controlId);return autoSilent;};
-        if(cmd.op==='autoStop'||!epoch||!allowed())return stop();
+        const stop=()=>{
+          if(this.defaultVoiceResume?.owner===owner&&this.defaultVoiceResume.controlId===controlId){
+            if(this.defaultVoiceResume.openedRoom)this.localReactions.pause(owner);
+            this.defaultVoiceResume=null;
+          }
+          voice.stop(owner,controlId);this.localReactions.clearAutomaticVoice(owner,controlId);return autoSilent;
+        };
+        if(cmd.op==='autoStop'||!epoch)return stop();
+        if(cmd.op==='autoResume'){
+          const scope=pref.scope;
+          if(!scope.length||pref.paused||!baseAllowed()||!voice.configured||this.roomOwnerVoice.busy||this.defaultVoiceResume||voice.active(owner,epoch))return autoSilent;
+          const run={owner,controlId,epoch,openedRoom:false};this.defaultVoiceResume=run;
+          const stillAllowed=()=>this.defaultVoiceResume===run&&baseAllowed()&&!pref.paused&&pref.scope.join(',')===scope.join(',')&&!this.roomOwnerVoice.busy;
+          const alreadyAutomatic=allowed();
+          let success=false;
+          try{
+            if(!await this.localReactions.resumeDefaultRoom(owner,stillAllowed))return autoSilent;
+            run.openedRoom=!alreadyAutomatic;
+            if(!stillAllowed()||!allowed()||!await voice.start(owner,epoch,controlId,scope,signal,()=>stillAllowed()&&allowed()))return autoSilent;
+            if(!stillAllowed()||!allowed()||!this.localReactions.authorizeAutomaticVoice(owner,controlId,scope))return stop();
+            success=true;return {status:'active' as const};
+          }finally{
+            if(this.defaultVoiceResume===run){
+              this.defaultVoiceResume=null;
+              if(!success&&run.openedRoom)this.localReactions.pause(owner);
+            }
+          }
+        }
+        if(!allowed())return stop();
+        // Retain the explicit session-only request for legacy private clients.
         if(cmd.op==='autoStart'){
           const startAllowed=()=>allowed()&&!this.roomOwnerVoice.busy;
           if(!await voice.start(owner,epoch,controlId,cmd.scope,signal,startAllowed))return autoSilent;
@@ -2176,7 +2248,7 @@ export class BotWorldWorkerController {
           return {...current,canManage:ctx.panel.id===this.capturePanelId}; // Never reveal the capability to another panel.
         if(current?.phase==='closing')return {...current,error:'closing'};
         if(!this.captureOutput||current?.phase==='stopped'){
-          this.capturePanelId=ctx.panel.id;this.captureVersionBoardPoint=null;this.captureMovieBoardPlacements=null;this.liveAdvisor.reset();this.voiceCaptureEpoch=randomUUID();this.captureRehearsal=input.rehearsal;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();
+          this.capturePanelId=ctx.panel.id;this.captureVersionBoardPoint=null;this.captureMovieBoardPlacements=null;this.liveAdvisor.reset();this.voiceCaptureEpoch=randomUUID();this.defaultVoiceResume=null;this.captureRehearsal=input.rehearsal;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();
           this.captureCue=null;
         }
         const output=(this.captureOutput??=new LiveOutputServer(fileURLToPath(new URL('../',import.meta.url)),()=>({
@@ -2213,7 +2285,7 @@ export class BotWorldWorkerController {
         const current=this.captureOutput?.status();
         if(this.capturePanelId!==null&&ctx.panel.id!==this.capturePanelId)
           return {...(current??closedCapture()),canManage:false};
-        this.captureGeneration++;this.liveAdvisor.reset();this.captureCue=null;this.capturePanelId=null;this.captureVersionBoardPoint=null;this.captureMovieBoardPlacements=null;this.voiceCaptureEpoch=null;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();this.captureRehearsal=false;
+        this.captureGeneration++;this.liveAdvisor.reset();this.captureCue=null;this.capturePanelId=null;this.captureVersionBoardPoint=null;this.captureMovieBoardPlacements=null;this.voiceCaptureEpoch=null;this.defaultVoiceResume=null;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();this.captureRehearsal=false;
         return await this.captureOutput?.stop()??closedCapture();
       }),
       this.orca.panels.handle('botWorld.captureRehearsalCue',(input,ctx)=>{

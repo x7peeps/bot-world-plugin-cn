@@ -28,6 +28,7 @@ export class LocalReactionControls{
  private advisorCue:AdvisorPublicVisual|null=null;
  private advisorFailed=false;
  private liveView=false;
+ private automaticView=false;
  private autoStopped=false;
  private autoGrantPending=false;
  private fixedReady=false;
@@ -71,7 +72,7 @@ export class LocalReactionControls{
    voice?:{request:OwnerVoiceClient;secrets:CredentialsUiHost;auto?:AutoOwnerVoiceClient},private readonly fixedBot:()=>string|null=()=>null){
   this.voice=voice?new OwnerVoiceControls(voice.request,voice.secrets,cue=>{
    this.manualCue=cue;this.emit();this.schedule();
-  },voice.auto):null;
+  },voice.auto,()=>{if(this.automaticView&&this.liveView&&!document.hidden){this.setOperator(true);void this.read(true);}}):null;
   this.root.className='bw-local-reactions';
   this.fixedBar.className='bw-local-reactions';
   this.fixedBar.hidden=true;
@@ -117,8 +118,12 @@ export class LocalReactionControls{
  setLiveView(open:boolean){
   if(this.liveView===open)return;
   this.liveView=open;this.autoStopped=false;
-  if(!open)this.setOperator(false);
+  if(!open){this.automaticView=false;this.setOperator(false);}
   this.paint();
+ }
+ setAutomaticView(visible:boolean){
+  if(this.automaticView===visible)return;
+  this.automaticView=visible;this.paint();
  }
  setFixedReady(ready:boolean){
   this.fixedReady=ready;this.paintFixed();
@@ -188,9 +193,10 @@ export class LocalReactionControls{
   if(this.privateMenu&&(this.root.open||this.liveView&&this.fixedReady)&&!this.status.armed&&!this.pending)void this.read(true);
  }
  pauseVoice(){this.voice?.invalidate();}
+ captureChanged(){this.voice?.captureChanged();}
  // Blurring a visible window is not the end of previously authorized
  // automation. Everything interactive/private still yields focus.
- get keepOnBlur(){return this.liveView&&(this.status.automatic===true||this.autoGrantPending);}
+ get keepOnBlur(){return this.liveView&&(this.status.automatic===true||this.autoGrantPending||this.voice?.automaticRunning===true);}
  handleOperatorBlur(){
   if(!this.keepOnBlur||document.hidden){this.setOperator(false);return;}
   this.confirming=false;this.reviewing=null;this.publication=null;
@@ -246,8 +252,10 @@ export class LocalReactionControls{
   if(op==='arm'&&!this.confirming){this.armFailed=false;this.confirming=true;this.paint();return;}
   const own=++this.epoch;
   this.pending=true;this.autoGrantPending=op==='autoArm';this.confirming=false;
-  if(op==='pause'){this.voice?.invalidate();this.adopt(null);}else this.paint();
+  const voicePause=op==='pause'?this.voice?.pauseForRoom():undefined;
+  if(op==='pause'){this.adopt(null);}else this.paint();
   try{
+   if(voicePause)await voicePause;
    const result=await this.request(op==='arm'||op==='autoArm'?{op,confirmLive:true}:{op});
    if(own===this.epoch&&this.operator&&!document.hidden){
     this.armFailed=(op==='arm'||op==='autoArm')&&!result;
@@ -322,7 +330,7 @@ export class LocalReactionControls{
   this.paintFixed();
   const c=LOCAL_REACTION_MENU_COPY[this.locale],s=this.status;
   this.voice?.setContext(this.locale,this.operator&&this.privateMenu&&this.root.open,s.armed);
-  this.voice?.setAutomaticContext(this.operator&&this.liveView&&s.automatic===true&&s.mode==='live');
+  this.voice?.setAutomaticContext(this.automaticView&&this.liveView);
   const armCopy=LOCAL_REACTION_ARM_COPY[this.locale];
   const gestures=OWNER_GESTURE_COPY[this.locale];
   this.root.hidden=!this.operator;

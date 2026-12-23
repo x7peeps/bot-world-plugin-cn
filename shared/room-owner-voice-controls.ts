@@ -78,8 +78,8 @@ export class OwnerVoiceControls{
  private generation=0;
  private pendingManual:AbortController|null=null;
  constructor(private readonly request:OwnerVoiceClient,private readonly secrets:CredentialsUiHost,
-   private readonly manualBubble:(cue:OperatorReaction)=>void,auto?:AutoOwnerVoiceClient){
-  this.automatic=auto?new AutoOwnerVoiceControls(auto,undefined,()=>this.stop()):null;
+   private readonly manualBubble:(cue:OperatorReaction)=>void,auto?:AutoOwnerVoiceClient,autoStarted?:()=>void){
+  this.automatic=auto?new AutoOwnerVoiceControls(auto,undefined,()=>this.stop(),autoStarted):null;
   this.voice=new ConfirmedOwnerVoice((line,signal)=>{
    const at=this.invokingAt;
    return at===null?Promise.resolve(null):pullConfirmedOwnerWave(this.request,{op:'prepare',kind:'room',at},line,signal,()=>this.allowed()&&this.armed);
@@ -121,8 +121,11 @@ export class OwnerVoiceControls{
  setAutomaticContext(eligible:boolean){
   this.autoEligible=eligible;this.automatic?.context(this.locale,eligible,this.visible());
  }
+ get automaticRunning(){return !!this.automatic?.running;}
+ async pauseForRoom(){this.stop();return this.automatic?.pauseForRoom();}
  dropManualConsent(){this.stop();}
  invalidate(){this.stop();this.automatic?.invalidate();}
+ captureChanged(){this.automatic?.captureChanged();}
  private visible(){return this.shown&&this.root.open&&!document.hidden&&document.hasFocus();}
  private allowed(){return this.visible()&&this.enabled&&this.configured&&!this.automatic?.running;}
  private async refresh(){
@@ -166,7 +169,7 @@ export class OwnerVoiceControls{
   const key=remove?null:safeCompanionSecret(this.secret.value);this.secret.value='';
   const c=OWNER_VOICE_COPY[this.locale];
   if(!remove&&!key){this.credentialState.textContent=c.failed;return;}
-  this.automatic?.invalidate();
+  if(this.automatic&&!await this.automatic.forgetPreference()){this.credentialState.textContent=c.failed;return;}
   const gen=this.generation;this.busy=true;this.paint();
   try{
    if(!await this.secrets.feature()||gen!==this.generation||!this.visible()){this.credentialState.textContent=c.failed;return;}

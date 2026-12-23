@@ -455,8 +455,11 @@ const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqM
 },liveHelperAliases)}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);queueMicrotask(syncReactionOperator);},operator:{...liveOwnerInput,moveTokenBoard:moveTeamTokenBoard}});
 function syncReactionOperator(){
   captureMenu.reactions?.setLiveView(liveScene.dialog.open);
-  captureMenu.reactions?.setOperator(!document.hidden&&(document.hasFocus()||captureMenu.reactions?.keepOnBlur===true)&&!isDemoMode()&&!isPetMode()&&
-    !replay.isReplay&&!timelapse.active&&!theaterEngine.isActive()&&!companionFestivePaused&&!state.payload.redactMode&&state.payload.activeTheme==='startup_office');
+  const visible=!document.hidden&&!isDemoMode()&&!isPetMode()&&!replay.isReplay&&!timelapse.active&&!theaterEngine.isActive()&&!companionFestivePaused&&!state.payload.redactMode&&state.payload.activeTheme==='startup_office';
+  // Remembered voice may restore in a visible, unfocused private live pane.
+  // Manual controls still need focus, and the worker still requires capture ownership.
+  captureMenu.reactions?.setAutomaticView(visible&&liveScene.dialog.open);
+  captureMenu.reactions?.setOperator(visible&&(document.hasFocus()||captureMenu.reactions?.keepOnBlur===true));
 }
 function paintOperatorReaction(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null,advisor:AdvisorPublicVisual|null){
   renderer.setOperatorReaction(liveScene.dialog.open?null:cue,liveScene.dialog.open?null:pulse);

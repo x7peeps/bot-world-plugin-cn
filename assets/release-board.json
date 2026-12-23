@@ -1,5 +1,5 @@
 {
-  "packagedFor": "1.7.9",
+  "packagedFor": "1.7.10",
   "changes": [
     "advisorGestures",
     "versionBoard",
@@ -9,6 +9,7 @@
     "toolbarHints",
     "broadcastReports",
     "coworkerRoleNames",
-    "movieLightboxControls"
+    "movieLightboxControls",
+    "ownerVoiceDefault"
   ]
 }

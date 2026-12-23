@@ -83,6 +83,8 @@ export class ArmedLocalVoice implements AutoVoicePlayer{
  }
 }
 
+/** Private speaker only. The saved preference is read from the worker, never
+ * reconstructed from local DOM checkboxes or a public/capture frame. */
 export class AutoOwnerVoiceControls{
  readonly root=e('section');
  private readonly title=e('strong');
@@ -90,77 +92,152 @@ export class AutoOwnerVoiceControls{
  private readonly state=e('p');
  private readonly start=e('button');
  private readonly stopButton=e('button');
+ private readonly forgetButton=e('button');
  private readonly options=AUTO_VOICE_SCOPE.map(kind=>({kind,root:e('label'),input:e('input'),caption:e('span')}));
  private locale:UiLocale='zh-CN';
  private eligible=false;
  private shown=false;
  private configured=false;
+ private ready=false;
  private checking=false;
  private pending=false;
  private active=false;
+ private scope:readonly AutoVoiceKind[]=[];
+ private paused=false;
  private controlId:string|null=null;
  private unavailable=false;
+ private needsGesture=false;
+ private unlocked=false;
  private generation=0;
  private timer:ReturnType<typeof setTimeout>|null=null;
+ private statusTimer:ReturnType<typeof setTimeout>|null=null;
  private audioRun:AbortController|null=null;
+ private readonly realGesture=(ev:Event)=>{
+  if(!ev.isTrusted||!this.needsGesture||!document.hasFocus()||!this.visibleOperator()||!this.ready)return;
+  this.needsGesture=false;this.unavailable=false;this.clearGesture();void this.resume();
+ };
  constructor(private readonly client:AutoOwnerVoiceClient,private readonly player:AutoVoicePlayer=new ArmedLocalVoice(),
-  private readonly beforeStart:()=>void=()=>{}){
+  private readonly beforeStart:()=>void=()=>{},private readonly onStarted:()=>void=()=>{}){
   this.root.className='bw-local-reactions';
   this.state.setAttribute('role','status');
-  this.start.type=this.stopButton.type='button';
+  this.start.type=this.stopButton.type=this.forgetButton.type='button';
   for(const o of this.options){o.input.type='checkbox';o.root.append(o.input,o.caption);}
-  this.root.append(this.title,this.note,this.state,...this.options.map(o=>o.root),this.start,this.stopButton);
+  this.root.append(this.title,this.note,this.state,...this.options.map(o=>o.root),this.start,this.stopButton,this.forgetButton);
   this.start.addEventListener('click',event=>void this.allow(event));
-  this.stopButton.addEventListener('click',event=>{if(event.isTrusted)this.stop();});
+  this.stopButton.addEventListener('click',event=>{if(event.isTrusted&&this.visibleOperator()&&document.hasFocus())void this.pauseForRoom();});
+  this.forgetButton.addEventListener('click',event=>{if(event.isTrusted&&this.shown&&document.hasFocus()&&!document.hidden)void this.forgetPreference();});
   this.paint();
  }
  context(locale:UiLocale,eligible:boolean,shown:boolean){
   const had=this.eligible,opened=this.shown;
   this.locale=locale;this.eligible=eligible;this.shown=shown;
-  if(had&&!eligible)this.stop();
-  if(eligible&&shown&&(!had||!opened))void this.refresh();
+  if(had&&!eligible){this.stop();this.unavailable=false;this.ready=false;}
+  if(!this.visibleContext()){this.clearStatus();this.clearGesture();}
+  else if((eligible&&!had||shown&&!opened)&&!this.running)void this.refresh();
   this.paint();
  }
  get running(){return this.active||this.pending;}
- invalidate(){this.stop();}
- // Focus belongs to new consent, not an existing visible live session.
+ invalidate(){this.stop();this.clearStatus();this.ready=false;}
+ captureChanged(){this.unavailable=false;this.ready=false;this.scheduleStatus();}
  private visibleOperator(){return this.eligible&&!document.hidden;}
+ private visibleContext(){return (this.eligible||this.shown)&&!document.hidden;}
+ private clearStatus(){if(this.statusTimer!==null)clearTimeout(this.statusTimer);this.statusTimer=null;}
+ private scheduleStatus(){
+  this.clearStatus();if(this.visibleContext()&&!this.running)this.statusTimer=setTimeout(()=>void this.refresh(),2200);
+ }
+ private clearGesture(){
+  document.removeEventListener?.('pointerdown',this.realGesture,true);
+  document.removeEventListener?.('keydown',this.realGesture,true);
+ }
+ private waitGesture(){
+  this.clearGesture();this.needsGesture=true;
+  document.addEventListener?.('pointerdown',this.realGesture,true);document.addEventListener?.('keydown',this.realGesture,true);
+ }
+ private setScope(scope:readonly AutoVoiceKind[]){
+  if(scope.join(',')!==this.scope.join(','))for(const o of this.options)o.input.checked=scope.includes(o.kind);
+  this.scope=[...scope];
+ }
  private async refresh(){
-  if(this.checking||!this.visibleOperator())return;
+  this.clearStatus();
+  if(this.checking||!this.visibleContext()||this.running)return;
   this.checking=true;const generation=this.generation;
   try{
    const state=await this.client({op:'status'});
-   if(generation!==this.generation||!this.visibleOperator())return;
-   this.configured=state.status==='autoStatus'&&state.configured&&state.eligible;
-  }catch{this.configured=false;}
-  finally{this.checking=false;this.paint();}
+   if(generation!==this.generation||!this.visibleContext())return;
+   if(state.status!=='autoStatus'){this.configured=false;this.ready=false;return;}
+   this.configured=state.configured;
+   this.setScope(state.defaultScope??[]);this.paused=state.pausedForRoom===true;
+   const ready=this.configured&&state.resumeReady===true&&!!this.scope.length&&!this.paused;
+   if(!ready&&this.ready){this.unavailable=false;this.needsGesture=false;this.clearGesture();}
+   this.ready=ready;
+   // Never take over a still-live control ID from another page instance. The
+   // old lease will revoke/expire; a subsequent private read can then resume.
+   if(ready&&!state.active&&this.visibleOperator()&&!this.unavailable&&!this.needsGesture)void this.resume();
+  }catch{this.configured=false;this.ready=false;}
+  finally{this.checking=false;this.paint();this.scheduleStatus();}
+ }
+ private async unlock(){
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+   const result=await Promise.race([this.player.arm().catch(()=>false),new Promise<boolean>(r=>{timer=setTimeout(()=>r(false),1500);})]);
+   if(!result)this.player.close();return result;
+  }finally{if(timer!==undefined)clearTimeout(timer);}
  }
  private async allow(event:MouseEvent){
   const scope=this.options.filter(o=>o.input.checked).map(o=>o.kind);
-  if(!event.isTrusted||!document.hasFocus()||!scope.length||!this.shown||!this.visibleOperator()||!this.configured||this.pending||this.active)return;
+  if(!event.isTrusted||!document.hasFocus()||document.hidden||!scope.length||!this.shown||!this.configured||this.running)return;
+  this.beforeStart();this.clearGesture();this.clearStatus();
+  const gen=++this.generation;this.pending=true;this.unavailable=false;this.needsGesture=false;this.paint();
+  // Call arm inside the actual owner click stack, with no test sound. It is
+  // not required for saving the consent; a future host may allow playback.
+  const audio=this.visibleOperator()?this.unlock():Promise.resolve(false);
+  const saved=await this.client({op:'saveDefault',scope,confirmAudible:true}).catch(()=>silent);
+  const unlocked=await audio;
+  if(gen!==this.generation){this.player.close();return;}
+  this.pending=false;this.unlocked=unlocked&&this.visibleOperator();
+  if(!this.unlocked)this.player.close();
+  if(saved.status!=='saved'){this.unavailable=true;this.paint();return;}
+  this.setScope(scope);this.paused=false;this.ready=false;this.paint();void this.refresh();
+ }
+ private async resume(){
+  if(!this.visibleOperator()||!this.ready||!this.scope.length||this.paused||this.running)return;
   const controlId=globalThis.crypto?.randomUUID?.();
   if(!controlId){this.unavailable=true;this.paint();return;}
-  this.beforeStart();this.controlId=controlId;
+  this.beforeStart();this.clearStatus();this.clearGesture();this.controlId=controlId;
   const gen=++this.generation;this.pending=true;this.unavailable=false;this.paint();
-  // Called in the click stack. There is no unlock tone or source playback.
-  const unlocked=await this.player.arm();
+  const unlocked=this.unlocked||await this.unlock();this.unlocked=false;
   if(gen!==this.generation)return;
   if(!this.visibleOperator()){this.stop();return;}
-  if(!unlocked){this.pending=false;this.controlId=null;this.unavailable=true;this.player.close();this.paint();return;}
-  const result=await this.client({op:'autoStart',controlId,scope,confirmAudible:true}).catch(()=>silent);
+  if(!unlocked){
+   // Browser autoplay policy cannot be bypassed. The already saved consent is
+   // unchanged; wait for the next ordinary trusted input in this private pane.
+   this.pending=false;this.controlId=null;this.waitGesture();this.paint();this.scheduleStatus();return;
+  }
+  const result=await this.client({op:'autoResume',controlId}).catch(()=>silent);
   if(gen!==this.generation)return;
   if(!this.visibleOperator()){this.stop();return;}
   this.pending=false;this.active=result.status==='active';this.unavailable=!this.active;
   if(!this.active){this.controlId=null;this.player.close();}
   this.paint();
-  if(this.active)void this.pulse();
+  if(this.active){this.onStarted();void this.pulse();}else this.scheduleStatus();
+ }
+ async pauseForRoom(){
+  this.stop();this.paused=true;this.ready=false;this.clearStatus();
+  const result=await this.client({op:'pauseDefault'}).catch(()=>silent);
+  if(result.status!=='saved')this.unavailable=true;
+  this.paint();this.scheduleStatus();return result.status==='saved';
+ }
+ async forgetPreference(){
+  this.stop();this.clearStatus();this.ready=false;this.setScope([]);this.paused=false;
+  const result=await this.client({op:'forgetDefault'}).catch(()=>silent);
+  if(result.status!=='saved')this.unavailable=true;
+  this.paint();this.scheduleStatus();return result.status==='saved';
  }
  private stop(){
   const controlId=this.controlId;this.controlId=null;
-  this.generation++;this.active=false;this.pending=false;
+  this.generation++;this.active=false;this.pending=false;this.unlocked=false;this.needsGesture=false;this.clearGesture();
   if(this.timer!==null)clearTimeout(this.timer);this.timer=null;
   this.audioRun?.abort();this.audioRun=null;this.player.close();
-  for(const o of this.options)o.input.checked=false;
   if(controlId)void this.client({op:'autoStop',controlId}).catch(()=>{});
   this.paint();
  }
@@ -174,7 +251,7 @@ export class AutoOwnerVoiceControls{
   const state=await Promise.race([this.client({op:'autoPing',controlId}).catch(()=>silent),failed]);
   if(deadline!==undefined)clearTimeout(deadline);
   if(gen!==this.generation)return;
-  if(state.status!=='active'||!this.visibleOperator()){this.unavailable=true;this.stop();return;}
+  if(state.status!=='active'||!this.visibleOperator()){this.unavailable=true;this.stop();this.scheduleStatus();return;}
   if(!this.audioRun){
    const run=new AbortController();this.audioRun=run;
    const signal=AbortSignal.any([run.signal,AbortSignal.timeout(35_000)]);
@@ -185,11 +262,14 @@ export class AutoOwnerVoiceControls{
  }
  private paint(){
   const c=AUTO_OWNER_VOICE_COPY[this.locale];
-  this.root.hidden=!this.eligible;
+  this.root.hidden=!this.eligible&&!this.shown;
   this.title.textContent=c.title;this.note.textContent=c.warning;
   this.start.textContent=c.enable;this.start.hidden=this.active;
-  this.start.disabled=!this.configured||this.pending;this.stopButton.textContent=c.stop;this.stopButton.hidden=!this.active;
-  this.state.textContent=this.active?c.active:this.pending?c.starting:this.unavailable?c.failed:!this.configured?c.configure:'';
+  this.start.disabled=!this.configured||this.pending;this.stopButton.textContent=c.stop;
+  this.stopButton.hidden=!this.eligible||!this.scope.length||this.paused;this.stopButton.disabled=this.pending;
+  this.forgetButton.textContent=c.forget;this.forgetButton.hidden=!this.scope.length;this.forgetButton.disabled=this.pending;
+  this.state.textContent=this.active?c.active:this.pending?c.starting:this.unavailable?c.failed:this.paused?c.paused:this.needsGesture?c.gesture:
+   this.scope.length?c.remembered:!this.configured?c.configure:'';
   for(const o of this.options){o.caption.textContent=c[o.kind];o.input.disabled=this.active||this.pending;}
  }
 }

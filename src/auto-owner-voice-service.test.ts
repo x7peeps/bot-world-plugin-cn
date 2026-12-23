@@ -47,6 +47,15 @@ test('automatic authorizations require explicit scoped commands, exact stock phr
   assert.equal(checkAutoVoiceLine({kind:'answer',text}),null);
 });
 
+test('default voice consent and restoration are distinct scoped private commands; restoration cannot expand categories',()=>{
+ assert.deepEqual(readAutoVoiceCommand({op:'saveDefault',scope:['like','gift'],confirmAudible:true}),{op:'saveDefault',scope:['gift','like'],confirmAudible:true});
+ assert.deepEqual(readAutoVoiceCommand({op:'autoResume',controlId:control}),{op:'autoResume',controlId:control});
+ assert.deepEqual(readAutoVoiceCommand({op:'pauseDefault'}),{op:'pauseDefault'});
+ assert.deepEqual(readAutoVoiceCommand({op:'forgetDefault'}),{op:'forgetDefault'});
+ for(const cmd of [{op:'saveDefault',scope:['gift']},{op:'saveDefault',scope:['gift','gift'],confirmAudible:true},
+   {op:'autoResume',controlId:control,scope:['answer']},{op:'pauseDefault',room:'untrusted'},{op:'forgetDefault',token:'secret'}])assert.equal(readAutoVoiceCommand(cmd),null);
+});
+
 test('scoped v2 lease renews, stays serialized, and hands only private WAV chunks to its owner',async()=>{
  const {host,access}=mockHost();let t=initial;
  const requests:Array<{path:string;body:Record<string,unknown>}>=[],sc=['welcome','like'];
@@ -161,16 +170,18 @@ test('the operator player returns the handle and never plays late, malformed or 
  assert.equal(seen.at(-1),'autoDone');
 });
 
-test('only trusted focused consent unlocks; visible focus transitions keep the same automatic lease, but hide revokes it',async()=>{
+test('remember once with trusted focused consent; blur keeps the lease, hide revokes and visibility restores without a second consent',async()=>{
  const original=Object.getOwnPropertyDescriptor(globalThis,'document');
  class El{hidden=false;disabled=false;textContent='';checked=false;append(..._v:unknown[]){} setAttribute(..._v:unknown[]){} addEventListener(..._v:unknown[]){}}
  let focused=true,hidden=false;
  Object.defineProperty(globalThis,'document',{configurable:true,value:{get hidden(){return hidden;},hasFocus:()=>focused,createElement:()=>new El()}});
- const calls:string[]=[],audibleCalls:string[]=[];
+ const calls:string[]=[],audibleCalls:string[]=[];let saved=false,paused=false;
  const controls=new AutoOwnerVoiceControls(async cmd=>{
   calls.push(cmd.op);
-  if(cmd.op==='status')return {status:'autoStatus',eligible:true,configured:true,active:false};
-  if(cmd.op==='autoStart'||cmd.op==='autoPing')return {status:'active'};
+  if(cmd.op==='status')return {status:'autoStatus',eligible:true,configured:true,active:false,defaultScope:saved?['gift']:[],pausedForRoom:paused,resumeReady:saved&&!paused};
+  if(cmd.op==='saveDefault'){saved=true;paused=false;return {status:'saved'};}
+  if(cmd.op==='pauseDefault'){paused=true;return {status:'saved'};}
+  if(cmd.op==='autoResume'||cmd.op==='autoPing')return {status:'active'};
   return {status:'silent'};
  },{async arm(){audibleCalls.push('unlock');return true;},async play(){audibleCalls.push('play');return true;},close(){audibleCalls.push('close');}});
  const internal=controls as unknown as {allow:(e:{isTrusted:boolean})=>Promise<void>;pulse:()=>Promise<void>;timer:ReturnType<typeof setTimeout>;options:Array<{input:El}>};
@@ -183,17 +194,19 @@ test('only trusted focused consent unlocks; visible focus transitions keep the s
   await internal.allow({isTrusted:false});assert.deepEqual(calls,['status']);
   focused=false;await internal.allow({isTrusted:true});assert.deepEqual(calls,['status']);
   focused=true;await internal.allow({isTrusted:true});await done();
-  assert.ok(calls.includes('autoStart'));assert.ok(calls.includes('autoPing'));
+  assert.ok(calls.includes('saveDefault'));assert.ok(calls.includes('autoResume'));assert.ok(calls.includes('autoPing'));
   assert.deepEqual(audibleCalls,['unlock']);
   focused=false;controls.context('zh-CN',true,false);await pulse();
   assert.equal(controls.running,true);assert.deepEqual(audibleCalls,['unlock']);assert.ok(calls.filter(c=>c==='autoPing').length===2);
   focused=true;controls.context('zh-CN',true,true);await pulse();
-  assert.equal(controls.running,true);assert.equal(calls.filter(c=>c==='autoStart').length,1);
+  assert.equal(controls.running,true);assert.equal(calls.filter(c=>c==='autoResume').length,1);
   hidden=true;controls.context('zh-CN',false,false);
   assert.equal(calls.at(-1),'autoStop');assert.equal(audibleCalls.at(-1),'close');
   assert.equal(controls.running,false);
-  hidden=false;controls.context('zh-CN',true,true);await done();
-  assert.equal(controls.running,false);assert.equal(calls.filter(c=>c==='autoStart').length,1);
+  hidden=false;controls.context('zh-CN',true,false);await done();await done();
+  assert.equal(controls.running,true);assert.equal(calls.filter(c=>c==='autoResume').length,2);assert.equal(calls.filter(c=>c==='saveDefault').length,1);
+  await controls.pauseForRoom();controls.context('zh-CN',false,false);controls.context('zh-CN',true,false);await done();
+  assert.equal(controls.running,false);assert.equal(calls.filter(c=>c==='autoResume').length,2);
  }finally{
   controls.invalidate();if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');
  }
@@ -204,12 +217,13 @@ test('the authorized queue keeps an in-flight WAV on visible blur and consumes i
  class El{hidden=false;disabled=false;textContent='';checked=false;append(..._v:unknown[]){} setAttribute(..._v:unknown[]){} addEventListener(..._v:unknown[]){}}
  let focused=true;
  Object.defineProperty(globalThis,'document',{configurable:true,value:{hidden:false,hasFocus:()=>focused,createElement:()=>new El()}});
- const calls:string[]=[],players:string[]=[],bytes=waveBytes(1000);
+ const calls:string[]=[],players:string[]=[],bytes=waveBytes(1000);let saved=false;
  let deliver:()=>void=()=>{};
  const c=new AutoOwnerVoiceControls(async cmd=>{
   calls.push(cmd.op);
-  if(cmd.op==='status')return {status:'autoStatus',eligible:true,configured:true,active:false};
-  if(cmd.op==='autoStart'||cmd.op==='autoPing')return {status:'active'};
+  if(cmd.op==='status')return {status:'autoStatus',eligible:true,configured:true,active:false,defaultScope:saved?['gift']:[],resumeReady:saved};
+  if(cmd.op==='saveDefault'){saved=true;return {status:'saved'};}
+  if(cmd.op==='autoResume'||cmd.op==='autoPing')return {status:'active'};
   if(cmd.op==='autoNext')return new Promise(resolve=>{deliver=()=>resolve({status:'wave',handle:epoch,size:bytes.length});});
   if(cmd.op==='autoPart')return {status:'part',offset:0,data:Buffer.from(bytes).toString('base64'),done:true};
   return {status:'silent'};
@@ -223,7 +237,7 @@ test('the authorized queue keeps an in-flight WAV on visible blur and consumes i
   assert.equal(c.running,true);
   assert.deepEqual(players,['unlock','mock-render']);
   assert.equal(calls.filter(x=>x==='autoDone').length,1);
-  assert.equal(calls.filter(x=>x==='autoStart').length,1);
+  assert.equal(calls.filter(x=>x==='autoResume').length,1);
  }finally{
   deliver();c.invalidate();
   if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');
@@ -296,4 +310,51 @@ test('renewal rejection near expiry revokes; a pending late WAV cannot be read o
   assert.equal((await v.next('owner',epoch,control,()=>line,signal,authorize)).status,'silent');
   assert.equal(await v.start('owner',epoch,control,['welcome'],signal,authorize),false,'consumed control cannot rearm');
  }finally{v.dispose();}
+});
+
+test('stored consent survives a fresh browser autoplay block without a fake gesture or startup sound',async()=>{
+ const original=Object.getOwnPropertyDescriptor(globalThis,'document');
+ class El{hidden=false;disabled=false;textContent='';checked=false;append(..._v:unknown[]){} setAttribute(..._v:unknown[]){} addEventListener(..._v:unknown[]){}}
+ let focused=true,allowed=false,plays=0,unlocks=0;
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{hidden:false,hasFocus:()=>focused,createElement:()=>new El(),addEventListener(){},removeEventListener(){}}});
+ const calls:string[]=[];
+ const controls=new AutoOwnerVoiceControls(async cmd=>{
+  calls.push(cmd.op);
+  if(cmd.op==='status')return {status:'autoStatus',eligible:true,configured:true,active:false,defaultScope:['welcome'],pausedForRoom:false,resumeReady:true};
+  if(cmd.op==='autoResume'||cmd.op==='autoPing')return {status:'active'};
+  return {status:'silent'};
+ },{async arm(){unlocks++;return allowed;},async play(){plays++;return true;},close(){}});
+ const internal=controls as unknown as {realGesture:(event:{isTrusted:boolean})=>void};
+ try{
+  controls.context('zh-CN',true,false);await done();await done();
+  assert.equal(unlocks,1);assert.equal(calls.includes('autoResume'),false);
+  allowed=true;internal.realGesture({isTrusted:false});await done();
+  assert.equal(unlocks,1);
+  focused=false;internal.realGesture({isTrusted:true});await done();assert.equal(unlocks,1);
+  focused=true;internal.realGesture({isTrusted:true});await done();await done();
+  assert.equal(unlocks,2);assert.ok(calls.includes('autoResume'));
+  assert.equal(calls.includes('saveDefault'),false);assert.equal(plays,0);
+ }finally{controls.invalidate();if(original)Object.defineProperty(globalThis,'document',original);else delete (globalThis as any).document;}
+});
+
+test('stopping and restarting capture in the same visible live pane rechecks stored consent without a second click',async()=>{
+ const original=Object.getOwnPropertyDescriptor(globalThis,'document');
+ class El{hidden=false;disabled=false;textContent='';checked=false;append(..._v:unknown[]){} setAttribute(..._v:unknown[]){} addEventListener(..._v:unknown[]){}}
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{hidden:false,hasFocus:()=>true,createElement:()=>new El()}});
+ let ready=true;const calls:string[]=[];
+ const controls=new AutoOwnerVoiceControls(async cmd=>{
+  calls.push(cmd.op);
+  if(cmd.op==='status')return {status:'autoStatus',eligible:ready,configured:true,active:false,defaultScope:['gift'],pausedForRoom:false,resumeReady:ready};
+  if(cmd.op==='autoResume'||cmd.op==='autoPing')return {status:'active'};
+  return {status:'silent'};
+ },{async arm(){return true;},async play(){return true;},close(){}});
+ const internal=controls as unknown as {statusTimer:ReturnType<typeof setTimeout>|null;refresh:()=>Promise<void>};
+ try{
+  controls.context('zh-CN',true,false);await done();await done();assert.equal(controls.running,true);
+  ready=false;controls.invalidate();controls.captureChanged();
+  assert.ok(internal.statusTimer);await internal.refresh();await done();assert.equal(controls.running,false);
+  ready=true;controls.invalidate();controls.captureChanged();
+  assert.ok(internal.statusTimer);await internal.refresh();await done();assert.equal(controls.running,true);
+  assert.equal(calls.filter(x=>x==='autoResume').length,2);assert.equal(calls.includes('saveDefault'),false);
+ }finally{controls.invalidate();if(original)Object.defineProperty(globalThis,'document',original);else delete (globalThis as any).document;}
 });
