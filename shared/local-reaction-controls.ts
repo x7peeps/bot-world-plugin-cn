@@ -1,9 +1,9 @@
-import {LOCAL_ANSWER_REVIEW_COPY,LOCAL_REACTION_MENU_COPY} from './i18n-local-reactions.ts';
+import {LOCAL_ANSWER_REVIEW_COPY,LOCAL_REACTION_ARM_COPY,LOCAL_REACTION_MENU_COPY} from './i18n-local-reactions.ts';
 import {safeOperatorReaction,safeRoomAnswerReview,type OperatorReaction,type RoomAnswerReview} from './local-reaction-policy.ts';
-import type {LocalReactionCommand,LocalReactionStatus} from '../src/local-reaction-channel.ts';
+import type {LocalReactionArmBlock,LocalReactionCommand,LocalReactionStatus} from '../src/local-reaction-channel.ts';
 import type {UiLocale} from '../src/types.ts';
 
-type Reply={status:LocalReactionStatus;reaction:OperatorReaction|null;review?:RoomAnswerReview|null;publicReviewEnabled?:boolean;published?:boolean};
+type Reply={status:LocalReactionStatus;reaction:OperatorReaction|null;review?:RoomAnswerReview|null;publicReviewEnabled?:boolean;published?:boolean;armBlock?:LocalReactionArmBlock};
 export type LocalReactionClient=(request:LocalReactionCommand)=>Promise<Reply|null>;
 const e=<K extends keyof HTMLElementTagNameMap>(tag:K)=>document.createElement(tag);
 
@@ -29,6 +29,8 @@ export class LocalReactionControls{
  private operator=false;
  private pending=false;
  private confirming=false;
+ private armBlock:LocalReactionArmBlock|null=null;
+ private armFailed=false;
  private review:RoomAnswerReview|null=null;
  private reviewing:number|null=null;
  private publication:'published'|'failed'|null=null;
@@ -57,15 +59,18 @@ export class LocalReactionControls{
  }
  setMenu(locale:UiLocale,shown:boolean){
   this.locale=locale;this.privateMenu=shown;
-  if(!shown){this.confirming=false;this.reviewing=null;this.publication=null;this.root.open=false;}
+  if(!shown){this.confirming=false;this.reviewing=null;this.publication=null;this.armFailed=false;this.root.open=false;}
   this.paint();
+ }
+ refreshAvailability(){
+  if(this.privateMenu&&this.root.open&&!this.status.armed&&!this.pending)void this.read(true);
  }
  setOperator(next:boolean){
   if(this.operator===next)return;
   this.operator=next;
   if(next){this.paint();if(this.privateMenu&&this.root.open)void this.read(true);return;}
   const actionInFlight=this.pending;
-  this.pending=false;this.confirming=false;this.cue=null;this.review=null;this.reviewing=null;this.publication=null;
+  this.pending=false;this.confirming=false;this.armBlock=null;this.armFailed=false;this.cue=null;this.review=null;this.reviewing=null;this.publication=null;
   this.epoch++;this.clearWake();this.onChange(null);
   if(this.status.armed||this.status.mode==='preview'||actionInFlight){
    void this.request({op:'pause'}).catch(()=>null);
@@ -92,13 +97,14 @@ export class LocalReactionControls{
  }
  private async action(op:'arm'|'pause'|'preview',event:MouseEvent){
   if(!event.isTrusted||document.hidden||!this.operator||!this.privateMenu||!this.root.open||this.pending)return;
-  if(op==='arm'&&!this.confirming){this.confirming=true;this.paint();return;}
+  if(op==='arm'&&this.armBlock)return;
+  if(op==='arm'&&!this.confirming){this.armFailed=false;this.confirming=true;this.paint();return;}
   const own=++this.epoch;
   this.pending=true;this.confirming=false;this.paint();
   try{
    const result=await this.request(op==='arm'?{op,confirmLive:true}:{op});
-   if(own===this.epoch&&this.operator&&!document.hidden)this.adopt(result);
-  }catch{if(own===this.epoch){this.adopt(null);}}
+   if(own===this.epoch&&this.operator&&!document.hidden){this.armFailed=op==='arm'&&!result;this.adopt(result);}
+  }catch{if(own===this.epoch){this.armFailed=op==='arm';this.adopt(null);}}
   finally{if(own===this.epoch){this.pending=false;this.paint();}}
  }
  private async publishAnswer(event:MouseEvent){
@@ -118,6 +124,8 @@ export class LocalReactionControls{
  }
  private adopt(reply:Reply|null){
   this.status=reply?.status??{...this.status,armed:false,mode:'off'};
+  this.armBlock=reply?.armBlock??null;
+  if(this.armBlock)this.confirming=false;
   const now=Date.now();
   this.cue=safeOperatorReaction(reply?.reaction,now);
   this.review=reply?.publicReviewEnabled&&this.status.armed?safeRoomAnswerReview(reply.review,now):null;
@@ -148,14 +156,16 @@ export class LocalReactionControls{
  }
  private paint(){
   const c=LOCAL_REACTION_MENU_COPY[this.locale],s=this.status;
+  const armCopy=LOCAL_REACTION_ARM_COPY[this.locale];
   this.root.hidden=!this.operator;
   this.summary.textContent=c.title;
   this.stateLine.setAttribute('aria-label',c.label);
-  this.stateLine.textContent=s.mode==='live'?c.ready:s.mode==='waiting'?c.waiting:s.mode==='preview'?c.testing:s.configured?c.off:c.configure;
+  this.stateLine.textContent=s.mode==='live'?c.ready:s.mode==='waiting'?c.waiting:s.mode==='preview'?c.testing:
+    this.armBlock?armCopy[this.armBlock]:this.armFailed?armCopy.failed:s.configured?c.off:c.configure;
   this.note.textContent=c.note;
   this.test.textContent=c.test;this.test.disabled=this.pending||s.armed||s.mode==='preview';
   this.enable.textContent=this.confirming?c.confirm:c.arm;
-  this.enable.hidden=!s.configured||s.armed;this.enable.disabled=this.pending;
+  this.enable.hidden=!s.configured||s.armed;this.enable.disabled=this.pending||this.armBlock!==null;
   this.cancel.textContent=c.cancel;this.cancel.hidden=!this.confirming;
   const lines=LOCAL_ANSWER_REVIEW_COPY[this.locale],review=this.review;
   this.reviewLabel.textContent=lines.label;this.reviewLabel.hidden=!review;

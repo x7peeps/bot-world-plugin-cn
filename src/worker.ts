@@ -1,7 +1,7 @@
 import {AnonymousOfficeHelpers} from '../shared/live-office-helpers.ts';
 import {publicQqMusic} from '../shared/qq-music.ts';
 import {safeLocalReaction} from '../shared/local-reaction-policy.ts';
-import {LocalReactionChannel,readLocalReactionCommand} from './local-reaction-channel.ts';
+import {LocalReactionChannel,readLocalReactionCommand,type LocalReactionArmBlock} from './local-reaction-channel.ts';
 import {TokenUsageBridge} from './token-usage-bridge.ts';
 import {TOKEN_BOARD_DEFAULT,TOKEN_BOARD_STORE,exactTokenBoard,tokenBoardPoint,type TokenBoardDisplay} from '../shared/token-board.ts';
 import {ConfiguredLocalServices} from './configured-local-services.ts';
@@ -1856,9 +1856,15 @@ export class BotWorldWorkerController {
     return {point:this.tokenPoint,...(readout?{readout}:{})};
   }
 
+  private reactionRoomBlock(phase=this.captureOutput?.status().phase):LocalReactionArmBlock|null{
+    if(this.companionTakeover)return 'takeover';
+    if(this.prefs.activeTheme!=='startup_office'||this.prefs.viewMode!=='office'||this.prefs.redactMode)return 'office-required';
+    if(phase!=='ready')return 'capture-not-ready';
+    if(this.captureRehearsal)return 'rehearsal';
+    return null;
+  }
   private liveReactionAllowed(phase=this.captureOutput?.status().phase){
-    return !this.disposed&&!this.companionTakeover&&this.prefs.activeTheme==='startup_office'&&
-      this.prefs.viewMode==='office'&&!this.prefs.redactMode&&phase==='ready'&&!this.captureRehearsal;
+    return !this.disposed&&this.reactionRoomBlock(phase)===null;
   }
   private currentReaction(){
     const phase=this.captureOutput?.status().phase;
@@ -1941,18 +1947,29 @@ export class BotWorldWorkerController {
         // Only the operator controls this independent display. No capture HTTP
         // method, audience event, backend confirmation, or raw input can arm it.
         const cmd=readLocalReactionCommand(input);
-        if(!cmd||!canControlCapture(ctx?.panel)||ctx.signal?.aborted)return null;
+        if(!cmd||this.disposed||!canControlCapture(ctx?.panel)||ctx.signal?.aborted)return null;
         const owner=ctx.panel.id,phase=this.captureOutput?.status().phase;
         const owns=owner===this.capturePanelId;
-        if(phase==='ready'&&!owns)return null;
-        const allowed=owns&&this.liveReactionAllowed(phase);
+        const status=this.localReactions.status();
+        const denied=(armBlock:LocalReactionArmBlock)=>({armBlock,reaction:null,
+          status:{configured:status.configured,armed:false,mode:'off' as const}});
+        // Tell a trusted operator why they cannot arm, without revealing the
+        // other window's identity, link, status, cues or review. Never call the
+        // bridge or transfer capture ownership in this branch.
+        if(phase==='ready'&&!owns)return cmd.op==='status'||cmd.op==='arm'?denied('different-capture-owner'):null;
+        const armBlock=this.reactionRoomBlock(phase)??(!status.configured?'bridge-not-configured':null);
+        const allowed=owns&&armBlock===null;
+        if(armBlock&&(cmd.op==='arm'||cmd.op==='status'&&status.mode!=='preview')){
+          if(owns&&status.armed)this.localReactions.stop();
+          return denied(armBlock);
+        }
         if(cmd.op==='arm'&&!this.localReactions.arm(owner,cmd.confirmLive&&allowed))return null;
         if(cmd.op==='lease'&&!this.localReactions.lease(owner,allowed))return null;
         if(cmd.op==='pause'&&!this.localReactions.pause(owner))return null;
         const published=cmd.op==='publishAnswer'&&allowed&&this.localReactions.publishAnswer(owner,cmd.reviewId);
         if(cmd.op==='preview'&&!this.localReactions.preview(owner,!this.companionTakeover&&
            this.prefs.activeTheme==='startup_office'&&(!phase||phase==='stopped'||phase==='ready'&&owns&&this.captureRehearsal)))return null;
-        return {reaction:this.currentReaction(),status:this.localReactions.status(),
+        return {reaction:this.currentReaction(),status:this.localReactions.status(),...(armBlock?{armBlock}:{}),
           ...(owns?{review:this.localReactions.review(owner),publicReviewEnabled:this.localReactions.publicReviewEnabled}:{}),
           ...(cmd.op==='publishAnswer'?{published}:{})};
       }),

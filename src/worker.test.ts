@@ -730,3 +730,55 @@ test('delivery RPC requires the pinned local runtime, active roster and privacy 
     await worker.deactivate();
   }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test('reaction arm reports private blockers without starting a bridge or losing its trusted owning panel',async()=>{
+ const host=mockHost({settings:{defaultTheme:'startup_office',localRoomReactionsEnabled:true,localRoomReactionsUrl:'http://127.0.0.1:21993/danmu'}});
+ const {client}=createMockClient();
+ let controller!:BotWorldWorkerController,handler!:Function;
+ let calls=0,phase:'stopped'|'ready'|'closing'='stopped';
+ const {LocalReactionChannel}=await import('./local-reaction-channel.ts');
+ const worker=await mountWorker({default:async(orca)=>{
+   const panels={...orca.panels,handle:(name:string,fn:Function)=>{
+     if(name==='botWorld.localRoomReaction')handler=fn;
+     return orca.panels.handle(name as never,fn as never);
+   }};
+   controller=new BotWorldWorkerController({...orca,panels} as typeof orca,client);
+   Object.assign(controller,{localReactions:new LocalReactionChannel(async()=>{calls++;return new Response(null,{status:503});})});
+   await controller.init({disableAutoLoop:true});
+  },deactivate:()=>controller.dispose()},{host});
+ const signal=new AbortController();
+ const ctx=(id:string,contributionId='bot-world-stage',surface='editor')=>({panel:{id,contributionId,surface},signal:signal.signal});
+ const command={op:'arm',confirmLive:true};
+ const internal=controller as unknown as {companionTakeover:boolean;captureRehearsal:boolean;prefs:{activeTheme:string;redactMode:boolean;viewMode:string}};
+ try{
+   const blocked=(armBlock:string)=>({status:{configured:true,armed:false,mode:'off'},reaction:null,armBlock});
+   const x=ctx('origin'),other=ctx('other');
+   Object.assign(controller,{capturePanelId:'origin',captureOutput:{status:()=>({phase}),dispose(){}}});
+   assert.deepEqual(handler({op:'status'},x),blocked('capture-not-ready'));
+   assert.deepEqual(handler(command,x),blocked('capture-not-ready'));
+   phase='ready';
+   assert.deepEqual(handler(command,other),blocked('different-capture-owner'));
+   assert.equal(handler(command,ctx('origin','not-bot-world')),null);
+   assert.equal(handler({op:'arm',confirmLive:false},x),null);
+   internal.captureRehearsal=true;
+   assert.deepEqual(handler(command,x),blocked('rehearsal'));
+   internal.captureRehearsal=false;internal.companionTakeover=true;
+   assert.deepEqual(handler(command,x),blocked('takeover'));
+   internal.companionTakeover=false;internal.prefs.viewMode='pet';
+   assert.deepEqual(handler(command,x),blocked('office-required'));
+   internal.prefs.viewMode='office';internal.prefs.activeTheme='cozy_cafe';
+   assert.deepEqual(handler(command,x),blocked('office-required'));
+   internal.prefs.activeTheme='startup_office';internal.prefs.redactMode=true;
+   assert.deepEqual(handler(command,x),blocked('office-required'));
+   assert.equal(calls,0);
+   internal.prefs.redactMode=false;
+   assert.equal(handler({op:'status'},x).status.armed,false);
+   assert.equal(calls,0);
+   assert.deepEqual(handler(command,x).status,{mode:'waiting',armed:true,configured:true});
+   assert.equal(calls,1);
+   assert.deepEqual(handler({op:'status'},other),blocked('different-capture-owner'));
+   assert.deepEqual(handler({op:'pause'},x).status,{mode:'off',armed:false,configured:true});
+   signal.abort();
+   assert.equal(handler(command,x),null);
+ }finally{await worker.deactivate();}
+});

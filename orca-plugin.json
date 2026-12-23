@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.6.8",
-  "description": "像素办公室展示 Orca 同事、工作屏、活动与节日。1.6.8 支持可选直播点赞、礼物感谢及审阅后上屏的短答，保留私人 Bot 对话工具；不自动发公屏或播语音。支持中文、英语和韩语。 / A pixel office for Orca, with optional live likes, gift thanks and reviewed short captions. Private bot conversation tools remain available. No automatic posts or speech. English, Simplified Chinese and Korean. / Orca 동료의 픽셀 사무실입니다. 선택형 좋아요, 선물 감사와 검토된 짧은 자막을 지원하며 개인 봇 대화 도구도 제공합니다. 채팅과 음성은 자동 전송하지 않습니다.",
+  "version": "1.6.9",
+  "description": "像素办公室展示 Orca 同事、工作屏、活动与节日。1.6.9 支持可选直播点赞、礼物感谢及审阅后上屏的短答，保留私人 Bot 对话工具；不自动发公屏或播语音。支持中文、英语和韩语。 / A pixel office for Orca, with optional live likes, gift thanks and reviewed short captions. Private bot conversation tools remain available. No automatic posts or speech. English, Simplified Chinese and Korean. / Orca 동료의 픽셀 사무실입니다. 선택형 좋아요, 선물 감사와 검토된 짧은 자막을 지원하며 개인 봇 대화 도구도 제공합니다. 채팅과 음성은 자동 전송하지 않습니다.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",

@@ -1,4 +1,4 @@
-import type {LocalReactionCommand,LocalReactionStatus} from './local-reaction-channel.ts';
+import type {LocalReactionArmBlock,LocalReactionCommand,LocalReactionStatus} from './local-reaction-channel.ts';
 import type {OperatorReaction,RoomAnswerReview} from '../shared/local-reaction-policy.ts';
 import type {LiveOwnerPose} from '../shared/live-owner-pose.ts';
 import type {OwnerSofaSetting} from '../shared/owner-sofa-rest.ts';
@@ -45,7 +45,7 @@ declare module 'orca' {
     'botWorld.refreshLocalCompanion': {input?:undefined;output:boolean};
     'botWorld.companionPreview': {input?:undefined;output:CompanionPreview|null};
     'botWorld.companionTestAction':{input:CompanionTestCommand;output:CompanionTestResponse};
-    'botWorld.localRoomReaction': {input:LocalReactionCommand;output:{status:LocalReactionStatus;reaction:OperatorReaction|null;review?:RoomAnswerReview|null;publicReviewEnabled?:boolean;published?:boolean}|null};
+    'botWorld.localRoomReaction': {input:LocalReactionCommand;output:{status:LocalReactionStatus;reaction:OperatorReaction|null;review?:RoomAnswerReview|null;publicReviewEnabled?:boolean;published?:boolean;armBlock?:LocalReactionArmBlock}|null};
     'botWorld.captureOwnerPose':{input:{theme:ThemeId;pose:LiveOwnerPose|null};output:boolean};
     'botWorld.captureOutputStatus': {input?:undefined;output:CaptureOutputStatus};
     'botWorld.captureOutputStart': {input:{rehearsal:boolean};output:CaptureStartResult};

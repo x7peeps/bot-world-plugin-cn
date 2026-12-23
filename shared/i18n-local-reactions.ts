@@ -1,5 +1,6 @@
 import type {UiLocale} from '../src/types.ts';
 import type {LocalReactionKind} from './local-reaction-policy.ts';
+import type {LocalReactionArmBlock} from '../src/local-reaction-channel.ts';
 
 export const LOCAL_REACTION_LINES:Readonly<Record<UiLocale,Readonly<Record<LocalReactionKind,string>>>>={
  'zh-CN':{wave:'你好呀！',heart:'谢谢喜欢！',office:'这里是小伙伴的办公室。',idea:'谢谢建议！',music:'主人可以手动挑一首。',thanks:'谢谢你来玩！',like:'收到点赞，谢谢！',gift:'谢谢送的礼物，感谢支持！'},
@@ -23,3 +24,9 @@ export const LOCAL_ANSWER_REVIEW_COPY={
  en:{label:'Answer to show (this line only)',open:'Review before showing',confirm:'Show this answer',published:'Caption approved',failed:'This answer expired or was withdrawn'},
  ko:{label:'공개할 답변 (이 한 문장만)',open:'검토 후 표시',confirm:'이 답변 표시',published:'자막을 승인했어요',failed:'답변이 만료되었거나 취소되었어요'},
 } as const;
+
+export const LOCAL_REACTION_ARM_COPY:Readonly<Record<UiLocale,Readonly<Record<LocalReactionArmBlock|'failed',string>>>>={
+ 'zh-CN':{'capture-not-ready':'当前插件的采集还未就绪。在本窗口启动办公室采集后再试。','different-capture-owner':'采集由另一窗口控制。请在原来启动采集的窗口开启互动；直播中不要停止采集。','rehearsal':'当前采集是演练，真实互动不可开启。保持现有采集，安全时再换正式采集。','takeover':'本机伴随服务正在接管，互动已停。结束接管后再手动确认。','office-required':'只有花瓣群桌办公室且不在隐私模式时才能开启互动。','bridge-not-configured':'请在插件设置启用并配置只读弹幕桥。',failed:'未收到开启确认。请确认本窗口仍在控制采集，再手动重试。'},
+ en:{'capture-not-ready':'This plugin’s capture is not ready. Start office capture in this window, then try again.','different-capture-owner':'Another window controls capture. Enable reactions where you started capture; do not stop an ongoing stream.','rehearsal':'Capture is in rehearsal. Keep the current capture until it is safe to switch to live capture.','takeover':'The local companion is in takeover. End takeover before confirming again.','office-required':'Use the Petal Office with privacy mode off to enable reactions.','bridge-not-configured':'Enable and configure the read-only chat bridge in plugin settings.',failed:'Enablement was not confirmed. Check that this window still controls capture, then try again manually.'},
+ ko:{'capture-not-ready':'이 플러그인의 캡처가 아직 준비되지 않았어요. 이 창에서 사무실 캡처를 시작한 뒤 다시 시도하세요.','different-capture-owner':'다른 창이 캡처를 제어합니다. 캡처를 시작한 창에서 반응을 켜고 방송 중에는 캡처를 중지하지 마세요.','rehearsal':'캡처가 리허설 중입니다. 안전하게 전환할 수 있을 때까지 현재 캡처를 유지하세요.','takeover':'로컬 도우미가 제어 중입니다. 제어를 종료한 뒤 다시 확인하세요.','office-required':'반응은 꽃잎 사무실에서 개인정보 보호 모드를 끈 경우에만 켤 수 있어요.','bridge-not-configured':'플러그인 설정에서 읽기 전용 채팅 브리지를 켜고 설정하세요.',failed:'켜졌다는 확인을 받지 못했어요. 이 창이 캡처를 제어하는지 확인한 뒤 수동으로 다시 시도하세요.'},
+};

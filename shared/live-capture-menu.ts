@@ -127,7 +127,7 @@ export class LiveCaptureMenu{
     }catch{if(this.opened&&gen===this.epoch&&!this.working){this.status=null;this.link=null;}}
     finally{
       if(this.opened&&gen===this.epoch){
-        this.paint();this.statusTimer=setTimeout(()=>void this.refresh(),2000);
+        this.paint();this.reactions?.refreshAvailability();this.statusTimer=setTimeout(()=>void this.refresh(),2000);
       }
     }
   }
@@ -152,7 +152,7 @@ export class LiveCaptureMenu{
       const error=(ans as CaptureStartResult).error;
       this.message=error==='occupied'?'occupied':error==='closing'?'closing':error?'failed':null;
     }catch{if(gen===this.epoch)this.message='failed';}
-    finally{this.working=false;if(this.opened){this.paint();void this.refresh();}}
+    finally{this.working=false;if(this.opened){this.paint();this.reactions?.refreshAvailability();void this.refresh();}}
   }
   private async copy(){
     if(this.status?.phase!=='ready'||!this.link||this.status.canManage===false)return;

@@ -265,3 +265,46 @@ test('replies are for actual questions or requests; only the dedicated stage can
  assert.match(capture,/painter.setPublishedOwnerAnswer\(publicAnswer\)/);
  assert.doesNotMatch(capture,/answer\.textContent=publicAnswer/);
 });
+
+test('operator UI explains a rejected confirmation and requires two fresh clicks after eligibility returns',async()=>{
+ const {LocalReactionControls}=await import('../shared/local-reaction-controls.ts');
+ const {LOCAL_REACTION_ARM_COPY,LOCAL_REACTION_MENU_COPY}=await import('../shared/i18n-local-reactions.ts');
+ const original=Object.getOwnPropertyDescriptor(globalThis,'document');
+ class El{
+  open=false;hidden=false;disabled=false;textContent='';dataset={};
+  append(..._elements:unknown[]){} setAttribute(..._args:unknown[]){} addEventListener(..._args:unknown[]){}
+ }
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{hidden:false,createElement:()=>new El()}});
+ const calls:unknown[]=[];
+ const off={configured:true,armed:false,mode:'off' as const};
+ let ready=false;
+ const control=new LocalReactionControls(async cmd=>{
+  calls.push(cmd);
+  if(!ready)return {status:off,reaction:null,armBlock:'different-capture-owner'};
+  return {status:cmd.op==='arm'?{configured:true,armed:true,mode:'waiting'}:off,reaction:null};
+ },()=>{});
+ const ui=control as unknown as {action:(op:'arm',ev:{isTrusted:boolean})=>Promise<void>;stateLine:El;enable:El};
+ try{
+  control.setMenu('zh-CN',true);control.setOperator(true);control.root.open=true;
+  await control.read(true);
+  assert.equal(ui.stateLine.textContent,LOCAL_REACTION_ARM_COPY['zh-CN']['different-capture-owner']);
+  assert.equal(ui.enable.disabled,true);await ui.action('arm',{isTrusted:true});
+  assert.deepEqual(calls,[{op:'status'}]);
+  ready=true;control.refreshAvailability();await tick();
+  assert.equal(ui.enable.disabled,false);assert.equal(ui.enable.textContent,LOCAL_REACTION_MENU_COPY['zh-CN'].arm);
+  await ui.action('arm',{isTrusted:false});assert.equal(ui.enable.textContent,LOCAL_REACTION_MENU_COPY['zh-CN'].arm);
+  await ui.action('arm',{isTrusted:true});assert.equal(ui.enable.textContent,LOCAL_REACTION_MENU_COPY['zh-CN'].confirm);
+  assert.deepEqual(calls,[{op:'status'},{op:'status'}]);
+  // Ownership can change between the two manual gestures. Never re-arm automatically.
+  ready=false;await ui.action('arm',{isTrusted:true});assert.equal(ui.enable.disabled,true);
+  assert.equal(ui.stateLine.textContent,LOCAL_REACTION_ARM_COPY['zh-CN']['different-capture-owner']);
+  ready=true;control.refreshAvailability();await tick();
+  assert.equal(ui.enable.textContent,LOCAL_REACTION_MENU_COPY['zh-CN'].arm);
+  await ui.action('arm',{isTrusted:true});await ui.action('arm',{isTrusted:true});
+  assert.equal(ui.stateLine.textContent,LOCAL_REACTION_MENU_COPY['zh-CN'].waiting);
+  assert.equal(calls.filter(x=>JSON.stringify(x)==='{"op":"arm","confirmLive":true}').length,2);
+ }finally{
+  control.setOperator(false);
+  if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');
+ }
+});
