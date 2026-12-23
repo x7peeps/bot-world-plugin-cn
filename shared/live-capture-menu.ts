@@ -1,3 +1,4 @@
+import type {AdvisorPublicVisual} from './advisor-gesture-policy.ts';
 import {LocalReactionControls,type LocalReactionClient} from './local-reaction-controls.ts';
 import type {OperatorReaction,OwnerReactionPulse} from './local-reaction-policy.ts';
 import {LIVE_CAPTURE_MENU_COPY} from './i18n-live-capture-menu.ts';
@@ -47,7 +48,7 @@ export class LiveCaptureMenu{
   private message:'copied'|'manual'|'busy'|'failed'|'closing'|'occupied'|null=null;
   constructor(private readonly client:CaptureControlsApi,private readonly privateRoom:(locale:UiLocale,trigger:HTMLElement)=>void,
     private readonly visibleChange?:(open:boolean)=>void,
-    reactionClient?:LocalReactionClient,reactionChanged?:(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null)=>void,
+    reactionClient?:LocalReactionClient,reactionChanged?:(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null,advisor:AdvisorPublicVisual|null)=>void,
     private readonly conversationTool?:()=>HTMLElement,
     privateChat?:{input:()=>PrivateBotConversationInput;speak:(cue:PrivateBotSpeech|null)=>void;open:(botId:string,chatId:string)=>void},
     voices?:{request:OwnerVoiceClient;secrets:CredentialsUiHost;auto?:AutoOwnerVoiceClient}){

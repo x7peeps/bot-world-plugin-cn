@@ -4,9 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.7.2](https://img.shields.io/badge/version-1.7.2-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.7](https://img.shields.io/badge/version-1.7.7-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
-**1.7.2**: 사무실, 라이브 모드 및 별도 캡처의 동료 이름표에 레벨을 표시합니다. 기본으로 켜져 있으며 캡처에는 경험치, 칭호 또는 통계가 표시되지 않습니다. [1.7.2](docs/releases/1.7.2.md).
+**1.7.7**: 신뢰하는 로컬 브리지에 등록된 보고서 중 공개 승인된 요약을 라이브에서 잠시 펼칩니다. 비공개 보고서는 읽거나 공개하지 않습니다. [1.7.7](docs/releases/1.7.7.md).
 
 **1.7.0**: 명시적으로 허용한 뒤에는 같은 조작 창이 보이고 방송 소스가 유효한 동안 다른 앱으로 전환해도 자동 반응과 선택적 음성이 계속됩니다. 창을 숨기거나 일시 정지하거나 소스를 잃으면 중지되며 이전 이벤트는 재생하지 않습니다. [1.7.0](docs/releases/1.7.0.md).
 

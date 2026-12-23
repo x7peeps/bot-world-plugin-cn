@@ -5,7 +5,7 @@ import type {UiLocale} from '../src/types.ts';
 type LiveCopy={
   live:string;tip:string;leave:string;leaveTip:string;mapInput:string;controls:string;controlsTip:string;
   empty:string;offline:string;fixture:string;preview:string;confirm:string;cancel:string;close:string;voice:string;previewOnly:string;
-  rejected:string;throttled:string;sent:string;reaction:string;anonymous:string;captureNote:string;
+  rejected:string;throttled:string;sent:string;reaction:string;anonymous:string;coworker:string;captureNote:string;
 };
 export const LIVE_COPY:Readonly<Record<UiLocale,LiveCopy>>={
   'zh-CN':{
@@ -13,14 +13,14 @@ export const LIVE_COPY:Readonly<Record<UiLocale,LiveCopy>>={
     empty:'还没有弹幕。',offline:'弹幕未连接。不会读取、发送或播放语音。',fixture:'合成验收 · 不发送真实弹幕',
     preview:'查看安全回复',confirm:'确认发送这一条',cancel:'取消',close:'关闭控台',voice:'本地大鹿朗读已发送的模板',
     previewOnly:'仅完成演练，没有发送或播放。',rejected:'未发出。这条没有自动重试。',throttled:'等一会儿再手动确认。',sent:'已发送一条。',
-    reaction:'互动',anonymous:'观众',captureNote:'这个控台不是采集目标。请只选办公室采集画面。'
+    reaction:'互动',anonymous:'观众',coworker:'同事',captureNote:'这个控台不是采集目标。请只选办公室采集画面。'
   },
   en:{
     live:'Live Mode',leave:'Exit Live Mode',leaveTip:'Return to the office without stopping capture.',mapInput:'Office map: move with arrow keys or WASD; click the floor or a facility.',tip:'Show only the current office, without tasks, chat or controls.',controls:'Live controls',controlsTip:'Read chat privately and confirm one safe reply by hand.',
     empty:'No chat yet.',offline:'Chat is disconnected. No reading, sending or voice playback.',
     fixture:'Synthetic QA · nothing is sent',preview:'Preview safe reply',confirm:'Confirm this one reply',cancel:'Cancel',close:'Close controls',
     voice:'Read approved replies with local Dalu',previewOnly:'Rehearsal only. Nothing was sent or spoken.',rejected:'Not sent. There was no automatic retry.',
-    throttled:'Wait a moment before confirming again.',sent:'One reply sent.',reaction:'Reaction',anonymous:'Viewer',
+    throttled:'Wait a moment before confirming again.',sent:'One reply sent.',reaction:'Reaction',anonymous:'Viewer',coworker:'Coworker',
     captureNote:'Do not capture these controls. Use the office capture source instead.'
   },
   ko:{
@@ -29,7 +29,7 @@ export const LIVE_COPY:Readonly<Record<UiLocale,LiveCopy>>={
     fixture:'합성 테스트 · 실제 전송 없음',preview:'안전 답변 미리 보기',confirm:'이 답변 한 건 확인',cancel:'취소',close:'제어판 닫기',
     voice:'전송한 정형 답변을 로컬 Dalu로 읽기',previewOnly:'연습만 했어요. 전송하거나 재생하지 않았어요.',
     rejected:'전송하지 않았어요. 자동으로 다시 시도하지 않아요.',throttled:'잠시 기다렸다가 직접 확인해 주세요.',sent:'답변 한 건을 보냈어요.',
-    reaction:'반응',anonymous:'시청자',captureNote:'이 제어판을 캡처하지 마세요. 사무실 캡처 화면을 사용하세요.'
+    reaction:'반응',anonymous:'시청자',coworker:'동료',captureNote:'이 제어판을 캡처하지 마세요. 사무실 캡처 화면을 사용하세요.'
   },
 };
 

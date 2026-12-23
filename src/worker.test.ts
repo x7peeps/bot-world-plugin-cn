@@ -238,6 +238,30 @@ describe('BotWorld worker lifecycle & panel requests', () => {
     } finally { await restarted.deactivate(); }
   });
 
+  test('the release board and static movie props share their settings with the private and read-only scenes',async()=>{
+    const host=mockHost({settings:{defaultTheme:'startup_office',showVersionBoard:true,packageVersion:'6.6.6'}});
+    let controller:BotWorldWorkerController|undefined,api:Parameters<NonNullable<typeof main.default>>[0];
+    const w=await mountWorker({default:async orca=>{
+      api=orca;
+      controller=new BotWorldWorkerController(orca,createMockClient().client);
+      await controller.init({disableAutoLoop:true});
+    },deactivate:()=>controller?.dispose()},{host});
+    try{
+      const board={runningVersion:'1.7.7',changes:['broadcastReports']};
+      assert.deepEqual((await w.request('botWorld.getState')).versionBoard,board);
+      assert.deepEqual((await w.request('botWorld.liveOfficeScene')).scene.versionBoard,board);
+      assert.equal((await w.request('botWorld.getState')).showMovieBillboards,true);
+      await api!.settings.set('showVersionBoard',false);
+      await api!.settings.set('showMovieBillboards',false);
+      await new Promise(r=>setTimeout(r,25));
+      const state=await w.request('botWorld.getState'),capture=await w.request('botWorld.liveOfficeScene');
+      assert.equal(state.versionBoard,null);
+      assert.equal(state.showMovieBillboards,false);
+      assert.equal(capture.scene.versionBoard,undefined);
+      assert.equal(capture.scene.showMovieBillboards,false);
+    }finally{await w.deactivate();}
+  });
+
   test('controller polls mock CLI, scrubs secrets before storage & UI, and respects redactMode', async () => {
     const host = mockHost({
       settings: { defaultTheme: 'startup_office', redactMode: false, pollIntervalSec: 5 },

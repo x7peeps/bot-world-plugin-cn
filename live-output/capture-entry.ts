@@ -38,7 +38,7 @@ const visuals=new CaptureVisualBuffer(material=>painter.setCaptureVisual(materia
   return r.status===204;
 },{switched:revision=>{main.dataset.visual=revision.id;main.dataset.visualRevision=String(revision.revision);}});
 let previous:CaptureState|null=null,etag='',signature='',closed=false,lastSeen=0;
-let ownerSignature='',discardedPublishedAt=-1;
+let ownerSignature='',discardedPublishedAt=-1,deliverySince=Date.now();
 let timer:ReturnType<typeof setTimeout>|null=null,hudTimer:ReturnType<typeof setTimeout>|null=null;
 let active:AbortController|null=null;
 function currentLocale(){return previous?.locale??'zh-CN';}
@@ -47,10 +47,12 @@ function fit(){
   main.style.setProperty('--capture-scale',String(Math.max(.1,Math.min(3,s))));
 }
 function paint(state:CaptureState){
-  const {owner,...staticScene}=state.scene;
+  const {owner,deliveryPreview,...rest}=state.scene;
+  const freshDelivery=deliveryPreview&&deliveryPreview.startsAt>=deliverySince?deliveryPreview:null;
+  const staticScene={...rest,...(freshDelivery?{deliveryPreview:freshDelivery}:{})};
   const sceneKey=JSON.stringify([staticScene,state.locale]);
   const ownerKey=JSON.stringify(owner??null);
-  if(signature!==sceneKey){signature=sceneKey;ownerSignature=ownerKey;painter.render(state.scene,state.locale);}
+  if(signature!==sceneKey){signature=sceneKey;ownerSignature=ownerKey;painter.render({...staticScene,...(owner?{owner}:{})},state.locale);}
   else if(ownerSignature!==ownerKey){ownerSignature=ownerKey;painter.setOwnerPose(owner??null);}
   painter.setQqMusic(state.qqMusic);
   if(hudTimer!==null)clearTimeout(hudTimer);
@@ -82,11 +84,11 @@ function schedule(ms:number){
 }
 function unavailable(){
   const now=Date.now(),old=previous;
-  main.dataset.transport='retrying';etag='';
+  main.dataset.transport='retrying';etag='';deliverySince=now+1;
   health.textContent=OFFICE_RECOVERY_COPY[currentLocale()].connection;health.hidden=false;
   if(old){
     // Keep the room quietly alive, but never imply work is still running after loss.
-    const {reaction:_stale,helpers:_expiredHelpers,tokenBoard,...rest}=old.scene;
+    const {reaction:_stale,advisor:_expiredAdvisor,deliveryPreview:_expiredDelivery,deliveryPreviewReady:_registryQuiet,helpers:_expiredHelpers,tokenBoard,...rest}=old.scene;
     const clean={...rest,...(tokenBoard?{tokenBoard:quietTokenRank(tokenBoard)}:{})};
     const scene=now-lastSeen<12_000?clean:idleOfflineScene(clean);
     if(old.publicAnswer)discardedPublishedAt=Math.max(discardedPublishedAt,old.publicAnswer.publishedAt);
@@ -116,6 +118,7 @@ async function poll(){
       if(previous?.visual&&previous.scene.theme==='startup_office')visuals.observe(previous.visual);
       if(previous?.qqMusic)delay=QQ_MUSIC_INTERVAL;
       if(previous?.scene.owner)delay=previous.scene.owner.kind==='roam'&&previous.scene.owner.moving?LIVE_OWNER_ACTIVE_POLL_MS:LIVE_OWNER_IDLE_POLL_MS;
+      if(previous?.scene.deliveryPreviewReady)delay=Math.min(delay,1000);
       if((previous?.scene.reaction||previous?.scene.reactionPulse))delay=Math.min(delay,650);
       if(previous?.visual?.candidate)delay=Math.min(delay,300);
       health.hidden=true;boot.hidden=true;main.dataset.transport='ready';return;
@@ -130,6 +133,7 @@ async function poll(){
     if(state.visual&&state.scene.theme==='startup_office')visuals.observe(state.visual);
     if(state.qqMusic)delay=QQ_MUSIC_INTERVAL;
     if(state.scene.owner)delay=state.scene.owner.kind==='roam'&&state.scene.owner.moving?LIVE_OWNER_ACTIVE_POLL_MS:LIVE_OWNER_IDLE_POLL_MS;
+    if(state.scene.deliveryPreviewReady)delay=Math.min(delay,1000);
     if((state.scene.reaction||state.scene.reactionPulse))delay=Math.min(delay,650);
     if(state.visual?.candidate)delay=Math.min(delay,300);
   }catch{

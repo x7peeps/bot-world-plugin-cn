@@ -99,6 +99,8 @@ export function clearTooltip(el: HTMLElement): void {
   }
 }
 
+type TooltipOptions = { nowMs?: () => number; portal?: HTMLElement };
+
 export class TooltipController {
   private readonly root: HTMLElement;
   private readonly tipEl: HTMLDivElement;
@@ -112,7 +114,7 @@ export class TooltipController {
   private lastHiddenAtMs = -Infinity;
   private disposed = false;
 
-  constructor(root: HTMLElement, options?: { nowMs?: () => number }) {
+  constructor(root: HTMLElement, options?: TooltipOptions) {
     this.root = root;
     this.nowMs = options?.nowMs ?? (() => Date.now());
 
@@ -129,9 +131,10 @@ export class TooltipController {
     this.tipEl.appendChild(this.textEl);
     this.tipEl.appendChild(this.kbdEl);
 
-    if (typeof document !== 'undefined' && document.body) {
-      document.body.appendChild(this.tipEl);
-    }
+    // Modal dialogs are in the browser's top layer. A body-level tooltip
+    // cannot paint in front of them, regardless of its CSS z-index.
+    const portal = options?.portal ?? document.body;
+    portal?.appendChild(this.tipEl);
 
     this.root.addEventListener('mouseover', this.handleMouseOver);
     this.root.addEventListener('mouseout', this.handleMouseOut);
@@ -171,7 +174,7 @@ export class TooltipController {
 
   private showFor(target: HTMLElement): void {
     if (this.disposed) return;
-    if (!target.isConnected) {
+    if (!target.isConnected || !this.root.contains(target)) {
       this.hide(false);
       return;
     }
@@ -326,7 +329,7 @@ export class TooltipController {
 
 export function attachTooltips(
   root: HTMLElement,
-  options?: { nowMs?: () => number }
+  options?: TooltipOptions
 ): TooltipController {
   return new TooltipController(root, options);
 }

@@ -29,13 +29,14 @@ export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false,c
     cue={kind:c.kind as ReplyKind,expiresAt:c.expiresAt,scope:c.scope as CaptureCue['scope']};
   }
   const visual=rehearsal?safeVisualState(v.visual):null;
-  const {reaction,reactionPulse,tokenBoard,...scene}=safeOfficeScene(v.scene,now,captureWire);
+  const {reaction,reactionPulse,tokenBoard,advisor,deliveryPreview,deliveryPreviewReady,...scene}=safeOfficeScene(v.scene,now,captureWire);
   const publicBoard=toCaptureTokenBoard(feed==='retrying'?quietTokenRank(tokenBoard):tokenBoard);
   const validated=safeLocalReaction(reaction,now,rehearsal?'preview':'live');
   const effect=feed==='retrying'||validated?.kind==='enter'&&v.rehearsal===true?null:validated;
   const pulse=!rehearsal&&v.rehearsal!==true&&feed!=='retrying'?reactionPulse:null;
+  const advisorVisual=!rehearsal&&v.rehearsal!==true&&feed!=='retrying'?advisor:null;
   const publicAnswer=!rehearsal&&v.rehearsal!==true&&feed!=='retrying'&&scene.theme==='startup_office'?safePublishedRoomAnswer(v.publicAnswer,now):null;
-  return {version:1,locale,scene:{...scene,...(effect?{reaction:effect}:{}),...(pulse?{reactionPulse:pulse}:{}),...(publicBoard?{tokenBoard:publicBoard}:{})},feed,cue,rehearsal,...(publicAnswer?{publicAnswer}:{}),...(visual?{visual}:{}),
+  return {version:1,locale,scene:{...scene,...(effect?{reaction:effect}:{}),...(pulse?{reactionPulse:pulse}:{}),...(advisorVisual?{advisor:advisorVisual}:{}),...(deliveryPreview&&!v.rehearsal&&feed!=='retrying'?{deliveryPreview}:{}),...(deliveryPreviewReady&&!v.rehearsal&&feed!=='retrying'?{deliveryPreviewReady}:{}),...(publicBoard?{tokenBoard:publicBoard}:{})},feed,cue,rehearsal,...(publicAnswer?{publicAnswer}:{}),...(visual?{visual}:{}),
     ...(Object.hasOwn(v,'qqMusic')?{qqMusic:publicQqMusic(v.qqMusic,now,rehearsal)}:{})};
 }
 export function publicHud(cue:CaptureCue,locale:UiLocale){
@@ -50,7 +51,7 @@ export function quietTokenRank(board:LiveOfficeScene['tokenBoard']):LiveOfficeSc
 /** Transport loss is never an excuse to show stale work or send again. */
 export function idleOfflineScene(previous:LiveOfficeScene):LiveOfficeScene{
   const owner=previous.owner?.kind==='roam'&&previous.owner.moving?{...previous.owner,moving:false}:previous.owner;
-  const {reaction:_stale,reactionPulse:_expiredPulse,helpers:_expiredHelpers,tokenBoard,...quiet}=previous;
+  const {reaction:_stale,reactionPulse:_expiredPulse,advisor:_expiredAdvisor,deliveryPreview:_expiredDelivery,deliveryPreviewReady:_registryQuiet,helpers:_expiredHelpers,tokenBoard,...quiet}=previous;
   return {...quiet,...(tokenBoard?{tokenBoard:quietTokenRank(tokenBoard)}:{}),...(owner?{owner}:{}),coworkers:previous.coworkers.map(p=>({character:p.character,status:'Idle'}))};
 }
 export class RetryCadence{

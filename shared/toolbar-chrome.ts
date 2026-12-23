@@ -1,3 +1,4 @@
+import {TOOLBAR_HINT_STATE} from './i18n-toolbar-hint.ts';
 import {paintLiveOfficeButton} from './live-office-button.ts';
 import {LIVE_CAPTURE_MENU_COPY} from './i18n-live-capture-menu.ts';
 import {LIVE_COPY} from './i18n-live-office.ts';
@@ -20,7 +21,13 @@ import {
   svgIcon,
   weatherIconName,
 } from './icons.ts';
-import { setTooltip } from './tooltip.ts';
+import { setTooltip as writeTooltip } from './tooltip.ts';
+
+
+function setTooltip(el:HTMLElement,text:string,key?:string){
+  writeTooltip(el,text,key);
+  if(key)el.setAttribute('aria-keyshortcuts',key==='?'?'Shift+/':key);
+}
 
 export type ToolbarMode = 'panel' | 'editor';
 
@@ -557,6 +564,13 @@ export function syncToolbarChrome(chrome: ToolbarChrome, st: ToolbarSyncState): 
   const atmoLabel = s.atmosphereModes[st.atmosphereMode];
   const weatherLabel = s.weatherModes[st.weatherMode];
   const soundLabel = s.soundModes[st.soundMode];
+  const hints=TOOLBAR_HINT_STATE[st.locale];
+  const stateTip=(button:HTMLButtonElement,text:string,key:string,active:boolean,
+      kind:'pressed'|'expanded'|'status',running=false)=>{
+    if(kind!=='status')button.setAttribute('aria-'+kind,String(active));
+    const state=running?hints.running:kind==='expanded'?(active?hints.open:hints.closed):(active?hints.on:hints.off);
+    setTooltip(button,`${text} · ${state}`,key);
+  };
 
   if (typeof document !== 'undefined') {
     document.documentElement.lang = st.locale;
@@ -607,17 +621,17 @@ export function syncToolbarChrome(chrome: ToolbarChrome, st: ToolbarSyncState): 
     'play-circle',
     st.demoMode ? s.exitDemoOffice : s.demoButton
   );
-  setTooltip(chrome.demoBtn, s.tipDemo, 'D');
+  stateTip(chrome.demoBtn,s.tipDemo,'D',st.demoMode,'status');
   chrome.demoBtn.setAttribute('aria-label', s.demoToggleTitle);
   chrome.demoBtn.classList.toggle('bw-btn-active', st.demoMode);
 
   setButtonContent(chrome.roamBtn, 'walk');
-  setTooltip(chrome.roamBtn, s.tipRoam, 'V');
+  stateTip(chrome.roamBtn,s.tipRoam,'V',st.roaming&&st.viewMode==='office','pressed');
   chrome.roamBtn.setAttribute('aria-label', s.roamButtonTitle);
   chrome.roamBtn.classList.toggle('bw-btn-active', st.roaming && st.viewMode === 'office');
 
   setButtonContent(chrome.broadcastBtn, 'tv');
-  setTooltip(chrome.broadcastBtn, s.tipStream, 'B');
+  stateTip(chrome.broadcastBtn,s.tipStream,'B',st.viewMode==='broadcast','pressed');
   chrome.broadcastBtn.setAttribute('aria-label', s.broadcastButtonTitle);
   chrome.broadcastBtn.classList.toggle('bw-btn-active', st.viewMode === 'broadcast');
   paintLiveOfficeButton(chrome.liveSceneBtn,st.locale,chrome.liveSceneBtn.getAttribute('aria-pressed')==='true');
@@ -656,17 +670,17 @@ export function syncToolbarChrome(chrome: ToolbarChrome, st: ToolbarSyncState): 
   chrome.focusBtn.setAttribute('aria-label', s.focusButtonTitle);
 
   setButtonContent(chrome.collabBtn, 'network');
-  setTooltip(chrome.collabBtn, s.tipCollab, 'C');
+  stateTip(chrome.collabBtn,s.tipCollab,'C',st.showCollabNetwork,'pressed');
   chrome.collabBtn.setAttribute('aria-label', s.collabButtonTitle);
   chrome.collabBtn.classList.toggle('bw-btn-active', st.showCollabNetwork);
 
   setButtonContent(chrome.zonesBtn, 'map');
-  setTooltip(chrome.zonesBtn, s.tipZones, 'Z');
+  stateTip(chrome.zonesBtn,s.tipZones,'Z',st.zonesActive,'status');
   chrome.zonesBtn.setAttribute('aria-label', s.zonesButtonTitle);
   chrome.zonesBtn.classList.toggle('bw-btn-active', st.zonesActive);
 
   setButtonContent(chrome.studioBtn, 'palette');
-  setTooltip(chrome.studioBtn, s.tipStudio, 'U');
+  stateTip(chrome.studioBtn,s.tipStudio,'U',st.creatorOpen,'expanded');
   chrome.studioBtn.setAttribute('aria-label', s.studioButtonTitle);
   chrome.studioBtn.classList.toggle('bw-btn-active', st.creatorOpen);
 
@@ -675,17 +689,17 @@ export function syncToolbarChrome(chrome: ToolbarChrome, st: ToolbarSyncState): 
   chrome.photoBtn.setAttribute('aria-label', s.photoButtonTitle);
 
   setButtonContent(chrome.reportBtn, 'bar-chart');
-  setTooltip(chrome.reportBtn, s.tipReport, 'I');
+  stateTip(chrome.reportBtn,s.tipReport,'I',st.reportOpen,'expanded');
   chrome.reportBtn.setAttribute('aria-label', s.reportButtonTitle);
   chrome.reportBtn.classList.toggle('bw-btn-active', st.reportOpen);
 
   setButtonContent(chrome.raidBtn, 'swords');
-  setTooltip(chrome.raidBtn, s.tipRaid, 'X');
+  stateTip(chrome.raidBtn,s.tipRaid,'X',!!st.raidOpen,'expanded',!!st.raidActive);
   chrome.raidBtn.setAttribute('aria-label', s.raidButtonTitle);
   chrome.raidBtn.classList.toggle('bw-btn-active', Boolean(st.raidOpen || st.raidActive));
 
   setButtonContent(chrome.theaterBtn, 'film');
-  setTooltip(chrome.theaterBtn, s.tipTheater, 'Y');
+  stateTip(chrome.theaterBtn,s.tipTheater,'Y',!!st.theaterOpen,'expanded',!!st.theaterActive);
   chrome.theaterBtn.setAttribute('aria-label', s.toolbarTheaterTitle);
   chrome.theaterBtn.classList.toggle('bw-btn-active', Boolean(st.theaterOpen || st.theaterActive));
 
@@ -694,13 +708,7 @@ export function syncToolbarChrome(chrome: ToolbarChrome, st: ToolbarSyncState): 
     st.redactMode ? 'eye-off' : 'eye',
     isPanel ? undefined : st.redactMode ? s.redactOn : s.redactOff
   );
-  setTooltip(
-    chrome.redactBtn,
-    isPanel
-      ? `${st.redactMode ? s.redactOn : s.redactOff} · ${s.tipRedact}`
-      : s.tipRedact,
-    'R'
-  );
+  stateTip(chrome.redactBtn,s.tipRedact,'R',st.redactMode,'pressed');
   chrome.redactBtn.setAttribute('aria-label', s.redactToggleTitle);
   chrome.redactBtn.classList.toggle('bw-btn-warn', st.redactMode);
 
@@ -711,7 +719,7 @@ export function syncToolbarChrome(chrome: ToolbarChrome, st: ToolbarSyncState): 
   chrome.langBtn.setAttribute('aria-label', s.langToggleTitle);
 
   setButtonContent(chrome.helpBtn, 'help-circle');
-  setTooltip(chrome.helpBtn, s.tipShortcuts, '?');
+  stateTip(chrome.helpBtn,s.tipShortcuts,'?',st.shortcutsOpen,'expanded');
   chrome.helpBtn.setAttribute('aria-label', s.shortcutsButtonTitle);
   chrome.helpBtn.classList.toggle('bw-btn-active', st.shortcutsOpen);
 

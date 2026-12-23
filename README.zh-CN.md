@@ -4,9 +4,9 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.7.2](https://img.shields.io/badge/version-1.7.2-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.7](https://img.shields.io/badge/version-1.7.7-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
-**1.7.2**：普通办公室、直播模式和独立采集的同事名牌可显示等级。默认开启，可在 Orca 插件设置关闭；采集不包含经验值、称号或统计。[1.7.2](docs/releases/1.7.2.md)。
+**1.7.7**：可信本地登记桥提供且明确获准公开的报告，可在直播画面短暂展开匿名摘要。不读取或公开私人报告。[1.7.7](docs/releases/1.7.7.md)。
 
 **1.7.0**：主人明确授权后，切到其他应用不会停止自动互动和可选语音，只要原操作窗仍可见、直播源仍有效。隐藏窗口、暂停或失去直播源时停止，不补播旧消息。[1.7.0](docs/releases/1.7.0.md)。
 

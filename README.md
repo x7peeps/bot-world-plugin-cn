@@ -4,9 +4,9 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.7.2](https://img.shields.io/badge/version-1.7.2-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.7](https://img.shields.io/badge/version-1.7.7-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
-**1.7.2**: Coworker name tags can now show their level in the office, Live Mode and separate capture. The switch is on by default; the capture receives no XP, titles or statistics. [1.7.2](docs/releases/1.7.2.md).
+**1.7.7**: An explicitly approved report from the local registry can briefly expand as a public summary during Live Mode. Private reports and their contents are not read or exposed. [1.7.7](docs/releases/1.7.7.md).
 
 **1.7.0**: After explicit authorization, automatic live reactions and optional voice keep running when you switch apps, provided the same operator window remains visible and the live source stays verified. Hiding the window, pausing or losing the live source stops the session; old events are not replayed. [1.7.0](docs/releases/1.7.0.md).
 

@@ -46,3 +46,29 @@ export const LOCAL_REACTION_ARM_COPY:Readonly<Record<UiLocale,Readonly<Record<Lo
  en:{'capture-not-ready':'This plugin’s capture is not ready. Start office capture in this window, then try again.','different-capture-owner':'Another window controls capture. Enable reactions where you started capture; do not stop an ongoing stream.','rehearsal':'Capture is in rehearsal. Keep the current capture until it is safe to switch to live capture.','takeover':'The local companion is in takeover. End takeover before confirming again.','office-required':'Use the Petal Office with privacy mode off to enable reactions.','bridge-not-configured':'Enable and configure the read-only chat bridge in plugin settings.',failed:'Enablement was not confirmed. Check that this window still controls capture, then try again manually.'},
  ko:{'capture-not-ready':'이 플러그인의 캡처가 아직 준비되지 않았어요. 이 창에서 사무실 캡처를 시작한 뒤 다시 시도하세요.','different-capture-owner':'다른 창이 캡처를 제어합니다. 캡처를 시작한 창에서 반응을 켜고 방송 중에는 캡처를 중지하지 마세요.','rehearsal':'캡처가 리허설 중입니다. 안전하게 전환할 수 있을 때까지 현재 캡처를 유지하세요.','takeover':'로컬 도우미가 제어 중입니다. 제어를 종료한 뒤 다시 확인하세요.','office-required':'반응은 꽃잎 사무실에서 개인정보 보호 모드를 끈 경우에만 켤 수 있어요.','bridge-not-configured':'플러그인 설정에서 읽기 전용 채팅 브리지를 켜고 설정하세요.',failed:'켜졌다는 확인을 받지 못했어요. 이 창이 캡처를 제어하는지 확인한 뒤 수동으로 다시 시도하세요.'},
 };
+
+export const ADVISOR_ROOM_COPY={
+ 'zh-CN':{start:'让当前 Bot 担任本场观察员',stop:'停用本场参谋动作',
+  hint:'先在 Bot 对话里选同事。确认本场后，空闲时的小动作会出现在直播；不公开聊天或播报。',
+  ready:'已指定。仅在空闲且直播连接正常时出动作。',blocked:'没有指定。请确认直播已开、当前选了在场 Bot。'},
+ en:{start:'Let the selected bot observe this stream',stop:'Turn off advisor gestures',
+  hint:'Choose a coworker in Bot Conversation. Once confirmed, their idle gestures can appear in capture. No chats or audio are shared.',
+  ready:'Assigned. Gestures require a live connection and an idle coworker.',blocked:'Not assigned. Confirm the room is live and select a coworker in the scene.'},
+ ko:{start:'선택한 봇을 이번 방송의 관찰자로 지정',stop:'이번 방송의 관찰자 동작 끄기',
+  hint:'봇 대화에서 동료를 선택하세요. 확인 후 쉬는 동료의 동작이 캡처에 표시됩니다. 대화와 음성은 공유되지 않습니다.',
+  ready:'지정했습니다. 방송 연결이 정상이고 동료가 쉬는 중에만 동작합니다.',blocked:'지정하지 못했습니다. 방송 상태와 선택한 동료를 확인하세요.'},
+} as const;
+
+export const ADVISOR_REMINDERS={
+ 'zh-CN':{lag:'有人说卡，承认下看到了在查',office:'有人问画面是什么，可以回一句',
+   connect:'有人想来连线。这场不连就直接说',quiet:'公屏有点安静，说句话？'},
+ en:{lag:'Viewer reports lag. Say we see it and will check.',
+   office:'Someone asked what this is. Give a short answer.',
+   connect:'A guest asks to join. Say if joins are off.',
+   quiet:'Chat is quiet. Want to say a few words?'},
+ ko:{lag:'끊긴다는 제보가 있어요. 확인 중이라고 알려 주세요.',
+   office:'화면이 뭔지 물었어요. 짧게 답해 주세요.',
+   connect:'합방 요청이 왔어요. 안 받으면 알려 주세요.',
+   quiet:'채팅이 조용해요. 한마디 해 볼까요?'},
+} as const satisfies Record<UiLocale,Record<AdvisorReminder,string>>;
+export type AdvisorReminder='lag'|'office'|'connect'|'quiet';

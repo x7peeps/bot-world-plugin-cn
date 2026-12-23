@@ -1,4 +1,5 @@
-import {LOCAL_ANSWER_REVIEW_COPY,LOCAL_REACTION_ARM_COPY,LOCAL_REACTION_MENU_COPY,OWNER_GESTURE_COPY,PUBLIC_FIXED_COPY,AUTO_ROOM_COPY} from './i18n-local-reactions.ts';
+import {readAdvisorPublicVisual,type AdvisorPublicVisual} from './advisor-gesture-policy.ts';
+import {ADVISOR_ROOM_COPY,LOCAL_ANSWER_REVIEW_COPY,LOCAL_REACTION_ARM_COPY,LOCAL_REACTION_MENU_COPY,OWNER_GESTURE_COPY,PUBLIC_FIXED_COPY,AUTO_ROOM_COPY} from './i18n-local-reactions.ts';
 import {ownerPreviewReaction,PUBLIC_FIXED_ACTIONS,type PublicFixedAction,OWNER_PREVIEW_GESTURES,safeOperatorReaction,safeOwnerReactionPulse,safeRoomAnswerReview,type OperatorReaction,type OwnerPreviewGesture,type OwnerReactionPulse,type RoomAnswerReview} from './local-reaction-policy.ts';
 import type {LocalReactionArmBlock,LocalReactionCommand,LocalReactionStatus} from '../src/local-reaction-channel.ts';
 import type {UiLocale} from '../src/types.ts';
@@ -6,7 +7,7 @@ import {OwnerVoiceControls,type OwnerVoiceClient} from './room-owner-voice-contr
 import type {AutoOwnerVoiceClient} from './auto-owner-voice-controls.ts';
 import type {CredentialsUiHost} from './live-companion-credentials.ts';
 
-type Reply={status:LocalReactionStatus;reaction:OperatorReaction|null;pulse?:OwnerReactionPulse;review?:RoomAnswerReview|null;publicReviewEnabled?:boolean;published?:boolean;armBlock?:LocalReactionArmBlock};
+type Reply={status:LocalReactionStatus;reaction:OperatorReaction|null;pulse?:OwnerReactionPulse;review?:RoomAnswerReview|null;publicReviewEnabled?:boolean;published?:boolean;armBlock?:LocalReactionArmBlock;advisorAssigned?:boolean;advisor?:AdvisorPublicVisual};
 export type LocalReactionClient=(request:LocalReactionCommand)=>Promise<Reply|null>;
 const e=<K extends keyof HTMLElementTagNameMap>(tag:K)=>document.createElement(tag);
 
@@ -20,6 +21,12 @@ export class LocalReactionControls{
  private readonly automatic=e('button');
  private readonly automaticState=e('p');
  private readonly automaticNote=e('small');
+ private readonly advisorButton=e('button');
+ private readonly advisorHint=e('small');
+ private readonly advisorStatus=e('p');
+ private advisorAssigned=false;
+ private advisorCue:AdvisorPublicVisual|null=null;
+ private advisorFailed=false;
  private liveView=false;
  private autoStopped=false;
  private autoGrantPending=false;
@@ -60,7 +67,7 @@ export class LocalReactionControls{
  private epoch=0;
  private currentRead:Promise<OperatorReaction|null>|null=null;
  private wake:ReturnType<typeof setTimeout>|null=null;
- constructor(private request:LocalReactionClient,private readonly onChange:(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null)=>void,
+ constructor(private request:LocalReactionClient,private readonly onChange:(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null,advisor:AdvisorPublicVisual|null)=>void,
    voice?:{request:OwnerVoiceClient;secrets:CredentialsUiHost;auto?:AutoOwnerVoiceClient},private readonly fixedBot:()=>string|null=()=>null){
   this.voice=voice?new OwnerVoiceControls(voice.request,voice.secrets,cue=>{
    this.manualCue=cue;this.emit();this.schedule();
@@ -76,7 +83,11 @@ export class LocalReactionControls{
   this.automatic.addEventListener('click',ev=>void this.action(this.status.automatic?'pause':'autoArm',ev));
   this.automatic.setAttribute('aria-describedby','bw-auto-reaction-session-note');
   this.automaticNote.id='bw-auto-reaction-session-note';
-  this.fixedBar.append(this.automatic,this.automaticNote,this.automaticState,this.fixedPicker,this.fixedShow,this.fixedResult);
+  this.advisorButton.type='button';this.advisorButton.dataset.localReaction='advisor';
+  this.advisorStatus.setAttribute('role','status');
+  this.advisorButton.addEventListener('click',ev=>void this.toggleAdvisor(ev));
+  this.fixedBar.append(this.automatic,this.automaticNote,this.automaticState,this.fixedPicker,this.fixedShow,this.fixedResult,
+    this.advisorButton,this.advisorHint,this.advisorStatus);
   this.fixedShow.addEventListener('click',ev=>void this.showFixed(ev));
   this.stateLine.setAttribute('role','status');
   [this.test,this.enable,this.pause,this.cancel].forEach(b=>b.type='button');
@@ -129,6 +140,26 @@ export class LocalReactionControls{
   this.automaticState.hidden=!this.liveView||!s.automatic&&!this.autoStopped&&!this.armBlock;
   this.automaticState.textContent=s.automatic?(s.mode==='live'?a.active:a.waiting):
    this.armBlock?LOCAL_REACTION_ARM_COPY[this.locale][this.armBlock]:this.autoStopped?a.stop:'';
+  const advisor=ADVISOR_ROOM_COPY[this.locale];
+  this.advisorButton.hidden=this.advisorHint.hidden=!this.liveView||!s.automatic;
+  this.advisorStatus.hidden=this.advisorButton.hidden||!this.advisorAssigned&&!this.advisorFailed;
+  this.advisorButton.disabled=this.pending||!this.advisorAssigned&&s.mode!=='live';
+  this.advisorButton.textContent=this.advisorAssigned?advisor.stop:advisor.start;
+  this.advisorHint.textContent=advisor.hint;
+  this.advisorStatus.textContent=this.advisorFailed?advisor.blocked:advisor.ready;
+ }
+ private async toggleAdvisor(event:MouseEvent){
+  if(!event.isTrusted||document.hidden||!document.hasFocus()||!this.privateMenu||!this.operator||!this.liveView||
+    !this.fixedReady||!this.status.automatic||this.pending)return;
+  const botId=this.advisorAssigned?null:this.fixedBot();
+  if(!this.advisorAssigned&&!botId){this.advisorFailed=true;this.paint();return;}
+  const own=++this.epoch;this.pending=true;this.advisorFailed=false;this.paint();
+  try{
+   const reply=await this.request({op:'setAdvisor',botId,confirmVisuals:true});
+   if(own!==this.epoch||!this.operator||document.hidden)return;
+   if(reply)this.adopt(reply);else this.advisorFailed=true;
+  }catch{if(own===this.epoch)this.advisorFailed=true;}
+  finally{if(own===this.epoch){this.pending=false;this.paint();}}
  }
  private async showFixed(ev:MouseEvent){
   if(!ev.isTrusted||document.hidden||!document.hasFocus()||!this.privateMenu||!this.operator||!this.fixedReady||this.fixedPending)return;
@@ -173,7 +204,8 @@ export class LocalReactionControls{
   if(this.fixedPending||this.fixedSent)void this.request({op:'clearFixed'}).catch(()=>null);
   this.fixedSequence++;this.fixedSent=false;this.fixedPending=false;this.fixedResult.textContent='';
   this.pending=false;this.autoGrantPending=false;this.confirming=false;this.armBlock=null;this.armFailed=false;this.cue=null;this.review=null;this.reviewing=null;this.publication=null;
-  this.manualCue=null;this.pulse=null;this.epoch++;this.clearWake();this.onChange(null,null);
+  this.manualCue=null;this.pulse=null;this.advisorAssigned=false;this.advisorCue=null;this.advisorFailed=false;
+  this.epoch++;this.clearWake();this.onChange(null,null,null);
   if(this.status.armed||this.status.mode==='preview'||actionInFlight){
    void this.request({op:'pause'}).catch(()=>null);
   }
@@ -187,7 +219,7 @@ export class LocalReactionControls{
   this.manualCue=ownerPreviewReaction(kind,now);this.emit();this.schedule();
  }
  private clearManual(){if(this.manualCue){this.manualCue=null;this.emit();this.schedule();}}
- private emit(){this.onChange(this.manualCue??this.cue,this.manualCue?null:this.pulse);}
+ private emit(){this.onChange(this.manualCue??this.cue,this.manualCue?null:this.pulse,this.manualCue?null:this.advisorCue);}
  // A single short poll only exists while the visible operator has explicitly
  // armed the room. Preview expiration is local and never polls the bridge.
  async read(force=false):Promise<OperatorReaction|null>{
@@ -249,6 +281,9 @@ export class LocalReactionControls{
   this.armBlock=reply?.armBlock??null;
   if(this.armBlock)this.confirming=false;
   const now=Date.now();
+  this.advisorAssigned=this.status.automatic===true&&reply?.advisorAssigned===true;
+  this.advisorCue=this.advisorAssigned?readAdvisorPublicVisual(reply?.advisor,now):null;
+  if(!this.status.automatic)this.advisorFailed=false;
   this.cue=safeOperatorReaction(reply?.reaction,now);
   this.pulse=this.status.armed?safeOwnerReactionPulse(reply?.pulse,now):null;
   this.review=reply?.publicReviewEnabled&&this.status.armed?safeRoomAnswerReview(reply.review,now):null;

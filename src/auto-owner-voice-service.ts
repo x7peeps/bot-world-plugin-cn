@@ -86,6 +86,7 @@ export class AutoRoomVoiceService{
  get configured(){return !!this.endpoint&&!!this.host.grantedCapabilities?.includes('secrets:own')&&
   !!this.host.host?.has('secrets.protection')&&!!this.host.host?.has('secrets.get');}
  get busy(){return !!(this.session||this.starting||this.pending||this.wave);}
+ get audioInFlight(){return !!(this.pending||this.wave);}
  configure(raw:unknown){
   const r=asObject(raw),next=r?.ownerRoomAutoVoiceEnabled===true?autoVoiceEndpoint(r.ownerRoomAutoVoiceUrl):null;
   if(next!==this.endpoint)this.stop();this.endpoint=next;

@@ -1,3 +1,6 @@
+import type {AdvisorRoomProof} from './advisor-live-controller.ts';
+import type {AdvisorSignal} from '../shared/advisor-gesture-policy.ts';
+import {isSafeKey} from './types.ts';
 import {AutoVoiceInbox,type AutoVoiceKind} from '../shared/auto-owner-voice.ts';
 import {PUBLIC_FIXED_ACTIONS,type PublicFixedAction,type LocalReaction,classifyLocalReaction,LOCAL_REACTION_KINDS,localReactionUrl,REACTION_DURATION_MS,OWNER_PULSE_MS,safeOwnerReactionPulse,safeOperatorReaction,safeRoomAnswer,isRoomQuestionOrRequest,ROOM_ANSWER_REVIEW_MS,PUBLIC_ROOM_ANSWER_MS,safeRoomAnswerReview,safePublishedRoomAnswer,
  type OperatorReaction,type LocalReactionKind,type RoomAnswerReview,type PublishedRoomAnswer,type OwnerReactionPulse} from '../shared/local-reaction-policy.ts';
@@ -16,7 +19,7 @@ type DecodedBatch={mode:'waiting'|'live';at:number;items:DecodedItem[]};
 export type LocalReactionStatus=Readonly<{configured:boolean;armed:boolean;mode:'off'|'waiting'|'live'|'preview';hasFreshEffect?:true;automatic?:true}>;
 export type LocalReactionArmBlock='capture-not-ready'|'different-capture-owner'|'rehearsal'|'takeover'|'office-required'|'bridge-not-configured';
 export type LocalReactionCommand={op:'status'|'preview'|'lease'|'autoLease'|'pause'}|{op:'arm';confirmLive:true}|{op:'autoArm';confirmLive:true}|
-  {op:'publishAnswer';reviewId:number;confirm:true}|{op:'showFixed';action:PublicFixedAction;botId?:string}|{op:'clearFixed'};
+  {op:'setAdvisor';botId:string|null;confirmVisuals:true}|{op:'publishAnswer';reviewId:number;confirm:true}|{op:'showFixed';action:PublicFixedAction;botId?:string}|{op:'clearFixed'};
 const obj=(raw:unknown):Record<string,unknown>|null=>raw&&typeof raw==='object'&&!Array.isArray(raw)?raw as Record<string,unknown>:null;
 const clockPattern=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/u;
 const eventPattern=/^ax-(dm|gift|like|enter)-\d{5,12}$/u;
@@ -93,6 +96,9 @@ export function readLocalReactionCommand(raw:unknown):LocalReactionCommand|null{
     !/[\p{Cc}\p{Cf}\p{Cs}]/u.test(x.botId))return {op:'showFixed',action:x.action,botId:x.botId};
   return null;
  }
+ if(x.op==='setAdvisor'&&Object.keys(x).length===3&&x.confirmVisuals===true&&
+   (x.botId===null||typeof x.botId==='string'&&x.botId.length>0&&x.botId.length<=128&&isSafeKey(x.botId)&&
+    !/[\p{Cc}\p{Cf}\p{Cs}]/u.test(x.botId)))return {op:'setAdvisor',botId:x.botId,confirmVisuals:true};
  if(x.op==='clearFixed'&&Object.keys(x).length===1)return {op:'clearFixed'};
  if(x.op==='publishAnswer'&&Object.keys(x).length===3&&x.confirm===true&&
    typeof x.reviewId==='number'&&Number.isSafeInteger(x.reviewId)&&x.reviewId>0)
@@ -106,6 +112,9 @@ export function readLocalReactionCommand(raw:unknown):LocalReactionCommand|null{
 export class LocalReactionChannel{
  private address:string|null=null;
  private autoRoom=false;
+ private advisorArm=0;
+ private advisorSeq=0;
+ private advisorSignals:AdvisorSignal[]=[];
  private idleAt=0;
  private idleRound=0;
  private idleCueAt=-1;
@@ -179,7 +188,7 @@ export class LocalReactionChannel{
   if(this.holder===owner&&this.autoRoom)return true;
   this.stop();
   if(!this.arm(owner,true))return false;
-  this.autoRoom=true;return true;
+  this.autoRoom=true;this.advisorArm++;return true;
  }
  lease(owner:string,allowed:boolean){
   const now=this.now();this.expire(now);
@@ -203,6 +212,7 @@ export class LocalReactionChannel{
   this.pulse=null;this.hasFreshEffect=false;this.voiceSlot=null;
   if(this.cue?.scope==='live')this.cue=null;
   this.bridgeReady=false;this.watermark=-1;this.lastPacket=-1;
+  this.advisorSeq=0;this.advisorSignals=[];
  }
  preview(owner:string,allowed:boolean):OperatorReaction|null{
   const now=this.now();this.expire(now);
@@ -220,6 +230,13 @@ export class LocalReactionChannel{
     mode:this.holder?(this.bridgeReady?'live':'waiting'):this.cue?.scope==='preview'?'preview':'off',
     ...(this.holder&&this.autoRoom?{automatic:true as const}:{}),
     ...(this.holder&&this.bridgeReady&&this.hasFreshEffect?{hasFreshEffect:true as const}:{})};
+ }
+ /** Internal proof only. Raw items, viewer identifiers and text are never retained here. */
+ advisorRoom(owner:string):AdvisorRoomProof|null{
+  const now=this.now();this.expire(now);
+  if(this.holder!==owner||!this.autoRoom||!this.bridgeReady||!this.allowPublicFixed||now-this.lastPacket>FRESH_MS)return null;
+  return {arm:this.advisorArm,leaseUntil:this.holdUntil,sampledAt:Math.min(now,this.lastPacket),
+    eventSeq:this.advisorSeq,events:this.advisorSignals};
  }
  ownerPulse():OwnerReactionPulse|null{
   const now=this.now();this.expire(now);
@@ -312,11 +329,17 @@ export class LocalReactionChannel{
   // suspend), accept a new baseline rather than greeting that snapshot.
   if(now-this.lastPacket>FRESH_MS)this.welcomeBaseline=b.at;
   let best:Effect|null=null,enter=false;this.lastPacket=b.at;
+  this.advisorSignals=[];
   for(const i of b.items){
    if(i.seq<=this.watermark)continue;
    this.watermark=i.seq;
    if(!this.remember(i.id))continue;
    if(i.at<this.armedAt||!i.effect)continue;
+   const kind=i.effect.kind;
+   if(this.autoRoom&&(kind==='gift'||kind==='like'||kind==='enter'&&i.at>this.welcomeBaseline)){
+    this.advisorSignals.push({kind,seq:++this.advisorSeq,occurredAt:Math.min(i.at,now)});
+    if(this.advisorSignals.length>6)this.advisorSignals.shift();
+   }
    if(i.effect.kind==='enter'){if(i.at>this.welcomeBaseline)enter=true;continue;}
    if(!best||priorities[i.effect.kind]>priorities[best.kind])best=i.effect;
   }

@@ -1,3 +1,7 @@
+import {DeliveryPreviewBridge} from './delivery-preview-bridge.ts';
+import {loadVersionBoardPackage} from './version-board-package.ts';
+import type {VersionBoardDisplay} from '../shared/version-board.ts';
+import {AdvisorLiveController} from './advisor-live-controller.ts';
 import {AnonymousOfficeHelpers} from '../shared/live-office-helpers.ts';
 import {publicQqMusic} from '../shared/qq-music.ts';
 import {safeLocalReaction} from '../shared/local-reaction-policy.ts';
@@ -733,6 +737,13 @@ export class BotWorldWorkerController {
   private captureOutput:LiveOutputServer|null=null;
   private tokenPoint:readonly [number,number]=TOKEN_BOARD_DEFAULT;
   private tokenPositionQueue:Promise<unknown>=Promise.resolve();
+  private readonly deliveryPreviews=new DeliveryPreviewBridge(()=>{if(!this.disposed)this.postStateUpdated();},()=>{
+    const {runtime,initialSyncComplete,bots}=this.session.snapshot;
+    if(this.disposed||this.prefs.redactMode||this.companionTakeover||this.prefs.activeTheme!=='startup_office'||
+       this.prefs.viewMode!=='office'||!runtime.connected||!runtime.runtimeId||!initialSyncComplete)return null;
+    return {runtimeId:runtime.runtimeId,eligible:(id:string)=>Object.hasOwn(bots,id)&&!bots[id].paused&&
+      !bots[id].needsYouCount&&(bots[id].status.kind==='Idle'||bots[id].status.kind==='Working')};
+  },undefined,()=>this.nowMs());
   private readonly tokenUsage=new TokenUsageBridge(()=>{if(!this.disposed)this.postStateUpdated();});
   private readonly captureOwner=new LiveOwnerChannel();
   private readonly localReactions=new LocalReactionChannel(undefined,()=>this.nowMs(),()=>liveOfficeCoworkerIds(this.session.snapshot).length);
@@ -787,6 +798,8 @@ export class BotWorldWorkerController {
     bossRaidMode: BossRaidMode;
     redactMode: boolean;
     showBotLevels:boolean;
+    showVersionBoard:boolean;
+    showMovieBillboards:boolean;
     pollIntervalSec: number;
     language: LanguageSetting;
   } = {
@@ -800,9 +813,13 @@ export class BotWorldWorkerController {
     bossRaidMode: 'auto',
     redactMode: false,
     showBotLevels:true,
+    showVersionBoard:true,
+    showMovieBillboards:true,
     pollIntervalSec: 5,
     language: 'auto',
   };
+  private versionBoard:VersionBoardDisplay|null=null;
+  private visibleVersionBoard(){return this.lastSettings.showVersionBoard?this.versionBoard:null;}
   private prevSnapshot: WorldSnapshot = createEmptySnapshot();
   private workerSeqCounter = 0;
   private readonly workerSeqMap = new Map<string, number>();
@@ -874,7 +891,8 @@ export class BotWorldWorkerController {
   }
 
   async init(options?: { disableAutoLoop?: boolean }): Promise<void> {
-    const settings = await this.readSettings();
+    const [settings,versionBoard] = await Promise.all([this.readSettings(),loadVersionBoardPackage()]);
+    this.versionBoard=versionBoard;
     this.lastSettings = settings;
     this.pollIntervalSec = settings.pollIntervalSec;
     this.session.setPollIntervalSec(this.pollIntervalSec);
@@ -954,6 +972,8 @@ export class BotWorldWorkerController {
     bossRaidMode: BossRaidMode;
     redactMode: boolean;
     showBotLevels:boolean;
+    showVersionBoard:boolean;
+    showMovieBillboards:boolean;
     pollIntervalSec: number;
     language: LanguageSetting;
   }> {
@@ -966,15 +986,18 @@ export class BotWorldWorkerController {
     let stuckThresholdMin = DEFAULT_STUCK_THRESHOLD_MIN;
     let bossRaidMode: BossRaidMode = 'auto';
     let redactMode = false;
-    let showBotLevels=this.lastSettings.showBotLevels;
+    let showBotLevels=this.lastSettings.showBotLevels,showVersionBoard=this.lastSettings.showVersionBoard;
+    let showMovieBillboards=this.lastSettings.showMovieBillboards;
     let pollIntervalSec = 5;
     let language: LanguageSetting = 'auto';
     try {
       const all = await this.orca.settings.get();
-      this.integrations.configure(all);this.tokenUsage.configure(all);this.localReactions.configure(all);this.roomOwnerVoice.configure(all);this.autoOwnerVoice.configure(all);
+      this.integrations.configure(all);this.tokenUsage.configure(all);this.deliveryPreviews.configure(all);this.localReactions.configure(all);this.roomOwnerVoice.configure(all);this.autoOwnerVoice.configure(all);
       if(!this.autoOwnerVoice.configured)this.localReactions.clearAutomaticVoice();
       if (all && typeof all === 'object') {
         showBotLevels=all.showBotLevels!==false;
+        showVersionBoard=all.showVersionBoard!==false;
+        showMovieBillboards=all.showMovieBillboards!==false;
         if (isValidThemeId(all.defaultTheme)) {
           defaultTheme = all.defaultTheme;
         }
@@ -1008,7 +1031,7 @@ export class BotWorldWorkerController {
         language = normalizeLanguageSetting(all.language);
       }
     } catch {
-      this.integrations.configure(null);this.tokenUsage.configure(null);this.localReactions.configure(null);this.roomOwnerVoice.configure(null);this.autoOwnerVoice.configure(null);
+      this.integrations.configure(null);this.tokenUsage.configure(null);this.deliveryPreviews.configure(null);this.localReactions.configure(null);this.roomOwnerVoice.configure(null);this.autoOwnerVoice.configure(null);
       // Fallback to defaults if settings cannot be read
     }
     return {
@@ -1021,7 +1044,7 @@ export class BotWorldWorkerController {
       stuckThresholdMin,
       bossRaidMode,
       redactMode,
-      showBotLevels,
+      showBotLevels,showVersionBoard,showMovieBillboards,
       pollIntervalSec,
       language,
     };
@@ -1053,7 +1076,7 @@ export class BotWorldWorkerController {
     });
     const payload: BotWorldStatePayload = {
       snapshot: safeSnapshot,
-      ownerSofaRest:this.ownerSofa,tokenBoard:this.currentTokenBoard(),
+      ownerSofaRest:this.ownerSofa,tokenBoard:this.currentTokenBoard(),versionBoard:this.visibleVersionBoard(),showMovieBillboards:this.lastSettings.showMovieBillboards,deliveryPreview:this.deliveryPreviews.read(),
       ownerContacts: redact ? [] : ownerContacts(this.session.snapshot, this.acceptedContacts, this.contactHistory),
       events: [],
       keyframes: [],
@@ -1896,6 +1919,15 @@ export class BotWorldWorkerController {
     return this.localReactions.read();
   }
 
+  private readonly liveAdvisor=new AdvisorLiveController();
+  private advisorContext(){
+    const owner=this.capturePanelId,now=this.nowMs(),snapshot=this.session.snapshot;
+    const room=owner&&this.liveReactionAllowed(undefined,true)?this.localReactions.advisorRoom(owner):null;
+    const visibleIds=room?liveOfficeCoworkerIds(snapshot):[];
+    const stock=room&&owner?this.localReactions.readFixed(owner,visibleIds):null;
+    return {now,owner,capture:this.captureGeneration,room,snapshot,visibleIds,
+      occupied:!!stock||this.autoOwnerVoice.audioInFlight||this.roomOwnerVoice.busy||Boolean(this.localReactions.publishedAnswer())};
+  }
   private readonly captureHelperAliases=new AnonymousOfficeHelpers();
   private currentLiveProjection(){
     const room=safeLocalReaction(this.currentReaction(),this.nowMs());
@@ -1907,8 +1939,9 @@ export class BotWorldWorkerController {
       theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
       showBotLevels:this.lastSettings.showBotLevels,rpgProfiles:this.rpgStore.profiles,
       festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
-      owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard:this.currentTokenBoard(),reaction,
+      owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard:this.currentTokenBoard(),versionBoard:this.visibleVersionBoard(),showMovieBillboards:this.lastSettings.showMovieBillboards,deliveryPreview:this.deliveryPreviews.read(),deliveryPreviewReady:this.deliveryPreviews.enabled&&!this.prefs.redactMode&&!this.companionTakeover,reaction,
       reactionPulse:allowed&&!manual?this.localReactions.ownerPulse():null,
+      advisor:this.liveAdvisor.read(this.advisorContext()),
     },this.captureHelperAliases,this.nowMs())};
   }
 
@@ -2037,6 +2070,12 @@ export class BotWorldWorkerController {
         const owner=ctx.panel.id,phase=this.captureOutput?.status().phase;
         const owns=owner===this.capturePanelId;
         const status=this.localReactions.status();
+        if(cmd.op==='setAdvisor'){
+          if(!owns||!cmd.confirmVisuals)return null;
+          const input=this.advisorContext();
+          if(!this.liveAdvisor.set(input,cmd.botId))return null;
+          return {status,reaction:this.currentReaction(),advisorAssigned:this.liveAdvisor.assigned(input)};
+        }
         if(cmd.op==='clearFixed'){this.localReactions.clearFixed(owner);return null;}
         if(cmd.op==='showFixed'){
           if(!owns||!this.liveReactionAllowed(phase)||!this.session.snapshot.runtime.connected||!this.session.snapshot.initialSyncComplete)return null;
@@ -2065,13 +2104,16 @@ export class BotWorldWorkerController {
         }
         if(cmd.op==='pause'){
           if(!this.localReactions.pause(owner))return null;
-          this.roomOwnerVoice.cancel(owner);this.autoOwnerVoice.stop(owner);
+          this.roomOwnerVoice.cancel(owner);this.autoOwnerVoice.stop(owner);this.liveAdvisor.reset();
         }
         const published=cmd.op==='publishAnswer'&&allowed&&this.localReactions.publishAnswer(owner,cmd.reviewId);
         if(cmd.op==='preview'&&!this.localReactions.preview(owner,!this.companionTakeover&&
            this.prefs.activeTheme==='startup_office'&&(!phase||phase==='stopped'||phase==='ready'&&owns&&this.captureRehearsal)))return null;
         const reaction=this.currentReaction(),pulse=allowed?this.localReactions.ownerPulse():null;
+        const observation=this.advisorContext();
+        const advisor=owns?this.liveAdvisor.read(observation):null;
         return {reaction,status:this.localReactions.status(),...(pulse?{pulse}:{}),...(armBlock?{armBlock}:{}),
+          ...(owns?{advisorAssigned:this.liveAdvisor.assigned(observation),...(advisor?{advisor}:{})}:{}),
           ...(owns?{review:this.localReactions.review(owner),publicReviewEnabled:this.localReactions.publicReviewEnabled}:{}),
           ...(cmd.op==='publishAnswer'?{published}:{})};
       }),
@@ -2099,7 +2141,7 @@ export class BotWorldWorkerController {
           return {...current,canManage:ctx.panel.id===this.capturePanelId}; // Never reveal the capability to another panel.
         if(current?.phase==='closing')return {...current,error:'closing'};
         if(!this.captureOutput||current?.phase==='stopped'){
-          this.capturePanelId=ctx.panel.id;this.voiceCaptureEpoch=randomUUID();this.captureRehearsal=input.rehearsal;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();
+          this.capturePanelId=ctx.panel.id;this.liveAdvisor.reset();this.voiceCaptureEpoch=randomUUID();this.captureRehearsal=input.rehearsal;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();
           this.captureCue=null;
         }
         const output=(this.captureOutput??=new LiveOutputServer(fileURLToPath(new URL('../',import.meta.url)),()=>({
@@ -2136,7 +2178,7 @@ export class BotWorldWorkerController {
         const current=this.captureOutput?.status();
         if(this.capturePanelId!==null&&ctx.panel.id!==this.capturePanelId)
           return {...(current??closedCapture()),canManage:false};
-        this.captureGeneration++;this.captureCue=null;this.capturePanelId=null;this.voiceCaptureEpoch=null;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();this.captureRehearsal=false;
+        this.captureGeneration++;this.liveAdvisor.reset();this.captureCue=null;this.capturePanelId=null;this.voiceCaptureEpoch=null;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();this.captureRehearsal=false;
         return await this.captureOutput?.stop()??closedCapture();
       }),
       this.orca.panels.handle('botWorld.captureRehearsalCue',(input,ctx)=>{
@@ -3043,7 +3085,7 @@ export class BotWorldWorkerController {
   dispose(): void {
     this.disposed = true;
     this.deliverables.clear();
-    this.integrations.dispose();this.tokenUsage.dispose();this.localReactions.dispose();this.roomOwnerVoice.dispose();this.autoOwnerVoice.dispose();this.captureOutput?.dispose();this.captureOutput=null;this.captureCue=null;this.capturePanelId=null;this.captureOwner.clear();
+    this.integrations.dispose();this.tokenUsage.dispose();this.deliveryPreviews.dispose();this.localReactions.dispose();this.roomOwnerVoice.dispose();this.autoOwnerVoice.dispose();this.captureOutput?.dispose();this.captureOutput=null;this.captureCue=null;this.capturePanelId=null;this.captureOwner.clear();
     this.localDeliverableRoster=null;
     if (this.pollTimer) {
       clearTimeout(this.pollTimer);

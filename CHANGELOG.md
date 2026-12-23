@@ -2,6 +2,36 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.7 — 直播报告接力 · Live report briefs · 라이브 보고서 브리핑
+
+- 直播只自动展开明确获准公开的新登记报告摘要，一次一张，位置让开字幕、头顶名牌或气泡。
+- Late, private or unapproved report copy never enters the capture. The normal office keeps its small delivery card.
+- 명시적으로 공개 승인을 받은 요약만 라이브에서 한 장씩 표시합니다. 평소 사무실에는 작은 전달물 카드만 표시합니다.
+
+## 1.7.6 — 已登记产物浮卡 · Registered delivery cards · 등록된 전달물 카드
+
+- 新登记交付可在同事头顶显示短暂浮卡。登记桥须显式配置，默认不读取；仅明确获准的类型或像素缩略图可进入匿名直播采集。
+- Live Mode shows keyboard and pointer tooltips again after the toolbar moves into the live view. Hints stay off the capture.
+- 등록된 전달물 카드는 잠시 표시되며 브리지는 기본으로 꺼져 있습니다. 라이브 도구 설명은 캡처에 나오지 않습니다.
+
+## 1.7.5 — 电影灯箱 · Cinema lightboxes · 영화 안내판
+
+- 初创办公室左下角新增两块原创竖版灯箱：个人海报占位与原创放映示意。设置可关；未接电影榜，不使用个人图片或现成海报。
+- Two original portrait props appear in the office and its capture. There is no chart feed, media playback or external request.
+- 사무실과 캡처에 창작 안내판 두 개를 표시합니다. 순위 정보, 영상 재생 및 외부 요청은 없습니다.
+
+## 1.7.4 — 项目版本牌 · Project release board · 프로젝트 버전 안내판
+
+- 初创办公室新增静态版本牌：运行版本、目录确认状态和随包更新摘要。普通、直播和独立采集用同一块牌；在插件设置中可关。
+- The same read-only board appears in the office, Live Mode and separate capture. Unknown catalog status is explicit; no online check or added permissions.
+- 사무실, 라이브 모드와 별도 캡처에 같은 읽기 전용 안내판을 표시합니다. 미확인 카탈로그 상태는 그대로 표시합니다.
+
+- 恢复匿名直播名牌与等级并列：仅使用本地化的「同事 1」等编号，不公开真实名称或经验值。 / Anonymous capture now adds numbered coworker names next to existing levels. / 별도 캡처에서는 기존 레벨과 익명 동료 번호를 함께 표시합니다.
+
+## 1.7.3 — 参谋小动作 · Quiet advisor gestures · 관찰자 동작
+
+- 主人可为正在播的房间指定一位在场同事，空闲时偶尔在原地看牌、思考或伸懒腰。真实的进房、点赞或礼物只触发低频的像素动作。读不到真实直播状态、同事开始工作或暂停时立即让位。 / A coworker designated by the owner can make quiet desk gestures and acknowledge fresh, verified entries, likes and gifts with motion only. Work, pauses and loss of the live connection take priority. / 소유자가 지정한 동료가 쉴 때 작은 동작을 하며 실제 입장, 좋아요, 선물에 동작으로만 반응합니다. 업무, 일시 중지, 연결 끊김이 우선합니다.
+
 ## 1.7.2 — 地图等级徽标 · Office map level tags · 사무실 레벨 표시
 
 - 普通办公室、直播模式与独立采集的同事名牌可显示 `Lv.n`；初始一级，可在插件设置关闭。采集没有精确经验值、称号、统计或私聊；原升级气泡不变。 / Coworker name tags can show `Lv.n` in the office, Live Mode and separate capture. New coworkers start at level one. The tags are optional; level-up bubbles are unchanged. / 사무실, 라이브 모드 및 별도 캡처의 동료 이름표에 레벨이 표시됩니다. 새 동료는 1레벨로 시작하며 설정에서 끌 수 있습니다. 레벨업 말풍선은 그대로 유지됩니다.

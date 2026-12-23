@@ -1,3 +1,8 @@
+import {broadcastReportDuration,readBroadcastReport} from '../shared/broadcast-report.ts';
+import {BROADCAST_REPORT_COPY} from '../shared/i18n-broadcast-report.ts';
+import {DELIVERY_PREVIEW_COPY} from '../shared/i18n-delivery-preview.ts';
+import {MOVIE_BILLBOARDS_COPY} from '../shared/i18n-movie-billboards.ts';
+import {VERSION_BOARD_COPY} from '../shared/i18n-version-board.ts';
 import { computeBotRpgProfile } from '../shared/bot-rpg.ts';
 import { liveSceneSnapshot, projectOfficeForLive } from '../shared/live-office-model.ts';
 import { actorAt, type ActorHit } from '../shared/actor-hit.ts';
@@ -120,6 +125,7 @@ function makeRecordingContext() {
   const draws: DrawCall[] = [];
   const texts: TextCall[] = [];
   const fills: string[] = [];
+  const rectFills: string[] = [];
   let m = [1,0,0,1,0,0], turn=0, flipped=false;
   const stack: Array<{m:number[];turn:number;flipped:boolean}> = [];
   const multiply = ([x,y,z,w,u,v]:number[]) => {
@@ -154,7 +160,7 @@ function makeRecordingContext() {
     resetTransform: () => {m=[1,0,0,1,0,0];turn=0;flipped=false;},
     setLineDash: () => {},
     clearRect: () => {},
-    fillRect: () => {},
+    fillRect: () => {rectFills.push(ctx.fillStyle);},
     strokeRect: () => {},
     beginPath: () => {},
     closePath: () => {},
@@ -180,7 +186,7 @@ function makeRecordingContext() {
     createLinearGradient: () => ({ addColorStop: () => {} }),
     createRadialGradient: () => ({ addColorStop: () => {} }),
   };
-  return { ctx, draws, texts, fills };
+  return { ctx, draws, texts, fills, rectFills };
 }
 
 type StageHarness = {
@@ -191,6 +197,7 @@ type StageHarness = {
   draws: DrawCall[];
   texts: TextCall[];
   fills: string[];
+  rectFills:string[];
   selected: string[];
   failPaths: (src: string) => boolean;
   render: (snap: WorldSnapshot, extra?: Partial<StageRenderInput>) => MotionDirector;
@@ -198,7 +205,7 @@ type StageHarness = {
   nextFrame: (now: number) => void;
 };
 
-function withStage<T>(run: (stage: StageHarness) => T): T {
+function withStage<T>(run: (stage: StageHarness) => T, reducedMotion=false): T {
   const g = globalThis as unknown as Record<string, unknown>;
   const keys = [
     'window',
@@ -209,7 +216,7 @@ function withStage<T>(run: (stage: StageHarness) => T): T {
     'ResizeObserver',
   ];
   const prev = new Map(keys.map((k) => [k, g[k]]));
-  const { ctx, draws, texts, fills } = makeRecordingContext();
+  const { ctx, draws, texts, fills,rectFills } = makeRecordingContext();
   const handlers = new Map<string, (ev: unknown) => void>();
   const size = {left:0,top:0,width:1376,height:768};
   const captured = new Set<number>();
@@ -233,6 +240,7 @@ function withStage<T>(run: (stage: StageHarness) => T): T {
   } as unknown as HTMLCanvasElement;
 
   g.window = { devicePixelRatio: 1, addEventListener: (key:string,fn:()=>void) => handlers.set(key,fn), removeEventListener: () => {} };
+  if(reducedMotion)Object.assign(g.window!,{matchMedia:()=>({matches:true})});
   g.document = {
     hidden: false,
     createElement: () => ({ dataset:{}, width: 0, height: 0, getContext: () => makeRecordingContext().ctx }),
@@ -257,6 +265,7 @@ function withStage<T>(run: (stage: StageHarness) => T): T {
     draws,
     texts,
     fills,
+    rectFills,
     selected,
     failPaths: () => false,
     render: (snap, extra = {}) => {
@@ -976,6 +985,96 @@ describe('compact office map level tags',()=>{
     assert.equal(new Set(tags.map(t=>t.x.toFixed(1)+':'+t.y.toFixed(1))).size,20);
     assert.ok(tags.every(t=>t.x>10&&t.x<950&&t.y>5&&t.y<535));
     assert.ok(tags.some(t=>t.text==='Lv.7')&&tags.some(t=>t.text==='Lv.6'));
+    assert.ok(stage.texts.some(t=>t.text==='Coworker 1'));
     assert.ok(stage.texts.every(t=>!t.text.includes('PRIVATE')));
   }));
 });
+
+test('an approved advisor draws a short pixel cue at the existing desk, never on a working coworker',()=>withStage(stage=>{
+ const s=makeSnapshot(1);const now=Date.now();s.initialSyncComplete=true;s.capturedAt=now;s.bots.b0.lastActivityAt=now;
+ const advisor={scope:'live',slot:0,motion:'look-board',startsAt:now-500,endsAt:now+3800,reducedMotion:true} as const;
+ stage.render(s,{advisor,redactMode:true});
+ assert.ok(stage.rectFills.includes('#183832'),'approved advisor icon uses the actual stage painter');
+ stage.rectFills.length=0;s.bots.b0.status={kind:'Working',tool:null};
+ stage.render(s,{advisor,redactMode:true});
+ assert.ok(!stage.rectFills.includes('#183832'));
+}));
+
+test('the ordinary and projected offices draw the same version board, including dark and reduced-motion views',()=>withStage(stage=>{
+  const original=makeSnapshot(17,true),versionBoard={runningVersion:'1.7.4',changes:['versionBoard'] as const};
+  for(const locale of ['zh-CN','en','ko'] as const){
+    const words=VERSION_BOARD_COPY[locale];
+    for(const atmosphereMode of ['day','night'] as const){
+      const opts={versionBoard,locale,atmosphereMode};
+      stage.texts.length=0;
+      stage.render(original,opts);
+      const boardLabels=[words.header,words.title,words.unknown,words.running.replace('{version}','1.7.4'),words.changes.versionBoard];
+      assert.deepEqual(stage.texts.filter(t=>boardLabels.includes(t.text)).map(t=>t.text).sort(),boardLabels.sort());
+      const scene=projectOfficeForLive(original,{theme:'startup_office',atmosphere:atmosphereMode,weather:'clear',appearances:{},versionBoard});
+      const {snapshot,appearances}=liveSceneSnapshot(scene);
+      stage.texts.length=0;
+      stage.render(snapshot,{...opts,versionBoard:scene.versionBoard,redactMode:true,botAppearances:appearances});
+      assert.deepEqual(stage.texts.filter(t=>boardLabels.includes(t.text)).map(t=>t.text).sort(),boardLabels);
+      stage.texts.length=0;
+      stage.render(snapshot,{...opts,versionBoard:null});
+      assert.ok(!stage.texts.some(t=>boardLabels.includes(t.text)));
+    }
+  }
+},true));
+
+
+test('original cinema labels are drawn by the office and anonymous painter; hide leaves the existing boards and alternate themes alone',()=>withStage(stage=>{
+  const original=makeSnapshot(15,true);
+  const versionBoard={runningVersion:'1.7.5',changes:['movieBillboards'] as const};
+  for(const locale of ['zh-CN','en','ko'] as const){
+    const words=MOVIE_BILLBOARDS_COPY[locale],labels=[words.owner.title,words.owner.caption,words.cinema.title,words.cinema.caption];
+    for(const atmosphereMode of ['day','night'] as const){
+      stage.texts.length=0;stage.render(original,{locale,atmosphereMode,versionBoard});
+      assert.ok(labels.every(label=>stage.texts.some(t=>t.text===label)));
+      const scene=projectOfficeForLive(original,{theme:'startup_office',atmosphere:atmosphereMode,weather:'clear',appearances:{},versionBoard});
+      const {snapshot,appearances}=liveSceneSnapshot(scene,locale);
+      stage.texts.length=0;stage.render(snapshot,{locale,atmosphereMode,versionBoard,redactMode:true,botAppearances:appearances});
+      assert.ok(labels.every(label=>stage.texts.some(t=>t.text===label)));
+      stage.texts.length=0;stage.render(snapshot,{locale,atmosphereMode,versionBoard,showMovieBillboards:false});
+      assert.ok(labels.every(label=>!stage.texts.some(t=>t.text===label)));
+      assert.ok(stage.texts.some(t=>t.text===VERSION_BOARD_COPY[locale].title));
+      stage.texts.length=0;stage.render(original,{themeId:'cozy_cafe',locale,atmosphereMode,versionBoard});
+      assert.ok(labels.every(label=>!stage.texts.some(t=>t.text===label)));
+    }
+  }
+},true));
+
+test('safe delivery preview renders beside its live/ordinary actor without changing work; paused or reduced view is bounded',()=>withStage(stage=>{
+  const original=makeSnapshot(1,true);
+  const now=Date.now(),cue={kind:'image' as const,botId:'b0',publicCue:true,startsAt:now,until:now+5000,pixels:'b'.repeat(384)};
+  stage.render(original,{deliveryPreview:cue,locale:'zh-CN'});
+  assert.ok(stage.texts.some(t=>t.text===DELIVERY_PREVIEW_COPY['zh-CN'].image));
+  assert.ok(stage.draws.some(t=>!t.src&&t.w>25&&t.w<=54),'approved pixels use a bounded in-memory raster');
+  const source=projectOfficeForLive(original,{theme:'startup_office',atmosphere:'night',weather:'clear',appearances:{},deliveryPreview:cue});
+  const {snapshot,appearances}=liveSceneSnapshot(source,'ko');
+  const before=original.bots.b0.status;
+  stage.texts.length=0;
+  stage.render(snapshot,{redactMode:true,botAppearances:appearances,deliveryPreview:{...source.deliveryPreview!,botId:'live-1',publicCue:true},locale:'ko'});
+  assert.ok(stage.texts.some(t=>t.text===DELIVERY_PREVIEW_COPY.ko.image));
+  assert.equal(original.bots.b0.status,before);
+  stage.texts.length=0;stage.renderer.setActive(false);stage.renderer.setActive(true);
+  stage.render(snapshot,{redactMode:true,botAppearances:appearances,deliveryPreview:{...source.deliveryPreview!,botId:'live-1',publicCue:true},locale:'ko'});
+  assert.ok(!stage.texts.some(t=>t.text===DELIVERY_PREVIEW_COPY.ko.image));
+},true));
+
+test('the office keeps the report head cue; the live renderer expands approved text only and clears it on operator blur',()=>withStage(stage=>{
+  const original=makeSnapshot(1);
+  const t=Date.now(),report=readBroadcastReport({category:'news',title:'Office recap',lines:['Today the map changed.','The layout uses less space.']})!;
+  const cue={kind:'report' as const,startsAt:t,until:t+broadcastReportDuration(report),report,publicCue:true,botId:'b0'};
+  stage.render(original,{deliveryPreview:cue,locale:'en'});
+  assert.ok(stage.texts.some(t=>t.text===DELIVERY_PREVIEW_COPY.en.report));
+  assert.ok(!stage.texts.some(t=>t.text===report.title));
+  stage.texts.length=0;
+  stage.render(original,{deliveryPreview:cue,locale:'en',expandDeliveryReports:true});
+  assert.ok(stage.texts.some(t=>t.text===BROADCAST_REPORT_COPY.en.news+' · '+BROADCAST_REPORT_COPY.en.approved));
+  assert.ok(stage.texts.some(t=>t.text===report.title)&&report.lines.every(line=>stage.texts.some(t=>t.text===line)));
+  stage.texts.length=0;
+  stage.emit('blur');
+  stage.render(original,{deliveryPreview:cue,locale:'en',expandDeliveryReports:true});
+  assert.ok(!stage.texts.some(t=>t.text===report.title));
+},true));

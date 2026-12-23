@@ -1,3 +1,4 @@
+import type {AdvisorPublicVisual} from './advisor-gesture-policy.ts';
 import {paintLiveOfficeButton} from './live-office-button.ts';
 import {captureOwnerPresentation,type LiveOwnerPose} from './live-owner-pose.ts';
 import {QuietLiveToolbar} from './quiet-live-toolbar.ts';
@@ -42,13 +43,14 @@ export class LiveScenePainter{
     },15000);
   }
   render(scene:LiveOfficeScene,locale:UiLocale){
-    const clean=safeOfficeScene(scene,Date.now(),this.dedicatedOutput),{snapshot,appearances,botLevels}=liveSceneSnapshot(clean);
+    const clean=safeOfficeScene(scene,Date.now(),this.dedicatedOutput),{snapshot,appearances,botLevels}=liveSceneSnapshot(clean,locale);
     this.scene={scene:clean,locale};
     this.observedHoliday=currentHoliday(new Date());
     this.motion.setLocale(locale);
     const {avatar,desk}=captureOwnerPresentation(clean.theme,locale,clean.owner,clean.ownerSofaRest,this.motion.elapsedSecs);
+    const preview=clean.deliveryPreview?{...clean.deliveryPreview,publicCue:true,botId:'live-'+(clean.deliveryPreview.slot+1)}:null;
     this.stage.update({themeId:clean.theme,atmosphereMode:clean.atmosphere,weatherMode:clean.weather,
-      snapshot,botLevels,showBotLevels:clean.showBotLevels,ownerAvatar:avatar,projectedOwnerDesk:desk,tokenBoard:clean.tokenBoard,localReaction:clean.reaction,localReactionPulse:clean.reactionPulse,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
+      snapshot,botLevels,showBotLevels:clean.showBotLevels,advisor:clean.advisor,ownerAvatar:avatar,projectedOwnerDesk:desk,tokenBoard:clean.tokenBoard,versionBoard:clean.versionBoard,showMovieBillboards:clean.showMovieBillboards,deliveryPreview:preview,expandDeliveryReports:true,localReaction:clean.reaction,localReactionPulse:clean.reactionPulse,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
       holiday:this.observedHoliday,christmasPaused:clean.festivePaused,christmasPreview:christmasPreviewSelected(),showZones:false,showCollabNetwork:false,bossRaidSuppressed:true});
   }
   setOwnerPose(owner:LiveOwnerPose|null){
@@ -61,6 +63,7 @@ export class LiveScenePainter{
   }
   setQqMusic(music:unknown){this.stage.setQqMusic(music);}
   setOperatorReaction(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null=null){this.stage.setOperatorReaction(cue,pulse);}
+  setOperatorAdvisor(cue:AdvisorPublicVisual|null){this.stage.setOperatorAdvisor(cue);}
   setPrivateBotSpeech(cue:OperatorStageSpeech|null){this.stage.setPrivateBotSpeech(cue);}
   setPublishedOwnerAnswer(answer:PublishedRoomAnswer|null){this.stage.setPublishedOwnerAnswer(answer);}
   setCaptureVisual(layer:CaptureVisualLayer|null){return this.stage.setCaptureVisual(layer);}
@@ -158,6 +161,7 @@ export class OfficeLiveSceneOverlay{
   }
   setOwnerPose(owner:LiveOwnerPose|null){if(this.dialog.open)this.painter?.setOwnerPose(owner);}
   setOperatorReaction(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null=null){if(this.dialog.open)this.painter?.setOperatorReaction(cue,pulse);}
+  setOperatorAdvisor(cue:AdvisorPublicVisual|null){if(this.dialog.open)this.painter?.setOperatorAdvisor(cue);}
   setPrivateBotSpeech(cue:PrivateBotSpeech|null){
     if(!this.dialog.open||!this.owner?.operator)return;
     this.privateSpeech=cue;this.paintPrivateBotSpeech();

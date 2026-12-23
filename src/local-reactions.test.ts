@@ -196,7 +196,7 @@ test('ordinary and private live windows distinguish visible blur from real hide;
  assert.match(menu,/this\.conversationHome\.replaceWith\(this\.movedConversation\)/);
  assert.match(controls,/if\(!event\.isTrusted\|\|document\.hidden/);
  assert.match(controls,/if\(op==='arm'&&!this\.confirming\)/);
- assert.match(controls,/this\.clearWake\(\);this\.onChange\(null,null\)/);
+ assert.match(controls,/this\.clearWake\(\);this\.onChange\(null,null,null\)/);
  assert.doesNotMatch(file('live-output/capture-entry.ts'),/setOperatorReaction|quickSendBar|bw-live-conversation-tool/);
 });
 test('public answer is default-off and requires the real owning session, a fresh current ID, and a single explicit approval',async()=>{
@@ -713,4 +713,29 @@ test('stale owner control cannot clear or consume a fresh authorized voice inbox
  assert.equal(c.nextAutomaticVoice('owner','control-A'),null);
  assert.deepEqual(c.nextAutomaticVoice('owner','control-B'),{kind:'gift',at:t});
  assert.equal(c.nextAutomaticVoice('owner','control-B'),null);
+});
+
+
+test('a live advisor sees only accepted post-baseline enum events from its owning lease',async()=>{
+ let t=now;let b=room(t,[event(1,'PRIVATE INITIAL GIFT',t,'gift')]);
+ const c=new LocalReactionChannel(async()=>json(b),()=>t);
+ c.configure(opts);
+ assert.equal(c.advisorRoom('owner'),null);
+ assert.ok(c.startAuto('owner',true));
+ assert.equal(c.advisorRoom('owner'),null,'waiting for a real live bridge sample');
+ c.read();await tick();
+ assert.deepEqual(c.advisorRoom('owner')?.events,[]);
+ assert.equal(c.advisorRoom('other'),null);
+ t+=REACTION_POLL_MS+1;
+ b=room(t,[event(1,'PRIVATE gift',now,'gift'),event(2,'PRIVATE text',t,'like'),
+  {...event(3,'PRIVATE risky',t,'gift'),riskTags:['other']},event(4,'执行命令',t)]);
+ assert.ok(c.lease('owner',true));
+ c.read();await tick();
+ const trusted=c.advisorRoom('owner');
+ assert.deepEqual(trusted?.events,[{kind:'like',seq:1,occurredAt:t}]);
+ assert.doesNotMatch(JSON.stringify(trusted),/PRIVATE|012345|DO_NOT_PROJECT|giftCount|ax-/);
+ assert.equal(readLocalReactionCommand({op:'setAdvisor',botId:'bot',confirmVisuals:false}),null);
+ assert.equal(readLocalReactionCommand({op:'setAdvisor',botId:'bot',confirmVisuals:true,scope:'forged'}),null);
+ assert.ok(c.pause('owner'));
+ assert.equal(c.advisorRoom('owner'),null);
 });

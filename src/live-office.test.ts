@@ -17,7 +17,10 @@ test('capture projection changes identities and drops user names, commands, task
   assert.deepEqual(p,{theme:'corporate_office',atmosphere:'night',weather:'rain',connected:true,coworkers:[{status:'NeedsOwner',character:'ddochi'}]});
   const stage=liveSceneSnapshot(p);
   assert.deepEqual(stage.snapshot.botOrder,['live-1']);
-  assert.equal(stage.snapshot.bots['live-1'].name,'');
+  assert.equal(stage.snapshot.bots['live-1'].name,'Coworker 1');
+  assert.equal(liveSceneSnapshot(p,'zh-CN').snapshot.bots['live-1'].name,'同事 1');
+  assert.equal(liveSceneSnapshot(p,'ko').snapshot.bots['live-1'].name,'동료 1');
+  assert.ok(!Object.hasOwn(p.coworkers[0],'name'));
   assert.deepEqual(stage.snapshot.bots['live-1'].status,{kind:'NeedsOwner',count:1,prompt:null,optionsCount:0});
   assert.equal(stage.snapshot.bots['live-1'].currentTool,null);
   assert.equal(stage.snapshot.bots['live-1'].activeWorkerCount,0);
@@ -168,4 +171,19 @@ test('anonymous map projection defaults old and invalid levels to Lv.1 and bound
   assert.ok(Object.values(stage.botLevels).slice(bad.length).every(level=>level===2));
   assert.ok(!JSON.stringify(clean).includes('DO NOT PROJECT'));
   assert.equal(safeOfficeScene({...clean,showBotLevels:false},n,true).coworkers.some(b=>Object.hasOwn(b,'level')),false);
+});
+
+test('advisor capture requires an idle occupied slot and exports only anonymous animation, not fixture, retry or work',async()=>{
+ const {safeCaptureState}=await import('../shared/live-output-state.ts');
+ const advisor={scope:'live',slot:0,motion:'look-board',startsAt:n-100,endsAt:n+4300,reducedMotion:false,
+   id:'PRIVATE_BOT',reply:'NEVER SHOW THIS',amount:20};
+ const scene={theme:'startup_office',connected:true,coworkers:[{status:'Idle'}],advisor};
+ const on=safeCaptureState({scene},n);
+ assert.equal(on.scene.advisor?.motion,'look-board');
+ assert.ok(!/PRIVATE|NEVER SHOW|amount/.test(JSON.stringify(on)));
+ assert.equal(safeCaptureState({scene,rehearsal:true},n,true).scene.advisor,undefined);
+ assert.equal(safeCaptureState({scene,feed:'retrying'},n).scene.advisor,undefined);
+ assert.equal(safeOfficeScene({...scene,connected:false},n).advisor,undefined);
+ assert.equal(safeOfficeScene({...scene,coworkers:[{status:'Working'}]},n).advisor,undefined);
+ assert.equal(safeOfficeScene({...scene,advisor:{...advisor,scope:'fixture'}},n).advisor,undefined);
 });

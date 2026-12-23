@@ -1,9 +1,15 @@
+import {readAdvisorPublicVisual,type AdvisorPublicVisual} from './advisor-gesture-policy.ts';
+import {advisorBadgePlacement,advisorPose,paintAdvisorGesture} from './advisor-gesture-paint.ts';
 import {QqRecordStatusHint} from './qq-record-status-hint.ts';
 import {OfficeFrameClock,OFFICE_TAB_FALLBACK_MS,CAPTURE_FALLBACK_MS,shouldKeepOfficeRendering} from './office-frame-clock.ts';
 import {ownerGestureNod,paintLocalReaction,paintOwnerReactionBeat} from './local-reaction-paint.ts';
 import {safeLocalReaction,safeOperatorReaction,safeOwnerReactionPulse,safePublishedRoomAnswer,type LocalReaction,type OperatorReaction,type OwnerReactionPulse,type PublishedRoomAnswer} from './local-reaction-policy.ts';
 import {tokenBoardDisplay,snapTokenBoard,type TokenBoardDisplay} from './token-board.ts';
 import {paintTokenBoard,tokenBoardPart} from './token-board-paint.ts';
+import {readVersionBoardDisplay,versionBoardBody,versionBoardPoint,type VersionBoardDisplay} from './version-board.ts';
+import {movieBillboardBody,movieBillboardPositions} from './movie-billboards.ts';
+import {paintMovieBillboards} from './movie-billboards-paint.ts';
+import {paintVersionBoard} from './version-board-paint.ts';
 import {TOKEN_BOARD_COPY} from './i18n-token-board.ts';
 import {sampleLiveOwnerWalk} from './live-owner-pose.ts';
 import {paintOwnerSofaRest} from './owner-sofa-paint.ts';
@@ -12,6 +18,9 @@ import {qqMusicHint,qqMusicLook,safeQqMusic,type QqMusicDisplay} from './qq-musi
 import type {CaptureVisualLayer} from './live-visual-contract.ts';
 import {isRecordPlayerPoint,recordGesture,RECORD_POSITION} from './record-player.ts';
 import {paintRecordPlayer} from './record-player-paint.ts';
+import {BroadcastReportPainter} from './broadcast-report-paint.ts';
+import {DeliveryPreviewPainter} from './delivery-preview-paint.ts';
+import {deliveryPreviewEffect,placeDeliveryPreview,readPreviewVisual,type DeliveryPreview} from './delivery-preview.ts';
 import {placeDeliverablePin,type DeliverableAnchor} from './deliverables-view.ts';
 import { HOLIDAY_ART, type HolidayTheme } from './holiday-art.ts';
 import type { HolidayId } from './holiday-calendar.ts';
@@ -321,8 +330,13 @@ export type StageRenderInput = {
   /** Only the anonymous live plane may supply a projected desk action. */
   projectedOwnerDesk?:OwnerDeskAction;
   tokenBoard?:TokenBoardDisplay|null;
+  versionBoard?:VersionBoardDisplay|null;
+  showMovieBillboards?:boolean;
+  deliveryPreview?:DeliveryPreview|null;
+  expandDeliveryReports?:boolean;
   localReaction?:LocalReaction|null;
   localReactionPulse?:OwnerReactionPulse|null;
+  advisor?:AdvisorPublicVisual;
   motion: MotionDirector;
   replay?: ReplayController | null;
   locale?: UiLocale;
@@ -375,6 +389,7 @@ export class StageRenderer {
   private readonly operatorDisplay:boolean;
   private operatorReaction:OperatorReaction|null=null;
   private operatorReactionPulse:OwnerReactionPulse|null=null;
+  private operatorAdvisor:AdvisorPublicVisual|null=null;
   private privateBotSpeech:OperatorStageSpeech|null=null;
   private privateSpeechTimer:ReturnType<typeof setTimeout>|null=null;
   private publicOwnerAnswer:PublishedRoomAnswer|null=null;
@@ -397,6 +412,16 @@ export class StageRenderer {
   private boardPending:readonly [number,number]|null=null;
   private readonly onDoubleClickFloor?: (normX: number, normY: number) => void;
   private readonly onStrikeBoss?: () => void;
+  private readonly artifactPainter=new DeliveryPreviewPainter();
+  private readonly broadcastReport=new BroadcastReportPainter();
+  private reportSince=Date.now();
+  private artifactSince=Date.now();
+  private artifact(input:StageRenderInput,now:number){
+    const d=input.deliveryPreview,v=readPreviewVisual(d,now);
+    return this.windowVisible&&v&&v.startsAt>=this.artifactSince&&input.themeId==='startup_office'&&
+      !input.customBackground&&!input.replay?.isReplay&&!input.timelapseActive&&!input.gitTheater?.isActive()&&
+      (!input.redactMode||d?.publicCue===true)&&typeof d?.botId==='string'?{...v,botId:d.botId}:null;
+  }
   private readonly deliveryIds?:()=>ReadonlySet<string>;
   private readonly onDeliveryAnchors?:(anchors:readonly DeliverableAnchor[])=>void;
   readonly camera: CameraController;
@@ -631,6 +656,7 @@ export class StageRenderer {
     if (this.active === active) return;
     this.active = active;
     if (!active) {
+      this.artifactSince=Date.now()+1;this.artifactPainter.clear();this.broadcastReport.clear();
       this.qqStatusHelp?.hide();
       this.cancelChristmas();
       this.abortGesture();
@@ -657,6 +683,7 @@ export class StageRenderer {
   }
 
   setPageVisible(visible: boolean): void {
+    if(!visible){this.artifactSince=Date.now()+1;this.artifactPainter.clear();this.broadcastReport.clear();}
     this.windowVisible=visible;
     visible=visible||this.keepOfficeLive||this.ordinaryBackground;
     if (this.pageVisible === visible) return;
@@ -752,6 +779,9 @@ export class StageRenderer {
 
   private updateOffice(input:StageRenderInput):void{
     const previous = this.lastInput;
+    if((previous&&previous.themeId!==input.themeId)||input.replay?.isReplay||input.timelapseActive||input.gitTheater?.isActive()){
+      this.artifactSince=Date.now()+1;this.artifactPainter.clear();this.broadcastReport.clear();
+    }
     if(previous?.themeId!==input.themeId||!input.ownerAvatar?.isMoving)this.projectedOwnerWalk=null;
     this.lastInput = input;
     if (this.allowsStudioDeskProps(input)) input.officeLife?.syncWork(input.snapshot,input.motion);
@@ -953,6 +983,7 @@ export class StageRenderer {
   private shouldAnimate(input: StageRenderInput): boolean {
     if (!this.active || !this.pageVisible||this.recovery.blocked) return false;
     const now=Date.now();
+    if(this.artifact(input,now))return true;
     if((this.officeReaction(input,now)||this.approvedOwnerSpeech(input,now)||this.officeReactionPulse(input,now))&&!this.reduceStudioMotion?.matches)return true;
     if(input.ownerAvatar?.ownerSofaResting&&!this.reduceStudioMotion?.matches&&this.allowsStudioDeskProps(input))return true;
     if(this.qqMusic.state==='playing'&&'until' in this.qqMusic&&this.qqMusic.until>Date.now()&&
@@ -1428,6 +1459,9 @@ export class StageRenderer {
   }
 
   private readonly handleBlur = ():void => {
+    if(!this.captureOutput){
+      this.reportSince=Date.now()+1;this.broadcastReport.clear();
+    }
     this.abortGesture();
     this.studioCrewHover = undefined;
     if (this.active && this.pageVisible && !this.destroyed) this.renderNow();
@@ -1603,6 +1637,13 @@ export class StageRenderer {
       this.renderNow();this.ensureAnimationLoopIfNeeded();
     }
   }
+  setOperatorAdvisor(raw:unknown){
+    if(!this.operatorDisplay||!this.liveOnlyControls||this.captureOutput||this.destroyed)return;
+    const next=readAdvisorPublicVisual(raw,Date.now()),old=this.operatorAdvisor;
+    if(next?.startsAt===old?.startsAt&&next?.slot===old?.slot&&next?.motion===old?.motion)return;
+    this.operatorAdvisor=next;
+    if(this.lastInput&&this.active&&this.pageVisible){this.renderNow();this.ensureAnimationLoopIfNeeded();}
+  }
   setPrivateBotSpeech(cue:OperatorStageSpeech|null){
     if(!this.operatorDisplay||!this.liveOnlyControls||this.captureOutput||this.destroyed)return;
     const now=Date.now(),next=cue&&Number.isSafeInteger(cue.slot)&&cue.slot>=0&&cue.slot<20&&cue.until>now&&cue.until<=now+4000?cue:null;
@@ -1754,6 +1795,11 @@ export class StageRenderer {
     const ownerSofa=petalScene&&input.ownerAvatar?.ownerLongSofa===true;
     const host=ownerSofa?undefined:social?.owner;
     const speechNow=Date.now();
+    const validatedAdvisor=petalScene?readAdvisorPublicVisual(this.operatorAdvisor??input.advisor,speechNow):null;
+    const advisor=validatedAdvisor&&(this.reduceStudioMotion?.matches?{...validatedAdvisor,reducedMotion:true}:validatedAdvisor);
+    const advisorBotId=advisor?input.snapshot.botOrder[advisor.slot]:null;
+    const advisorAction=advisor?advisorPose(advisor,speechNow):null;
+    let advisorBody:Rect|null=null;
     const reaction=this.officeReaction(input,speechNow),reviewedSpeech=this.approvedOwnerSpeech(input,speechNow),
       ownerPulse=this.officeReactionPulse(input,speechNow),
       reactionSpeaker=reaction&&'speaker' in reaction?reaction.speaker:undefined,ownerGesture=(reactionSpeaker===undefined?reaction:null)??reviewedSpeech;
@@ -2066,6 +2112,11 @@ export class StageRenderer {
         }
       }
 
+      const advisory=advisorAction&&bot.id===advisorBotId&&bot.status.kind==='Idle'&&!bot.paused&&!bot.currentTool&&
+        !bot.activeWorkerCount&&!bot.needsYouCount&&!longSleep?.has(bot.id)&&!visit&&!guest&&!isDraggingBot&&!pose.isWalking
+        ? advisorAction : null;
+      if(advisory)yBobPx+=advisory.head*.58*vt.scale;
+
       if (greeting && speaker===bot.id && !isDraggingBot) {
         const beat=Math.min(1,(greeting.maxTtl-greeting.ttl)/.38);
         yBobPx+=1.6*vt.scale*Math.sin(Math.PI*beat);
@@ -2149,7 +2200,7 @@ export class StageRenderer {
         fitness,
         officeMotion,
         restingOnSofa: sofa,
-        studioTurn: natural?.turn,
+        studioTurn: (natural?.turn??0)+(advisory?.head??0)*.011,
         seatOffsetX,
         seatOffsetY,
         isCustomAvatar: Boolean(customAvatarUrl),
@@ -2193,6 +2244,7 @@ export class StageRenderer {
         sb[3] += sb[1]-top;
         sb[1] = top;
       }
+      if(advisory)advisorBody=sb;
       const cleanName = scrubAll(bot.name);
       const taskTitle = redactMode
         ? botStatusLabel(bot.status, locale)
@@ -2562,6 +2614,22 @@ export class StageRenderer {
     }
     paintBreak('below');
     const displayBoard=this.currentBoard();
+    const officePropsAllowed=input.themeId==='startup_office'&&!input.customBackground&&!input.replay?.isReplay&&
+      !input.timelapseActive&&!input.gitTheater?.isActive();
+    const versionBoard=officePropsAllowed?readVersionBoardDisplay(input.versionBoard):null;
+    const tokenPoint=this.boardPending??displayBoard?.point;
+    const versionPoint=versionBoard?versionBoardPoint(tokenPoint):null;
+    const moviePoints=officePropsAllowed&&input.showMovieBillboards!==false?movieBillboardPositions(tokenPoint,versionPoint??undefined):[];
+    if(moviePoints.length){
+      ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
+      paintMovieBillboards(ctx,moviePoints,locale,atmospherePhase);
+      ctx.restore();
+    }
+    if(versionBoard&&versionPoint){
+      ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
+      paintVersionBoard(ctx,versionPoint,versionBoard,atmospherePhase,locale);
+      ctx.restore();
+    }
     if(displayBoard){
       ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
       const drag=this.boardDrag?.moving&&this.boardDrag.part==='grab'?this.boardDrag:null;
@@ -2942,10 +3010,19 @@ export class StageRenderer {
     }
     // Overlays & obstacles for speech bubbles
     const obstacles: Rect[] = [];
+    if(versionPoint){
+      const [x0,y0,x1,y1]=versionBoardBody(versionPoint),[left,top]=designToScreen(vt,x0,y0);
+      obstacles.push([left,top,(x1-x0)*vt.scale,(y1-y0)*vt.scale]);
+    }
     const bgLeft = vt.originX;
     const bgTop = vt.originY;
     const bgRight = bgLeft + bgW;
     const bgBottom = bgTop + bgH;
+
+    for(const point of moviePoints){
+      const [x0,y0,x1,y1]=movieBillboardBody(point),[left,top]=designToScreen(vt,x0,y0);
+      obstacles.push([left,top,(x1-x0)*vt.scale,(y1-y0)*vt.scale]);
+    }
 
     // Landmarks
     const landmarks: Array<[number, number, string, string]> = [
@@ -3404,6 +3481,47 @@ export class StageRenderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       lines.forEach((line, i) => ctx.fillText(line, left + width / 2, top + 2 + (i + .5) * lineHeight));
+    }
+
+    const artifact=this.artifact(input,speechNow);
+    const effect=artifact?deliveryPreviewEffect(artifact,speechNow,!!this.reduceStudioMotion?.matches):null;
+    if(!artifact||!effect){this.artifactPainter.clear();this.broadcastReport.clear();}
+    let expanded=false;
+    if(artifact&&effect&&!reviewedSpeech&&!motion.milestoneBanner&&!(advisor&&advisorAction&&advisorBody)&&!this.dragCandidate?.isDragging){
+      const target=botOverlays.find(o=>o.botId===artifact.botId&&!o.dimmed&&
+        (o.status.kind==='Idle'||o.status.kind==='Working')&&!o.stuckMinutes);
+      const [x,y,w,h]=viewport;
+      const safeViewport:Rect=[x+2,y+24,Math.max(0,w-4),Math.max(0,h-113)];
+      if(target&&speechHeadVisible(target.speechRect,safeViewport)){
+        const zoom=Math.max(.82,Math.min(1.2,uiScale));
+        const reserved=[...obstacles,...speechScreens,...crewInk.values(),...workerBodies.values(),...botOverlays.map(o=>o.spriteRect)];
+        if(artifact.report&&input.deliveryPreview?.publicCue===true&&input.expandDeliveryReports&&
+           artifact.startsAt>=this.reportSince){
+          expanded=this.broadcastReport.draw(ctx,artifact.report,artifact.startsAt,artifact.until,speechNow,
+            viewport,reserved,locale,!!this.reduceStudioMotion?.matches);
+        }
+        if(!expanded){
+          const card=placeDeliveryPreview(target.speechRect,safeViewport,reserved,zoom,effect.rise);
+          if(card)this.artifactPainter.draw(ctx,artifact,locale,card,effect.alpha);
+        }
+      }
+    }
+
+    // The advisor is lower priority than every name, warning and speech bubble. A crowded,
+    // obscured or resized surface can skip a beat; it may never move the sprite or a caption.
+    if(advisor&&advisorAction&&advisorBody&&!reviewedSpeech){
+      const [x,y,w]=advisorBody as Rect;
+      const [vx,vy,vw,vh]=viewport;
+      const area={x:vx,y:vy+44,w:Math.max(0,vw-12),h:Math.max(0,vh-150)};
+      // Anchor the whole card above the actual sprite, including its own exclusion box.
+      const foot:readonly [number,number]=[x+w/2,y+60];
+      const council=[...obstacles,...speechScreens].filter(r=>
+        r[0]<foot[0]+60&&r[0]+r[2]>foot[0]-60&&r[1]<y+32&&r[1]+r[3]>y-46);
+      if(council.length<=12){
+        const reserved=council.map(([x,y,w,h])=>({x,y,w,h}));
+        const pos=advisorBadgePlacement(foot,advisorAction.iconOffset,area,reserved);
+        if(pos)paintAdvisorGesture(ctx,advisor,foot,speechNow,area,reserved);
+      }
     }
 
     // Milestone celebration banner pill (top-center, translucent, unobtrusive)

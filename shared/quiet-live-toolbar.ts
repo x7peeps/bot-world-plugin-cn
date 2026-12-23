@@ -1,4 +1,5 @@
 import {LIVE_CAPTURE_MENU_COPY} from './i18n-live-capture-menu.ts';
+import {attachTooltips,type TooltipController} from './tooltip.ts';
 import type {UiLocale} from '../src/types.ts';
 
 export const LIVE_TOOLBAR_HIDE_MS=1800;
@@ -15,6 +16,8 @@ export class QuietLiveToolbar {
   private hold=false;
   private mounted=false;
   private mountedAt=0;
+  private liveTooltip:TooltipController|null=null;
+  private locale:UiLocale|undefined;
   constructor(private readonly scene:HTMLDialogElement,private readonly toolbar:HTMLElement){
     this.pocket.className='bw-live-quiet-toolbar';
     this.pocket.dataset.quietToolbar='1';
@@ -38,16 +41,23 @@ export class QuietLiveToolbar {
     this.scene.append(this.hot,this.pocket);
     this.hot.hidden=this.pocket.hidden=true;
   }
-  setLocale(locale:UiLocale){this.hot.setAttribute('aria-label',LIVE_CAPTURE_MENU_COPY[locale].showTools);}
+  setLocale(locale:UiLocale){
+    if(this.locale!==locale)this.liveTooltip?.hide(false);
+    this.locale=locale;
+    this.hot.setAttribute('aria-label',LIVE_CAPTURE_MENU_COPY[locale].showTools);
+  }
   mount(locale:UiLocale){
     if(this.mounted||!this.toolbar.parentNode)return;
     this.setLocale(locale);this.marker=document.createComment('original-toolbar-slot');
     this.toolbar.before(this.marker);this.pocket.append(this.toolbar);
+    // Reparenting also moves the toolbar outside the ordinary #app listener.
+    this.liveTooltip=attachTooltips(this.pocket,{portal:this.scene});
     this.mounted=true;this.mountedAt=performance.now();this.hot.hidden=this.pocket.hidden=false;
     this.hide();
   }
   unmount(){
-    this.hide();this.mounted=false;this.hover=false;this.keyboard=false;this.hold=false;
+    this.hide();this.liveTooltip?.dispose();this.liveTooltip=null;
+    this.mounted=false;this.hover=false;this.keyboard=false;this.hold=false;
     if(this.marker){this.marker.replaceWith(this.toolbar);this.marker=null;}
     this.hot.hidden=this.pocket.hidden=true;
   }
@@ -70,7 +80,7 @@ export class QuietLiveToolbar {
     if(!this.mounted)return;
     this.cancel();this.pocket.dataset.open='true';
   }
-  private hide(){this.cancel();this.pocket.dataset.open='false';}
+  private hide(){this.cancel();this.liveTooltip?.hide(false);this.pocket.dataset.open='false';}
   private cancel(){if(this.timer!==null)clearTimeout(this.timer);this.timer=null;}
   private schedule(){
     if(!this.mounted||this.hold||this.hover||this.keyboard&&

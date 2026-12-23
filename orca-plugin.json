@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.2",
-  "description": "像素办公室展示 Orca 同事、工位和活动。1.7.2 同事名牌可显示等级。语音默认关闭，不会自动发公屏。支持中文、英语、韩语。 / A pixel office for Orca. 1.7.2 adds optional coworker level tags. Voice is off by default; no automatic chat posts. / Orca 동료의 픽셀 사무실입니다. 1.7.2에서는 동료 이름표에 레벨을 표시할 수 있습니다. 음성은 기본적으로 꺼져 있고 채팅은 자동으로 보내지 않습니다.",
+  "version": "1.7.7",
+  "description": "像素办公室展示 Orca 同事、工位和活动。1.7.7 支持登记后获准公开的直播报告摘要。 / A pixel office for Orca. 1.7.7 displays approved, registered report summaries on live office scenes. / Orca 동료의 픽셀 사무실입니다. 1.7.7에서는 공개 승인된 등록 보고서 요약을 라이브 사무실에 표시합니다.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",
@@ -209,6 +209,48 @@
         "type": "boolean",
         "default": true,
         "description": "默认开启。关闭后普通办公室、直播模式和独立采集均隐藏等级牌。采集仅显示匿名等级，不包含经验值或统计。 / On by default. Turning it off hides the tags in the office, Live Mode and separate capture. Capture shows only the anonymous level, never XP or statistics. / 기본으로 표시하며 끄면 사무실, 라이브 모드 및 별도 캡처에서 모두 숨깁니다. 캡처에는 익명 레벨만 표시하며 경험치나 통계는 포함하지 않습니다."
+      },
+      {
+        "key": "showVersionBoard",
+        "title": "显示项目版本牌 / Show project release board / 프로젝트 버전 안내판 표시",
+        "type": "boolean",
+        "default": true,
+        "description": "初创办公室默认展示；关闭后普通办公室、直播模式和独立采集均隐藏。 / On by default in the Startup office; turn off to hide it in the office, Live Mode and separate capture. / 스타트업 오피스에서 기본으로 표시합니다. 끄면 사무실, 라이브 모드, 별도 캡처에서 모두 숨깁니다."
+      },
+      {
+        "key": "showMovieBillboards",
+        "title": "显示电影灯箱 / Show cinema lightboxes / 영화 안내판 표시",
+        "type": "boolean",
+        "default": true,
+        "description": "初创办公室默认展示原创静态灯箱，关闭后普通、直播与采集均隐藏。 / On by default in the Startup office; hide the original stationary artwork from the office, Live Mode and capture. / 스타트업 오피스에서 기본 표시합니다. 끄면 사무실, 라이브 모드, 별도 캡처에서 같은 안내판을 숨깁니다."
+      },
+      {
+        "key": "showDeliveryPreviews",
+        "title": "显示新产物浮卡 / Show new delivery cards / 새 전달물 카드 표시",
+        "type": "boolean",
+        "default": true,
+        "description": "显示已登记的短暂产物卡；隐藏时不读取登记桥。采集只显示明确获准公开的内容。 / Show registered delivery cards briefly. Turning this off stops registry reads. Capture only shows explicitly approved public data. / 등록된 전달물을 잠시 표시합니다. 끄면 브리지를 읽지 않으며 캡처에는 공개 승인된 정보만 표시합니다."
+      },
+      {
+        "key": "showBroadcastReports",
+        "title": "直播展开公开报告摘要 / Show approved live report summaries / 라이브에서 승인된 보고서 요약 표시",
+        "type": "boolean",
+        "default": true,
+        "description": "已配置登记桥后，只展开明确获准公开的摘要。关闭即停止报告轮播，仍可显示普通产物图标。 / With an opted-in registry, expand only explicitly approved public summaries. Turning it off stops the report queue without hiding ordinary delivery icons. / 등록 브리지를 켠 경우 공개 승인된 요약만 펼칩니다. 끄면 보고서 순서를 멈추고 전달물 아이콘은 유지합니다."
+      },
+      {
+        "key": "deliveryPreviewBridgeEnabled",
+        "title": "启用本地只读产物登记桥 / Enable the local delivery registry / 로컬 전달물 등록 브리지 켜기",
+        "type": "boolean",
+        "default": false,
+        "description": "默认关闭。仅在配置可信本机来源后读取，不扫描目录、不会公开私人交付。 / Off by default. Reads only an explicitly trusted local registry; never scans folders or shares private deliveries. / 기본 꺼짐입니다. 신뢰하는 로컬 등록 브리지만 읽고 폴더를 검사하거나 비공개 전달물을 공개하지 않습니다."
+      },
+      {
+        "key": "deliveryPreviewBridgeUrl",
+        "title": "本地交付登记地址 / Local delivery registry URL / 로컬 전달물 등록 주소",
+        "type": "string",
+        "default": "",
+        "description": "填写可信 IPv4 回环地址，固定接口为 artifact-previews，不填凭据或文件路径。 / An explicit trusted IPv4 loopback address with the fixed artifact-previews endpoint. Do not include credentials or file paths. / 신뢰하는 IPv4 루프백 주소와 고정된 artifact-previews 경로만 입력하세요. 비밀값이나 파일 경로는 넣지 마세요."
       },
       {
         "key": "showTokenUsageBoard",
