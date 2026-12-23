@@ -55,33 +55,55 @@ test('the optional usage bridge rejects redirects, different local routes, exter
 });
 
 test('optional rank is a current, explicit all-time number; only the number reaches authenticated capture',()=>{
- const rank=(x:Record<string,unknown>={})=>({...fixture,rank:781,rankPeriod:'total',rankAsOf:new Date(now-24*60*60_000).toISOString(),rankFetchedAt:new Date(now-500).toISOString(),...x});
+ const rank=(x:Record<string,unknown>={})=>({...fixture,rank:781,rankPeriod:'total',rankAsOf:new Date(now-24*60*60_000).toISOString(),rankStale:false,...x});
  const validRank=decodeTokenUsage(rank({rankName:'PRIVATE_RANKER',rankUrl:'PRIVATE_URL',top:['PRIVATE_TOP']}),now);
  assert.equal(validRank?.rank,781);
  assert.equal(validRank?.rankAsOf,now-24*60*60_000);
- assert.equal(validRank?.rankFetchedAt,now-500);
+ assert.equal(validRank?.rankFetchedAt,undefined,'the official cache needs no fifth field');
+ assert.equal(validRank?.rankStale,false);
+ assert.equal(decodeTokenUsage(rank({rankAsOf:'2026-12-23'}),now)?.rankAsOf,Date.parse('2026-12-23T00:00:00Z'));
+ assert.equal(decodeTokenUsage(rank({rankFetchedAt:new Date(now-15*60_000).toISOString()}),now)?.rank,781);
+ assert.equal(decodeTokenUsage(rank({updatedAt:new Date(now-10*60_000).toISOString()}),now)?.rank,undefined);
  assert.equal(decodeTokenUsage(rank({rankPeriod:'all_time'}),now)?.rankPeriod,'total');
  assert.equal(decodeTokenUsage(rank({rankPeriod:'all-time'}),now)?.rankPeriod,'total');
  for(const invalid of [{rank:null},{rank:0},{rank:-1},{rank:2.5},{rank:'781'},{rank:1e7},
   {rankPeriod:'today'},{rankPeriod:'all'},{rankAsOf:undefined},{rankAsOf:now},
-  {rankAsOf:new Date(now-48*60*60_000).toISOString()},{rankAsOf:new Date(now+5001).toISOString()},
-  {rankFetchedAt:new Date(now-10*60_000).toISOString()},{rankFetchedAt:undefined},{rankStale:true},{rankStale:'false'},
-  {rankAsOf:'2026-02-30T01:02:03Z'},{rankAsOf:'2026-12-23T24:00:00Z'}]){
+  {rankAsOf:new Date(now-48*60*60_000).toISOString()},{rankAsOf:new Date(now+1).toISOString()},
+  {rankFetchedAt:new Date(now-25*60_000).toISOString()},{rankFetchedAt:'2026-12-23'},{rankStale:true},{rankStale:'false'},
+  {rankStale:undefined},{rankStale:null},{rankAsOf:'2026-12-24'},{rankAsOf:'2026-12-23T09:00:00'},
+  {rankAsOf:'2026-02-30'},{rankAsOf:'2026-02-30T01:02:03Z'},{rankAsOf:'2026-12-23T24:00:00Z'}]){
   const that=decodeTokenUsage(rank(invalid),now);
   assert.equal(that?.rank,undefined,JSON.stringify(invalid));
   assert.equal(that?.today,0,'an absent rank does not erase usage');
  }
  const render=safeCaptureState({scene:{theme:'startup_office',tokenBoard:{point:[649,730],readout:validRank,rank:555}}},now);
  assert.equal(render.scene.tokenBoard?.rank,781,'server projection ignores a bare raw rank');
- assert.doesNotMatch(JSON.stringify(render),/rankAsOf|rankFetchedAt|rankPeriod|PRIVATE_RANKER|PRIVATE_URL|PRIVATE_TOP/);
+ assert.doesNotMatch(JSON.stringify(render),/rankAsOf|rankFetchedAt|rankPeriod|rankStale|PRIVATE_RANKER|PRIVATE_URL|PRIVATE_TOP/);
  const client=safeCaptureState(render,now,true,true);
  assert.equal(client.scene.tokenBoard?.rank,781);
  assert.equal(safeCaptureState({...render,feed:'retrying'},now,true,true).scene.tokenBoard?.rank,undefined);
  assert.equal(safeCaptureState({scene:{theme:'startup_office',tokenBoard:{point:[649,730],readout:decodeTokenUsage(fixture,now),rank:555}}},now).scene.tokenBoard?.rank,undefined);
- const nearExpiry=decodeTokenUsage(rank({rankFetchedAt:new Date(now-10*60_000+1000).toISOString()}),now);
+ const nearExpiry=decodeTokenUsage(rank({rankFetchedAt:new Date(now-25*60_000+1000).toISOString()}),now);
  assert.equal(nearExpiry?.rank,781);
  const expired=safeUsageReadout(nearExpiry,now+1000);
  assert.equal(expired?.rank,undefined);
  assert.equal(expired?.total,9876543210);
  assert.equal(decodeTokenUsage({...rank(),ok:false},now),null);
+});
+
+test('a failed leaderboard recheck clears the shown rank without clearing still valid token totals',async()=>{
+ let t=now;
+ const row={...fixture,rank:149,rankPeriod:'total',rankAsOf:'2026-12-23',rankStale:false};
+ let payload:unknown=row;
+ const bridge=new TokenUsageBridge(()=>{},async()=>json(payload),()=>t);
+ bridge.configure(valid);bridge.snapshot();await spin();
+ assert.equal(bridge.snapshot()?.rank,149);
+ for(const next of [{...row,rankStale:true},fixture]){
+   t+=TOKEN_USAGE_PERIOD_MS;
+   payload={...next,updatedAt:new Date(t).toISOString()};
+   bridge.snapshot();await spin();
+   assert.equal(bridge.snapshot()?.rank,undefined);
+   assert.equal(bridge.snapshot()?.total,9876543210);
+ }
+ bridge.dispose();
 });

@@ -7,7 +7,11 @@ const iso=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2
 const rankClock=/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/u;
 const object=(v:unknown):Record<string,unknown>|null=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
 type Fetch=(url:string,options:RequestInit)=>Promise<Response>;
-const rankTime=(value:unknown)=>typeof value==='string'&&rankClock.test(value)&&isUsageDate(value.slice(0,10))?Date.parse(value):null;
+function rankTime(value:unknown,allowUtcDate=false):number|null{
+ if(typeof value!=='string')return null;
+ if(allowUtcDate&&isUsageDate(value))return Date.parse(value+'T00:00:00Z');
+ return rankClock.test(value)&&isUsageDate(value.slice(0,10))?Date.parse(value):null;
+}
 
 export function decodeTokenUsage(raw:unknown,now:number):UsageReadout|null{
  const x=object(raw),today=object(x?.today),total=object(x?.total);
@@ -15,7 +19,8 @@ export function decodeTokenUsage(raw:unknown,now:number):UsageReadout|null{
     typeof x.timezone!=='string'||typeof x.updatedAt!=='string'||!iso.test(x.updatedAt)||!today||!total)return null;
  return safeUsageReadout({today:today.tokens,total:total.tokens,costUsd:total.costUsd,asOf:Date.parse(x.updatedAt),
   timezone:x.timezone,date:x.date,through:x.dataThrough,rank:x.rank,rankPeriod:x.rankPeriod,
-  rankAsOf:rankTime(x.rankAsOf),rankFetchedAt:rankTime(x.rankFetchedAt),rankStale:x.rankStale},now);
+  rankAsOf:rankTime(x.rankAsOf,true),rankStale:x.rankStale,
+  ...(Object.hasOwn(x,'rankFetchedAt')?{rankFetchedAt:rankTime(x.rankFetchedAt)}:{})},now);
 }
 /** No file permissions, discovery, redirects, token header, database or upstream login. */
 export async function readTokenUsage(address:unknown,signal:AbortSignal,transport:Fetch=fetch):Promise<unknown>{
