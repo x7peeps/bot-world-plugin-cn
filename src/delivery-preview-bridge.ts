@@ -7,6 +7,11 @@ type RegisteredDelivery=Readonly<{seq:number;at:number;eventId:string;botId:stri
 type Batch=Readonly<{epoch:string;cursor:number;events:readonly RegisteredDelivery[]}>;
 type Scope=Readonly<{runtimeId:string;eligible:(botId:string)=>boolean}>;
 type Fetch=(url:string,options:RequestInit)=>Promise<Response>;
+type ScheduleExpiry=(wake:()=>void,delay:number)=>()=>void;
+const scheduleTimer:ScheduleExpiry=(wake,delay)=>{
+ const timer=setTimeout(wake,delay);
+ return ()=>clearTimeout(timer);
+};
 const FRESH_MS=20_000,PERIOD_MS=3000,LIMIT=16_384,WINDOW_SIZE=24,QUEUE_LIMIT=3;
 const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=120&&!/[^A-Za-z0-9._:-]/u.test(v);
 const natural=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
@@ -105,9 +110,16 @@ export class DeliveryPreviewBridge{
  private nextPoll=0;
  private scopeId:string|null=null;
  private feed=new DeliveryPreviewQueue();
+ private current:DeliveryPreview|null=null;
+ private reported:DeliveryPreview|null=null;
+ private noticeQueued=false;
+ private disposed=false;
+ private expiry:{cue:DeliveryPreview;cancel?:()=>void}|null=null;
  constructor(private readonly changed:()=>void,private readonly scope:()=>Scope|null,
-             private readonly fetcher:Fetch=fetch,private readonly clock=Date.now){}
+             private readonly fetcher:Fetch=fetch,private readonly clock=Date.now,
+             private readonly scheduleExpiry:ScheduleExpiry=scheduleTimer){}
  configure(settings:unknown){
+  if(this.disposed)return;
   const s=previewObject(settings);
   const address=s?.showDeliveryPreviews!==false&&s?.deliveryPreviewBridgeEnabled===true?deliveryPreviewUrl(s.deliveryPreviewBridgeUrl):null;
   const reports=s?.showBroadcastReports!==false;
@@ -116,25 +128,56 @@ export class DeliveryPreviewBridge{
  get enabled(){return this.address!==null;}
  private reset(){
   this.pending?.abort();this.pending=null;this.feed.reset();this.scopeId=null;this.nextPoll=0;
+  this.observe(null,this.clock());
  }
- read():DeliveryPreview|null{
+ private observe(cue:DeliveryPreview|null,now:number){
+  this.current=cue;
+  // The same queue serves capture and the private office. A read, not just a
+  // registry response, can promote the next cue. Publish that edge once, off
+  // the read stack, since the private state builder itself calls read().
+  if(!this.disposed&&!this.noticeQueued&&this.current!==this.reported){
+   this.noticeQueued=true;
+   queueMicrotask(()=>{
+    this.noticeQueued=false;
+    if(this.disposed||this.current===this.reported)return;
+    this.reported=this.current;this.changed();
+   });
+  }
+  if((this.expiry?.cue??null)!==cue){
+   this.expiry?.cancel?.();this.expiry=null;
+   if(cue&&!this.disposed){
+    const wake:{cue:DeliveryPreview;cancel?:()=>void}={cue};
+    this.expiry=wake;
+    wake.cancel=this.scheduleExpiry(()=>{
+     if(this.disposed||this.expiry!==wake)return;
+     this.expiry=null;
+     // Bounded, one shot per active cue. The next cue must reach the
+     // ordinary office even with no capture client or new bot-state packet.
+     // This is a local queue read, not an extra HTTP poll.
+     this.read(false);
+    },Math.max(1,cue.until-now));
+   }
+  }
+  return cue;
+ }
+ read(pollRegistry=true):DeliveryPreview|null{
+  if(this.disposed)return null;
   const url=this.address,s=url?this.scope():null,now=this.clock();
   if(!url||!s){if(this.scopeId!==null)this.reset();return null;}
   if(s.runtimeId!==this.scopeId){this.reset();this.scopeId=s.runtimeId;}
-  if(!this.pending&&now>=this.nextPoll){
+  if(pollRegistry&&!this.pending&&now>=this.nextPoll){
    const p=new AbortController();
    this.pending=p;this.nextPoll=now+PERIOD_MS;
    void readRegistry(url,p.signal,this.fetcher).then(raw=>{
     const current=this.scope(),at=this.clock();
     if(this.pending!==p||p.signal.aborted||this.address!==url)return;
     if(!current||current.runtimeId!==s.runtimeId){this.reset();return;}
-    const old=this.feed.read(at,current.eligible),batch=decodePreviewBatch(raw,current.runtimeId,this.showReports);
+    const batch=decodePreviewBatch(raw,current.runtimeId,this.showReports);
     if(batch)this.feed.consume(batch,at,current.eligible);else this.feed.reset();
-    const fresh=this.feed.read(at,current.eligible);
-    if(old!==fresh)this.changed();
+    this.observe(this.feed.read(at,current.eligible),at);
    }).finally(()=>{if(this.pending===p)this.pending=null;});
   }
-  return this.feed.read(now,s.eligible);
+  return this.observe(this.feed.read(now,s.eligible),now);
  }
- dispose(){this.address=null;this.reset();}
+ dispose(){this.disposed=true;this.address=null;this.reset();this.reported=null;}
 }

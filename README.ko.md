@@ -4,7 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.7.15](https://img.shields.io/badge/version-1.7.15-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.16](https://img.shields.io/badge/version-1.7.16-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.16**: 다음 결과물 카드가 준비되면 일반 오피스가 바로 갱신됩니다. 읽기 전용 캡처가 먼저 읽어도 기다리지 않으며, 지난 카드를 다시 재생하지 않습니다. [1.7.16](docs/releases/1.7.16.md).
 
 **1.7.15**: 편집 가능한 창업 사무실에서 사진 전시대를 옮길 수 있습니다. 한 명에서 세 명의 쉬는 동료가 도착하면 전시품 카드가 표시됩니다. 창작 스튜디오에서 승인된 사진과 전시품 세 개를 설정하거나 자동 방문을 끌 수 있습니다. [사진 전시](docs/photo-visits.md) · [버전 안내](docs/releases/1.7.15.md).
 

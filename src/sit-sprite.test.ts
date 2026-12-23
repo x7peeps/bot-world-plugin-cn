@@ -1132,13 +1132,13 @@ test('a version board grip drags and resets only in the normal editor, never whi
 test('the cumulative board shows numbered language groups without catalog text',()=>withStage(stage=>{
  const snapshot=makeSnapshot(1);
  const changes=['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner'] as const;
- const versionBoard={runningVersion:'1.7.15',publishedVersion:'1.7.8',changes};
+ const versionBoard={runningVersion:'1.7.16',publishedVersion:'1.7.8',changes};
  for(const locale of ['zh-CN','en','ko'] as const){
    stage.texts.length=0;
    stage.render(snapshot,{locale,versionBoard});
    for(const line of versionBoardSummary(versionBoard,locale))assert.ok(stage.texts.some(t=>t.text===line),line);
    for(const number of ['1.','2.','3.','4.'])assert.ok(stage.texts.some(t=>t.text===number),number);
-   assert.ok(stage.texts.some(t=>t.text===VERSION_BOARD_COPY[locale].title.replace('{version}','1.7.15')));
+   assert.ok(stage.texts.some(t=>t.text===VERSION_BOARD_COPY[locale].title.replace('{version}','1.7.16')));
    assert.ok(!stage.texts.some(t=>/Running 1\.7|运行版 1\.7|실행 버전 1\.7|1\.7\.8|目录|Catalog|카탈로그/.test(t.text)));
  }
 }));

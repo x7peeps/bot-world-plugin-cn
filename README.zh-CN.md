@@ -4,7 +4,9 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.7.15](https://img.shields.io/badge/version-1.7.15-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.16](https://img.shields.io/badge/version-1.7.16-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.16**：产物队列切到下一张时立即更新普通办公室；即使独立采集先读取，也不会让普通视图等下一轮状态刷新。不重播过期卡片。 [1.7.16](docs/releases/1.7.16.md).
 
 **1.7.15**：普通可编辑办公室新增摄影展区。空闲同事实际到位后，才会展示标记为本地演示或经确认的展品图卡；主人可在创作工坊导入自己的照片、三件展品，或关闭自动到访。[摄影展区](docs/photo-visits.md) · [版本说明](docs/releases/1.7.15.md)。
 

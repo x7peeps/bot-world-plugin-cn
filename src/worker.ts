@@ -755,7 +755,7 @@ export class BotWorldWorkerController {
   private moviePosterQueue:Promise<unknown>=Promise.resolve();
   private photoMedia=readPhotoMedia(null);
   private photoMediaQueue:Promise<unknown>=Promise.resolve();
-  private readonly deliveryPreviews=new DeliveryPreviewBridge(()=>{if(!this.disposed)this.postStateUpdated();},()=>{
+  private readonly deliveryPreviews=new DeliveryPreviewBridge(()=>{if(!this.disposed)this.postStateUpdated(false);},()=>{
     const {runtime,initialSyncComplete,bots}=this.session.snapshot;
     if(this.disposed||this.prefs.redactMode||this.companionTakeover||this.prefs.activeTheme!=='startup_office'||
        this.prefs.viewMode!=='office'||!runtime.connected||!runtime.runtimeId||!initialSyncComplete)return null;
@@ -1099,7 +1099,7 @@ export class BotWorldWorkerController {
     return this.workerSeqCounter;
   }
 
-  buildStatePayload(sinceMs?: number): BotWorldStatePayload {
+  buildStatePayload(sinceMs?: number,pollDelivery=true): BotWorldStatePayload {
     const redact = this.prefs.redactMode;
     const locale = this.currentLocale();
     const s = tStrings(locale);
@@ -1113,7 +1113,7 @@ export class BotWorldWorkerController {
     });
     const payload: BotWorldStatePayload = {
       snapshot: safeSnapshot,
-      ownerSofaRest:this.ownerSofa,tokenBoard:this.currentTokenBoard(),versionBoard:this.visibleVersionBoard(),showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),photoMedia:this.prefs.redactMode?undefined:this.photoMedia,deliveryPreview:this.deliveryPreviews.read(),
+      ownerSofaRest:this.ownerSofa,tokenBoard:this.currentTokenBoard(),versionBoard:this.visibleVersionBoard(),showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),photoMedia:this.prefs.redactMode?undefined:this.photoMedia,deliveryPreview:this.deliveryPreviews.read(pollDelivery),
       ownerContacts: redact ? [] : ownerContacts(this.session.snapshot, this.acceptedContacts, this.contactHistory),
       events: [],
       keyframes: [],
@@ -1688,9 +1688,10 @@ export class BotWorldWorkerController {
     }
   }
 
-  private postStateUpdated(): void {
+  private postStateUpdated(pollDelivery=true): void {
     try {
-      const payload = this.buildStatePayload();
+      // Queue edges need an ordinary-office update, not another registry read.
+      const payload = this.buildStatePayload(undefined,pollDelivery);
       this.orca.panels.post('botWorld.stateUpdated', payload);
     } catch {
       // Never throw from fire-and-forget post

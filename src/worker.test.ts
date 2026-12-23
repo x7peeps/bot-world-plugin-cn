@@ -247,7 +247,7 @@ describe('BotWorld worker lifecycle & panel requests', () => {
       await controller.init({disableAutoLoop:true});
     },deactivate:()=>controller?.dispose()},{host});
     try{
-      const board={runningVersion:'1.7.15',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner']};
+      const board={runningVersion:'1.7.16',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner']};
       assert.deepEqual((await w.request('botWorld.getState')).versionBoard,board);
       assert.deepEqual((await w.request('botWorld.liveOfficeScene')).scene.versionBoard,board);
       assert.equal((await w.request('botWorld.getState')).showMovieBillboards,true);
@@ -259,6 +259,56 @@ describe('BotWorld worker lifecycle & panel requests', () => {
       assert.equal(state.showMovieBillboards,false);
       assert.equal(capture.scene.versionBoard,undefined);
       assert.equal(capture.scene.showMovieBillboards,false);
+    }finally{await w.deactivate();}
+  });
+
+  test('a capture-first queue promotion publishes one ordinary-office state update',async()=>{
+    const address='http://127.0.0.1:21891/artifact-previews';
+    const host=mockHost({settings:{defaultTheme:'startup_office',redactMode:false,
+      deliveryPreviewBridgeEnabled:true,deliveryPreviewBridgeUrl:address}});
+    const {client}=createMockClient();
+    const priorList=client.botList;
+    client.botList=async()=>{
+      const list=await priorList();
+      const bots=(list.result as {bots:unknown[]}).bots;
+      return {...list,result:{bots:[...bots,{id:'bot-doc',name:'문서',agent:'codex',paused:false,specialty:'문서'}]}};
+    };
+    let ctrl!:BotWorldWorkerController,at=Date.now(),cursor=0,fetches=0;
+    let events:unknown[]=[];
+    const notices:(string|null)[]=[];
+    const w=await mountWorker({default:async orca=>{
+      const panels={...orca.panels,post:(name:string,body:unknown)=>{
+        if(name==='botWorld.stateUpdated')notices.push((body as {deliveryPreview?:{botId:string}})?.deliveryPreview?.botId??null);
+        return orca.panels.post(name as never,body as never);
+      }};
+      const original=globalThis.fetch;
+      globalThis.fetch=async (url)=>{
+        assert.equal(url,address);fetches++;
+        return new Response(JSON.stringify({source:'registered-deliverables-v1',runtimeId:'rt-test',epoch:'fixture',cursor,events}),
+          {headers:{'Content-Type':'application/json'}});
+      };
+      try{ctrl=new BotWorldWorkerController({...orca,panels} as typeof orca,client,{nowMs:()=>at});}
+      finally{globalThis.fetch=original;}
+      await ctrl.init({disableAutoLoop:true});
+      await ctrl.runPollTick(true);
+    },deactivate:()=>ctrl.dispose()},{host});
+    const flush=()=>new Promise<void>(resolve=>setTimeout(resolve,0));
+    try{
+      assert.equal((await w.request('botWorld.getState')).deliveryPreview,null);await flush();
+      at+=3150;cursor=2;
+      events=[{seq:1,at,eventId:'first',botId:'bot-sec',kind:'image',scope:'type'},
+        {seq:2,at,eventId:'second',botId:'bot-doc',kind:'report',scope:'public',reportApproved:true,
+          report:{category:'report',title:'已审简报',lines:['整理完成。']}}];
+      await w.request('botWorld.liveOfficeScene');await flush();
+      const first=(await w.request('botWorld.getState')).deliveryPreview;
+      assert.equal(first?.botId,'bot-sec');assert.equal(notices.at(-1),'bot-sec');
+      notices.length=0;at=first.until;
+      const publicFirst=(await w.request('botWorld.liveOfficeScene')).scene.deliveryPreview;
+      assert.equal(publicFirst?.kind,'report');assert.equal(publicFirst?.until,at+2000);
+      assert.doesNotMatch(JSON.stringify(publicFirst),/bot-doc/);
+      await flush();assert.deepEqual(notices,['bot-doc']);
+      assert.equal((await w.request('botWorld.getState')).deliveryPreview?.botId,'bot-doc');await flush();
+      assert.deepEqual(notices,['bot-doc']);assert.equal(fetches,3);
     }finally{await w.deactivate();}
   });
 

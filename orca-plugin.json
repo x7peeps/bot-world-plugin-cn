@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.15",
-  "description": "像素办公室展示 Orca 同事与工位。1.7.15 新增可移动的摄影展区、空闲同事到访与获准的本地展品图卡。 / Pixel office for Orca. 1.7.15 adds a movable photo corner and approved local exhibits for idle visitors. / Orca 픽셀 사무실. 1.7.15는 이동 가능한 사진 전시대와 승인된 로컬 전시품을 추가했습니다.",
+  "version": "1.7.16",
+  "description": "像素办公室展示 Orca 同事与工位。1.7.16 产物队列切换会立即更新普通办公室。 / Pixel office for Orca. 1.7.16 synchronizes queued cards with the ordinary office. / Orca 픽셀 사무실. 1.7.16은 일반 오피스의 결과물 카드를 전환 즉시 갱신합니다.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",

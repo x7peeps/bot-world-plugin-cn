@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.16 — 产物队列同步 · Delivery queue synchronization · 결과물 대기열 동기화
+
+- 中文：普通办公室会立即收到下一张产物卡或到期清空的状态；独立采集先读取，也不会吞掉这次更新。不重播历史，不提高桥轮询频率。
+- English: Tell the ordinary office immediately when a queued card becomes active or clears, including when the independent capture reads first. No history replay or increase in bridge polling.
+- 한국어: 다음 결과물 카드가 표시되거나 만료되면 일반 오피스에 즉시 알립니다. 독립 캡처가 먼저 읽어도 이전 카드를 다시 재생하거나 브리지를 더 자주 조회하지 않습니다.
+
 ## 1.7.15 — 摄影展区与本地展品 · Photo corner and local exhibits · 사진 전시와 로컬 전시품
 
 - 中文：原柜体处新增摄影展台。在可编辑办公室可移动和复位，普通、直播与采集共用经验证的布局和走位；只有空闲同事实际到位时才展示图卡。创作工坊可导入一张授权照片、三件本地展品，或关闭自动到访。文字不超过 49 字，不推送任何平台商品。

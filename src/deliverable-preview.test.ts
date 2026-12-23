@@ -117,3 +117,91 @@ test('a preview can clear its own screen without drifting toward a neighbor or t
  assert.ok(card&&card[1]+card[3]<=monitor[1]&&Math.abs(card[0]+card[2]/2-120)<=10);
  assert.equal(placeDeliveryPreview(head,viewport,[[0,24,600,190]],1,0),null);
 });
+
+const selectedRegistry={deliveryPreviewBridgeEnabled:true,deliveryPreviewBridgeUrl:'http://127.0.0.1:18798/artifact-previews'};
+const flushDelivery=()=>new Promise<void>(resolve=>setTimeout(resolve,0));
+const shortReport={category:'report',title:'已审简报',lines:['整理完成。']};
+
+test('capture reading the shared queue first does not swallow the one ordinary-state notification',async()=>{
+ let at=t,raw:unknown=feed(0),fetches=0,deep=0;
+ const notices:(string|null)[]=[];
+ const bridge=new DeliveryPreviewBridge(()=>{
+   deep++;assert.equal(deep,1,'the ordinary state rebuild must not re-enter its own notification');
+   notices.push(bridge.read(false)?.botId??null);
+   deep--;
+ },()=>({runtimeId:'runtime-a',eligible}),async()=>{
+   fetches++;return new Response(JSON.stringify(raw),{headers:{'Content-Type':'application/json'}});
+ },()=>at);
+ try{
+  bridge.configure(selectedRegistry);
+  assert.equal(bridge.read(),null);await flushDelivery();assert.deepEqual(notices,[]);
+  at+=3150;
+  raw=feed(2,[row(1,{at}),row(2,{at,botId:'coworker-b',kind:'report',reportApproved:true,report:shortReport})]);
+  bridge.read();await flushDelivery();assert.deepEqual(notices,['coworker-a']);
+  const until=bridge.read(false)!.until;
+  at=until;
+  // This is the existing capture path: the shared bridge is read before the
+  // private office has had its next independent, typically slower state poll.
+  const publicFirst=bridge.read();
+  assert.equal(publicFirst?.botId,'coworker-b');
+  assert.equal(publicFirst?.startsAt,until);assert.equal(publicFirst?.until,until+2000);
+  assert.equal(bridge.read(false)?.botId,'coworker-b');
+  assert.deepEqual(notices,['coworker-a'],'must not post reentrantly from a capture read');
+  await flushDelivery();assert.deepEqual(notices,['coworker-a','coworker-b']);
+  bridge.read();bridge.read(false);await flushDelivery();assert.deepEqual(notices,['coworker-a','coworker-b']);
+  assert.equal(fetches,3,'rebuilding private state does not cause another registry read');
+ }finally{bridge.dispose();}
+});
+
+test('a single local expiry wake promotes the next cue and removes expired art without registry polling',async()=>{
+ let at=t,raw:unknown=feed(0),fetches=0;
+ const notices:(string|null)[]=[],alarms=new Set<{due:number;fire:()=>void}>();
+ const bridge=new DeliveryPreviewBridge(()=>notices.push(bridge.read(false)?.botId??null),
+  ()=>({runtimeId:'runtime-a',eligible}),async()=>{
+   fetches++;return new Response(JSON.stringify(raw),{headers:{'Content-Type':'application/json'}});
+ },()=>at,(fire,delay)=>{
+   const alarm={due:at+delay,fire};alarms.add(alarm);return()=>{alarms.delete(alarm);};
+ });
+ const advance=async()=>{
+  assert.equal(alarms.size,1,'one wake for the active cue only');
+  const wake=[...alarms][0];at=wake.due;alarms.delete(wake);wake.fire();await flushDelivery();
+ };
+ try{
+  bridge.configure(selectedRegistry);bridge.read();await flushDelivery();
+  assert.equal(alarms.size,0);
+  at+=3250;raw=feed(2,[row(1,{at}),row(2,{at,botId:'coworker-b',kind:'report',reportApproved:true,report:shortReport})]);
+  bridge.read();await flushDelivery();assert.deepEqual(notices,['coworker-a']);
+  await advance();assert.deepEqual(notices,['coworker-a','coworker-b']);
+  await advance();assert.deepEqual(notices,['coworker-a','coworker-b',null]);
+  assert.equal(bridge.read(false),null);assert.equal(fetches,2);
+  assert.equal(alarms.size,0);
+  bridge.dispose();assert.equal(alarms.size,0);
+ }finally{bridge.dispose();}
+});
+
+test('disable, lost runtime and stale wake cannot publish old records or duplicate clears',async()=>{
+ let at=t,raw:unknown=feed(0),enabledRuntime:string|null='runtime-a';
+ let fetches=0;
+ const notices:(string|null)[]=[],alarms=new Set<{fire:()=>void}>();
+ const bridge=new DeliveryPreviewBridge(()=>notices.push(bridge.read(false)?.botId??null),
+  ()=>enabledRuntime?{runtimeId:enabledRuntime,eligible}:null,
+  async()=>{fetches++;return new Response(JSON.stringify(raw),{headers:{'Content-Type':'application/json'}});},
+  ()=>at,(fire)=>{const item={fire};alarms.add(item);return()=>{alarms.delete(item);};});
+ try{
+  bridge.configure(selectedRegistry);bridge.read();await flushDelivery();
+  at+=3100;raw=feed(1,[row(1,{at})]);bridge.read();await flushDelivery();
+  assert.deepEqual(notices,['coworker-a']);
+  const wake=[...alarms][0];
+  bridge.configure({...selectedRegistry,showDeliveryPreviews:false});
+  assert.equal(bridge.read(false),null);await flushDelivery();
+  assert.deepEqual(notices,['coworker-a',null]);assert.equal(alarms.size,0);
+  at+=10_000;wake.fire();await flushDelivery();
+  assert.deepEqual(notices,['coworker-a',null]);assert.equal(fetches,2);
+  bridge.configure(selectedRegistry);bridge.read();await flushDelivery();assert.equal(bridge.read(false),null);
+  at+=3200;raw=feed(2,[row(2,{at,botId:'coworker-b'})]);bridge.read();await flushDelivery();
+  assert.deepEqual(notices,['coworker-a',null,'coworker-b']);
+  enabledRuntime=null;
+  assert.equal(bridge.read(false),null);await flushDelivery();
+  assert.deepEqual(notices,['coworker-a',null,'coworker-b',null]);assert.equal(alarms.size,0);
+ }finally{bridge.dispose();}
+});
