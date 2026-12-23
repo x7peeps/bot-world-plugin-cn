@@ -7,6 +7,7 @@ import {ConfirmedOwnerVoice,OWNER_VOICE_CHUNK,ROOM_VOICE_MAX_BYTES} from './room
 import {safeCompanionSecret,OWNER_VOICE_SECRET} from './local-integration-settings.ts';
 import {LiveLocalAudio} from './live-audio-player.ts';
 import {isDaluWav} from './live-wav.ts';
+import {AutoOwnerVoiceControls,type AutoOwnerVoiceClient} from './auto-owner-voice-controls.ts';
 
 export type OwnerVoiceClient=(cmd:OwnerVoiceCommand)=>Promise<OwnerVoiceReply>;
 const e=<K extends keyof HTMLElementTagNameMap>(tag:K)=>document.createElement(tag);
@@ -62,6 +63,8 @@ export class OwnerVoiceControls{
  private readonly credentialState=e('small');
  private readonly audio=new LiveLocalAudio(async()=>null);
  private readonly voice:ConfirmedOwnerVoice;
+ private readonly automatic:AutoOwnerVoiceControls|null;
+ private autoEligible=false;
  private locale:UiLocale='zh-CN';
  private shown=false;
  private armed=false;
@@ -75,7 +78,8 @@ export class OwnerVoiceControls{
  private generation=0;
  private pendingManual:AbortController|null=null;
  constructor(private readonly request:OwnerVoiceClient,private readonly secrets:CredentialsUiHost,
-   private readonly manualBubble:(cue:OperatorReaction)=>void){
+   private readonly manualBubble:(cue:OperatorReaction)=>void,auto?:AutoOwnerVoiceClient){
+  this.automatic=auto?new AutoOwnerVoiceControls(auto,undefined,()=>this.stop()):null;
   this.voice=new ConfirmedOwnerVoice((line,signal)=>{
    const at=this.invokingAt;
    return at===null?Promise.resolve(null):pullConfirmedOwnerWave(this.request,{op:'prepare',kind:'room',at},line,signal,()=>this.allowed()&&this.armed);
@@ -88,9 +92,13 @@ export class OwnerVoiceControls{
   for(const button of [this.approve,this.manual,this.save,this.remove])button.type='button';
   this.root.append(this.summary,this.note,this.state,this.enableLabel,this.line,this.approve,this.manual,
     this.secretLabel,this.save,this.remove,this.credentialState);
-  this.root.addEventListener('toggle',()=>{if(this.root.open&&this.shown)void this.refresh();else this.stop();});
+  if(this.automatic)this.root.append(this.automatic.root);
+  this.root.addEventListener('toggle',()=>{
+   if(this.root.open&&this.shown)void this.refresh();else this.stop();
+   this.automatic?.context(this.locale,this.autoEligible,this.visible());
+  });
   this.enable.addEventListener('change',ev=>{
-   if(!ev.isTrusted||!this.visible()||!this.configured){this.enable.checked=this.enabled;return;}
+   if(!ev.isTrusted||!this.visible()||!this.configured||this.automatic?.running){this.enable.checked=this.enabled;return;}
    if(!this.enable.checked){this.stop();return;}
    this.enabled=true;this.voice.setEnabled(true);this.result=null;this.paint();
   });
@@ -110,9 +118,12 @@ export class OwnerVoiceControls{
   if(cue?.scope==='live'&&this.armed&&this.allowed())this.voice.offer(cue,this.locale);
   this.paint();
  }
- invalidate(){this.stop();}
+ setAutomaticContext(eligible:boolean){
+  this.autoEligible=eligible;this.automatic?.context(this.locale,eligible,this.visible());
+ }
+ invalidate(){this.stop();this.automatic?.invalidate();}
  private visible(){return this.shown&&this.root.open&&!document.hidden&&document.hasFocus();}
- private allowed(){return this.visible()&&this.enabled&&this.configured;}
+ private allowed(){return this.visible()&&this.enabled&&this.configured&&!this.automatic?.running;}
  private async refresh(){
   const gen=this.generation;
   const status=await this.request({op:'status'}).catch(()=>silent);
@@ -154,6 +165,7 @@ export class OwnerVoiceControls{
   const key=remove?null:safeCompanionSecret(this.secret.value);this.secret.value='';
   const c=OWNER_VOICE_COPY[this.locale];
   if(!remove&&!key){this.credentialState.textContent=c.failed;return;}
+  this.automatic?.invalidate();
   const gen=this.generation;this.busy=true;this.paint();
   try{
    if(!await this.secrets.feature()||gen!==this.generation||!this.visible()){this.credentialState.textContent=c.failed;return;}

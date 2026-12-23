@@ -456,6 +456,7 @@ input=>orca.plugin.request('botWorld.localRoomReaction',input),paintOperatorReac
   open:(botId,chatId)=>void focusTerminal('orca_session_id:'+chatId,botId),
 },{
   request:input=>orca.plugin.request('botWorld.ownerVoice',input),
+  auto:input=>orca.plugin.request('botWorld.autoOwnerVoice',input),
   secrets:{feature:async()=>orca.host.has('secrets.protection')&&(await orca.host.call('secrets.protection')).status==='os-keyring',
     write:(key,value)=>orca.secrets.set(key,value),remove:key=>orca.secrets.delete(key),
     invalidate:()=>orca.plugin.request('botWorld.ownerVoice',{op:'cancel'})},

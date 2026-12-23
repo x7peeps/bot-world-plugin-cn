@@ -3,6 +3,7 @@ import {ownerPreviewReaction,PUBLIC_FIXED_ACTIONS,type PublicFixedAction,OWNER_P
 import type {LocalReactionArmBlock,LocalReactionCommand,LocalReactionStatus} from '../src/local-reaction-channel.ts';
 import type {UiLocale} from '../src/types.ts';
 import {OwnerVoiceControls,type OwnerVoiceClient} from './room-owner-voice-controls.ts';
+import type {AutoOwnerVoiceClient} from './auto-owner-voice-controls.ts';
 import type {CredentialsUiHost} from './live-companion-credentials.ts';
 
 type Reply={status:LocalReactionStatus;reaction:OperatorReaction|null;pulse?:OwnerReactionPulse;review?:RoomAnswerReview|null;publicReviewEnabled?:boolean;published?:boolean;armBlock?:LocalReactionArmBlock};
@@ -58,10 +59,10 @@ export class LocalReactionControls{
  private currentRead:Promise<OperatorReaction|null>|null=null;
  private wake:ReturnType<typeof setTimeout>|null=null;
  constructor(private request:LocalReactionClient,private readonly onChange:(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null)=>void,
-   voice?:{request:OwnerVoiceClient;secrets:CredentialsUiHost},private readonly fixedBot:()=>string|null=()=>null){
+   voice?:{request:OwnerVoiceClient;secrets:CredentialsUiHost;auto?:AutoOwnerVoiceClient},private readonly fixedBot:()=>string|null=()=>null){
   this.voice=voice?new OwnerVoiceControls(voice.request,voice.secrets,cue=>{
    this.manualCue=cue;this.emit();this.schedule();
-  }):null;
+  },voice.auto):null;
   this.root.className='bw-local-reactions';
   this.fixedBar.className='bw-local-reactions';
   this.fixedBar.hidden=true;
@@ -272,6 +273,7 @@ export class LocalReactionControls{
   this.paintFixed();
   const c=LOCAL_REACTION_MENU_COPY[this.locale],s=this.status;
   this.voice?.setContext(this.locale,this.operator&&this.privateMenu&&this.root.open,s.armed);
+  this.voice?.setAutomaticContext(this.operator&&this.liveView&&s.automatic===true&&s.mode==='live');
   const armCopy=LOCAL_REACTION_ARM_COPY[this.locale];
   const gestures=OWNER_GESTURE_COPY[this.locale];
   this.root.hidden=!this.operator;

@@ -12,6 +12,8 @@
 
 - 直播操作窗一次确认后，本场合规互动自动展示；首批旧事件不播、断流撤销，不自动播语音。 / Live Mode now supports one explicit opt-in per session for automatic safe visuals, with no backlog, no automatic speech and revocation on loss. / 이번 방송을 직접 확인하면 안전한 동작을 자동 표시하며 이전 이벤트와 자동 음성은 없고 연결이 끊기면 해제합니다.
 
+- 直播欢迎、点赞、礼物感谢和安全问答可选用本机自动语音，须另配置兼容服务、按场选择类别并明确授权。默认静音，断线停播，不自动发弹幕。 / Optional automatic voice for welcomes, likes, gift thanks and safe answers requires a separate local gateway, category selection and per-session consent. Silent by default, revoked on loss, and never sends posts. / 입장 환영, 좋아요, 선물 감사와 안전한 답변의 자동 음성에는 별도 로컬 서비스와 방송별 항목 선택 및 승인이 필요합니다. 기본은 무음이며 연결 해제 시 중지되고 채팅을 자동 전송하지 않습니다.
+
 ## 1.6.9 — 小互动开播诊断 · Live reaction activation · 라이브 반응 켜기
 
 - 私有菜单区分采集未就绪、其他窗口控制、演练、接管、办公室条件和桥设置，并在条件恢复后要求重新两步确认。不会更改采集归属、自动开播或发声。 / The private menu explains why reactions cannot be enabled and asks for fresh confirmation when the blocker clears. It never transfers capture control, starts a stream or plays sound. / 비공개 메뉴에서 반응을 켤 수 없는 이유를 표시하고 문제가 해소되면 다시 확인을 요청합니다. 캡처 제어 권한을 이전하거나 방송을 시작하거나 소리를 내지 않습니다.

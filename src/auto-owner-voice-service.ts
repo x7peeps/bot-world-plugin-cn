@@ -1,0 +1,186 @@
+import {randomUUID} from 'node:crypto';
+import type {OrcaWorkerApi} from 'orca/worker';
+import {OWNER_VOICE_SECRET,safeCompanionSecret} from '../shared/local-integration-settings.ts';
+import {AUTO_VOICE_ID,AUTO_VOICE_SESSION_TTL_SEC,autoVoiceScope,checkAutoVoiceLine,type AutoVoiceKind,type AutoVoiceLine} from '../shared/auto-owner-voice.ts';
+import {OWNER_VOICE_CHUNK,ROOM_VOICE_COOLDOWN_MS,ROOM_VOICE_MAX_BYTES} from '../shared/room-owner-voice.ts';
+import {readBoundedWave} from './room-owner-voice-service.ts';
+
+type Host=Pick<OrcaWorkerApi,'host'|'secrets'|'grantedCapabilities'>;
+type Fetch=(url:string,init:RequestInit)=>Promise<Response>;
+type Receipt=Readonly<{sessionId:string;captureEpoch:string;scope:readonly AutoVoiceKind[];expiresAtMs:number}>;
+type Session={owner:string;endpoint:string;key:string;receipt:Receipt;abort:AbortController};
+type Wave={owner:string;session:Session;bytes:Uint8Array;handle:string;next:number;until:number};
+const API_MS=3500,WAV_HTTP_MS=20_000,LEASE_RENEW_MS=12000,WAVE_MS=15_000,JSON_LIMIT=512;
+const token=/^[A-Za-z0-9_-]{32,96}$/u;
+const asObject=(v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
+export const autoSilent={status:'silent'} as const;
+export type AutoVoiceCommand=
+ |{op:'status'|'autoPing'|'autoNext'|'autoStop'}
+ |{op:'autoStart';scope:AutoVoiceKind[];confirmAudible:true}
+ |{op:'autoPart';handle:string;offset:number}
+ |{op:'autoDone';handle:string};
+export type AutoVoiceReply=
+ |{status:'autoStatus';configured:boolean;eligible:boolean;active:boolean}
+ |{status:'active'}
+ |{status:'wave';handle:string;size:number}
+ |{status:'part';offset:number;data:string;done:boolean}
+ |{status:'silent'};
+
+export function autoVoiceEndpoint(raw:unknown):string|null{
+ if(typeof raw!=='string'||raw.length>50)return null;
+ const m=/^http:\/\/127\.0\.0\.1:([1-9]\d{3,4})\/v2\/owner-voice$/u.exec(raw),port=Number(m?.[1]);
+ return m&&m[0]===raw&&port>=1024&&port<=65535&&port!==18767?raw:null;
+}
+export function readAutoVoiceCommand(raw:unknown):AutoVoiceCommand|null{
+ const r=asObject(raw);if(!r||!Object.hasOwn(r,'op'))return null;
+ const fields=Object.keys(r).length;
+ if(fields===1&&(r.op==='status'||r.op==='autoPing'||r.op==='autoNext'||r.op==='autoStop'))return {op:r.op};
+ if(r.op==='autoStart'&&fields===3&&r.confirmAudible===true){
+  const scope=autoVoiceScope(r.scope);return scope?{op:r.op,scope,confirmAudible:true}:null;
+ }
+ if(typeof r.handle==='string'&&AUTO_VOICE_ID.test(r.handle)){
+  if(fields===2&&r.op==='autoDone')return {op:r.op,handle:r.handle};
+  if(fields===3&&r.op==='autoPart'&&typeof r.offset==='number'&&Number.isSafeInteger(r.offset)&&r.offset>=0&&r.offset<ROOM_VOICE_MAX_BYTES)
+   return {op:r.op,handle:r.handle,offset:r.offset};
+ }
+ return null;
+}
+function receipt(value:unknown,epoch:string,scope:readonly AutoVoiceKind[],now:number,expectedId?:string):Receipt|null{
+ const r=asObject(value),actual=autoVoiceScope(r?.scope);
+ if(!r||typeof r.sessionId!=='string'||!token.test(r.sessionId)||expectedId&&expectedId!==r.sessionId||
+   r.captureEpoch!==epoch||!actual||actual.length!==scope.length||!actual.every(k=>scope.includes(k))||
+   typeof r.expiresAtMs!=='number'||!Number.isSafeInteger(r.expiresAtMs)||r.expiresAtMs<now+4000||
+   r.expiresAtMs>now+AUTO_VOICE_SESSION_TTL_SEC*1000+2000)return null;
+ return {sessionId:r.sessionId,captureEpoch:epoch,scope:actual,expiresAtMs:r.expiresAtMs};
+}
+async function boundedJson(r:Response,signal:AbortSignal):Promise<unknown>{
+ if(r.status!==200||!/^application\/json(?:;|$)/iu.test(r.headers.get('content-type')??'')||!r.body){
+  await r.body?.cancel().catch(()=>{});return null;
+ }
+ const rd=r.body.getReader();
+ const buf=new Uint8Array(JSON_LIMIT);let n=0;
+ try{
+  for(;;){const q=await rd.read();if(q.done)break;
+   if(!q.value||signal.aborted||n+q.value.length>buf.length)return null;
+   buf.set(q.value,n);n+=q.value.length;
+  }
+  return signal.aborted?null:JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buf.subarray(0,n)));
+ }catch{return null;}finally{void rd.cancel().catch(()=>{});rd.releaseLock();}
+}
+
+/** Scoped v2 credential and server receipt never leave this worker. No v1 calls. */
+export class AutoRoomVoiceService{
+ private endpoint:string|null=null;
+ private session:Session|null=null;
+ private starting:{owner:string;abort:AbortController}|null=null;
+ private renewal:Promise<boolean>|null=null;
+ private pending:{owner:string;abort:AbortController}|null=null;
+ private wave:Wave|null=null;
+ private last=-Infinity;
+ constructor(private readonly host:Host,private readonly transport:Fetch=fetch,private readonly now=Date.now){}
+ get configured(){return !!this.endpoint&&!!this.host.grantedCapabilities?.includes('secrets:own')&&
+  !!this.host.host?.has('secrets.protection')&&!!this.host.host?.has('secrets.get');}
+ get busy(){return !!(this.session||this.starting||this.pending||this.wave);}
+ configure(raw:unknown){
+  const r=asObject(raw),next=r?.ownerRoomAutoVoiceEnabled===true?autoVoiceEndpoint(r.ownerRoomAutoVoiceUrl):null;
+  if(next!==this.endpoint)this.stop();this.endpoint=next;
+ }
+ active(owner:string,epoch:string|null){
+  const s=this.session;return !!s&&s.owner===owner&&s.receipt.captureEpoch===epoch&&this.valid(s);
+ }
+ private valid(s:Session){return this.session===s&&!s.abort.signal.aborted&&this.endpoint===s.endpoint&&s.receipt.expiresAtMs>this.now();}
+ private async send(endpoint:string,path:string,key:string,body:unknown,signal:AbortSignal,accept='application/json',idempotency?:string){
+  const url=endpoint+path,r=await this.transport(url,{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',signal,
+   headers:{'X-Local-Token':key,'Content-Type':'application/json',Accept:accept,...(idempotency?{'Idempotency-Key':idempotency}:{})},
+   body:JSON.stringify(body)});
+  if(!r.redirected&&(!r.url||r.url===url))return r;
+  await r.body?.cancel().catch(()=>{});return null;
+ }
+ private revoke(s:Session){
+  const {sessionId,captureEpoch}=s.receipt;
+  this.revokeId(s.endpoint,s.key,sessionId,captureEpoch);
+ }
+ private revokeId(endpoint:string,key:string,sessionId:string,captureEpoch:string){
+  const signal=AbortSignal.timeout(API_MS);
+  void this.send(endpoint,'/session/revoke',key,{sessionId,captureEpoch},signal).then(r=>r?.body?.cancel()).catch(()=>{});
+ }
+ stop(owner?:string){
+  if(!owner||this.starting?.owner===owner)this.starting?.abort.abort();
+  if(!owner||this.pending?.owner===owner)this.pending?.abort.abort();
+  if(!owner||this.wave?.owner===owner)this.wave=null;
+  const s=this.session;
+  if(s&&(!owner||s.owner===owner)){this.session=null;s.abort.abort();this.revoke(s);}
+ }
+ async start(owner:string,epoch:string,scope:readonly AutoVoiceKind[],signal:AbortSignal,allowed:()=>boolean):Promise<boolean>{
+  const base=this.endpoint;
+  if(!owner||!AUTO_VOICE_ID.test(epoch)||!autoVoiceScope(scope)||!this.configured||!base||this.busy||!allowed()||signal.aborted)return false;
+  const launch={owner,abort:new AbortController()};this.starting=launch;
+  const combined=AbortSignal.any([signal,launch.abort.signal,AbortSignal.timeout(API_MS)]);
+  const canOpen=()=>!combined.aborted&&this.starting===launch&&this.endpoint===base&&allowed();
+  try{
+   const state=await this.host.host.call('secrets.protection',undefined,{signal:combined});
+   if(state.status!=='os-keyring'||!canOpen())return false;
+   const key=safeCompanionSecret(await this.host.secrets.get(OWNER_VOICE_SECRET));
+   if(!key||!canOpen())return false;
+   const r=await this.send(base,'/session',key,{captureEpoch:epoch,scope,ttlSec:AUTO_VOICE_SESSION_TTL_SEC},combined);
+   const raw=r?await boundedJson(r,combined):null,grant=receipt(raw,epoch,scope,this.now());
+   if(!grant){
+    const known=asObject(raw);
+    if(known?.captureEpoch===epoch&&typeof known.sessionId==='string'&&token.test(known.sessionId))
+     this.revokeId(base,key,known.sessionId,epoch);
+    return false;
+   }
+   const s={owner,endpoint:base,key,receipt:grant,abort:new AbortController()};
+   if(!canOpen()){this.revoke(s);return false;}
+   this.session=s;return true;
+  }catch{return false;}
+  finally{if(this.starting===launch)this.starting=null;}
+ }
+ async ping(owner:string,epoch:string,allowed:()=>boolean){
+  const s=this.session;
+  if(!s||s.owner!==owner||s.receipt.captureEpoch!==epoch)return false;
+  if(!this.valid(s)||!allowed()){this.stop(owner);return false;}
+  if(s.receipt.expiresAtMs-this.now()>LEASE_RENEW_MS)return true;
+  if(this.renewal)return this.renewal;
+  const p=(async()=>{
+   const {sessionId,captureEpoch,scope}=s.receipt,signal=AbortSignal.any([s.abort.signal,AbortSignal.timeout(API_MS)]);
+   try{
+    const r=await this.send(s.endpoint,'/session/renew',s.key,{sessionId,captureEpoch,ttlSec:AUTO_VOICE_SESSION_TTL_SEC},signal);
+    const next=receipt(r?await boundedJson(r,signal):null,captureEpoch,scope,this.now(),sessionId);
+    if(!this.valid(s)||!allowed()||!next){if(this.session===s)this.stop(owner);return false;}
+    s.receipt=next;return true;
+   }catch{if(this.session===s)this.stop(owner);return false;}
+  })();
+  this.renewal=p;
+  try{return await p;}finally{if(this.renewal===p)this.renewal=null;}
+ }
+ async next(owner:string,epoch:string,claim:()=>AutoVoiceLine|null,signal:AbortSignal,allowed:()=>boolean):Promise<AutoVoiceReply>{
+  const s=this.session,now=this.now();
+  if(this.wave&&this.wave.until<=now)this.wave=null;
+  if(!s||!this.active(owner,epoch)||this.pending||this.wave||signal.aborted||!allowed()||now-this.last<ROOM_VOICE_COOLDOWN_MS)return autoSilent;
+  const offered=claim(),line=offered?checkAutoVoiceLine(offered):null;
+  if(!line||!s.receipt.scope.includes(line.kind))return autoSilent;
+  const job={owner,abort:new AbortController()};this.pending=job;this.last=now;
+  const combined=AbortSignal.any([signal,s.abort.signal,job.abort.signal,AbortSignal.timeout(WAV_HTTP_MS)]);
+  const eligible=()=>this.valid(s)&&allowed()&&!combined.aborted&&this.pending===job;
+  try{
+   const id=randomUUID(),{sessionId,captureEpoch}=s.receipt;
+   const r=await this.send(s.endpoint,'/synthesize',s.key,{sessionId,captureEpoch,eventId:id,kind:line.kind,text:line.text},combined,'audio/wav',id);
+   if(!eligible()||!r){await r?.body?.cancel().catch(()=>{});return autoSilent;}
+   const bytes=await readBoundedWave(r,combined);
+   if(!bytes||!eligible())return autoSilent;
+   this.last=this.now(); // Cover playback even after slow synthesis.
+   const handle=randomUUID();this.wave={owner,session:s,bytes,handle,next:0,until:this.now()+WAVE_MS};
+   return {status:'wave',handle,size:bytes.length};
+  }catch{return autoSilent;}
+  finally{if(this.pending===job)this.pending=null;}
+ }
+ part(owner:string,handle:string,offset:number,allowed:()=>boolean):AutoVoiceReply{
+  const w=this.wave;
+  if(!w||w.owner!==owner||w.handle!==handle||w.next!==offset||offset>=w.bytes.length||w.until<=this.now()||!this.valid(w.session)||!allowed())return autoSilent;
+  const end=Math.min(offset+OWNER_VOICE_CHUNK,w.bytes.length),data=Buffer.from(w.bytes.subarray(offset,end)).toString('base64');
+  w.next=end;return {status:'part',offset,data,done:end===w.bytes.length};
+ }
+ done(owner:string,handle:string){if(this.wave?.owner===owner&&this.wave.handle===handle)this.wave=null;}
+ dispose(){this.stop();this.endpoint=null;}
+}

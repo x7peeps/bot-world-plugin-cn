@@ -46,7 +46,7 @@ export function readOwnerVoiceCommand(raw:unknown):OwnerVoiceCommand|null{
     Number.isSafeInteger(row.offset)&&row.offset>=0&&row.offset<ROOM_VOICE_MAX_BYTES)return {op:'part',handle:row.handle,offset:row.offset};
  return null;
 }
-async function readBoundedWave(r:Response,signal:AbortSignal):Promise<Uint8Array|null>{
+export async function readBoundedWave(r:Response,signal:AbortSignal):Promise<Uint8Array|null>{
  const length=r.headers.get('content-length');
  if(r.status!==200||!/^audio\/wav(?:;|$)/iu.test(r.headers.get('content-type')??'')||!r.body||signal.aborted||
     length!==null&&(!/^\d{1,6}$/u.test(length)||Number(length)>ROOM_VOICE_MAX_BYTES)){
@@ -75,6 +75,7 @@ export class RoomOwnerVoiceService{
  private expires:ReturnType<typeof setTimeout>|null=null;
  private last=-Infinity;
  constructor(private readonly host:Host,private readonly transport:Fetch=fetch,private readonly now:()=>number=Date.now){}
+ get busy(){return !!this.downloading||!!this.wave||!!(this.prepared&&this.prepared.offer.expiresAt>this.now());}
  get configured(){return !!this.endpoint&&!!this.host.grantedCapabilities?.includes('secrets:own')&&
    this.host.host?.has('secrets.protection')&&this.host.host?.has('secrets.get');}
  configure(raw:unknown){

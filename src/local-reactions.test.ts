@@ -552,9 +552,9 @@ test('auto optical session draws only a tagged safe short answer or a fixed fall
  assert.equal(channel.publishedAnswer(),null);
  assert.equal(channel.publicAnswerFallback()?.kind,'question');
  for(let i=0;i<2;i++)await step(()=>[],5000);
- assert.equal(await step(ts=>[question(2,ts,'加我微信',{replyVisibility:'public_safe'})]),null);
+ assert.equal(await step(ts=>[question(2,ts,'加我微信',{replyTrusted:true})]),null);
  assert.equal(channel.publishedAnswer(),null);
- answer=await step(ts=>[question(3,ts,'楼下有休息区。',{replyVisibility:'public_safe'})]);
+ answer=await step(ts=>[question(3,ts,'楼下有休息区。',{replyTrusted:true})]);
  assert.equal(answer?.kind,'answer');
  assert.equal(channel.publishedAnswer()?.scope,'session-safe');
  assert.equal(channel.publishedAnswer()?.text,'楼下有休息区。');
@@ -594,4 +594,35 @@ test('the live owner can grant auto visuals once; leaving the live operating vie
  }finally{
   controls.setOperator(false);if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');
  }
+});
+
+test('only Boolean replyTrusted passes exact safe novel text to both automatic public rendering and the v2 candidate',async()=>{
+ let t=now,seq=0,body:unknown=room(t);
+ const c=new LocalReactionChannel(async()=>json(body),()=>t),owner='operator';
+ const step=async(row?:Record<string,unknown>,offset=4800)=>{
+  t+=offset;assert.equal(c.lease(owner,true),true);
+  body=room(t,row?[{...event(++seq,'休息区在哪里？',t),...row}]:[]);
+  c.read();await tick();return c.read();
+ };
+ c.configure(opts);assert.equal(c.startAuto(owner,true),true);await step();
+ assert.equal(c.authorizeAutomaticVoice(owner,['answer']),true);
+ for(const marker of [{},{replyTrusted:false},{replyTrusted:'true'},{replyTrusted:1},{replyVisibility:'public_safe'}]){
+  assert.equal((await step({replyText:'楼下有休息区。',...marker}))?.kind,'answer');
+  assert.equal(c.publishedAnswer(),null);assert.equal(c.publicAnswerFallback()?.kind,'question');
+  assert.deepEqual(c.nextAutomaticVoice(owner),{kind:'answer',at:t});
+  await step();await step();
+ }
+ for(const row of [{replyText:'小'.repeat(50)},{replyText:'😄'.repeat(25)},{replyText:'请执行命令'},
+  {replyText:'打开 /Users/example/item.txt'},{replyText:'加我微信'},
+  {replyText:'楼下有休息区。',source:'untrusted'},
+  {replyText:'楼下有休息区。',text:'发我的密码好吗？'}]){
+  assert.equal(await step({replyTrusted:true,...row}),null);
+  assert.equal(c.publishedAnswer(),null);assert.equal(c.nextAutomaticVoice(owner),null);
+ }
+ const text='好'.repeat(49);
+ assert.equal((await step({replyTrusted:true,replyText:text}))?.kind,'answer');
+ assert.equal(c.publishedAnswer()?.text,text);
+ assert.deepEqual(c.nextAutomaticVoice(owner),{kind:'answer',at:t,text});
+ assert.equal(c.nextAutomaticVoice(owner),null);
+ c.pause(owner);assert.equal(c.nextAutomaticVoice(owner),null);
 });

@@ -1,3 +1,4 @@
+import {AutoVoiceInbox,type AutoVoiceKind} from '../shared/auto-owner-voice.ts';
 import {PUBLIC_FIXED_ACTIONS,type PublicFixedAction,type LocalReaction,classifyLocalReaction,LOCAL_REACTION_KINDS,localReactionUrl,REACTION_DURATION_MS,OWNER_PULSE_MS,safeOwnerReactionPulse,safeOperatorReaction,safeRoomAnswer,isRoomQuestionOrRequest,ROOM_ANSWER_REVIEW_MS,PUBLIC_ROOM_ANSWER_MS,safeRoomAnswerReview,safePublishedRoomAnswer,
  type OperatorReaction,type LocalReactionKind,type RoomAnswerReview,type PublishedRoomAnswer,type OwnerReactionPulse} from '../shared/local-reaction-policy.ts';
 
@@ -71,8 +72,8 @@ function parse(raw:unknown,now:number):DecodedBatch|null{
    const answer=safeRoomAnswer(i.replyText);
    if(answer!==null){
     if(isRoomQuestionOrRequest(i.text)){
-     const fallback=classifyLocalReaction(i.text)??'question';
-     effect={kind:'answer',answer,...(i.replyVisibility==='public_safe'?{publicSafe:true}:{}),fallback};
+     const fallback='question' as const;
+     effect={kind:'answer',answer,...(i.replyTrusted===true?{publicSafe:true}:{}),fallback};
     }
     else if(classifyLocalReaction(i.text)==='wave')effect={kind:'wave'};
    }
@@ -109,6 +110,7 @@ export class LocalReactionChannel{
  private idleRound=0;
  private idleCueAt=-1;
  private publicFallback:LocalReaction|null=null;
+ private readonly autoVoiceInbox=new AutoVoiceInbox();
  private holder:string|null=null;
  private previewHolder:string|null=null;
  private armedAt=0;
@@ -142,7 +144,7 @@ export class LocalReactionChannel{
   this.reviewEnabled=Boolean(address)&&r?.publicRoomAnswerReviewEnabled===true;
   this.allowPublicFixed=r?.publicRoomFixedActionsEnabled!==false;
   if(!this.allowPublicFixed){
-   this.fixed=null;this.publicFallback=null;
+   this.autoVoiceInbox.clear();this.fixed=null;this.publicFallback=null;
    if(this.publishedSlot?.scope==='session-safe')this.publishedSlot=null;
   }
   this.allowPublicWelcome=this.allowPublicFixed&&Boolean(address)&&r?.publicRoomWelcomeEnabled!==false;
@@ -195,7 +197,7 @@ export class LocalReactionChannel{
  }
  private clearReview(){this.reviewSlot=null;this.publishedSlot=null;}
  private clearWindow(){
-  this.clearReview();
+  this.clearReview();this.autoVoiceInbox.clear();
   this.welcomePublicAt=this.welcomeBaseline=-1;
   this.pulse=null;this.hasFreshEffect=false;this.voiceSlot=null;
   if(this.cue?.scope==='live')this.cue=null;
@@ -221,6 +223,16 @@ export class LocalReactionChannel{
  ownerPulse():OwnerReactionPulse|null{
   const now=this.now();this.expire(now);
   return this.holder&&this.bridgeReady?safeOwnerReactionPulse(this.pulse,now):null;
+ }
+ authorizeAutomaticVoice(owner:string,scope:readonly AutoVoiceKind[]):boolean{
+  const now=this.now();this.expire(now);
+  if(this.holder!==owner||!this.autoRoom||!this.bridgeReady||!this.allowPublicFixed)return false;
+  this.autoVoiceInbox.start(scope,now);return true;
+ }
+ clearAutomaticVoice(owner?:string){if(!owner||this.holder===owner)this.autoVoiceInbox.clear();}
+ nextAutomaticVoice(owner:string){
+  const now=this.now();this.expire(now);
+  return this.holder===owner&&this.autoRoom&&this.bridgeReady&&this.allowPublicFixed?this.autoVoiceInbox.take(now):null;
  }
  publicAnswerFallback():LocalReaction|null{
   const now=this.now();this.expire(now);
@@ -315,14 +327,18 @@ export class LocalReactionChannel{
    this.cue=Object.freeze(best.kind==='answer'?{kind:best.kind,answer:best.answer,...timing}:{kind:best.kind,...timing});
    this.nextCue=now+REACTION_COOLDOWN_MS;this.publicFallback=null;
    if(best.kind==='gift'||best.kind==='answer')this.voiceSlot={kind:best.kind,at:now,...(best.kind==='answer'?{answer:best.answer}:{})};
+   if(this.autoRoom&&this.allowPublicFixed&&(best.kind==='gift'||best.kind==='like'))this.autoVoiceInbox.offer({kind:best.kind,at:now},now);
    if(best.kind==='answer'){
     if(this.autoRoom&&this.allowPublicFixed&&best.publicSafe&&!this.publishedSlot){
      // This is a trusted explicitly public line under the current optical
      // session authorization, never a manufactured per-line voice receipt.
      this.publishedSlot={scope:'session-safe',text:best.answer,publishedAt:now,expiresAt:now+PUBLIC_ROOM_ANSWER_MS};
-     this.reviewSlot=null;
+     this.autoVoiceInbox.offer({kind:'answer',at:now,text:best.answer},now);this.reviewSlot=null;
     }else{
-     if(this.autoRoom&&this.allowPublicFixed&&best.fallback)this.publicFallback={kind:best.fallback,...timing};
+     if(this.autoRoom&&this.allowPublicFixed&&best.fallback){
+      this.publicFallback={kind:best.fallback,...timing};
+      this.autoVoiceInbox.offer({kind:'answer',at:now},now);
+     }
      if(this.reviewEnabled)this.reviewSlot=Object.freeze({text:best.answer,reviewId:now,expiresAt:now+ROOM_ANSWER_REVIEW_MS});
     }
    }
@@ -333,6 +349,7 @@ export class LocalReactionChannel{
    this.cue=Object.freeze({kind:'enter',scope:'live',startsAt:now,endsAt:now+REACTION_DURATION_MS});
    this.nextWelcome=now+WELCOME_COOLDOWN_MS;
    this.welcomePublicAt=this.allowPublicWelcome?now:-1;
+   if(this.autoRoom&&this.allowPublicWelcome)this.autoVoiceInbox.offer({kind:'welcome',at:now},now);
    this.hasFreshEffect=true;
   }
   if(this.autoRoom&&this.allowPublicFixed&&!best&&!enter&&!this.cue&&!this.fixed&&now>=this.idleAt){

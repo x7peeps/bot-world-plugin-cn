@@ -7,6 +7,7 @@ import {PrivateBotConversation,type PrivateBotConversationInput,type PrivateBotS
 import type {UiLocale} from '../src/types.ts';
 import type {CaptureOutputStatus,CaptureStartResult} from '../src/live-output-server.ts';
 import type {OwnerVoiceClient} from './room-owner-voice-controls.ts';
+import type {AutoOwnerVoiceClient} from './auto-owner-voice-controls.ts';
 import type {CredentialsUiHost} from './live-companion-credentials.ts';
 
 const e=<K extends keyof HTMLElementTagNameMap>(kind:K)=>document.createElement(kind);
@@ -49,7 +50,7 @@ export class LiveCaptureMenu{
     reactionClient?:LocalReactionClient,reactionChanged?:(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null)=>void,
     private readonly conversationTool?:()=>HTMLElement,
     privateChat?:{input:()=>PrivateBotConversationInput;speak:(cue:PrivateBotSpeech|null)=>void;open:(botId:string,chatId:string)=>void},
-    voices?:{request:OwnerVoiceClient;secrets:CredentialsUiHost}){
+    voices?:{request:OwnerVoiceClient;secrets:CredentialsUiHost;auto?:AutoOwnerVoiceClient}){
     this.visualTools=client.visual?new CaptureVisualControls(client.visual):null;
     this.reactions=reactionClient?new LocalReactionControls(reactionClient,reactionChanged??(()=>{}),voices,()=>privateChat?.input().botId??null):null;
     this.privateConversation=privateChat?new PrivateBotConversation(privateChat.input,privateChat.speak,privateChat.open):null;

@@ -190,6 +190,20 @@
         "description": "仅接受显式本机回环语音地址，不在此处放凭据。 / An explicit loopback-only synthesis address. Do not put a credential here. / 로컬 루프백 합성 주소만 허용합니다. 자격 증명은 여기에 입력하지 마세요."
       },
       {
+        "key": "ownerRoomAutoVoiceEnabled",
+        "title": "允许配置本机自动语音 / Allow local automatic voice setup / 로컬 자동 음성 설정 허용",
+        "type": "boolean",
+        "default": false,
+        "description": "默认关闭。还须由主人在本场选择类别和明确授权；系统声音可能进直播。不自动发弹幕、不改系统或音乐音量。 / Off by default. The operator must choose categories and grant consent for each live session. System audio may be streamed. No platform replies or changes to volume. / 기본 꺼짐입니다. 방송마다 항목을 선택하고 직접 승인해야 합니다. 시스템 소리가 방송에 들어갈 수 있으며 채팅이나 음량을 바꾸지 않습니다."
+      },
+      {
+        "key": "ownerRoomAutoVoiceUrl",
+        "title": "本机自动语音 v2 地址 / Local automatic voice v2 URL / 로컬 자동 음성 주소",
+        "type": "string",
+        "default": "",
+        "description": "仅显式 IPv4 回环地址，使用插件自己加密保存的独立凭据。不要把凭据填在地址里。 / Explicit IPv4 loopback only, using the plugin’s encrypted voice credential. Never put a credential in the URL. / 직접 입력한 IPv4 루프백 주소만 허용합니다. 플러그인 자체 암호화 자격 증명을 사용하며 주소에는 자격 증명을 넣지 마세요."
+      },
+      {
         "key": "showTokenUsageBoard",
         "title": "显示 Token 用量牌 / Show token usage board / 토큰 사용 표지 표시",
         "type": "boolean",
