@@ -2,7 +2,7 @@
 
 # Bot World Technical Reference (`v1.6.9`)
 
-Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history. The optional, default-off owner voice synthesis client has its own explicit loopback address and encrypted credential; see [the independent voice contract](room-owner-voice-contract.md).
+Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history. Anonymous welcomes from the read-only room bridge require the operator’s two-step confirmation; allow them in separate capture only via the independent, default-off “Show anonymous welcome in capture” setting. The optional, default-off owner voice synthesis client has its own explicit loopback address and encrypted credential; see [the independent voice contract](room-owner-voice-contract.md).
 
 ---
 

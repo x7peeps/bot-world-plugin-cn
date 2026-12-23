@@ -155,6 +155,13 @@
         "description": "只支持显式 http://127.0.0.1:端口/danmu，不扫描端口或文件。 / Explicit http://127.0.0.1:PORT/danmu only; no port or file discovery. / http://127.0.0.1:포트/danmu만 허용하며 포트나 파일을 검색하지 않습니다."
       },
       {
+        "key": "publicRoomWelcomeEnabled",
+        "title": "采集画面显示匿名欢迎 / Show anonymous welcome in capture / 캡처에 익명 환영 표시",
+        "type": "boolean",
+        "default": false,
+        "description": "默认关闭。主人确认开启本场互动后，才可在采集画面显示固定欢迎语和挥手；不显示观众资料、人数，不发弹幕或语音。 / Off by default. After the owner confirms this session’s reactions, capture may show a stock welcome and wave. No viewer data, counts, chat posts or audio. / 기본 꺼짐입니다. 현재 방송의 반응을 직접 켠 뒤에만 고정 환영 문구와 손인사를 표시합니다. 시청자 정보, 인원수, 채팅 전송이나 음성은 포함하지 않습니다."
+      },
+      {
         "key": "publicRoomAnswerReviewEnabled",
         "title": "允许逐条审阅直播短答 / Allow individual public answer review / 공개 답변 개별 검토 허용",
         "type": "boolean",

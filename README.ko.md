@@ -6,7 +6,7 @@
 
 ![Version 1.6.9](https://img.shields.io/badge/version-1.6.9-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
-**1.6.9**: 반응을 켤 수 없을 때 비공개 메뉴에서 이유를 보여 줍니다. 캡처 제어 권한과 두 단계 확인 및 텍스트 출력은 그대로 유지됩니다. [1.6.9](docs/releases/1.6.9.md).
+**1.6.9**: 반응을 켤 수 없을 때 비공개 메뉴에서 이유를 보여 줍니다. 캡처 제어 권한과 두 단계 확인 및 텍스트 출력은 그대로 유지됩니다. [1.6.9](docs/releases/1.6.9.md). 방송 중임을 두 번 확인하면 새 시청자에게 15초에 한 번만 손인사와 정해진 환영 문구를 표시합니다. 이름, 인원수와 음성은 없으며, 별도 캡처 표시는 기본 꺼짐입니다.
 
 **1.6.5**: 브라우저가 그릴 수 있으면 캡처가 가려져도 갱신합니다. 선택형 사무실 반응은 직접 켜는 읽기 전용 브리지만 사용하며 메시지를 보내지 않습니다. [1.6.5](docs/releases/1.6.5.md).
 

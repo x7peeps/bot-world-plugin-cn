@@ -3,9 +3,9 @@ import type {LocalReactionKind} from './local-reaction-policy.ts';
 import type {LocalReactionArmBlock} from '../src/local-reaction-channel.ts';
 
 export const LOCAL_REACTION_LINES:Readonly<Record<UiLocale,Readonly<Record<LocalReactionKind,string>>>>={
- 'zh-CN':{wave:'你好呀！',heart:'谢谢喜欢！',office:'这里是小伙伴的办公室。',idea:'谢谢建议！',music:'主人可以手动挑一首。',thanks:'谢谢你来玩！',like:'收到点赞，谢谢！',gift:'谢谢送的礼物，感谢支持！'},
- en:{wave:'Hello!',heart:'Glad you like it!',office:'This is the bots’ office.',idea:'Thanks for the idea!',music:'The host can pick a song.',thanks:'Thanks for stopping by!',like:'Thanks for the likes!',gift:'Thank you for the gift!'},
- ko:{wave:'안녕하세요!',heart:'마음에 든다니 기뻐요!',office:'여기는 동료들의 사무실이에요.',idea:'제안 고마워요!',music:'호스트가 직접 고를 수 있어요.',thanks:'들러 주셔서 고마워요!',like:'좋아요 고마워요!',gift:'선물 고마워요!'},
+ 'zh-CN':{wave:'你好呀！',heart:'谢谢喜欢！',office:'这里是小伙伴的办公室。',idea:'谢谢建议！',music:'主人可以手动挑一首。',thanks:'谢谢你来玩！',like:'收到点赞，谢谢！',gift:'谢谢送的礼物，感谢支持！',enter:'欢迎来办公室坐坐！'},
+ en:{wave:'Hello!',heart:'Glad you like it!',office:'This is the bots’ office.',idea:'Thanks for the idea!',music:'The host can pick a song.',thanks:'Thanks for stopping by!',like:'Thanks for the likes!',gift:'Thank you for the gift!',enter:'Welcome to the office!'},
+ ko:{wave:'안녕하세요!',heart:'마음에 든다니 기뻐요!',office:'여기는 동료들의 사무실이에요.',idea:'제안 고마워요!',music:'호스트가 직접 고를 수 있어요.',thanks:'들러 주셔서 고마워요!',like:'좋아요 고마워요!',gift:'선물 고마워요!',enter:'사무실에 오신 걸 환영해요!'},
 };
 export const PREVIEW_LOCAL_ANSWER:Readonly<Record<UiLocale,string>>={
  'zh-CN':'这里是花瓣办公室，空闲同事会去休息。',
@@ -13,9 +13,9 @@ export const PREVIEW_LOCAL_ANSWER:Readonly<Record<UiLocale,string>>={
  ko:'동료들은 휴게실에서 쉴 수 있어요.',
 };
 export const OWNER_GESTURE_COPY={
- 'zh-CN':{title:'主人动作 · 只在本机演示',thanks:'谢谢',heart:'比心',nod:'点头',wave:'挥手',answer:'测试一句短答',nodLine:'好呀。',waitingForNew:'互动已启用，等待新的合规互动。旧消息不会重播。'},
- en:{title:'Owner gestures · Local preview only',thanks:'Thank',heart:'Heart',nod:'Nod',wave:'Wave',answer:'Try a short answer',nodLine:'Okay!',waitingForNew:'Reactions are enabled. Waiting for new eligible events; old messages will not replay.'},
- ko:{title:'소유자 동작 · 로컬 미리 보기',thanks:'감사',heart:'하트',nod:'끄덕임',wave:'손 흔들기',answer:'짧은 답변 테스트',nodLine:'좋아요!',waitingForNew:'반응이 켜졌습니다. 새로 허용된 이벤트를 기다립니다. 이전 메시지는 재생하지 않습니다.'},
+ 'zh-CN':{title:'主人动作 · 只在本机演示',thanks:'谢谢',heart:'比心',nod:'点头',wave:'挥手',enter:'欢迎进房（测试）',answer:'测试一句短答',nodLine:'好呀。',waitingForNew:'互动已启用，等待新的合规互动。旧消息不会重播。'},
+ en:{title:'Owner gestures · Local preview only',thanks:'Thank',heart:'Heart',nod:'Nod',wave:'Wave',enter:'Welcome (test)',answer:'Try a short answer',nodLine:'Okay!',waitingForNew:'Reactions are enabled. Waiting for new eligible events; old messages will not replay.'},
+ ko:{title:'소유자 동작 · 로컬 미리 보기',thanks:'감사',heart:'하트',nod:'끄덕임',wave:'손 흔들기',enter:'입장 환영 (테스트)',answer:'짧은 답변 테스트',nodLine:'좋아요!',waitingForNew:'반응이 켜졌습니다. 새로 허용된 이벤트를 기다립니다. 이전 메시지는 재생하지 않습니다.'},
 } as const;
 type MenuCopy={title:string;test:string;testing:string;arm:string;confirm:string;pause:string;waiting:string;ready:string;off:string;configure:string;small:string;cancel:string;note:string;label:string};
 export const LOCAL_REACTION_MENU_COPY:Readonly<Record<UiLocale,MenuCopy>>={

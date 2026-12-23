@@ -818,3 +818,48 @@ test('owner voice worker keeps preparation on the owning room and excludes off-a
   assert.deepEqual(requested.map((r:any)=>r.line.kind),['manual','answer']);
  }finally{await worker.deactivate();}
 });
+
+test('a fresh welcome reaches the operator before capture, requires a separate public switch, and never offers voice',async()=>{
+ const options={localRoomReactionsEnabled:true,localRoomReactionsUrl:'http://127.0.0.1:21993/danmu'};
+ const host=mockHost({settings:{defaultTheme:'startup_office',...options}});
+ const {client}=createMockClient();
+ const {LocalReactionChannel}=await import('./local-reaction-channel.ts');
+ let controller!:BotWorldWorkerController,t=1770010300000,seq=0;
+ const handlers=new Map<string,Function>();
+ const transport=new LocalReactionChannel(async()=>new Response(JSON.stringify({
+   ok:true,roomStatus:'live',reason:null,updatedAt:new Date(t).toISOString(),
+   items:[{type:'enter',eventId:'ax-enter-'+String(seq).padStart(5,'0'),seq,tsMs:t,source:'webcast_mate_ax',count:3}],
+  }),{headers:{'content-type':'application/json'}}),()=>t);
+ const worker=await mountWorker({default:async orca=>{
+  const panels={...orca.panels,handle:(name:string,fn:Function)=>{
+   handlers.set(name,fn);return orca.panels.handle(name as never,fn as never);
+  }};
+  controller=new BotWorldWorkerController({...orca,panels} as typeof orca,client,{nowMs:()=>t});
+  Object.assign(controller,{localReactions:transport});
+  await controller.init({disableAutoLoop:true});
+  Object.assign(controller,{capturePanelId:'owner',captureOutput:{status:()=>({phase:'ready'}),dispose(){}}});
+ },deactivate:()=>controller.dispose()},{host});
+ const ctx=(id:string)=>({panel:{id,contributionId:'bot-world-stage',surface:'editor'},signal:new AbortController().signal});
+ const op=(cmd:unknown,id='owner')=>handlers.get('botWorld.localRoomReaction')!(cmd,ctx(id));
+ const projected=()=>handlers.get('botWorld.liveOfficeScene')!().scene;
+ const tick=()=>new Promise<void>(r=>setImmediate(r));
+ try{
+  assert.equal(op({op:'arm',confirmLive:true}).status.armed,true);
+  await tick(); // First snapshot is baseline.
+  t+=3000;++seq;op({op:'lease'});await tick();
+  const privateCue=op({op:'status'}).reaction;
+  assert.equal(privateCue.kind,'enter');
+  assert.equal(projected().reaction,undefined);assert.equal(projected().reactionPulse,undefined);
+  assert.equal(op({op:'status'},'other').reaction,null);
+  assert.equal(handlers.get('botWorld.ownerVoice')!({op:'prepare',kind:'room',at:t},ctx('owner')).status,'silent');
+  transport.configure({...options,publicRoomWelcomeEnabled:true});
+  assert.equal(projected().reaction,undefined);
+  t+=15_000;++seq;
+  // Live operator would have renewed its lease during the wait.
+  op({op:'arm',confirmLive:true});await tick();
+  t+=3000;++seq;op({op:'lease'});await tick();
+  assert.equal(op({op:'status'}).reaction?.kind,'enter');
+  assert.deepEqual(projected().reaction,{kind:'enter',scope:'live',startsAt:t,endsAt:t+5000});
+  op({op:'pause'});assert.equal(projected().reaction,undefined);
+ }finally{await worker.deactivate();}
+});

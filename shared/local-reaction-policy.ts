@@ -1,5 +1,5 @@
 import {isSafeLiveReply} from './live-reply-policy.ts';
-export const LOCAL_REACTION_KINDS=['wave','heart','office','idea','music','thanks','like','gift'] as const;
+export const LOCAL_REACTION_KINDS=['wave','heart','office','idea','music','thanks','like','gift','enter'] as const;
 export type LocalReactionKind=typeof LOCAL_REACTION_KINDS[number];
 export type LocalReactionScope='preview'|'live';
 type ReactionTiming=Readonly<{scope:LocalReactionScope;startsAt:number;endsAt:number}>;
@@ -9,7 +9,7 @@ export type OperatorReaction=LocalReaction|OperatorAnswer|Readonly<{kind:'nod'|'
 
 export const REACTION_DURATION_MS=5000;
 export const OWNER_PULSE_MS=2450;
-export const OWNER_PREVIEW_GESTURES=['thanks','heart','nod','wave','answer'] as const;
+export const OWNER_PREVIEW_GESTURES=['thanks','heart','nod','wave','enter','answer'] as const;
 export type OwnerPreviewGesture=typeof OWNER_PREVIEW_GESTURES[number];
 export type OwnerReactionPulse=Readonly<{startsAt:number;endsAt:number}>;
 

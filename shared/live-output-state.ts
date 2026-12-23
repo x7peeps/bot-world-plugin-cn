@@ -29,7 +29,8 @@ export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false):
   }
   const visual=rehearsal?safeVisualState(v.visual):null;
   const {reaction,reactionPulse,...scene}=safeOfficeScene(v.scene,now);
-  const effect=safeLocalReaction(reaction,now,rehearsal?'preview':'live');
+  const validated=safeLocalReaction(reaction,now,rehearsal?'preview':'live');
+  const effect=validated?.kind==='enter'&&(v.rehearsal===true||feed==='retrying')?null:validated;
   const pulse=!rehearsal&&v.rehearsal!==true&&feed!=='retrying'?reactionPulse:null;
   const publicAnswer=!rehearsal&&v.rehearsal!==true&&feed!=='retrying'&&scene.theme==='startup_office'?safePublishedRoomAnswer(v.publicAnswer,now):null;
   return {version:1,locale,scene:{...scene,...(effect?{reaction:effect}:{}),...(pulse?{reactionPulse:pulse}:{})},feed,cue,rehearsal,...(publicAnswer?{publicAnswer}:{}),...(visual?{visual}:{}),

@@ -6,6 +6,7 @@ import type {UiLocale} from '../src/types.ts';
 
 const pixels:Readonly<Record<OperatorReaction['kind'],readonly string[]>>={
  wave:['0010000','1010010','1010110','1010111','1111111','0111110','0011100'],
+ enter:['0010000','1010010','1010110','1010111','1111111','0111110','0011100'],
  heart:['0110110','1111111','1111111','0111110','0011100','0001000'],
  office:['0001000','0011100','0111110','1111111','0110110','0110110','0111110'],
  idea:['0011100','0111110','0111110','0011100','0011100','0000000','0001000'],
@@ -18,7 +19,7 @@ const pixels:Readonly<Record<OperatorReaction['kind'],readonly string[]>>={
  voiceTest:['0111110','1111111','1010101','1111111','1111111','0111110','0001000'],
 };
 const tint:Readonly<Record<OperatorReaction['kind'],string>>={
- wave:'#ffce7a',heart:'#ffa4b2',office:'#9fe3d4',idea:'#ffe58e',music:'#cdbcff',thanks:'#ffe0a8',like:'#ff92ad',gift:'#ffc685',answer:'#a9e3dc',nod:'#acdcca',voiceTest:'#cdbcff',
+ wave:'#ffce7a',heart:'#ffa4b2',office:'#9fe3d4',idea:'#ffe58e',music:'#cdbcff',thanks:'#ffe0a8',like:'#ff92ad',gift:'#ffc685',answer:'#a9e3dc',nod:'#acdcca',voiceTest:'#cdbcff',enter:'#ffce7a',
 };
 export function reactionPlacement(foot:OfficePoint,age:number,reduced:boolean):OfficePoint{
  // Above the owner when practical. Stay clear of the caption strip, title,
@@ -111,8 +112,8 @@ export function paintOwnerReactionBeat(ctx:CanvasRenderingContext2D,footX:number
   ctx.fillStyle=tint[cue.kind];ctx.globalAlpha=reduced?1:Math.min(1,(cue.endsAt-now)/420);
   if(cue.kind==='heart'||cue.kind==='like'){
    pixels.heart.forEach((row,j)=>[...row].forEach((bit,i)=>{if(bit==='1')ctx.fillRect(18+i*2,(resting?-28:-59)+j*2-hand,2,2);}));
-  }else if(cue.kind==='wave'&&!resting){
-   pixels.wave.forEach((row,j)=>[...row].forEach((bit,i)=>{if(bit==='1')ctx.fillRect(15+i*2+hand,-38+j*2,2,2);}));
+  }else if(cue.kind==='enter'||cue.kind==='wave'&&!resting){
+   pixels.wave.forEach((row,j)=>[...row].forEach((bit,i)=>{if(bit==='1')ctx.fillRect(15+i*2+hand,(resting?-25:-38)+j*2,2,2);}));
   }else if(cue.kind==='gift'||cue.kind==='thanks'){
    for(const sign of [-1,1] as const){const x=sign*(resting?15:9)+hand;
     ctx.fillRect(x-2,resting?-24:-38,4,9);ctx.fillRect(x-4,resting?-22:-36,8,3);

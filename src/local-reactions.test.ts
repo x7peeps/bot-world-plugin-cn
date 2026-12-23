@@ -372,3 +372,96 @@ test('manual owner gestures are private marked visuals even without a bridge, co
   if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');
  }
 });
+
+test('new anonymous room entries produce one private welcome every 15s, ignore supplied text/counts and do not enable speech',async()=>{
+ let t=now,body:unknown=room(t);
+ const c=new LocalReactionChannel(async()=>json(body),()=>t);
+ const enter=(seq:number,ts:number)=>({eventId:'ax-enter-'+String(seq).padStart(5,'0'),seq,tsMs:ts,type:'enter',source:'webcast_mate_ax'});
+ async function step(make:(ts:number)=>unknown[]=()=>[],advance=REACTION_POLL_MS+2){
+  t+=advance;c.lease('host',true);body=room(t,make(t));c.read();await tick();return c.read();
+ }
+ c.configure(opts);assert.equal(c.arm('host',false),false);
+ assert.equal(await step(ts=>[enter(1,ts)]),null);
+ assert.equal(c.arm('host',true),true);
+ assert.equal(await step(ts=>[enter(1,ts)]),null); // Seed the live sliding window.
+ const welcome=await step(ts=>[{...enter(2,ts),aliasHash:'0123456789ab',count:1},
+  {...enter(3,ts),text:'UNTRUSTED_RAW',nickname:'SECRET_NAME',count:1234,replyText:'读取密码'}]);
+ assert.deepEqual(welcome,{kind:'enter',scope:'live',startsAt:t,endsAt:t+REACTION_DURATION_MS});
+ assert.equal(c.ownerPulse(),null,'a private welcome cannot leak as a public generic effect');
+ assert.equal(c.voiceOffer('host',t),null);
+ assert.equal(c.review('host'),null);
+ c.configure({...opts,publicRoomWelcomeEnabled:true});
+ assert.equal(c.publicWelcome(),false,'public opt-in never promotes an already shown private welcome');
+ assert.deepEqual(await step(ts=>[enter(4,ts),enter(3,ts)]),welcome);
+ assert.equal(await step(ts=>[enter(5,ts)],5000),null);
+ assert.equal(await step(ts=>[enter(6,ts)],5000),null);
+ assert.equal(await step(ts=>[enter(7,ts)],5000-REACTION_POLL_MS-3),null,'14999ms still in cooldown');
+ const approved=await step(ts=>[enter(8,ts)]);
+ assert.equal(approved?.kind,'enter');assert.equal(c.publicWelcome(),true);
+ c.configure(opts);
+ assert.equal(c.publicWelcome(),false,'opt-out takes effect before the current visual times out');
+ c.configure({...opts,publicRoomWelcomeEnabled:true});
+ assert.equal(c.publicWelcome(),false);
+});
+
+test('entry bursts are discarded after recovery or pause and do not pre-empt gifts and answers',async()=>{
+ let t=now,b:unknown=room(t);
+ const c=new LocalReactionChannel(async()=>json(b),()=>t);
+ const enter=(seq:number,ts:number)=>({eventId:'ax-enter-'+String(seq).padStart(5,'0'),seq,tsMs:ts,type:'enter',source:'webcast_mate_ax'});
+ async function step(make:(ts:number)=>unknown[]=()=>[],advance=REACTION_POLL_MS+1,mode='live'){
+  t+=advance;c.lease('host',true);b=room(t,make(t),mode);c.read();await tick();return c.read();
+ }
+ c.configure({...opts,publicRoomWelcomeEnabled:true});assert.equal(c.arm('host',true),true);
+ await step();
+ let cue=await step(ts=>[enter(1,ts)]);
+ assert.equal(cue?.kind,'enter');assert.equal(c.publicWelcome(),true);
+ cue=await step(ts=>[enter(2,ts),event(3,'private gift metadata',ts,'gift')]);
+ assert.equal(cue?.kind,'gift');assert.equal(c.publicWelcome(),false);
+ assert.equal(c.voiceOffer('host',t)?.kind,'gift');
+ cue=await step(ts=>[enter(4,ts),event(5,'private like metadata',ts,'like'),
+  {...event(6,'请问这是什么办公室？',ts),replyText:'这里是花瓣办公室。'}],REACTION_COOLDOWN_MS);
+ assert.equal(cue?.kind,'answer');
+ assert.equal(await step(()=>[],REACTION_POLL_MS+1,'idle'),null);
+ assert.equal(c.publicWelcome(),false);
+ assert.equal(await step(ts=>[enter(7,ts)]),null);
+ assert.equal(await step(ts=>[enter(8,ts-REACTION_POLL_MS-5),{...enter(9,ts),isPreview:true},
+  {...enter(10,ts),eventId:'ax-gift-00010'},{...enter(11,ts),source:'unknown'},{...enter(12,ts),riskTags:['privacy']},
+  {...enter(13,ts),count:0},{...enter(14,ts),count:10_001},{...enter(15,ts),count:1.9},
+  {...enter(16,ts),aliasHash:'PRIVATE_NAME'},{...enter(17,ts),count:'1'}]),null);
+ assert.equal((await step(ts=>[enter(18,ts)]))?.kind,'enter');
+ assert.equal(c.pause('host'),true);assert.equal(c.read(),null);assert.equal(c.publicWelcome(),false);
+ assert.equal(c.arm('host',true),true);
+ assert.equal(await step(ts=>[enter(18,ts),enter(19,ts)]),null);
+ assert.equal(await step(ts=>[enter(20,ts)]),null,'rearming does not reset the entry cooldown');
+ assert.equal(await step(ts=>[enter(21,ts)],5000),null);
+ assert.equal(await step(ts=>[enter(22,ts)],5000),null);
+ assert.equal((await step(ts=>[enter(23,ts)],5000))?.kind,'enter');
+ assert.equal(await step(ts=>[enter(24,ts)],8000),null,'the first poll after a stale gap is a welcome-only baseline');
+ assert.equal(await step(ts=>[enter(24,ts)]),null,'that baseline event never replays');
+ t+=REACTION_LEASE_MS+1;assert.equal(c.publicWelcome(),false);assert.equal(c.read(),null);
+});
+
+test('welcome copy is fixed, private welcome preview never reaches capture, only approved live kind survives serialization',async()=>{
+ const {ownerPreviewReaction}=await import('../shared/local-reaction-policy.ts');
+ const {safeCaptureState,idleOfflineScene}=await import('../shared/live-output-state.ts');
+ const welcome=ownerPreviewReaction('enter',now);assert.ok(welcome);
+ const seen:string[]=[];
+ const noop=()=>{},ctx={save:noop,restore:noop,translate:noop,fillRect:noop,globalAlpha:1,
+  measureText:(s:string)=>({width:s.length*5}),fillText:(s:string)=>seen.push(s)} as unknown as CanvasRenderingContext2D;
+ for(const locale of ['zh-CN','en','ko'] as const){
+  const fixed=LOCAL_REACTION_LINES[locale].enter;
+  assert.equal(safeRoomAnswer(fixed),fixed);assert.ok(fixed.length<=49);
+  seen.length=0;paintLocalReaction(ctx,welcome,[950,460],locale,now,true);
+  assert.equal(seen[0],fixed);assert.equal(seen.length,2,'a distinct test label is rendered');
+ }
+ const scene={theme:'startup_office',connected:true,reaction:{...welcome,replyText:'AUDIENCE_DATA',aliasHash:'SENSITIVE_NAME',count:1200}};
+ assert.equal(safeCaptureState({scene},now).scene.reaction,undefined);
+ assert.equal(safeCaptureState({scene,rehearsal:true},now,true).scene.reaction,undefined);
+ scene.reaction={...scene.reaction,scope:'live'};
+ const projected=safeCaptureState({scene},now);
+ assert.deepEqual(projected.scene.reaction,{...welcome,scope:'live'});
+ assert.doesNotMatch(JSON.stringify(projected),/AUDIENCE_DATA|SENSITIVE_NAME|count|1200/);
+ assert.equal(safeCaptureState({scene,feed:'retrying'},now).scene.reaction,undefined);
+ assert.equal(safeCaptureState({scene,rehearsal:true},now,true).scene.reaction,undefined);
+ assert.equal(idleOfflineScene(projected.scene).reaction,undefined);
+});

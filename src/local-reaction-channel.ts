@@ -5,10 +5,11 @@ const BODY_LIMIT=36_864, EVENT_LIMIT=50, KNOWN_IDS=512, FRESH_MS=6500, FUTURE_MS
 export const REACTION_POLL_MS=2000;
 export const REACTION_COOLDOWN_MS=9750;
 export const REACTION_LEASE_MS=12_000;
+export const WELCOME_COOLDOWN_MS=15_000;
 type Fetch=(url:string,init:RequestInit)=>Promise<Response>;
 type Effect={kind:LocalReactionKind}|{kind:'answer';answer:string};
 type DecodedItem={id:string;seq:number;at:number;effect:Effect|null};
-const priorities:Record<Effect['kind'],number>={gift:4,answer:3,like:2,wave:1,heart:1,office:1,idea:1,music:1,thanks:1};
+const priorities:Record<Effect['kind'],number>={gift:4,answer:3,like:2,wave:1,heart:1,office:1,idea:1,music:1,thanks:1,enter:0};
 type DecodedBatch={mode:'waiting'|'live';at:number;items:DecodedItem[]};
 export type LocalReactionStatus=Readonly<{configured:boolean;armed:boolean;mode:'off'|'waiting'|'live'|'preview';hasFreshEffect?:true}>;
 export type LocalReactionArmBlock='capture-not-ready'|'different-capture-owner'|'rehearsal'|'takeover'|'office-required'|'bridge-not-configured';
@@ -16,7 +17,7 @@ export type LocalReactionCommand={op:'status'|'preview'|'lease'|'pause'}|{op:'ar
   {op:'publishAnswer';reviewId:number;confirm:true};
 const obj=(raw:unknown):Record<string,unknown>|null=>raw&&typeof raw==='object'&&!Array.isArray(raw)?raw as Record<string,unknown>:null;
 const clockPattern=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/u;
-const eventPattern=/^ax-(dm|gift|like)-\d{5,12}$/u;
+const eventPattern=/^ax-(dm|gift|like|enter)-\d{5,12}$/u;
 const aliasHash=/^[0-9a-f]{12}$/iu;
 
 export async function readReactionBatch(address:unknown,signal:AbortSignal,read:Fetch=fetch):Promise<unknown>{
@@ -53,16 +54,18 @@ function parse(raw:unknown,now:number):DecodedBatch|null{
  if(r.roomStatus!=='live'||r.reason!==null||r.isPreview===true||r.mode==='preview_offline')return null;
  const items:DecodedItem[]=[];
  for(const rawItem of r.items){
-  const i=obj(rawItem);if(!i||typeof i.eventId!=='string'||!eventPattern.test(i.eventId)||typeof i.aliasHash!=='string'||!aliasHash.test(i.aliasHash)||
+  const i=obj(rawItem);if(!i||typeof i.eventId!=='string'||!eventPattern.test(i.eventId)||
+    (i.type!=='enter'||i.aliasHash!==undefined)&&(typeof i.aliasHash!=='string'||!aliasHash.test(i.aliasHash))||
+    i.type==='enter'&&i.count!==undefined&&(typeof i.count!=='number'||!Number.isSafeInteger(i.count)||i.count<1||i.count>10_000)||
     typeof i.seq!=='number'||!Number.isSafeInteger(i.seq)||i.seq<0||
     typeof i.tsMs!=='number'||!Number.isSafeInteger(i.tsMs)||i.tsMs<now-FRESH_MS||i.tsMs>now+FUTURE_MS||
     i.isPreview!==undefined&&i.isPreview!==false||i.source!=='webcast_mate_ax'||
-    i.type!=='gift'&&i.type!=='danmu'&&i.type!=='like'||
+    i.type!=='gift'&&i.type!=='danmu'&&i.type!=='like'&&i.type!=='enter'||
     !i.eventId.startsWith(i.type==='danmu'?'ax-dm-':'ax-'+i.type+'-'))continue;
-  // No raw amount, gift name, account, like count or sender is projected.
+  // No raw amount, gift name, account, viewer count or sender is projected.
   let effect:Effect|null=null;
   if(i.riskTags!==undefined&&(!Array.isArray(i.riskTags)||i.riskTags.length!==0))effect=null;
-  else if(i.type==='gift'||i.type==='like')effect={kind:i.type};
+  else if(i.type==='gift'||i.type==='like'||i.type==='enter')effect={kind:i.type};
   else if(Object.hasOwn(i,'replyText')){
    const answer=safeRoomAnswer(i.replyText);
    if(answer!==null){
@@ -97,6 +100,10 @@ export class LocalReactionChannel{
  private lastNow=0;
  private nextPoll=0;
  private nextCue=0;
+ private nextWelcome=0;
+ private welcomeBaseline=-1;
+ private allowPublicWelcome=false;
+ private welcomePublicAt=-1;
  private recent=new Set<string>();
  private watermark=-1;
  private lastPacket=-1;
@@ -115,11 +122,14 @@ export class LocalReactionChannel{
   const r=obj(raw),address=r?.localRoomReactionsEnabled===true?localReactionUrl(r.localRoomReactionsUrl):null;
   if(this.address!==address)this.stop();
   this.reviewEnabled=Boolean(address)&&r?.publicRoomAnswerReviewEnabled===true;
+  this.allowPublicWelcome=Boolean(address)&&r?.publicRoomWelcomeEnabled===true;
+  if(!this.allowPublicWelcome)this.welcomePublicAt=-1;
   if(!this.reviewEnabled)this.clearReview();
   this.address=address;
  }
  private expire(now:number){
   if(this.holder&&(now>=this.holdUntil||now<this.lastNow))this.stop();
+  if(now<this.lastNow)this.nextWelcome=now+WELCOME_COOLDOWN_MS;
   this.lastNow=now;
   if(this.cue&&this.cue.endsAt<=now){this.cue=null;this.previewHolder=null;}
   if(this.reviewSlot&&this.reviewSlot.expiresAt<=now)this.reviewSlot=null;
@@ -148,6 +158,7 @@ export class LocalReactionChannel{
  private clearReview(){this.reviewSlot=null;this.publishedSlot=null;}
  private clearWindow(){
   this.clearReview();
+  this.welcomePublicAt=this.welcomeBaseline=-1;
   this.pulse=null;this.hasFreshEffect=false;this.voiceSlot=null;
   if(this.cue?.scope==='live')this.cue=null;
   this.bridgeReady=false;this.watermark=-1;this.lastPacket=-1;
@@ -158,7 +169,7 @@ export class LocalReactionChannel{
   if(this.cue)return this.cue;
   // Explicit and clearly synthetic, regardless of bridge configuration.
   this.previewHolder=owner;
-  const options=['like','gift','answer',...LOCAL_REACTION_KINDS.filter(k=>k!=='like'&&k!=='gift')] as const;
+  const options=['like','gift','answer',...LOCAL_REACTION_KINDS.filter(k=>k!=='like'&&k!=='gift'&&k!=='enter')] as const;
   this.cue=Object.freeze({kind:options[this.previewRound++%options.length],scope:'preview',
     startsAt:now,endsAt:now+REACTION_DURATION_MS});
   return this.cue;
@@ -171,6 +182,13 @@ export class LocalReactionChannel{
  ownerPulse():OwnerReactionPulse|null{
   const now=this.now();this.expire(now);
   return this.holder&&this.bridgeReady?safeOwnerReactionPulse(this.pulse,now):null;
+ }
+ /** Separate default-off capture permission. Enabling it cannot promote a
+  * private event already on screen; an operator preview is never eligible. */
+ publicWelcome():boolean{
+  const now=this.now();this.expire(now);
+  return this.allowPublicWelcome&&!!this.holder&&this.bridgeReady&&now-this.lastPacket<=FRESH_MS&&
+   this.cue?.kind==='enter'&&this.cue.scope==='live'&&this.cue.startsAt===this.welcomePublicAt;
  }
  voiceOffer(owner:string,at:number){
   const now=this.now();this.expire(now);
@@ -206,16 +224,21 @@ export class LocalReactionChannel{
   if(!b||b.mode!=='live'){this.clearWindow();return;}
   const highest=b.items[b.items.length-1]?.seq??-1;
   if(!this.bridgeReady||b.at<this.lastPacket||highest>=0&&this.watermark>=0&&highest<this.watermark){
-   this.clearWindow();this.bridgeReady=true;this.lastPacket=b.at;
+   this.clearWindow();this.bridgeReady=true;this.lastPacket=this.welcomeBaseline=b.at;
    for(const i of b.items){this.remember(i.id);this.watermark=Math.max(this.watermark,i.seq);}
    return;
   }
-  let best:Effect|null=null;this.lastPacket=b.at;
+  // If the process could not poll before its prior sample went stale (e.g.
+  // suspend), accept a new baseline rather than greeting that snapshot.
+  if(now-this.lastPacket>FRESH_MS)this.welcomeBaseline=b.at;
+  let best:Effect|null=null,enter=false;this.lastPacket=b.at;
   for(const i of b.items){
    if(i.seq<=this.watermark)continue;
    this.watermark=i.seq;
    if(!this.remember(i.id))continue;
-   if(i.at>=this.armedAt&&i.effect&&(!best||priorities[i.effect.kind]>priorities[best.kind]))best=i.effect;
+   if(i.at<this.armedAt||!i.effect)continue;
+   if(i.effect.kind==='enter'){if(i.at>this.welcomeBaseline)enter=true;continue;}
+   if(!best||priorities[i.effect.kind]>priorities[best.kind])best=i.effect;
   }
   // Every newly suitable sample gets one wordless, coalesced visual beat,
   // even during the text cooldown. Never store a pending reply or event count.
@@ -226,6 +249,14 @@ export class LocalReactionChannel{
    if(best.kind==='answer'&&this.reviewEnabled){
     this.reviewSlot=Object.freeze({text:best.answer,reviewId:now,expiresAt:now+ROOM_ANSWER_REVIEW_MS});
    }
+  }
+  // Meet a burst with a single fixed wave. Entries never add voice, an
+  // audience count or a queue, and compete with no ordinary reaction slot.
+  if(enter&&!best&&!this.cue&&now>=this.nextWelcome){
+   this.cue=Object.freeze({kind:'enter',scope:'live',startsAt:now,endsAt:now+REACTION_DURATION_MS});
+   this.nextWelcome=now+WELCOME_COOLDOWN_MS;
+   this.welcomePublicAt=this.allowPublicWelcome?now:-1;
+   this.hasFreshEffect=true;
   }
  }
  read():OperatorReaction|null{

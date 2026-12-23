@@ -1879,10 +1879,12 @@ export class BotWorldWorkerController {
 
   private readonly captureHelperAliases=new AnonymousOfficeHelpers();
   private currentLiveProjection(){
+    const cue=safeLocalReaction(this.currentReaction(),this.nowMs());
+    const reaction=cue?.kind==='enter'&&!this.localReactions.publicWelcome()?null:cue;
     return {locale:this.currentLocale(),qqMusic:publicQqMusic(this.integrations.music(),this.nowMs()),scene:projectOfficeForLive(this.session.snapshot,{
       theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
       festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
-      owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard:this.currentTokenBoard(),reaction:safeLocalReaction(this.currentReaction(),this.nowMs()),
+      owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard:this.currentTokenBoard(),reaction,
       reactionPulse:this.localReactions.ownerPulse(),
     },this.captureHelperAliases,this.nowMs())};
   }
