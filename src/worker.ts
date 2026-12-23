@@ -2193,8 +2193,10 @@ export class BotWorldWorkerController {
             if(observed.mode==='ended'&&pref.paused)await pref.observeEnded(observed.at);
             resumeReady=baseAllowed()&&!pref.paused&&observed.mode==='live';
           }
+          const phase=this.captureOutput?.status().phase;
+          const captureGate=phase!=='ready'?'not-ready':!this.capturePanelId?'unowned':owner!==this.capturePanelId?'other':baseAllowed()?'owner':'blocked';
           return {status:'autoStatus' as const,configured:voice.configured,eligible:allowed(),active:allowed()&&voice.active(owner,epoch),
-            defaultScope:[...pref.scope],pausedForRoom:pref.paused,resumeReady};
+            captureGate,defaultScope:[...pref.scope],pausedForRoom:pref.paused,resumeReady};
         }
         if(!('controlId' in cmd))return autoSilent;
         const controlId=cmd.controlId;

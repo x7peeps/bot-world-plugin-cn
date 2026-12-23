@@ -128,7 +128,8 @@ test('deadline, insecure credential, enlarged scopes, busy and late WAV cannot c
     assert.equal(await v.start('owner',epoch,control,['welcome'],signal,authorize),false);
     release(new Response(waveBytes(),{headers:{'content-type':'audio/wav'}}));
    }
-   assert.equal((await next).status,'silent');
+   const outcome=await next;assert.equal(outcome.status,'silent');
+   if(outcome.status==='silent')assert.equal(outcome.reason,which==='busy'?'service-busy':which==='timeout'?'service-timeout':undefined);
    assert.equal(paths.filter(p=>p==='/synthesize').length,1);
    assert.ok(paths.every(p=>p.startsWith('/session')||p==='/synthesize'));
   }finally{v.dispose();}
@@ -327,12 +328,12 @@ test('stored consent survives a fresh browser autoplay block without a fake gest
  const internal=controls as unknown as {realGesture:(event:{isTrusted:boolean})=>void};
  try{
   controls.context('zh-CN',true,false);await done();await done();
-  assert.equal(unlocks,1);assert.equal(calls.includes('autoResume'),false);
+  assert.equal(unlocks,1);assert.equal(calls.includes('autoResume'),false);assert.equal(controls.diagnostic().state,'unlock');
   allowed=true;internal.realGesture({isTrusted:false});await done();
   assert.equal(unlocks,1);
   focused=false;internal.realGesture({isTrusted:true});await done();assert.equal(unlocks,1);
   focused=true;internal.realGesture({isTrusted:true});await done();await done();
-  assert.equal(unlocks,2);assert.ok(calls.includes('autoResume'));
+  assert.equal(unlocks,2);assert.ok(calls.includes('autoResume'));assert.equal(controls.diagnostic().state,'active');
   assert.equal(calls.includes('saveDefault'),false);assert.equal(plays,0);
  }finally{controls.invalidate();if(original)Object.defineProperty(globalThis,'document',original);else delete (globalThis as any).document;}
 });

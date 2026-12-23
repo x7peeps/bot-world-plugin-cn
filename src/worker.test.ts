@@ -247,7 +247,7 @@ describe('BotWorld worker lifecycle & panel requests', () => {
       await controller.init({disableAutoLoop:true});
     },deactivate:()=>controller?.dispose()},{host});
     try{
-      const board={runningVersion:'1.7.17',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout']};
+      const board={runningVersion:'1.7.18',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout']};
       assert.deepEqual((await w.request('botWorld.getState')).versionBoard,board);
       assert.deepEqual((await w.request('botWorld.liveOfficeScene')).scene.versionBoard,board);
       assert.equal((await w.request('botWorld.getState')).showMovieBillboards,true);
@@ -1061,12 +1061,17 @@ test('a persisted private voice choice restores only its exact scope in a fresh 
   assert.equal((await handler({op:'saveDefault',scope:['welcome'],confirmAudible:true},ctx('owner','not-bot-world'))).status,'silent');
   assert.equal((await handler({op:'saveDefault',scope:['welcome'],confirmAudible:true},ctx('owner'))).status,'saved');
   assert.deepEqual(started,[]);assert.equal((await handler({op:'status'},ctx('owner'))).resumeReady,false);
+  assert.equal((await handler({op:'status'},ctx('owner'))).captureGate,'not-ready');
   phase='ready';
   const session=(controller as unknown as {session:{snapshot:WorldSnapshot}}).session;
   session.snapshot.runtime.connected=true;session.snapshot.initialSyncComplete=true;
   assert.equal((await handler(resume,ctx('other'))).status,'silent');
   assert.equal((await handler({...resume,scope:['gift']},ctx('owner'))).status,'silent');
   assert.equal((await handler({op:'status'},ctx('owner'))).resumeReady,true);
+  assert.equal((await handler({op:'status'},ctx('owner'))).captureGate,'owner');
+  assert.equal((await handler({op:'status'},ctx('other'))).captureGate,'other');
+  Object.assign(controller,{capturePanelId:null});assert.equal((await handler({op:'status'},ctx('owner'))).captureGate,'unowned');
+  Object.assign(controller,{capturePanelId:'owner'});assert.deepEqual(started,[]);
   assert.equal((await handler(resume,ctx('owner'))).status,'active');
   assert.deepEqual(started,[['owner',epoch,['welcome']]]);
   assert.equal(channel.nextAutomaticVoice('owner',controlId),null);

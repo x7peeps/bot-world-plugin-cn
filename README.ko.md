@@ -4,7 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.7.17](https://img.shields.io/badge/version-1.7.17-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.18](https://img.shields.io/badge/version-1.7.18-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.18**: 기존 비공개 도구 모음에서 방송 반응과 음성 상태, 필요한 다음 조작 및 로컬 재생 결과와 실패 이유를 보여 줍니다. 별도 캡처는 화면만 제공합니다. [1.7.18](docs/releases/1.7.18.md).
 
 **1.7.17**: 편집 가능한 스타트업 사무실에서 열세 개의 물건과 시설을 배치하고 이동, 취소, 초기화할 수 있습니다. 라이브와 전용 캡처에는 저장 위치만 표시됩니다. [배치 안내](docs/office-layout.md) · [릴리스 노트](docs/releases/1.7.17.md).
 

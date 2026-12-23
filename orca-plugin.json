@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.17",
-  "description": "像素办公室展示 Orca 同事与工位。1.7.17 可在普通办公室拖放物件和设施。 / Pixel office for Orca. 1.7.17 adds private office arrangement. / Orca 픽셀 사무실. 1.7.17은 비공개 사무실 배치를 추가합니다.",
+  "version": "1.7.18",
+  "description": "像素办公室展示 Orca 同事与工位。1.7.18 原工具栏显示私有直播互动与本机语音状态。 / Pixel office for Orca. 1.7.18 shows private live interaction and voice status in the existing toolbar. / Orca 픽셀 사무실. 1.7.18은 기존 도구 모음에 비공개 방송 반응 및 음성 상태를 표시합니다.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",

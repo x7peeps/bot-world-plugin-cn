@@ -1,3 +1,4 @@
+import { LIVE_CAPTURE_MENU_COPY } from '../shared/i18n-live-capture-menu.ts';
 import { OFFICE_DETAIL_STRINGS } from '../shared/i18n-office-detail.ts';
 import { renderBotDetail } from '../shared/bot-detail-view.ts';
 import { computeBotRpgProfile } from '../shared/bot-rpg.ts';
@@ -436,6 +437,8 @@ describe('one language per page: toolbar and bars', () => {
               'document title follows the switch'
             );
             assert.equal(chrome.titleEl.textContent, fakeDocument.title);
+            assert.equal(chrome.liveConsoleBtn.textContent,LIVE_CAPTURE_MENU_COPY[locale].title,'standalone live toolbar fallback follows the language');
+            assert.equal(chrome.liveConsoleBtn.getAttribute('aria-label'),LIVE_CAPTURE_MENU_COPY[locale].title);
             assertShownInOneLanguage(locale, chrome.root as unknown as FakeNode, `${mode} toolbar`);
           }
           seen.push(languageLabel());

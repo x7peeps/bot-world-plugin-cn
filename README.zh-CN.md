@@ -4,7 +4,9 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.7.17](https://img.shields.io/badge/version-1.7.17-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.18](https://img.shields.io/badge/version-1.7.18-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.18**：原私有工具栏直接显示直播互动 / 语音状态、下一步操作、本机播放结果和安全失败原因。独立采集仍只出画面。 [1.7.18](docs/releases/1.7.18.md).
 
 **1.7.17**：左下「摆放物品」可在可编辑的初创办公室拖动十三件物件和设施，支持预览、微调、撤销与复位。门墙等固定物不开放，直播和采集只显示保存结果。[布局说明](docs/office-layout.md) · [版本说明](docs/releases/1.7.17.md)。
 

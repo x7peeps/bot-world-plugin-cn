@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.18 — 私有直播状态入口 · Private live status · 비공개 방송 상태
+
+- 中文：原工具栏的直播采集按钮改为「直播互动 / 语音」状态入口，指明采集归属、本场确认、真实点击解锁或等待新事件，显示最近一次本机播报结果与失败原因。独立采集仍只出画面，不公开操作或声音。
+- English: The existing private toolbar button shows live interaction, capture ownership, live confirmation, browser audio unlock and the most recent local playback outcome. Dedicated capture remains picture-only.
+- 한국어: 기존 비공개 도구 모음 버튼에서 방송 반응, 캡처 권한, 방송 확인, 오디오 잠금 해제 및 최근 로컬 재생 결과를 보여 줍니다. 전용 캡처는 화면만 제공합니다.
+
 ## 1.7.17 — 办公室摆放 · Office arrangement · 사무실 배치
 
 - 中文：在可编辑的初创办公室，十三件物件和设施可拖放、微调、撤销和复位。占地、座位与走位同源；固定墙门、工位、水槽和季节布景不移动。

@@ -222,9 +222,9 @@ export function createToolbarChrome(
 
   const liveSceneBtn=el('button',{type:'button',className:'bw-live-toolbar-btn',
     tooltip:LIVE_COPY[initialLocale].tip,onClick:()=>handlers.onLiveScene?.()},LIVE_COPY[initialLocale].live) as HTMLButtonElement;
-  const liveConsoleBtn=el('button',{type:'button',className:iconBtnClass+' bw-live-console-btn',
+  const liveConsoleBtn=el('button',{type:'button',className:'bw-live-toolbar-btn bw-live-console-btn',
     tooltip:LIVE_CAPTURE_MENU_COPY[initialLocale].title,ariaLabel:LIVE_CAPTURE_MENU_COPY[initialLocale].title,
-    onClick:()=>handlers.onLiveConsole?.()},svgIcon('bar-chart')) as HTMLButtonElement;
+    onClick:()=>handlers.onLiveConsole?.()},LIVE_CAPTURE_MENU_COPY[initialLocale].title) as HTMLButtonElement;
   liveSceneBtn.hidden=!handlers.onLiveScene;
   liveConsoleBtn.hidden=!handlers.onLiveConsole;
   liveConsoleBtn.setAttribute('aria-expanded','false');
@@ -469,10 +469,10 @@ export function createToolbarChrome(
         el(
           'div',
           { className: 'bw-toolbar-row bw-toolbar-row-2' },
-          roamBtn,
-          broadcastBtn,
           liveSceneBtn,
           liveConsoleBtn,
+          roamBtn,
+          broadcastBtn,
           el('span', { className: 'bw-toolbar-sep' }),
           atmoBtn,
           weatherBtn,
@@ -507,12 +507,12 @@ export function createToolbarChrome(
         el(
           'div',
           { className: 'bw-toolbar-group bw-toolbar-group-right' },
+          liveSceneBtn,
+          liveConsoleBtn,
           themeSelect,
           viewModeBtn,
           roamBtn,
           broadcastBtn,
-          liveSceneBtn,
-          liveConsoleBtn,
           el('span', { className: 'bw-toolbar-sep' }),
           atmoBtn,
           weatherBtn,
@@ -646,8 +646,13 @@ export function syncToolbarChrome(chrome: ToolbarChrome, st: ToolbarSyncState): 
   chrome.broadcastBtn.setAttribute('aria-label', s.broadcastButtonTitle);
   chrome.broadcastBtn.classList.toggle('bw-btn-active', st.viewMode === 'broadcast');
   paintLiveOfficeButton(chrome.liveSceneBtn,st.locale,chrome.liveSceneBtn.getAttribute('aria-pressed')==='true');
-  chrome.liveConsoleBtn.setAttribute('aria-label',LIVE_CAPTURE_MENU_COPY[st.locale].title);
-  setTooltip(chrome.liveConsoleBtn,LIVE_CAPTURE_MENU_COPY[st.locale].title);
+  // The attached status entry owns its live copy. Standalone toolbars still
+  // localize their fallback text and attributes without relying on dataset.
+  if(!chrome.liveConsoleBtn.getAttribute('data-interaction-status')){
+    const title=LIVE_CAPTURE_MENU_COPY[st.locale].title;
+    chrome.liveConsoleBtn.textContent=title;chrome.liveConsoleBtn.setAttribute('aria-label',title);
+    setTooltip(chrome.liveConsoleBtn,title);
+  }
 
   setButtonContent(
     chrome.atmoBtn,

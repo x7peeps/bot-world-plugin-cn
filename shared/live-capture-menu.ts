@@ -4,6 +4,7 @@ import {CAPTURE_RESOLUTION_COPY} from './i18n-live-capture-menu.ts';
 import type {AdvisorPublicVisual} from './advisor-gesture-policy.ts';
 import {LocalReactionControls,type LocalReactionClient} from './local-reaction-controls.ts';
 import type {OperatorReaction,OwnerReactionPulse} from './local-reaction-policy.ts';
+import {LiveInteractionEntry,captureGate,type CaptureGate} from './live-interaction-status.ts';
 import {LIVE_CAPTURE_MENU_COPY} from './i18n-live-capture-menu.ts';
 import {LiveCaptureControls,type CaptureControlsApi} from './live-capture-controls.ts';
 import {CaptureVisualControls} from './live-visual-controls.ts';
@@ -22,6 +23,26 @@ const popoverID='bw-office-capture-menu';
  * panel-ownership policy. A read or a pointer hover never starts anything. */
 export class LiveCaptureMenu{
   readonly root=e('section');
+  private liveStatusContext=false;
+  private enterLive:()=>void=()=>{};
+  private readonly entrySummary=new LiveInteractionEntry((action,event)=>{
+    if(!this.opened||!event.isTrusted||document.hidden||!document.hasFocus())return;
+    if(action==='enter'&&!this.liveStatusContext){this.close();this.enterLive();return;}
+    if(action==='adopt'&&this.status?.canAdopt){this.linkOptions.open=true;this.adoptButton.focus({preventScroll:false});}
+    if(action==='confirm')this.reactions?.revealAutomaticConfirmation();
+    if(action==='voice')this.reactions?.revealVoice();
+    if(action==='unlock')this.reactions?.unlockVoice(event);
+    if(action==='inspect')this.buttons[0].focus({preventScroll:false});
+  });
+  attachStatus(trigger:HTMLButtonElement,enterLive:()=>void){this.entrySummary.attach(trigger);this.enterLive=enterLive;this.paintEntry();}
+  setLiveStatusContext(live:boolean){if(this.liveStatusContext!==live){this.liveStatusContext=live;this.paintEntry();}}
+  private paintEntry(){
+    const d=this.reactions?.diagnostic??null;
+    const observed=d?.voice?.gate??'checking';
+    const gate:CaptureGate=observed==='blocked'?'blocked':this.opened&&this.status?captureGate(this.status):observed;
+    this.entrySummary.paint(this.locale,this.liveStatusContext,gate,d);
+  }
+
   readonly visualTools:CaptureVisualControls|null;
   readonly reactions:LocalReactionControls|null;
   private readonly state=e('p');
@@ -91,8 +112,10 @@ export class LiveCaptureMenu{
     this.actions.forEach((action,i)=>this.buttons[i].addEventListener('click',ev=>void this.action(action,ev)));
     // Always mount private link actions. First migration is not hidden in
     // the collapsed settings details and must precede ordinary Start.
+    this.root.append(this.entrySummary.root);
+    if(this.reactions)this.root.append(this.reactions.fixedBar);
     this.root.append(this.state,this.black,this.lockProof,this.firstChoice,this.importButton,this.migrationInput,this.securityNotice,this.picker.root,...this.buttons,this.linkOptions,this.privateHint,this.hint,this.feedback,this.manualLink);
-    if(this.reactions)this.root.append(this.reactions.fixedBar,this.reactions.root);
+    if(this.reactions){this.root.append(this.reactions.root);this.reactions.observeStatus(()=>this.paintEntry());}
     this.conversation.className='bw-live-conversation-tool';this.conversation.hidden=true;
     this.conversation.append(this.conversationLabel);
     if(this.conversationTool)this.root.append(this.conversation);
@@ -123,7 +146,7 @@ export class LiveCaptureMenu{
     this.state.tabIndex=-1;this.state.focus({preventScroll:true});
     void this.refresh();
   }
-  setLocale(locale:UiLocale){this.locale=locale;if(this.opened)this.paint();}
+  setLocale(locale:UiLocale){this.locale=locale;if(this.opened)this.paint();else this.paintEntry();}
   readonly refreshConversation=()=>this.privateConversation?.update(this.locale,this.opened&&this.conversation.open&&!this.conversation.hidden);
   private readonly privateBlur=()=>{this.privateConversation?.clear();this.clearLinkAction();if(this.opened)this.paint();};
   close(focus=false){
@@ -155,9 +178,13 @@ export class LiveCaptureMenu{
   private readonly position=()=>{
     if(!this.opened||!this.trigger)return;
     const r=this.trigger.getBoundingClientRect(),width=Math.min(316,innerWidth-16);
+    // Live mode relocates the same toolbar and reveals it with a short
+    // transform. Its untransformed height keeps the popup below the controls
+    // even when the first position is sampled during that animation.
+    const bottom=Math.max(r.bottom,this.trigger.closest<HTMLElement>('.bw-live-quiet-toolbar')?.offsetHeight??0);
     this.root.style.left=Math.max(8,Math.min(innerWidth-width-8,r.right-width))+'px';
-    this.root.style.top=Math.max(8,Math.min(innerHeight-100,r.bottom+7))+'px';
-    this.root.style.maxHeight=Math.max(100,innerHeight-r.bottom-15)+'px';
+    this.root.style.top=Math.max(8,Math.min(innerHeight-100,bottom+7))+'px';
+    this.root.style.maxHeight=Math.max(100,innerHeight-bottom-15)+'px';
   };
   private clearStatus(){
     if(this.statusTimer!==null)clearTimeout(this.statusTimer);this.statusTimer=null;
@@ -292,5 +319,6 @@ export class LiveCaptureMenu{
     this.manualLink.setAttribute('aria-label',c.manual);
     this.manualLink.hidden=!(this.previewText&&this.link&&phase==='ready');
     this.manualLink.value=this.manualLink.hidden?'':captureResolutionLink(this.link,this.resolution)??'';
+    this.paintEntry();
   }
 }

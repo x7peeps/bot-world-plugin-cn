@@ -21,13 +21,14 @@ export type AutoVoiceCommand=
  |{op:'autoStart';controlId:string;scope:AutoVoiceKind[];confirmAudible:true}
  |{op:'autoPart';controlId:string;handle:string;offset:number}
  |{op:'autoDone';controlId:string;handle:string};
+import type {CaptureGate,VoiceFailure} from '../shared/live-interaction-status.ts';
 export type AutoVoiceReply=
- |{status:'autoStatus';configured:boolean;eligible:boolean;active:boolean;defaultScope?:readonly AutoVoiceKind[];pausedForRoom?:boolean;resumeReady?:boolean}
+ |{status:'autoStatus';configured:boolean;eligible:boolean;active:boolean;defaultScope?:readonly AutoVoiceKind[];pausedForRoom?:boolean;resumeReady?:boolean;captureGate?:CaptureGate}
  |{status:'saved'}
  |{status:'active'}
  |{status:'wave';handle:string;size:number}
  |{status:'part';offset:number;data:string;done:boolean}
- |{status:'silent'};
+ |{status:'silent';reason?:VoiceFailure};
 
 export function autoVoiceEndpoint(raw:unknown):string|null{
  if(typeof raw!=='string'||raw.length>50)return null;
@@ -200,13 +201,18 @@ export class AutoRoomVoiceService{
   try{
    const id=randomUUID(),{sessionId,captureEpoch}=s.receipt;
    const r=await this.send(s.endpoint,'/synthesize',s.key,{sessionId,captureEpoch,eventId:id,kind:line.kind,text:line.text},combined,'audio/wav',id);
-   if(!eligible()||!r){await r?.body?.cancel().catch(()=>{});return autoSilent;}
+   if(!eligible()||!r){await r?.body?.cancel().catch(()=>{});return eligible()?{status:'silent',reason:'service-unavailable'}:autoSilent;}
+   if(!r.ok){
+    await r.body?.cancel().catch(()=>{});
+    return eligible()?{status:'silent',reason:r.status===429?'service-busy':r.status===504?'service-timeout':'service-rejected'}:autoSilent;
+   }
    const bytes=await readBoundedWave(r,combined);
-   if(!bytes||!eligible())return autoSilent;
+   if(!eligible())return this.valid(s)&&allowed()&&!signal.aborted&&!s.abort.signal.aborted&&!job.abort.signal.aborted&&combined.aborted?{status:'silent',reason:'service-timeout'}:autoSilent;
+   if(!bytes)return {status:'silent',reason:'wave-invalid'};
    this.last=this.now(); // Cover playback even after slow synthesis.
    const handle=randomUUID();this.wave={owner,controlId,session:s,bytes,handle,next:0,until:this.now()+WAVE_MS};
    return {status:'wave',handle,size:bytes.length};
-  }catch{return autoSilent;}
+  }catch{return this.valid(s)&&allowed()&&!signal.aborted?{status:'silent',reason:combined.aborted?'service-timeout':'service-unavailable'}:autoSilent;}
   finally{if(this.pending===job)this.pending=null;}
  }
  part(owner:string,controlId:string,handle:string,offset:number,allowed:()=>boolean):AutoVoiceReply{

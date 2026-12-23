@@ -1,38 +1,50 @@
 import {AUTO_VOICE_ID,AUTO_VOICE_SCOPE,type AutoVoiceKind} from './auto-owner-voice.ts';
 import {OWNER_VOICE_CHUNK,ROOM_VOICE_MAX_BYTES} from './room-owner-voice.ts';
 import {isDaluWav} from './live-wav.ts';
+import {type VoiceAttempt,type VoiceFailure,type VoiceDiagnostic,type CaptureGate} from './live-interaction-status.ts';
 import {AUTO_OWNER_VOICE_COPY} from './i18n-owner-voice.ts';
 import type {AutoVoiceCommand,AutoVoiceReply} from '../src/auto-owner-voice-service.ts';
 import type {UiLocale} from '../src/types.ts';
 
 export type AutoOwnerVoiceClient=(cmd:AutoVoiceCommand)=>Promise<AutoVoiceReply>;
-export type AutoVoicePlayer={arm():Promise<boolean>;play(wave:Uint8Array,signal:AbortSignal):Promise<boolean>;close():void};
+export type AutoVoicePlayer={arm():Promise<boolean>;play(wave:Uint8Array,signal:AbortSignal):Promise<boolean>;close():void;failureReason?():VoiceFailure|null};
 const silent={status:'silent'} as const;
 const e=<K extends keyof HTMLElementTagNameMap>(tag:K)=>document.createElement(tag);
 
 export async function pullAutomaticWave(client:AutoOwnerVoiceClient,controlId:string,signal:AbortSignal,active:()=>boolean,
- play:(wav:Uint8Array,signal:AbortSignal)=>Promise<boolean>):Promise<boolean>{
+ play:(wav:Uint8Array,signal:AbortSignal)=>Promise<boolean>,observe:(stage:VoiceAttempt)=>void=()=>{},failure:()=>VoiceFailure|null=()=>null):Promise<boolean>{
  const live=()=>!signal.aborted&&active();
+ const report=(stage:VoiceAttempt)=>{if(live())observe(stage);};
+ const failed=(stage:VoiceAttempt)=>{report(stage);return false;};
  if(!live())return false;
- let handle:string|null=null;
+ let handle:string|null=null,received=false;
  try{
   const wave=await client({op:'autoNext',controlId});
-  if(wave.status!=='wave'||!AUTO_VOICE_ID.test(wave.handle))return false;
+  if(wave.status!=='wave'){
+   if(wave.status==='silent'&&wave.reason&&['service-busy','service-timeout','service-rejected','service-unavailable','wave-invalid'].includes(wave.reason))report(wave.reason);
+   return false;
+  }
+  if(!AUTO_VOICE_ID.test(wave.handle))return failed('wave-invalid');
   handle=wave.handle;
-  if(!live()||!Number.isSafeInteger(wave.size)||wave.size<44||wave.size>ROOM_VOICE_MAX_BYTES)return false;
+  if(!live())return false;
+  if(!Number.isSafeInteger(wave.size)||wave.size<44||wave.size>ROOM_VOICE_MAX_BYTES)return failed('wave-invalid');
   const bytes=new Uint8Array(wave.size);
   for(let offset=0;offset<bytes.length;){
    if(!live())return false;
    const part=await client({op:'autoPart',controlId,handle,offset});
    const size=Math.min(OWNER_VOICE_CHUNK,bytes.length-offset);
-   if(!live()||part.status!=='part'||part.offset!==offset||part.done!==(offset+size===bytes.length)||
-    part.data.length!==4*Math.ceil(size/3)||!/^[A-Za-z0-9+/]+={0,2}$/u.test(part.data))return false;
-   const raw=atob(part.data);if(raw.length!==size)return false;
+   if(!live())return false;
+   if(part.status!=='part'||part.offset!==offset||part.done!==(offset+size===bytes.length)||
+    part.data.length!==4*Math.ceil(size/3)||!/^[A-Za-z0-9+/]+={0,2}$/u.test(part.data))return failed('wave-incomplete');
+   const raw=atob(part.data);if(raw.length!==size)return failed('wave-incomplete');
    for(let i=0;i<size;i++)bytes[offset+i]=raw.charCodeAt(i);
    offset+=size;
   }
-  return live()&&isDaluWav(bytes)&&await play(bytes,signal)&&live();
- }catch{return false;}
+  if(!live())return false;if(!isDaluWav(bytes))return failed('wave-invalid');
+  received=true;report('received');
+  const played=await play(bytes,signal);
+  report(played?'played':failure()??'playback-failed');return played&&live();
+ }catch{return failed(received?'playback-failed':handle?'wave-incomplete':'service-unavailable');}
  finally{if(handle)void client({op:'autoDone',controlId,handle}).catch(()=>{});}
 }
 
@@ -41,6 +53,8 @@ export async function pullAutomaticWave(client:AutoOwnerVoiceClient,controlId:st
 export class ArmedLocalVoice implements AutoVoicePlayer{
  private context:AudioContext|null=null;
  private playing:AbortController|null=null;
+ private lastFailure:VoiceFailure|null=null;
+ failureReason(){return this.lastFailure;}
  async arm(){
   try{
    const c=this.context??new AudioContext();
@@ -54,14 +68,19 @@ export class ArmedLocalVoice implements AutoVoicePlayer{
   if(c)void c.close().catch(()=>{});
  }
  async play(wave:Uint8Array,signal:AbortSignal){
+  this.lastFailure=null;
   const ctx=this.context;
-  if(!ctx||ctx.state!=='running'||signal.aborted||document.hidden||this.playing||!isDaluWav(wave))return false;
+  if(!ctx||ctx.state!=='running'){this.lastFailure='context-stopped';return false;}
+  if(signal.aborted||document.hidden||this.playing){this.lastFailure='playback-interrupted';return false;}
+  if(!isDaluWav(wave)){this.lastFailure='wave-invalid';return false;}
   const pending=new AbortController();this.playing=pending;
   const combined=AbortSignal.any([signal,pending.signal]),buffer=new ArrayBuffer(wave.length);
   new Uint8Array(buffer).set(wave);
   try{
-   const decoded=await ctx.decodeAudioData(buffer);
-   if(combined.aborted||document.hidden||ctx!==this.context||ctx.state!=='running')return false;
+   let decoded:AudioBuffer;
+   try{decoded=await ctx.decodeAudioData(buffer);}catch{this.lastFailure='decode-failed';return false;}
+   if(combined.aborted||document.hidden||ctx!==this.context){this.lastFailure='playback-interrupted';return false;}
+   if(ctx.state!=='running'){this.lastFailure='context-stopped';return false;}
    const player=ctx.createBufferSource();
    return await new Promise<boolean>(resolve=>{
     let ended=false,timer:ReturnType<typeof setTimeout>|undefined;
@@ -70,15 +89,15 @@ export class ArmedLocalVoice implements AutoVoicePlayer{
      combined.removeEventListener('abort',cancel);player.onended=null;
      try{player.stop();}catch{}player.disconnect();resolve(ok);
     };
-    const cancel=()=>finish(false);
+    const cancel=()=>{this.lastFailure='playback-interrupted';finish(false);};
     combined.addEventListener('abort',cancel,{once:true});
     if(combined.aborted||document.hidden){cancel();return;}
     try{
      player.buffer=decoded;player.onended=()=>finish(!combined.aborted);
-     player.connect(ctx.destination);timer=setTimeout(cancel,12_000);player.start();
-    }catch{cancel();}
+     player.connect(ctx.destination);timer=setTimeout(()=>{this.lastFailure='playback-timeout';finish(false);},12_000);player.start();
+    }catch{this.lastFailure='playback-failed';finish(false);}
    });
-  }catch{return false;}
+  }catch{this.lastFailure='playback-failed';return false;}
   finally{if(this.playing===pending)this.playing=null;}
  }
 }
@@ -112,6 +131,17 @@ export class AutoOwnerVoiceControls{
  private timer:ReturnType<typeof setTimeout>|null=null;
  private statusTimer:ReturnType<typeof setTimeout>|null=null;
  private audioRun:AbortController|null=null;
+ private lastAttempt:VoiceDiagnostic['last']=null;
+ private gate:CaptureGate='checking';
+ private statusKnown=false;
+ private changed:()=>void=()=>{};
+ unlockFromGesture(event:Event){this.realGesture(event);}
+ observe(changed:()=>void){this.changed=changed;}
+ diagnostic():VoiceDiagnostic{
+  const state=this.active?'active':this.pending?'starting':this.paused?'paused':this.needsGesture?'unlock':this.unavailable?'blocked':
+   !this.statusKnown?'checking':!this.configured?'unconfigured':!this.scope.length?'ungranted':'waiting-room';
+  return {gate:this.gate,state,last:this.lastAttempt};
+ }
  private readonly realGesture=(ev:Event)=>{
   if(!ev.isTrusted||!this.needsGesture||!document.hasFocus()||!this.visibleOperator()||!this.ready)return;
   this.needsGesture=false;this.unavailable=false;this.clearGesture();void this.resume();
@@ -138,7 +168,7 @@ export class AutoOwnerVoiceControls{
  }
  get running(){return this.active||this.pending;}
  invalidate(){this.stop();this.clearStatus();this.ready=false;}
- captureChanged(){this.unavailable=false;this.ready=false;this.scheduleStatus();}
+ captureChanged(){this.unavailable=false;this.ready=false;this.gate='checking';this.lastAttempt=null;this.statusKnown=false;this.scheduleStatus();this.paint();}
  private visibleOperator(){return this.eligible&&!document.hidden;}
  private visibleContext(){return (this.eligible||this.shown)&&!document.hidden;}
  private clearStatus(){if(this.statusTimer!==null)clearTimeout(this.statusTimer);this.statusTimer=null;}
@@ -164,8 +194,8 @@ export class AutoOwnerVoiceControls{
   try{
    const state=await this.client({op:'status'});
    if(generation!==this.generation||!this.visibleContext())return;
-   if(state.status!=='autoStatus'){this.configured=false;this.ready=false;return;}
-   this.configured=state.configured;
+   if(state.status!=='autoStatus'){this.configured=false;this.ready=false;this.statusKnown=false;this.gate='checking';return;}
+   this.statusKnown=true;this.gate=state.captureGate??'checking';this.configured=state.configured;
    this.setScope(state.defaultScope??[]);this.paused=state.pausedForRoom===true;
    const ready=this.configured&&state.resumeReady===true&&!!this.scope.length&&!this.paused;
    if(!ready&&this.ready){this.unavailable=false;this.needsGesture=false;this.clearGesture();}
@@ -173,7 +203,7 @@ export class AutoOwnerVoiceControls{
    // Never take over a still-live control ID from another page instance. The
    // old lease will revoke/expire; a subsequent private read can then resume.
    if(ready&&!state.active&&this.visibleOperator()&&!this.unavailable&&!this.needsGesture)void this.resume();
-  }catch{this.configured=false;this.ready=false;}
+  }catch{this.configured=false;this.ready=false;this.statusKnown=false;this.gate='checking';}
   finally{this.checking=false;this.paint();this.scheduleStatus();}
  }
  private async unlock(){
@@ -197,7 +227,7 @@ export class AutoOwnerVoiceControls{
   this.pending=false;this.unlocked=unlocked&&this.visibleOperator();
   if(!this.unlocked)this.player.close();
   if(saved.status!=='saved'){this.unavailable=true;this.paint();return;}
-  this.setScope(scope);this.paused=false;this.ready=false;this.paint();void this.refresh();
+  this.lastAttempt=null;this.setScope(scope);this.paused=false;this.ready=false;this.paint();void this.refresh();
  }
  private async resume(){
   if(!this.visibleOperator()||!this.ready||!this.scope.length||this.paused||this.running)return;
@@ -228,13 +258,14 @@ export class AutoOwnerVoiceControls{
   this.paint();this.scheduleStatus();return result.status==='saved';
  }
  async forgetPreference(){
-  this.stop();this.clearStatus();this.ready=false;this.setScope([]);this.paused=false;
+  this.stop();this.clearStatus();this.ready=false;this.lastAttempt=null;this.setScope([]);this.paused=false;
   const result=await this.client({op:'forgetDefault'}).catch(()=>silent);
   if(result.status!=='saved')this.unavailable=true;
   this.paint();this.scheduleStatus();return result.status==='saved';
  }
  private stop(){
   const controlId=this.controlId;this.controlId=null;
+  if(this.lastAttempt?.kind==='received')this.lastAttempt={kind:'playback-interrupted',at:Date.now()};
   this.generation++;this.active=false;this.pending=false;this.unlocked=false;this.needsGesture=false;this.clearGesture();
   if(this.timer!==null)clearTimeout(this.timer);this.timer=null;
   this.audioRun?.abort();this.audioRun=null;this.player.close();
@@ -256,7 +287,8 @@ export class AutoOwnerVoiceControls{
    const run=new AbortController();this.audioRun=run;
    const signal=AbortSignal.any([run.signal,AbortSignal.timeout(35_000)]);
    void pullAutomaticWave(this.client,controlId,signal,()=>this.generation===gen&&this.active&&this.visibleOperator(),
-    (wave,flight)=>this.player.play(wave,flight)).finally(()=>{if(this.audioRun===run)this.audioRun=null;});
+    (wave,flight)=>this.player.play(wave,flight),kind=>{if(this.generation===gen&&this.active&&this.visibleOperator()){this.lastAttempt={kind,at:Date.now()};this.paint();}},
+    ()=>this.player.failureReason?.()??null).finally(()=>{if(this.audioRun===run)this.audioRun=null;});
   }
   this.timer=setTimeout(()=>void this.pulse(),1800);
  }
@@ -271,5 +303,6 @@ export class AutoOwnerVoiceControls{
   this.state.textContent=this.active?c.active:this.pending?c.starting:this.unavailable?c.failed:this.paused?c.paused:this.needsGesture?c.gesture:
    this.scope.length?c.remembered:!this.configured?c.configure:'';
   for(const o of this.options){o.caption.textContent=c[o.kind];o.input.disabled=this.active||this.pending;}
+  this.changed();
  }
 }

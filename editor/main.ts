@@ -618,7 +618,12 @@ const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqM
   showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,
   festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:localTokenBoard(),versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,movieBoardPlacements:state.docData.movieBoardPlacements,photoLayout:state.docData.photoLayout,officeFixtures:state.docData.officeFixtures,photoVisitors:photoVisitFrame,showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoMedia:!activeRedactMode()&&state.payload.photoMedia?publicPhotoMedia(state.payload.photoMedia,photoVisitFrame?.productIndex):undefined,deliveryPreview:state.payload.deliveryPreview,
 },liveHelperAliases)}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);if(visible&&arrangingRoom)setRoomArrange(false);queueMicrotask(()=>layoutEditor.sync(currentLocale()));queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});
+captureMenu.attachStatus(toolbarChrome.liveConsoleBtn,()=>{
+  if(!liveScene.dialog.open){liveConsole.close();liveScene.open(currentLocale(),toolbarChrome.liveSceneBtn);}
+  syncReactionOperator();if(!captureMenu.isOpen)captureMenu.toggle(currentLocale(),toolbarChrome.liveConsoleBtn);
+});
 function syncReactionOperator(){
+  captureMenu.setLiveStatusContext(liveScene.dialog.open);
   captureMenu.reactions?.setLiveView(liveScene.dialog.open);
   const visible=!document.hidden&&!isDemoMode()&&!isPetMode()&&!replay.isReplay&&!timelapse.active&&!theaterEngine.isActive()&&!companionFestivePaused&&!activeRedactMode()&&activeThemeId()==='startup_office';
   // Remembered voice may restore in a visible, unfocused private live pane.

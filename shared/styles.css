@@ -3013,3 +3013,13 @@ canvas[data-office-fallback]{visibility:hidden;}
 }
 .bw-layout-bar small { color:#ead6b3; font-size:11px; max-width:16em; }
 .bw-layout-bar small:empty { display:none; }
+
+/* 1.7.18: a readable status on the original private toolbar, not another overlay. */
+.bw-live-console-btn{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.bw-live-console-btn[data-interaction-status=active],.bw-live-console-btn[data-interaction-status=played]{border-color:var(--bw-success-border);color:var(--bw-success-fg);}
+.bw-office-capture-menu .bw-live-interaction-status{position:sticky;top:0;z-index:2;flex:none;display:grid;gap:4px;padding:9px;border:1px solid #5d9382;border-radius:7px;background:#1a3830;}
+.bw-live-interaction-status p{overflow-wrap:anywhere;}
+.bw-live-interaction-status small{margin:2px 0!important;line-height:1.4;}
+.bw-live-interaction-status button{margin-top:4px;}
+
+@media(max-height:520px){.bw-office-capture-menu .bw-live-interaction-status{position:static;}}

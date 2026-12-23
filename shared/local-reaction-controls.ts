@@ -51,6 +51,13 @@ export class LocalReactionControls{
  private readonly gestureLabel=e('small');
  private readonly gestureButtons=OWNER_PREVIEW_GESTURES.map(()=>e('button'));
  private readonly voice:OwnerVoiceControls|null;
+ private statusKnown=false;
+ private statusChanged:()=>void=()=>{};
+ observeStatus(changed:()=>void){this.statusChanged=changed;this.voice?.observeAutomatic(changed);}
+ get diagnostic(){return {mode:this.status.mode,automatic:this.status.automatic===true,hasFreshEffect:this.status.hasFreshEffect===true,...(this.statusKnown?{configured:this.status.configured}:{}),armBlocked:this.armBlock!==null,failed:this.armFailed,voice:this.voice?.automaticDiagnostic??null};}
+ revealAutomaticConfirmation(){if(!this.fixedBar.hidden&&!this.automatic.hidden&&!this.automatic.disabled)this.automatic.focus({preventScroll:false});}
+ revealVoice(){if(this.operator){this.root.open=true;this.voice?.revealAutomatic();}}
+ unlockVoice(event:Event){this.voice?.unlockAutomatic(event);}
  private status:LocalReactionStatus={mode:'off',configured:false,armed:false};
  private cue:OperatorReaction|null=null;
  private manualCue:OperatorReaction|null=null;
@@ -215,7 +222,7 @@ export class LocalReactionControls{
   if(this.status.armed||this.status.mode==='preview'||actionInFlight){
    void this.request({op:'pause'}).catch(()=>null);
   }
-  this.status={configured:this.status.configured,armed:false,mode:'off'};
+  this.status={configured:this.status.configured,armed:false,mode:'off'};this.statusKnown=false;
   this.paint();
  }
  private manualPreview(kind:OwnerPreviewGesture,event:MouseEvent){
@@ -284,6 +291,7 @@ export class LocalReactionControls{
  }
  private adopt(reply:Reply|null){
   const wasAuto=this.status.automatic;
+  if(reply)this.statusKnown=true;
   this.status=reply?.status??{configured:this.status.configured,armed:false,mode:'off'};
   if(wasAuto&&!this.status.automatic)this.autoStopped=true;
   this.armBlock=reply?.armBlock??null;
@@ -353,5 +361,6 @@ export class LocalReactionControls{
   this.publishResult.textContent=this.publication?lines[this.publication]:'';
   this.publishResult.hidden=!this.publication;
   this.pause.textContent=c.pause;this.pause.hidden=!s.armed&&s.mode!=='preview';this.pause.disabled=this.pending;
+  this.statusChanged();
  }
 }
