@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.17 — 办公室摆放 · Office arrangement · 사무실 배치
+
+- 中文：在可编辑的初创办公室，十三件物件和设施可拖放、微调、撤销和复位。占地、座位与走位同源；固定墙门、工位、水槽和季节布景不移动。
+- English: Snapped placement and undo for thirteen objects or facilities in editable Startup Offices. The document owns the saved layout; live mode and capture never expose the editor.
+- 한국어: 편집 가능한 스타트업 사무실에서 열세 개의 물건과 시설을 배치하고 취소 또는 초기화할 수 있습니다. 전용 캡처에는 편집 UI가 나오지 않습니다.
+
 ## 1.7.16 — 产物队列同步 · Delivery queue synchronization · 결과물 대기열 동기화
 
 - 中文：普通办公室会立即收到下一张产物卡或到期清空的状态；独立采集先读取，也不会吞掉这次更新。不重播历史，不提高桥轮询频率。

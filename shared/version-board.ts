@@ -1,7 +1,7 @@
 import type {OfficePoint} from './assets-catalog.ts';
 import {exactVersionBoard,releaseBoardBody,VERSION_BOARD_ALT,VERSION_BOARD_HOME} from './office-prop-placement.ts';
 
-const CHANGE_IDS=['versionBoard','advisorGestures','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner'] as const;
+const CHANGE_IDS=['versionBoard','advisorGestures','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout'] as const;
 type VersionChange=typeof CHANGE_IDS[number];
 export const CUMULATIVE_VERSION_BOARD_CHANGES=['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports'] as const satisfies readonly VersionChange[];
 export type VersionBoardDisplay=Readonly<{runningVersion:string;publishedVersion?:string;changes:readonly VersionChange[]}>;

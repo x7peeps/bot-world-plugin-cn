@@ -3817,7 +3817,7 @@ function applyIncomingPayload(nextPayload: BotWorldStatePayload): void {
   }
   soundscape.setMode(nextPayload.soundMode ?? 'off', { fromUserGesture: false });
   const locale = effectiveLocale(nextPayload.languageSetting, getHostLocale());
-  const theme = getThemeConfig(activeThemeId(), locale);
+  const theme = ownerPetalTheme()??getThemeConfig(activeThemeId(), locale);
   const nowMs = nextPayload.snapshot.capturedAt > 0 ? nextPayload.snapshot.capturedAt : Date.now();
   const hadPrev = Object.keys(prevLiveSnapshot.bots).length > 0;
   seedOrCelebrateRpgLevels(nextPayload.rpgProfiles, !hadPrev || prevBotLevels.size === 0, locale);

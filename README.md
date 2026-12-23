@@ -4,7 +4,9 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.7.16](https://img.shields.io/badge/version-1.7.16-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.17](https://img.shields.io/badge/version-1.7.17-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.17**: **Arrange office** lets you move thirteen objects and facilities in an editable Startup Office, with snapped placement, undo and reset. Live and capture see only committed positions. [Layout guide](docs/office-layout.md) · [Release notes](docs/releases/1.7.17.md).
 
 **1.7.16**: Queued delivery cards now notify the ordinary office as soon as the next card is ready, even if the read-only capture sees it first. No expired cards are replayed. [1.7.16](docs/releases/1.7.16.md).
 

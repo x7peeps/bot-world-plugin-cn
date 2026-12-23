@@ -40,7 +40,9 @@ export class OfficeLife {
         targetId=player.botId;
       }
     }
-    const party=createParty({kind,bots:Object.values(snapshot.bots),snapshot,origins,homes,floorObstacles:motion.layout.officeNavigation?.floorObstacles,
+    const arcade=motion.layout.officeInteractions?.spots.arcade;
+    const arcadeSeats=arcade?.hostFoot?{owner:arcade.hostFoot,guest:arcade.foot}:undefined;
+    const party=createParty({kind,arcadeSeats,bots:Object.values(snapshot.bots),snapshot,origins,homes,floorObstacles:motion.layout.officeNavigation?.floorObstacles,
       owner:OWNER_DESK_FOOT,nowMs:this.clock,leaderId,targetId});
     if(!party)return false;
     if(this.party?.kind==='game'&&kind!=='game')motion.reserveStudioFacility();

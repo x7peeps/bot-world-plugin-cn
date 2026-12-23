@@ -15,7 +15,7 @@ import {QqRecordStatusHint} from './qq-record-status-hint.ts';
 import {OfficeFrameClock,OFFICE_TAB_FALLBACK_MS,CAPTURE_FALLBACK_MS,shouldKeepOfficeRendering} from './office-frame-clock.ts';
 import {ownerGestureNod,paintLocalReaction,paintOwnerReactionBeat} from './local-reaction-paint.ts';
 import {safeLocalReaction,safeOperatorReaction,safeOwnerReactionPulse,safePublishedRoomAnswer,type LocalReaction,type OperatorReaction,type OwnerReactionPulse,type PublishedRoomAnswer} from './local-reaction-policy.ts';
-import {tokenBoardDisplay,snapTokenBoard,type TokenBoardDisplay} from './token-board.ts';
+import {tokenBoardDisplay,exactTokenBoard,snapTokenBoard,type TokenBoardDisplay} from './token-board.ts';
 import {paintTokenBoard,tokenBoardPart} from './token-board-paint.ts';
 import {officePropBody,officePropClear,exactVersionBoard,releaseBoardPart,snapVersionBoard,STATIC_OFFICE_PROPS} from './office-prop-placement.ts';
 import {VERSION_BOARD_COPY} from './i18n-version-board.ts';
@@ -1364,7 +1364,7 @@ export class StageRenderer {
   }
   private fixtureUsage(id:StartupRoomObjectId){
     const input=this.lastInput;
-    return !!(input?.motion.officeVisits.some(visit=>visit.kind===id)||input?.ownerAvatar?.facility===id||
+    return !!(input?.motion.officeVisits.some(visit=>visit.kind===id)||input?.ownerAvatar?.facility===id||id==='sofa'&&input?.ownerAvatar?.ownerLongSofa||
       id==='photo-corner'&&this.photoVisitors?.traces.length);
   }
   private arrangementPoint(id:StartupRoomObjectId,point:OfficePoint|null,exact=false):OfficePoint|null{
@@ -1384,7 +1384,13 @@ export class StageRenderer {
       const next=this.photoProposal(point);
       return next&&photoOfficeFloorPlan(next,plan.fixtures)?.fixtures===plan.fixtures?next.positions[id]:null;
     }
-    if(id==='token-board')return this.snapPendingToken(point);
+    if(id==='token-board'){
+      if(!exact)return this.snapPendingToken(point);
+      const candidate=exactTokenBoard(point);
+      const reserved=this.arrangementObjects().filter(o=>o.id!==id&&!isOfficeFixtureId(o.id)&&o.id!=='photo-corner')
+        .map(o=>officeObjectGeometry(startupRoomObjects[o.id],o.at).depth);
+      return candidate&&officePropClear(STATIC_OFFICE_PROPS.tokenBoard,candidate,[...reserved,plan.photo.depth,...movedFixtureBodies(plan)])?candidate:null;
+    }
     if(id==='version-board')return !exact?this.snapPendingVersion(point):exactVersionBoard(point,this.currentBoard()?.point,
       [...this.currentMoviePoints().map(movieBillboardBody),plan.photo.depth,...movedFixtureBodies(plan)]);
     if(id==='movie.owner'||id==='movie.cinema'){
@@ -1398,7 +1404,9 @@ export class StageRenderer {
   nudgeArrangement(id:StartupRoomObjectId,by:OfficePoint|null){
     if(!this.arranging()||!this.arrange)return false;
     const current=this.arrangementObjects().find(o=>o.id===id)?.at;if(!current)return false;
-    const target=this.arrangementPoint(id,by?[current[0]+by[0],current[1]+by[1]]:null);
+    const raw:OfficePoint|null=by?[current[0]+by[0],current[1]+by[1]]:null;
+    const gridToken=id==='token-board'&&raw?[Math.round(raw[0]/8)*8,Math.round(raw[1]/8)*8] as const:null;
+    const target=this.arrangementPoint(id,gridToken??raw,!!gridToken);
     return !!target&&this.arrange.change(id,target);
   }
   restoreArrangement(id:StartupRoomObjectId,point:OfficePoint):boolean{

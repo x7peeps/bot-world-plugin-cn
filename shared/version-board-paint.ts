@@ -5,7 +5,7 @@ import type {UiLocale} from '../src/types.ts';
 
 type Phase='day'|'sunset'|'night';
 const summaryGroups=[
-  ['advisorGestures','coworkerRoleNames','ownerIdleRoam'],
+  ['advisorGestures','coworkerRoleNames','ownerIdleRoam','officeLayout'],
   ['versionBoard','movieBillboards','movieLightboxControls','movieImageOnly','photoCorner'],
   ['deliveryPreview','toolbarHints','broadcastReports','rhythmPractice'],
   ['ownerVoiceDefault','captureResolution','stableCaptureLink'],

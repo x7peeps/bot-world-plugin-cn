@@ -18,6 +18,7 @@ export type PartyFrame = {
 };
 type Request = {
   floorObstacles?:PetalFloorObstacles;
+  arcadeSeats?:Readonly<{owner:OfficePoint;guest:OfficePoint}>;
   kind:PartyKind;
   bots:readonly BotState[];
   snapshot?:WorldSnapshot;
@@ -150,10 +151,10 @@ export function createParty(input:Request):OfficeParty|null {
     members.push({id,out,back,home,face,delay});
     return true;
   };
-  const host:OfficePoint=kind==='game'?[1206,619]:kind==='talk'?[818,191]:briefing?BRIEF_CENTER:BOARD;
+  const host:OfficePoint=kind==='game'?(input.arcadeSeats?.owner??[1206,619]):kind==='talk'?[818,191]:briefing?BRIEF_CENTER:BOARD;
   if(!add(leaderId,host,kind==='game'?'Left':'Right',0))return null;
   for(const [i,guest] of guests.entries()){
-    const spot:OfficePoint=kind==='game'?[1163,619]:kind==='talk'?[875,191]:
+    const spot:OfficePoint=kind==='game'?(input.arcadeSeats?.guest??[1163,619]):kind==='talk'?[875,191]:
       briefing?briefingSpot(i,guests.length):audience(i,guests.length);
     if(!add(guest.id,spot,spot[0]>host[0]?'Left':'Right',70*(i%8)))return null;
   }
