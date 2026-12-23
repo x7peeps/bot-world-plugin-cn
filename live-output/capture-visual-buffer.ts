@@ -59,6 +59,7 @@ export class CaptureVisualBuffer{
   private visible:Slot=base();
   private spare:Slot|null=null;
   private state:CaptureVisualState|null=null;
+  private source='';
   private busy=false;
   private locked=false;
   private failed='';
@@ -72,10 +73,11 @@ export class CaptureVisualBuffer{
     if(this.locked)return;
     // A new source gets a new authenticated page. A late response from another
     // source/dead generation must not reset what the viewer was watching.
-    if(this.state&&this.state.source!==state.source)return;
-    this.state=state;void this.pump();
+    if(this.source&&this.source!==state.source)return;
+    this.source=state.source;this.state=state;void this.pump();
   }
-  close(){this.locked=true;this.work?.abort();this.spare=null;this.visible=base();this.state=null;}
+  suspend(){this.work?.abort();this.spare=null;this.state=null;}
+  close(){this.locked=true;this.suspend();this.visible=base();}
   private desired():Work|null{
     const s=this.state;
     if(!s)return null;
@@ -120,6 +122,7 @@ export class CaptureVisualBuffer{
         if(!refreshed||reference(refreshed)!==ref)return;
         this.spare={revision,layer:material};
       }else this.spare={revision,layer:this.spare.layer};
+      if(ctl.signal.aborted||!this.state)return;
       if(!same(this.state.active,revision)){
         await this.receipt(wanted,'ready');return;
       }

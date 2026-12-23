@@ -1,6 +1,7 @@
 import {parseCaptureSearch,type CaptureResolution} from '../shared/capture-resolution.ts';
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {createServer,type IncomingMessage,type Server,type ServerResponse} from 'node:http';
+import type {CaptureKeySource,CaptureResumePlan} from './live-capture-key.ts';
 import {prepareCaptureAssets,type CaptureAssets} from './live-output-assets.ts';
 import {CAPTURE_HEIGHT,CAPTURE_WIDTH,CAPTURE_STATE_MAX_BYTES,safeCaptureState} from '../shared/live-output-state.ts';
 
@@ -9,19 +10,28 @@ import {safeVisualAck,VISUAL_ACK_URL,VISUAL_PAYLOAD_MAX} from '../shared/live-vi
 
 export const CAPTURE_PORT=18767;
 export const CAPTURE_USAGE_ID='bot-world-live-output';
-const LOOPBACK='127.0.0.1', DRAIN_MS=34000;
+const LOOPBACK='127.0.0.1';
 const policy="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; frame-ancestors 'none'; form-action 'none'; media-src 'none'; worker-src 'none'";
 const encode=new TextEncoder();
 type VisualOwner=Readonly<{owner:string;rehearsal:boolean}>;
 type Stats={stateHits:number;notModified:number;refused:number;staticHits:number;errors:number};
 type Activity={readonly at:number;readonly kind:'open'|'closing'|'denied'|'projection-failed'};
-export type CaptureOutputStatus={phase:'stopped'|'ready'|'closing';width:1920;height:1080;seenAt:number|null;startedAt:number|null;canManage?:boolean;preferredResolution?:CaptureResolution};
-export type CaptureStartResult=CaptureOutputStatus&{url?:string;error?:'occupied'|'unavailable'|'closing'};
+export type CaptureOutputStatus={phase:'stopped'|'ready'|'closing';width:1920;height:1080;seenAt:number|null;startedAt:number|null;canManage?:boolean;canAdopt?:boolean;canImport?:boolean;rehearsal?:boolean;preferredResolution?:CaptureResolution;error?:'occupied'|'unavailable'|'closing'|'key-unavailable'|'stop-unconfirmed'};
+export type CaptureStartResult=CaptureOutputStatus&{url?:string};
+export type CaptureResetResult=CaptureOutputStatus&{reset?:true;imported?:true};
 
 function authMatches(header:unknown,key:string){
   if(typeof header!=='string'||header.length!==7+key.length||!header.startsWith('Bearer '))return false;
   const given=encode.encode(header.slice(7)),wanted=encode.encode(key);
   return given.length===wanted.length&&timingSafeEqual(given,wanted);
+}
+function checkedLoopbackRequest(req:IncomingMessage,host:string){
+  return req.socket.remoteAddress===LOOPBACK&&req.headers.host===host&&
+    (!req.headers.origin||req.headers.origin==='http://'+host);
+}
+function readOnlyRequest(req:IncomingMessage){
+  return (req.method==='GET'||req.method==='HEAD')&&!req.headers['transfer-encoding']&&
+    (req.headers['content-length']===undefined||req.headers['content-length']==='0');
 }
 function emptyStats():Stats{return {stateHits:0,notModified:0,refused:0,staticHits:0,errors:0};}
 const reusableMime = new Set(['image/png','image/jpeg','text/javascript; charset=utf-8','text/css; charset=utf-8']);
@@ -31,7 +41,8 @@ export class LiveOutputServer{
   private server:Server|null=null;
   private assets:CaptureAssets|null=null;
   private opening:Promise<CaptureStartResult>|null=null;
-  private drain:ReturnType<typeof setTimeout>|null=null;
+  private resetting=false;
+  private stopRequested=false;
   private currentPort=0;
   private activeKey='';
   private retiredKey='';
@@ -50,10 +61,10 @@ export class LiveOutputServer{
   visualCancel(owner:string,revision:unknown){return this.revisions.cancel(owner,revision);}
   pauseVisualChanges(){this.revisions.suspend();}
   constructor(private readonly root:string,private readonly readProjection:()=>unknown,
-    private readonly options:{port?:number;clock?:()=>number;rehearsalFixtures?:boolean}={}){}
+    private readonly options:{port?:number;clock?:()=>number;rehearsalFixtures?:boolean;keyStore?:CaptureKeySource}={}){}
   private now(){return (this.options.clock??Date.now)();}
   status():CaptureOutputStatus{
-    return {phase:this.activeKey?'ready':this.server&&this.retiredKey?'closing':'stopped',
+    return {phase:this.activeKey?'ready':this.resetting?'closing':'stopped',
       width:CAPTURE_WIDTH,height:CAPTURE_HEIGHT,seenAt:this.seenAt,startedAt:this.startedAt};
   }
   /** Bounded diagnostics. Never stores tokens, URLs, request paths, user text or source state. */
@@ -61,67 +72,123 @@ export class LiveOutputServer{
   private add(kind:Activity['kind']){
     this.activities.push({at:this.now(),kind});if(this.activities.length>64)this.activities.shift();
   }
-  async start(visual?:VisualOwner):Promise<CaptureStartResult>{
+  async start(visual?:VisualOwner):Promise<CaptureStartResult>{return this.beginOpen(visual);}
+  /** Worker startup can restore only the already verified persisted plan. The
+   * caller does not receive a link; no private operator is authorized here. */
+  async restore(plan:CaptureResumePlan):Promise<CaptureOutputStatus>{
+    const {url:_private,...status}=await this.beginOpen({owner:'',rehearsal:plan.rehearsal},plan);
+    return status;
+  }
+  private async beginOpen(visual?:VisualOwner,plan?:CaptureResumePlan):Promise<CaptureStartResult>{
+    if(this.resetting)return {...this.status(),error:'closing'};
     if(this.opening)return this.opening;
     if(this.activeKey)return this.withUrl();
-    if(this.retiredKey)return {...this.status(),error:'closing'};
     if(this.disposed)return {...this.status(),error:'unavailable'};
-    const job=this.open(visual);
-    this.opening=job;
+    this.stopRequested=false;
+    const job=this.open(visual,plan);this.opening=job;
     try{return await job;}finally{if(this.opening===job)this.opening=null;}
   }
   /** The worker, not an HTTP request, must authenticate the private owning panel before calling. */
   currentOwnerLink():string|null{return this.activeKey?this.withUrl().url??null:null;}
+  adopt(visual:VisualOwner):CaptureStartResult{
+    if(!this.activeKey||!visual.owner||this.disposed)return {...this.status(),error:'unavailable'};
+    this.revisions.begin(randomBytes(12).toString('hex'),visual.owner,!!this.options.rehearsalFixtures&&visual.rehearsal);
+    return this.withUrl();
+  }
   private withUrl():CaptureStartResult{
     return {...this.status(),url:'http://'+LOOPBACK+':'+this.currentPort+'/capture/#key='+this.activeKey};
   }
-  private async open(visual?:VisualOwner):Promise<CaptureStartResult>{
+  private async open(visual?:VisualOwner,plan?:CaptureResumePlan):Promise<CaptureStartResult>{
+    let bound:Server|null=null;
     try{
+      const keyStore=this.options.keyStore;
+      // A second read of the two durable intent records avoids resuming stale
+      // plans after a stop, migration or reset was requested.
+      const verified=plan?await keyStore?.readResume():null;
+      const key=plan?verified?.key===plan.key&&verified.rehearsal===plan.rehearsal?plan.key:null:await keyStore?.loadOrCreate();
+      if(typeof key!=='string'||!/^[a-f0-9]{48}$/.test(key))return {...this.status(),error:'key-unavailable'};
       this.assets??=await prepareCaptureAssets(this.root);
-      if(this.disposed)return {...this.status(),error:'unavailable'};
-      const server=createServer({maxHeaderSize:8192,requestTimeout:4000,headersTimeout:3500,keepAliveTimeout:1600},(req,res)=>{
-        void this.handle(req,res).catch(()=>{
-          this.stats.errors++;
-          if(res.headersSent)res.destroy();else this.end(res,500);
+      if(this.disposed||this.stopRequested)return {...this.status(),error:'unavailable'};
+      // After Stop retain only a black 410 observer in this process. No active
+      // state is accessible. Only a genuine private Start may reuse it.
+      const previous=this.server;
+      if(previous)bound=previous;
+      else{
+        const server=createServer({maxHeaderSize:8192,requestTimeout:4000,headersTimeout:3500,keepAliveTimeout:1600},(req,res)=>{
+          // listen() may complete before the protected running intent is
+          // durable. A retryable, empty status must not revoke the old URL.
+          if(this.server!==server){this.handleOpening(req,res,server);return;}
+          void this.handle(req,res).catch(()=>{
+            this.stats.errors++;
+            if(res.headersSent)res.destroy();else this.end(res,500);
+          });
         });
-      });
-      server.maxConnections=16;
-      server.on('clientError',(_error,conn)=>conn.destroy());
-      server.on('error',()=>{this.stats.errors++;});
-      try{
-        await new Promise<void>((ok,fail)=>{
-          const error=(reason:Error)=>{server.off('listening',ready);fail(reason);};
-          const ready=()=>{server.off('error',error);ok();};
-          server.once('error',error);server.once('listening',ready);
-          server.listen({host:LOOPBACK,port:this.options.port??CAPTURE_PORT,exclusive:true});
-        });
-      }catch(e){
-        server.close();
-        const name=typeof e==='object'&&e&&'code' in e?e.code:'';
-        return {...this.status(),error:name==='EADDRINUSE'?'occupied':'unavailable'};
+        bound=server;server.maxConnections=16;
+        server.on('clientError',(_error,conn)=>conn.destroy());
+        server.on('error',()=>{this.stats.errors++;});
+        try{
+          await new Promise<void>((ok,fail)=>{
+            const error=(reason:Error)=>{server.off('listening',ready);fail(reason);};
+            const ready=()=>{server.off('error',error);ok();};
+            server.once('error',error);server.once('listening',ready);
+            server.listen({host:LOOPBACK,port:this.options.port??CAPTURE_PORT,exclusive:true});
+          });
+        }catch(e){
+          server.close();
+          const name=typeof e==='object'&&e&&'code' in e?e.code:'';
+          return {...this.status(),error:name==='EADDRINUSE'?'occupied':'unavailable'};
+        }
       }
-      if(this.disposed){server.close();return {...this.status(),error:'unavailable'};}
-      const address=server.address();
-      if(!address||typeof address==='string'||address.address!==LOOPBACK){server.close();return {...this.status(),error:'unavailable'};}
-      this.server=server;this.activeKey=randomBytes(24).toString('hex');this.currentPort=address.port;
+      const address=bound.address();
+      if(!address||typeof address==='string'||address.address!==LOOPBACK||this.disposed||this.stopRequested){
+        if(!previous){bound.close();bound.closeAllConnections();}return {...this.status(),error:'unavailable'};
+      }
+      // Explicit start is not successful until both durable run records agree.
+      if(!plan&&!await keyStore?.rememberRunning(key,visual?.rehearsal===true)){
+        if(!previous){bound.close();bound.closeAllConnections();}return {...this.status(),error:'key-unavailable'};
+      }
+      if(this.disposed||this.stopRequested){if(!previous){bound.close();bound.closeAllConnections();}return {...this.status(),error:'unavailable'};}
+      this.server=bound;this.activeKey=key;this.retiredKey='';this.currentPort=address.port;
       this.stats=emptyStats();this.activities=[];
       this.startedAt=this.now();this.seenAt=null;this.currentProjection=null;this.currentProjectionBody=null;this.etag='';
       this.revisions.begin(randomBytes(12).toString('hex'),visual?.owner??'',!!this.options.rehearsalFixtures&&visual?.rehearsal===true);
       this.add('open');return this.withUrl();
-    }catch{this.stats.errors++;return {...this.status(),error:'unavailable'};}
+    }catch{
+      if(bound&&bound!==this.server){bound.close();bound.closeAllConnections();}
+      this.stats.errors++;return {...this.status(),error:'unavailable'};
+    }
   }
-  async stop(){
+  async stop():Promise<CaptureOutputStatus>{
+    this.stopRequested=true;
+    // Immediately mask any active projection, before a possibly slow durable write.
+    this.clearActive(true);
     if(this.opening)await this.opening;
-    if(!this.activeKey)return this.status();
-    this.revisions.close();this.retiredKey=this.activeKey;this.activeKey='';this.add('closing');
-    // An attached page can see the revoked capability and black out before the port closes.
-    this.drain=setTimeout(()=>this.finishClose(),DRAIN_MS);
-    return this.status();
+    this.clearActive(true);
+    const saved=await this.options.keyStore?.rememberStopped().catch(()=>false);
+    return saved?this.status():{...this.status(),error:'stop-unconfirmed'};
+  }
+  private clearActive(preserveKey:boolean){
+    this.revisions.close();
+    if(this.activeKey){this.retiredKey=preserveKey?this.activeKey:'';this.activeKey='';this.add('closing');}
+    if(!preserveKey)this.retiredKey='';
+    this.startedAt=null;this.seenAt=null;this.currentProjection=null;this.currentProjectionBody=null;this.etag='';
+  }
+  /** Explicit private owner revocation, never a public HTTP route. The old
+   * source receives 401, rather than a normal reversible Stop's 410. */
+  async resetLink():Promise<CaptureResetResult>{
+    if(this.disposed)return {...this.status(),error:'unavailable'};
+    if(this.opening||this.resetting)return {...this.status(),error:'closing'};
+    this.resetting=true;this.stopRequested=true;
+    this.clearActive(false);
+    let ok=false;
+    try{
+      const key=await this.options.keyStore?.rotate();ok=typeof key==='string'&&/^[a-f0-9]{48}$/.test(key);
+    }catch{}
+    finally{this.resetting=false;}
+    return ok?{...this.status(),reset:true}:{...this.status(),error:'key-unavailable'};
   }
   private finishClose(){
-    this.revisions.close();
-    if(this.drain!==null)clearTimeout(this.drain);
-    this.drain=null;this.activeKey='';this.retiredKey='';this.startedAt=null;this.seenAt=null;this.currentPort=0;
+    this.clearActive(false);this.currentPort=0;
     this.currentProjection=null;this.currentProjectionBody=null;
     const s=this.server;this.server=null;
     if(s){s.close();s.closeAllConnections();}
@@ -168,19 +235,23 @@ export class LiveOutputServer{
     if(!this.revisions.ack(ack)){this.deny(res,409);return;}
     this.end(res,204);
   }
+  private handleOpening(req:IncomingMessage,res:ServerResponse,server:Server){
+    const address=server.address();
+    if(!address||typeof address==='string'||address.address!==LOOPBACK||
+      !checkedLoopbackRequest(req,LOOPBACK+':'+address.port)){this.deny(res,403);return;}
+    if(!readOnlyRequest(req)){this.deny(res,405);return;}
+    const path=req.url;
+    const page=path==='/capture/'||path?.startsWith('/capture/?')&&parseCaptureSearch(path.slice('/capture/'.length));
+    if(path!=='/capture-state'&&!page){this.deny(res,404);return;}
+    this.end(res,503);
+  }
   private async handle(req:IncomingMessage,res:ServerResponse){
     const host=LOOPBACK+':'+this.currentPort,requestPath=req.url;
     // A validated resolution query is only a different view of the same static capture page.
     const path=requestPath?.startsWith('/capture/?')&&parseCaptureSearch(requestPath.slice('/capture/'.length))?'/capture/':requestPath;
-    if(req.socket.remoteAddress!==LOOPBACK||req.headers.host!==host||
-       (req.headers.origin&&req.headers.origin!=='http://'+host)){
-      this.deny(res,403);return;
-    }
+    if(!checkedLoopbackRequest(req,host)){this.deny(res,403);return;}
     if(path===VISUAL_ACK_URL){await this.acceptVisualReceipt(req,res,'http://'+host);return;}
-    if((req.method!=='GET'&&req.method!=='HEAD')||req.headers['transfer-encoding']||
-      (req.headers['content-length']!==undefined&&req.headers['content-length']!=='0')){
-      this.deny(res,405);return;
-    }
+    if(!readOnlyRequest(req)){this.deny(res,405);return;}
     if(!path||path.length>180||!/^\/[a-z0-9_./-]*$/u.test(path)||path.includes('//')||path.split('/').some(p=>p==='.'||p==='..')){
       this.deny(res,404);return;
     }

@@ -478,6 +478,19 @@ const captureMenu=new LiveCaptureMenu({
   visual:input=>orca.plugin.request('botWorld.captureVisual',input),
   setResolution:resolution=>orca.plugin.request('botWorld.setCaptureResolution',{resolution}),
   ownerLink:()=>orca.plugin.request('botWorld.captureOutputLink'),
+  adopt:async()=>{
+    const result=await orca.plugin.request('botWorld.captureOutputAdopt',{confirm:true});
+    captureOwnerPublisher.setActive(result.phase==='ready'&&result.canManage===true);sampleLiveOwner(true);publishVersionBoardPlacement();
+    return result;
+  },
+  importLink:async url=>{
+    const result=await orca.plugin.request('botWorld.captureOutputImportLink',{confirm:true,url});
+    captureOwnerPublisher.setActive(false);return result;
+  },
+  resetLink:async()=>{
+    const result=await orca.plugin.request('botWorld.captureOutputResetLink',{confirm:true});
+    if(result.phase!=='ready')captureOwnerPublisher.setActive(false);return result;
+  },
   start:async rehearsal=>{
     const result=await orca.plugin.request('botWorld.captureOutputStart',{rehearsal});
     captureOwnerPublisher.setActive(result.phase==='ready'&&(!!result.url||result.canManage===true));sampleLiveOwner(true);publishVersionBoardPlacement();

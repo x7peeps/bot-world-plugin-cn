@@ -4,7 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.7.11](https://img.shields.io/badge/version-1.7.11-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.12](https://img.shields.io/badge/version-1.7.12-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.12**: 일반적인 재시작이나 수동 중지 후에도 같은 비공개 로컬 캡처 링크를 사용할 수 있습니다. 일시적으로 끊겨도 같은 페이지에서 다시 연결하며 직접 초기화할 때만 링크가 바뀝니다. [1.7.12](docs/releases/1.7.12.md).
 
 **1.7.11**: 새 읽기 전용 캡처 링크에 720p, 900p, 1080p 또는 1440p를 선택하고 방송 도구에서 같은 크기를 설정할 수 있습니다. 기존 소스는 변경되지 않습니다. [1.7.11](docs/releases/1.7.11.md).
 
@@ -214,6 +216,6 @@ OBS 옆 **라이브 모드**는 실제 이름, 작업, 말풍선, 산출물 없�
 
 ## 보안 및 개인정보
 
-- **로컬 캡처**: 수동으로 시작한 경우에만 IPv4 루프백 `127.0.0.1:18767`에서 1920×1080 사무실 화면을 제공합니다. 24바이트 임의 Bearer 키를 상수 시간에 비교하고 Host, Origin, CSP 및 읽기 전용 경로를 검사합니다. 캡처 링크를 공유하지 마세요. 확인된 봇 직무만 현지화된 짧은 이름표로 표시하며, 개인 이름이나 순번으로 대신하지 않습니다.
+- **로컬 캡처**: 소유자가 먼저 직접 시작하면 IPv4 루프백 `127.0.0.1:18767`에서 익명 사무실을 읽기 전용으로 제공합니다. 실행 중으로 저장된 소스만 재시작 후 복구합니다. 24바이트 무작위 키는 플러그인 전용 비밀 저장소에 보관하며 상수 시간 비교와 Host, Origin, CSP 검사로 보호합니다. 링크를 공유하지 마세요. 중지는 화면만 보호하고 링크는 유지하며, 직접 초기화할 때만 이전 링크가 폐기됩니다. 비공개 제어, 음성, 실제 방송은 복원하지 않습니다.
 - **로컬 산출물**: 확인된 봇의 `$ORCA_USER_DATA_PATH/bots`와 `~/.orca/bots` 아래 `deliveries`, `deliverables`, `学习交付区`, `输出`, `artifacts`만 읽습니다. 정보 숨김에서는 비활성화하며, `O_NOFOLLOW`, `realpath`, 파일 식별·크기 검사 및 비밀 파일 이름 차단을 적용합니다.
 - **로컬 브리지는 기본 꺼짐**: 사용자가 루프백 주소를 지정해야 합니다. 방송 도우미 자격 증명은 Orca의 플러그인 전용 암호화된 `secrets:own`에만 저장합니다. QQ는 읽기 전용 `/nowplaying`만 사용하며 파일이나 재생을 제어하지 않습니다. 외부 네트워크, 자동 탐색, 다른 봇의 비밀과 리디렉션을 사용하지 않습니다. [설정 안내](docs/local-live-integrations.md).

@@ -2941,6 +2941,8 @@ canvas[data-office-fallback]{visibility:hidden;}
 .bw-office-capture-menu button:disabled{cursor:default;opacity:.5;}
 .bw-office-capture-menu :focus-visible{outline:2px solid #baf6db;outline-offset:1px;}
 .bw-office-capture-menu input{width:100%;min-width:0;color:#effff5;background:#142724;border:1px solid #477568;}
+.bw-office-capture-menu details button{display:block;width:100%;margin-top:4px;}
+.bw-office-capture-menu details input{box-sizing:border-box;margin-top:4px;padding:6px;}
 @media(pointer:coarse){.bw-live-toolbar-hotzone{height:28px;}.bw-office-capture-menu button{min-height:42px;}}
 @media(prefers-reduced-motion:reduce){.bw-live-quiet-toolbar{transition:none;}}
 

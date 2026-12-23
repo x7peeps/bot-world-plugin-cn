@@ -247,7 +247,7 @@ describe('BotWorld worker lifecycle & panel requests', () => {
       await controller.init({disableAutoLoop:true});
     },deactivate:()=>controller?.dispose()},{host});
     try{
-      const board={runningVersion:'1.7.11',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution']};
+      const board={runningVersion:'1.7.12',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink']};
       assert.deepEqual((await w.request('botWorld.getState')).versionBoard,board);
       assert.deepEqual((await w.request('botWorld.liveOfficeScene')).scene.versionBoard,board);
       assert.equal((await w.request('botWorld.getState')).showMovieBillboards,true);
@@ -1048,7 +1048,7 @@ test('capture resolution persists privately and changes only the next copied lin
   const state=()=>handlers.get('botWorld.captureOutputStatus')!(undefined,owner);
   const set=(id:unknown,c=owner)=>handlers.get('botWorld.setCaptureResolution')!({resolution:id},c);
   const copy=(c=owner)=>handlers.get('botWorld.captureOutputLink')!(undefined,c);
-  assert.equal(state().preferredResolution,'1080p');
+  assert.equal((await state()).preferredResolution,'1080p');
   assert.equal(copy(),null);
   assert.equal(await set('2160p'),false);
   assert.equal(await set('1440p',readonly),false);
@@ -1057,15 +1057,75 @@ test('capture resolution persists privately and changes only the next copied lin
   internal.captureOutput={status:()=>({width:1920,height:1080,phase:'ready',startedAt:1,seenAt:null}),currentOwnerLink:()=>link,dispose:()=>{},stop:async()=>{}};
   assert.equal(await set('720p',other),false);
   assert.equal(await set('1440p'),true);
-  assert.equal(state().preferredResolution,'1440p');
-  assert.equal(state().width,1920,'active source itself has not been resized');
-  assert.ok(!JSON.stringify(state()).includes(key));
+  assert.equal((await state()).preferredResolution,'1440p');
+  assert.equal((await state()).width,1920,'active source itself has not been resized');
+  assert.ok(!JSON.stringify(await state()).includes(key));
   assert.equal(copy(),link);
   assert.equal(copy(other),null);
   assert.equal(copy(readonly),null);
   internal.captureOutput=null;internal.capturePanelId=null;
   await worker.deactivate();worker=await launch();
-  assert.equal(state().preferredResolution,'1440p');
+  assert.equal((await state()).preferredResolution,'1440p');
   assert.equal(copy(),null);
+ }finally{await worker.deactivate();}
+});
+
+test('persisted capture startup is anonymous until explicit adoption; one-time import never returns the old capability',async()=>{
+ const host=mockHost(),{client}=createMockClient();
+ const handlers=new Map<string,Function>();let controller!:BotWorldWorkerController;
+ const key='ab'.repeat(24),link='http://127.0.0.1:18767/capture/#key='+key;
+ let plan:{key:string;rehearsal:boolean}|null={key,rehearsal:false},phase:'ready'|'stopped'='stopped',restores=0,imports=0,stops=0,adopts=0;
+ let initialized=true;
+ const fakeKeys={readResume:async()=>plan,hasPendingRunMarker:async()=>!!plan,canImport:async()=>!initialized,
+  rememberStopped:async()=>{plan=null;return true;},importOnce:async(k:string)=>{imports++;if(initialized||k!==key)return false;initialized=true;return true;}};
+ const fakeOutput={status:()=>({phase,width:1920,height:1080,startedAt:null,seenAt:null}),
+  restore:async(p:{key:string;rehearsal:boolean})=>{assert.deepEqual(p,plan);restores++;phase='ready';return {phase};},
+  adopt:(v:{owner:string;rehearsal:boolean})=>{assert.equal(v.owner,'owner');adopts++;return {phase,url:link};},
+  start:async(v:{owner:string;rehearsal:boolean})=>{assert.equal(v.owner,'');phase='ready';plan={key,rehearsal:v.rehearsal};return {phase,url:link};},
+  stop:async()=>{stops++;phase='stopped';plan=null;return {phase};},resetLink:async()=>{phase='stopped';plan=null;return {phase,reset:true};},
+  currentOwnerLink:()=>link,dispose(){}};
+ const worker=await mountWorker({default:async orca=>{
+  const panels={...orca.panels,handle:(name:string,fn:Function)=>{handlers.set(name,fn);return orca.panels.handle(name as never,fn as never);}};
+  controller=new BotWorldWorkerController({...orca,panels} as typeof orca,client);await controller.init({disableAutoLoop:true});
+  Object.assign(controller,{captureKeys:fakeKeys,captureOutput:fakeOutput});
+ },deactivate:()=>controller.dispose()},{host});
+ const ctx=(id:string,contributionId='bot-world-stage')=>({panel:{id,contributionId,surface:'editor'},signal:new AbortController().signal});
+ const req=(name:string,input:unknown,c=ctx('owner'))=>handlers.get('botWorld.'+name)!(input,c);
+ const internal=controller as unknown as {capturePanelId:string|null;voiceCaptureEpoch:string|null;restoreSavedCapture:()=>Promise<void>};
+ try{
+  await internal.restoreSavedCapture();assert.equal(restores,1);assert.equal(phase,'ready');
+  assert.equal(internal.capturePanelId,null);assert.equal(internal.voiceCaptureEpoch,null);
+  const restored=await req('captureOutputStatus',undefined);assert.equal(restored.canAdopt,true);assert.equal(restored.canManage,false);
+  assert.ok(!JSON.stringify(restored).includes(key));assert.equal(await req('captureOutputLink',undefined),null);
+  assert.ok(!Object.hasOwn(await req('captureOutputStart',{rehearsal:false}),'url'));
+  await assert.rejects(()=>req('captureOutputAdopt',{confirm:false}));
+  assert.equal((await req('captureOutputAdopt',{confirm:true})).url,link);
+  assert.equal(internal.capturePanelId,'owner');assert.ok(internal.voiceCaptureEpoch);
+  assert.equal(adopts,1);assert.equal(await req('captureOutputLink',undefined,ctx('other')),null);
+  assert.equal((await req('captureOutputStop',undefined,ctx('other'))).canManage,false);
+  assert.equal((await req('captureOutputStop',undefined)).phase,'stopped');assert.equal(stops,1);
+  assert.equal(plan,null);await internal.restoreSavedCapture();assert.equal(restores,1);
+  initialized=false;
+  await assert.rejects(()=>req('captureOutputImportLink',{confirm:true,url:link},ctx('x','not-bot-world')));
+  await assert.rejects(()=>req('captureOutputImportLink',{confirm:false,url:link}));
+  assert.equal(imports,0);
+  const imported=await req('captureOutputImportLink',{confirm:true,url:link});
+  assert.equal(imported.imported,true);assert.equal(imported.canAdopt,true);assert.equal(imported.canManage,false);
+  assert.ok(!JSON.stringify(imported).includes(key));assert.equal(internal.capturePanelId,null);assert.equal(internal.voiceCaptureEpoch,null);
+  assert.equal(await req('captureOutputLink',undefined),null);assert.equal(imports,1);
+  assert.equal((await req('captureOutputImportLink',{confirm:true,url:link})).error,'closing');
+  assert.equal(imports,1);
+  assert.equal((await req('captureOutputStop',undefined)).phase,'stopped');assert.equal(plan,null);assert.equal(stops,2);
+  // A fresh fake vault delays import across deactivation; the old worker must not bind a new socket.
+  let enter=()=>{},release=()=>{},lateServers=0;
+  const entered=new Promise<void>(resolve=>{enter=resolve;});
+  const persist=new Promise<void>(resolve=>{release=resolve;});
+  fakeKeys.importOnce=async()=>{enter();await persist;return true;};
+  Object.assign(controller,{captureServer:()=>{lateServers++;return fakeOutput;}});
+  const migration=req('captureOutputImportLink',{confirm:true,url:link});
+  try{await entered;controller.dispose();}finally{release();}
+  const late=await migration;
+  assert.equal(lateServers,0,'a deactivated worker cannot start a newly imported source');
+  assert.equal(late.phase,'stopped');assert.equal(late.imported,true);assert.equal(plan,null);assert.ok(!Object.hasOwn(late,'url'));
  }finally{await worker.deactivate();}
 });

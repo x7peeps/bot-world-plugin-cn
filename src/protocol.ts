@@ -12,7 +12,7 @@ import type {CaptureVisualCommand} from '../shared/live-visual-contract.ts';
 import type {VisualStatus} from './live-visual-revisions.ts';
 import type {CompanionTestCommand,CompanionTestResponse} from './live-companion-manual.ts';
 import type {CompanionPreview} from './live-companion-preview.ts';
-import type {CaptureOutputStatus,CaptureStartResult} from './live-output-server.ts';
+import type {CaptureOutputStatus,CaptureStartResult,CaptureResetResult} from './live-output-server.ts';
 import type {ReplyKind} from '../shared/live-office-model.ts';
 import type {LiveOfficeScene} from '../shared/live-office-model.ts';
 import type { DeliverableEntry, DeliverableChunk } from '../shared/deliverable-types.ts';
@@ -59,6 +59,9 @@ declare module 'orca' {
     'botWorld.setCaptureResolution': {input:{resolution:CaptureResolution};output:boolean};
     'botWorld.captureOutputLink': {input?:undefined;output:string|null};
     'botWorld.captureOutputStart': {input:{rehearsal:boolean};output:CaptureStartResult};
+    'botWorld.captureOutputResetLink': {input:{confirm:true};output:CaptureResetResult};
+    'botWorld.captureOutputAdopt': {input:{confirm:true};output:CaptureStartResult};
+    'botWorld.captureOutputImportLink': {input:{confirm:true;url:string};output:CaptureResetResult};
     'botWorld.captureVisual': {input:CaptureVisualCommand;output:VisualStatus|null};
     'botWorld.captureOutputStop': {input?:undefined;output:CaptureOutputStatus};
     'botWorld.captureRehearsalCue': {input:{kind:ReplyKind|null};output:boolean};

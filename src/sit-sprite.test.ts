@@ -3,6 +3,7 @@ import {BROADCAST_REPORT_COPY} from '../shared/i18n-broadcast-report.ts';
 import {DELIVERY_PREVIEW_COPY} from '../shared/i18n-delivery-preview.ts';
 import {MOVIE_BILLBOARDS_COPY} from '../shared/i18n-movie-billboards.ts';
 import {VERSION_BOARD_COPY} from '../shared/i18n-version-board.ts';
+import {versionBoardSummary} from '../shared/version-board-paint.ts';
 import { computeBotRpgProfile } from '../shared/bot-rpg.ts';
 import { liveSceneSnapshot, projectOfficeForLive } from '../shared/live-office-model.ts';
 import { actorAt, type ActorHit } from '../shared/actor-hit.ts';
@@ -1028,7 +1029,7 @@ test('the ordinary and projected offices draw the same version board, including 
       const opts={versionBoard,locale,atmosphereMode};
       stage.texts.length=0;
       stage.render(original,opts);
-      const boardLabels=[words.header,words.title.replace('{version}','1.7.4'),words.unknown,words.changes.versionBoard];
+      const boardLabels=[words.header,words.title.replace('{version}','1.7.4'),'1.',words.summary.versionBoard];
       assert.deepEqual(stage.texts.filter(t=>boardLabels.includes(t.text)).map(t=>t.text).sort(),boardLabels.sort());
       const scene=projectOfficeForLive(original,{theme:'startup_office',atmosphere:atmosphereMode,weather:'clear',appearances:{},versionBoard});
       const {snapshot,appearances}=liveSceneSnapshot(scene);
@@ -1125,16 +1126,17 @@ test('a version board grip drags and resets only in the normal editor, never whi
  },false,{onMoveVersionBoard:change,liveOnlyControls:true});
 });
 
-test('the cumulative board shows three readable groups in each language',()=>withStage(stage=>{
+test('the cumulative board shows numbered language groups without catalog text',()=>withStage(stage=>{
  const snapshot=makeSnapshot(1);
- const changes=['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports'] as const;
+ const changes=['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink'] as const;
+ const versionBoard={runningVersion:'1.7.12',publishedVersion:'1.7.8',changes};
  for(const locale of ['zh-CN','en','ko'] as const){
    stage.texts.length=0;
-   stage.render(snapshot,{locale,versionBoard:{runningVersion:'1.7.7',publishedVersion:'1.7.8',changes}});
-   assert.ok(VERSION_BOARD_COPY[locale].history.every(entry=>stage.texts.some(t=>t.text===entry)));
-   assert.ok(stage.texts.some(t=>t.text===VERSION_BOARD_COPY[locale].title.replace('{version}','1.7.7')));
-   assert.ok(!stage.texts.some(t=>/Running 1\.7|运行版 1\.7|실행 버전 1\.7/.test(t.text)));
-   assert.ok(stage.texts.some(t=>t.text===VERSION_BOARD_COPY[locale].last.replace('{version}','1.7.8')));
+   stage.render(snapshot,{locale,versionBoard});
+   for(const line of versionBoardSummary(versionBoard,locale))assert.ok(stage.texts.some(t=>t.text===line),line);
+   for(const number of ['1.','2.','3.','4.'])assert.ok(stage.texts.some(t=>t.text===number),number);
+   assert.ok(stage.texts.some(t=>t.text===VERSION_BOARD_COPY[locale].title.replace('{version}','1.7.12')));
+   assert.ok(!stage.texts.some(t=>/Running 1\.7|运行版 1\.7|실행 버전 1\.7|1\.7\.8|目录|Catalog|카탈로그/.test(t.text)));
  }
 }));
 

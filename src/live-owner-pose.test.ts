@@ -105,5 +105,8 @@ test('the main Live Mode toggle and Escape leave normally; only the separate cap
  assert.match(main,/this\.cleanup\(\);\s*if\(this\.dialog\.open\)this\.dialog\.close\(\)/);
  assert.doesNotMatch(main,/captureOutputStop/);
  for(const surface of ['panel/main.ts','editor/main.ts'])assert.match(file(surface),/liveScene\.toggle\(currentLocale\(\)/);
- assert.match(entry,/r\.status===401\|\|r\.status===410[^]*?blackout\(\)/);
+ assert.match(entry,/if\(outcome==='access'\)\{finishAccess\(\);return;\}/);
+ assert.match(entry,/if\(outcome==='stopped'\)\{waitForExplicitStart\(\);delay=STOPPED_PROBE_MS;return;\}/);
+ assert.match(entry,/function finishAccess\(\)\{[^]*?blackout\(\)/);
+ assert.match(entry,/function waitForExplicitStart\(\)\{[^]*?blackout\(\)/);
 });

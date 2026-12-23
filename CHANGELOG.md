@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.12 — 稳定采集链接 · Stable capture link · 고정 캡처 링크
+
+- 明确开启后可保持原采集链接；正常重启只恢复本机匿名采集，不自动开播或恢复语音。停止遮黑，直到主人再次启动。
+- The existing capture page reconnects in place to the same valid link, without replaying old interaction. Link reset revokes the previous capability.
+- 유효한 캡처 링크로 동일한 페이지에서 다시 연결합니다. 예전 상호작용을 재생하지 않으며, 링크 초기화 시 이전 링크가 폐기됩니다.
+
 ## 1.7.11 — 采集分辨率 · Capture link resolution · 캡처 링크 해상도
 
 - 新采集链接支持四档 16:9 分辨率：720p、900p、1080p、1440p。旧链接仍用 1080p，修改偏好不动当前直播源。

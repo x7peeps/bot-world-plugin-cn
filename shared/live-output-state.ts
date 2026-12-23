@@ -6,7 +6,9 @@ import {safeOfficeScene,type LiveOfficeScene,type ReplyKind} from './live-office
 import {safeVisualState,type CaptureVisualState} from './live-visual-contract.ts';
 import type {UiLocale} from '../src/types.ts';
 
-export {CAPTURE_TOKEN_PATTERN} from './capture-resolution.ts';
+import {CAPTURE_TOKEN_PATTERN} from './capture-resolution.ts';
+
+export {CAPTURE_TOKEN_PATTERN};
 export const CAPTURE_WIDTH=1920;
 export const CAPTURE_HEIGHT=1080;
 export const CAPTURE_STEP_MS=50;
@@ -18,6 +20,18 @@ export type CaptureCue={readonly kind:ReplyKind;readonly expiresAt:number;readon
 export type CaptureState={readonly version:1;readonly locale:UiLocale;readonly scene:LiveOfficeScene;
   readonly publicAnswer?:PublishedRoomAnswer;readonly feed:CaptureLink;readonly cue:CaptureCue|null;readonly rehearsal:boolean;readonly visual?:CaptureVisualState;readonly qqMusic?:QqMusicCaptureDisplay};
 const isObj=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
+// An explicitly supplied malformed link never falls back to a prior tab capability.
+export function captureCapability(fragment:string,stored:string):string{
+  if(!fragment)return CAPTURE_TOKEN_PATTERN.test(stored)?stored:'';
+  const offered=new URLSearchParams(fragment.slice(1)).getAll('key');
+  return offered.length===1&&CAPTURE_TOKEN_PATTERN.test(offered[0])?offered[0]:'';
+}
+export function captureResponse(status:number):'body'|'cached'|'access'|'stopped'|'retry'{
+  if(status===200)return 'body';
+  if(status===304)return 'cached';
+  if(status===401||status===403)return 'access';
+  return status===410?'stopped':'retry';
+}
 export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false,captureWire=false):CaptureState{
   const v=isObj(raw)?raw:{},c=isObj(v.cue)?v.cue:null;
   const locale= v.locale==='en'||v.locale==='ko'?v.locale:'zh-CN';

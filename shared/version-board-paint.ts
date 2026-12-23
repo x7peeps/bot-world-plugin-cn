@@ -1,9 +1,21 @@
 import {VERSION_BOARD_COPY} from './i18n-version-board.ts';
-import {CUMULATIVE_VERSION_BOARD_CHANGES,type VersionBoardDisplay} from './version-board.ts';
+import type {VersionBoardDisplay} from './version-board.ts';
 import type {OfficePoint} from './assets-catalog.ts';
 import type {UiLocale} from '../src/types.ts';
 
 type Phase='day'|'sunset'|'night';
+const summaryGroups=[
+  ['advisorGestures','coworkerRoleNames','ownerIdleRoam'],
+  ['versionBoard','movieBillboards','movieLightboxControls'],
+  ['deliveryPreview','toolbarHints','broadcastReports'],
+  ['ownerVoiceDefault','captureResolution','stableCaptureLink'],
+] as const satisfies readonly (readonly VersionBoardDisplay['changes'][number][])[];
+export function versionBoardSummary(board:VersionBoardDisplay,locale:UiLocale):readonly string[]{
+  const keys=new Set(board.changes),copy=VERSION_BOARD_COPY[locale].summary;
+  // The detailed local-poster feature already represents the same two movie props.
+  if(keys.has('movieLightboxControls'))keys.delete('movieBillboards');
+  return summaryGroups.map(group=>group.filter(change=>keys.has(change)).map(change=>copy[change]).join(' · ')).filter(Boolean);
+}
 /** One prop: private editing paints no controls onto the capture plane. */
 export function paintVersionBoard(ctx:CanvasRenderingContext2D,point:OfficePoint,board:VersionBoardDisplay,phase:Phase,locale:UiLocale,editable=false,guide?:'valid'|'invalid'){
   const copy=VERSION_BOARD_COPY[locale],night=phase==='night';
@@ -25,15 +37,12 @@ export function paintVersionBoard(ctx:CanvasRenderingContext2D,point:OfficePoint
   ctx.textAlign='center';ctx.textBaseline='middle';
   line(copy.header,-55,'#ead2a8',5.8,700);
   line(copy.title.replace('{version}',board.runningVersion),-46,'#fff6e5',8.5,800,0,102);
-  const receipt=board.publishedVersion;
-  const catalog=receipt?(receipt===board.runningVersion?copy.confirmed:copy.last).replace('{version}',receipt):copy.unknown;
-  const fullHistory=CUMULATIVE_VERSION_BOARD_CHANGES.every(change=>board.changes.includes(change));
-  const extras=(['coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution'] as const)
-    .filter(key=>board.changes.includes(key)).slice(-2).map(key=>copy.changes[key]);
-  const changes=fullHistory?[...copy.history,...(extras.length?[extras.join(' · ')]:[])]:
-    board.changes.slice(0,4).map(change=>copy.changes[change]);
-  changes.forEach((change,i)=>line(change,-33+i*5.3,'#d9c7e0',5.8));
-  line(catalog,-12,receipt?'#cfdbad':'#e4c49b',5.5);
+  ctx.textAlign='left';
+  versionBoardSummary(board,locale).forEach((change,i)=>{
+    const y=-34.2+i*6.35;
+    line(String(i+1)+'.',y,'#e6cfad',6.4,750,-47,10);
+    line(change,y,'#f4e7f5',6.4,640,-37,87);
+  });
   if(editable){
     for(const x of [-47,-43])for(const y of [-56,-52,-48])area('#e9cc9f',x,y,2,2);
     area('#54413a',34,-8,20,12);

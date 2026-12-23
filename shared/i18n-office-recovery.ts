@@ -18,3 +18,9 @@ export const OFFICE_RECOVERY_COPY={
     background:'돌아오면 화면이 다시 표시됩니다. 캡처 설정은 바뀌지 않습니다.',
   },
 } as const;
+
+export const CAPTURE_NOTICE={
+  'zh-CN':{access:'采集链接不可用，请重新复制采集链接。',retrying:'采集连接暂时中断，正在自动重连。'},
+  en:{access:'Capture link unavailable. Copy a new capture link.',retrying:'Capture connection interrupted. Reconnecting…'},
+  ko:{access:'캡처 링크를 사용할 수 없습니다. 새 캡처 링크를 복사하세요.',retrying:'캡처 연결이 중단되었습니다. 다시 연결하는 중입니다.'},
+} as const;

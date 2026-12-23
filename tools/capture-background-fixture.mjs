@@ -1,6 +1,7 @@
 // Synthetic office data for a draw/transport test. This never connects to Orca, a chat bridge or a platform.
 import {fileURLToPath} from 'node:url';
 import {LiveOutputServer} from '../src/live-output-server.ts';
+import {fixtureCaptureKeys} from './capture-fixture-key-store.mjs';
 import {writeFile} from 'node:fs/promises';
 import {createInterface} from 'node:readline';
 const path=process.argv[2];if(!path)throw Error('Expected a private temporary readiness file');
@@ -14,7 +15,7 @@ const server=new LiveOutputServer(fileURLToPath(new URL('../',import.meta.url)),
    coworkers:Array.from({length:20},(_,n)=>({status:(n+phase)%4===0?'Working':'Idle',character:['ddochi','iac','cloud_ops','cost'][n%4]}))},
   qqMusic:{state:'playing',title:phase?'Synthetic test two':'Synthetic test one',artist:'Fixture',
    line:null,lineAt:null,fixture:true,until:now-(now%2000)+6000}};
-},{port:0,rehearsalFixtures:true});
+},{port:0,rehearsalFixtures:true,keyStore:fixtureCaptureKeys()});
 const result=await server.start({owner:'synthetic-generation',rehearsal:true});
 if(!result.url)throw Error('Could not start ephemeral capture');
 await writeFile(path,JSON.stringify({url:result.url,pid:process.pid}),{mode:0o600,flag:'wx'});

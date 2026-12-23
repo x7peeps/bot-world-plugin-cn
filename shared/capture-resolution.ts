@@ -28,7 +28,7 @@ export function captureFit(viewWidth:number,viewHeight:number,id:CaptureResoluti
  if(!Number.isFinite(viewWidth)||!Number.isFinite(viewHeight)||viewWidth<=0||viewHeight<=0)return 1;
  return Math.min(1,viewWidth/width,viewHeight/height);
 }
-/** The private operator controls validate the existing temporary capability; query is never a credential. */
+/** The private operator controls validate the existing private capability; query is never a credential. */
 export function checkedCaptureLink(input:unknown):string|null{
  if(typeof input!=='string'||input.length>200)return null;
  try{

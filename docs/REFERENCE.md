@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.7.11`)
+# Bot World Technical Reference (`v1.7.12`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history. Anonymous welcomes from the read-only room bridge require the operator’s explicit current-session confirmation in the owning Live Mode window; the separate capture may show a fixed, anonymous welcome after confirmation, and the operator can turn it off. The similarly scoped fixed-action switch controls stock gestures, never private chat or voice. The optional, default-off owner voice synthesis client has its own explicit loopback address and encrypted credential; see [the independent voice contract](room-owner-voice-contract.md). Automatic voice is off until the operator explicitly configures the v2 endpoint and saves a durable choice of allowed categories. A saved choice automatically restores the scoped live authorization in eligible owner windows, including after refresh; a room pause stays in effect until the bridge freshly confirms departure from live (idle). No real voice or external actions occur when unconfigured.
 
@@ -113,7 +113,7 @@ The Startup Office owner may choose a short, silent route through central floor 
 
 Bot status polling is read-only. Quick Send is separate and can be disabled. Settings, local plugin storage and your explicitly enabled preview actions remain separate from polling.
 
-- **1080p capture**: after manual Start, the capture server binds only to IPv4 `127.0.0.1:18767`. It checks a random 24-byte Bearer capability with `timingSafeEqual` and restricts Host, Origin, Content Security Policy (CSP), routes and GET/HEAD methods. The office-only projection cannot reveal private controls, task text, raw names or private media. Recognized roster occupations use a closed, localized role label (e.g. Assistant, Music, Advisor) in the ordinary office and both live views. Unknown or sensitive names remain private and the public name label is blank; no numbered substitute is displayed. Only a role key and bounded level join the existing public actor fields; private IDs, arbitrary name/specialty strings, paths, tasks, chats, credentials and XP are excluded. Stop invalidates the link and protects the picture.
+- **Local read-only capture**: A user-started source binds only to IPv4 `127.0.0.1:18767`; the default is 1080p, and the next copied link can specify one of the four fixed sizes. The 24-byte random Bearer capability is stored in the plug-in’s own secret namespace, compared with `timingSafeEqual`, and protected with strict Host, Origin, Content Security Policy and route checks. A saved running source may resume anonymously when the plug-in restarts; the capture does not restore private controls, task text, raw names, or voice. Recognized AI roles may enter the public scene only as bounded role and level values. Stop protects the picture while keeping the link dormant; explicit reset revokes the old capability. See [the upgrade and capture checklist](releases/1.7.12.md).
 - **Local deliverables**: read-only inspection is restricted to verified bot identities under `$ORCA_USER_DATA_PATH/bots` and `~/.orca/bots`, and only `deliveries`, `deliverables`, `学习交付区`, `输出`, and `artifacts`. Redact Mode disables it. Symlinks, traversal, unsupported or sensitive filenames, mismatched owners and changed identity are excluded; opens use `O_NOFOLLOW`, realpath, identity checks, size and chunk limits. No arbitrary path comes from the viewer.
 - **Optional companion and QQ**: both off by default, with empty addresses. No credentials from bot directories, no filesystem bridge discovery and no network call without explicit settings. The companion uses Orca encrypted plugin-owned `secrets:own` and rejects unavailable OS storage; QQ reads only the configured loopback `/nowplaying` JSON endpoint and has no audio controls. Neither follows redirects or connects externally. See [configuration](./local-live-integrations.md).
 
@@ -122,7 +122,7 @@ Bot status polling is read-only. Quick Send is separate and can be disabled. Set
 | Capability | Purpose & Strict Scope |
 | --- | --- |
 | `storage:own` | Persists `botWorld.prefs`, `botWorld.timeline`, `botWorld.weeklyTrend`, `botWorld.rpg.v1`, `botWorld.creator.v1`, `botWorld.raid.v1`, and `bot-world:desk-keepsakes:v1` locally inside plugin storage. |
-| `secrets:own` | Stores only a credential you enter for the optional local preview companion, using the operating system keyring; never copied into settings, capture or log. |
+| `secrets:own` | Stores this plug-in’s own authorized local integration credentials and private capture capability/state in the operating-system keyring; uses a matching non-secret run marker in scoped local storage to fail closed after interrupted writes; credentials never enter capture payloads, ordinary storage, settings exports, or logs. |
 | `settings:own` | Reads and reacts to user-configured plugin settings in Orca. |
 | `agent:read` | Reads live bot, chat, worktree, orchestration, and automation snapshots. |
 | `workspace:write` | Used exclusively for 1-click teleport (`terminal.focus` and `workspace.open`) on `↗ Terminal` / `↗ Workspace` clicks and Quick Send / Needs You fallback focus — never writes files or workspace config. |
@@ -209,6 +209,7 @@ orca plugin test . --json
 
 ## Release History (`v0.1.0` → `v1.6.8`)
 
+- **`v1.7.12`**: [Stable capture link and recovery](releases/1.7.12.md). The approved local capability can survive worker restarts, explicit Stop protects the picture without rotation, and an explicit Reset revokes the old link.
 - **`v1.7.11`**: [Capture link resolution](releases/1.7.11.md). An authenticated read-only link has one bounded 16:9 raster size; the existing token and active source are not replaced by changing the private preference.
 - **`v1.7.10`**: [Saved owner voice consent](releases/1.7.10.md). The private worker can save a consent preference for the exact pair of configured loopback endpoints, not a credential or service lease.
 - **`v1.7.9`**: [Local movie lightbox images](movie-billboard-local-images.md) and [placement](movie-board-placement.md). RGB565 thumbnails consume a bounded local projection; capture receives no original files, image metadata, controls or source path.

@@ -20,7 +20,7 @@ test('public capture retains only an anonymous placeholder/health notice, no own
  assert.match(page,/id="boot-scene"/);
  assert.match(page,/id="capture-status"/);
  assert.match(entry,/visuals\.close\(\);painter\.protect\(\);hud\.hidden=true;preview\.hidden=true;health\.hidden=true;boot\.hidden=true/);
- assert.match(entry,/previous=\{\.\.\.old,scene,feed:'retrying',cue:null,qqMusic:\{state:'idle'\},publicAnswer:undefined\}/);
+ assert.match(entry,/previous=\{\.\.\.old,scene,feed:'retrying',cue:null,qqMusic:\{state:'idle'\},publicAnswer:undefined,visual:undefined\}/);
  assert.doesNotMatch(entry,/location\.reload|window\.open\(|clipboard|mediaDevices/);
 });
 test('quiet live toolbar preserves background recovery and the worker owner revoke guard',()=>{
@@ -32,4 +32,39 @@ test('quiet live toolbar preserves background recovery and the worker owner revo
  assert.match(css,/\.bw-live-quiet-toolbar\{position:absolute;[^\n]*transform:translateY\(calc\(-100%/);
  assert.match(worker,/this.capturePanelId!==null&&ctx.panel.id!==this.capturePanelId/);
  for(const name of ['panel','editor'])assert.match(file(name+'/main.ts'),/document.body,\{toolbar,closeMenu:\(\)=>captureMenu.close\(\),[^\n]+?operator:/);
+});
+
+test('capability expiration distinguishes access rejected and protective stop from a retryable outage',async()=>{
+ const {captureResponse,captureCapability}=await import('../shared/live-output-state.ts');
+ const {CAPTURE_NOTICE}=await import('../shared/i18n-office-recovery.ts');
+ assert.deepEqual([200,304,401,403,410,429,500,503].map(captureResponse),['body','cached','access','access','stopped','retry','retry','retry']);
+ const old='a'.repeat(48),fresh='b'.repeat(48);
+ assert.equal(captureCapability('',old),old);
+ assert.equal(captureCapability('#key='+fresh,old),fresh);
+ assert.equal(captureCapability('#key=bad',old),'');
+ assert.equal(captureCapability('#key='+old+'&key='+fresh,old),'');
+ assert.equal(captureCapability('#unrelated=yes',old),'');
+ assert.equal(captureCapability('','bad'),'');
+ for(const locale of ['zh-CN','en','ko'] as const)assert.ok(CAPTURE_NOTICE[locale].access&&CAPTURE_NOTICE[locale].retrying);
+});
+
+test('dedicated capture resumes the same page using online and restored navigation lifecycle, without navigating or refreshing',()=>{
+ const entry=file('live-output/capture-entry.ts');
+ for(const name of ['online','pagehide','pageshow'])assert.ok(entry.includes("addEventListener('"+name+"'"),name);
+ assert.match(entry,/const fragment=location\.hash/);
+ assert.match(entry,/captureCapability\(fragment,stored\)/);
+ assert.match(entry,/history\.replaceState\(null,'','\/capture\/'\+\(location\.search\?captureSearch\(resolution\):''\)\)/);
+ assert.match(entry,/new LiveScenePainter\(canvas,true,false,undefined,resolution\)/);
+ assert.match(entry,/captureResponse\(r\.status\)/);
+ assert.doesNotMatch(entry,/location\.reload|setInterval|localStorage/);
+});
+
+test('protective stop keeps the room black and only probes the same valid link at low frequency',()=>{
+ const entry=file('live-output/capture-entry.ts');
+ assert.match(entry,/const STOPPED_PROBE_MS=30_000/);
+ assert.match(entry,/outcome==='stopped'\)\{waitForExplicitStart\(\);delay=STOPPED_PROBE_MS;return;/);
+ assert.match(entry,/if\(waitingForOwner\)delay=STOPPED_PROBE_MS/);
+ assert.match(entry,/if\(waitingForOwner\)\{schedule\(STOPPED_PROBE_MS\);return;\}/);
+ assert.match(entry,/if\(resume\)\{painter\.setActive\(true\);painter\.setCaptureVisual\(null\);\}/);
+ assert.doesNotMatch(entry,/fetch\(['"]\/[^'"]*(?:start|resume|rotate|ticket|renew)/);
 });

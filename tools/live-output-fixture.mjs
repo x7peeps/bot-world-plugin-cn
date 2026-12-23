@@ -1,6 +1,7 @@
 // Local synthetic acceptance fixture. This never reads Orca or any broadcast service.
 import {fileURLToPath} from 'node:url';
 import {LiveOutputServer} from '../src/live-output-server.ts';
+import {fixtureCaptureKeys} from './capture-fixture-key-store.mjs';
 import {writeFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 const [readyFile,reportFile,hudControl]=process.argv.slice(2);
@@ -18,7 +19,7 @@ const server=new LiveOutputServer(fileURLToPath(new URL('../',import.meta.url)),
     cue:requestedAt&&now<requestedAt+18_000?{kind:'office',scope:'rehearsal',expiresAt:requestedAt+18_000}:
       phase>0&&since>=phase&&since<phase+18_000?{kind:'office',scope:'rehearsal',expiresAt:firstRead+phase+18_000}:null,
   };
-},{port:0,rehearsalFixtures:true});
+},{port:0,rehearsalFixtures:true,keyStore:fixtureCaptureKeys()});
 const result=await server.start();
 if(!result.url)throw Error('The local synthetic capture fixture did not start: '+result.error);
 await writeFile(readyFile,JSON.stringify({url:result.url,pid:process.pid}),{mode:0o600,flag:'wx'});

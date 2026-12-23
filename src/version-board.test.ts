@@ -13,7 +13,7 @@ const receipt={source:'catalog-confirmed',releaseId:'release-17',version:'1.7.4'
 const exact={runningVersion:'1.7.4',changes:['versionBoard']};
 
 test('the actual plugin manifest and packaged notes load without inventing a release receipt',async()=>{
-  assert.deepEqual(await loadVersionBoardPackage(),{runningVersion:'1.7.11',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution']});
+  assert.deepEqual(await loadVersionBoardPackage(),{runningVersion:'1.7.12',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink']});
   assert.deepEqual(versionBoardFromPackage(running,undefined),{runningVersion:'1.7.4',changes:[]});
   assert.deepEqual(versionBoardFromPackage(running,{...bundled,packagedFor:'1.7.3',receipt}),{runningVersion:'1.7.4',changes:[]});
   assert.equal(versionBoardFromPackage(undefined,bundled),null);
@@ -65,7 +65,8 @@ test('both authored bays clear furniture and never overlap any committed Token b
 
 test('the packaged board keeps the cumulative history and includes capture link resolution',async()=>{
  const listed=(await loadVersionBoardPackage())?.changes;
- assert.equal(listed?.length,11);
+ assert.equal(listed?.length,12);
+ assert.ok(listed?.includes('stableCaptureLink'));
  assert.ok(listed?.includes('captureResolution'));
  assert.ok(listed?.includes('ownerVoiceDefault'));
  assert.ok(listed?.includes('movieLightboxControls'));
@@ -116,4 +117,39 @@ test('capture version-board updates require the owning editor and public capture
  assert.match(worker,/status\(\)\.phase!=='ready'/);
  assert.match(worker,/key!=='point'&&key!=='movieBoardPlacements'/);
  assert.doesNotMatch(source('live-output/capture-entry.ts'),/captureVersionBoard|onMoveVersionBoard/);
+});
+
+
+test('the real board painter lays out four left-aligned numbered rows and no catalog footer in every language',async()=>{
+ const {paintVersionBoard}=await import('../shared/version-board-paint.ts');
+ const {VERSION_BOARD_COPY}=await import('../shared/i18n-version-board.ts');
+ const actual=await loadVersionBoardPackage();assert.ok(actual);
+ const cases=[
+   ['zh-CN',['参谋动作 · 岗位名 · 主人漫步','版本牌 · 电影灯箱换图拖放','产物浮卡 · 工具提示 · 报告简报','语音授权 · 分辨率 · 固定链接']],
+   ['en',['Advisor · Roles · Stroll','Release board · Posters & drag','Cards · Hints · Briefs','Voice · Size · Stable link']],
+   ['ko',['참모 동작 · 역할표 · 산책','버전판 · 포스터 교체·이동','전달물 · 도구 힌트 · 보고서','음성 승인 · 해상도 · 고정 링크']],
+ ] as const;
+ for(const [locale,expected] of cases)for(const publishedVersion of [undefined,actual.runningVersion,'8.2.0']){
+   type Draw={text:string;x:number;y:number;w:number;align:CanvasTextAlign};
+   const rendered:Draw[]=[];
+   const ctx:Pick<CanvasRenderingContext2D,'textAlign'|'fillText'|'save'|'restore'|'translate'|'beginPath'|'ellipse'|'fill'|'fillRect'>={
+     textAlign:'center',save(){},restore(){},translate(){},beginPath(){},ellipse(){},fill(){},fillRect(){},
+     fillText(text,x,y,w){rendered.push({text,x,y,w:w??Infinity,align:this.textAlign});},
+   };
+   paintVersionBoard(ctx as CanvasRenderingContext2D,[514,730],{...actual,publishedVersion},'day',locale);
+   const [header,title,...rows]=rendered;
+   assert.equal(header.text,VERSION_BOARD_COPY[locale].header);
+   assert.equal(title.text,VERSION_BOARD_COPY[locale].title.replace('{version}',actual.runningVersion));
+   assert.deepEqual(rows.map(v=>v.text),expected.flatMap((text,i)=>[(i+1)+'.',text]));
+   assert.ok(rows.every(v=>v.align==='left'&&v.x>=-52&&v.x+v.w<=52&&v.y>-41&&v.y<-11));
+   assert.equal(new Set(rows.filter((_,i)=>i%2===0).map(v=>v.x)).size,1);
+   assert.equal(new Set(rows.filter((_,i)=>i%2===1).map(v=>v.x)).size,1);
+ }
+});
+
+test('a partially populated package lists only features it actually contains, with consecutive numbers',async()=>{
+ const {versionBoardSummary}=await import('../shared/version-board-paint.ts');
+ assert.deepEqual(versionBoardSummary({runningVersion:'1.7.12',changes:[]},'zh-CN'),[]);
+ assert.deepEqual(versionBoardSummary({runningVersion:'1.7.12',changes:['broadcastReports','captureResolution']},'zh-CN'),['报告简报','分辨率']);
+ assert.deepEqual(versionBoardSummary({runningVersion:'1.7.12',changes:['movieBillboards']},'zh-CN'),['电影灯箱']);
 });

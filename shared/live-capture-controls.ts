@@ -4,12 +4,15 @@ import {CaptureResolutionPicker} from './capture-resolution-picker.ts';
 import {CAPTURE_RESOLUTION_COPY} from './i18n-live-capture-menu.ts';
 import {CAPTURE_CONTROL_COPY} from './i18n-live-office.ts';
 import type {UiLocale} from '../src/types.ts';
-import type {CaptureOutputStatus,CaptureStartResult} from '../src/live-output-server.ts';
+import type {CaptureOutputStatus,CaptureStartResult,CaptureResetResult} from '../src/live-output-server.ts';
 
 export type CaptureControlsApi={
   visual?:CaptureVisualClient;
   setResolution?:(id:CaptureResolution)=>Promise<boolean>;
   ownerLink?:()=>Promise<string|null>;
+  adopt?:()=>Promise<CaptureStartResult>;
+  importLink?:(url:string)=>Promise<CaptureResetResult>;
+  resetLink?:()=>Promise<CaptureResetResult>;
   status:()=>Promise<CaptureOutputStatus>;
   start:(rehearsal:boolean)=>Promise<CaptureStartResult>;
   stop:()=>Promise<CaptureOutputStatus>;
@@ -71,7 +74,7 @@ export class LiveCaptureControls{
   private paint(){
     const c=CAPTURE_CONTROL_COPY[this.locale],header=q('h3',c.title),note=q('p',c.note);
     const phase=this.result?.phase??'stopped';
-    const badge=q('p',this.trouble?this.trouble==='occupied'?c.occupied:this.trouble==='closing'?c.closing:c.error:
+    const badge=q('p',this.trouble?this.trouble==='occupied'?c.occupied:this.trouble==='closing'?c.closing:this.trouble==='key-unavailable'?c.keyUnavailable:c.error:
       phase==='ready'?c.ready:phase==='closing'?c.closing:c.off);
     badge.className='bw-capture-source-phase';badge.setAttribute('role','status');this.root.replaceChildren(header,note,badge);
     this.picker.paint(this.locale,this.resolution,this.running||this.resolutionSaving||phase==='closing'||this.result?.canManage===false||!this.client.setResolution);

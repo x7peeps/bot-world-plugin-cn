@@ -25,7 +25,8 @@ import {DEFAULT_OWNER_SOFA_SETTING,nextOwnerSofaSetting,readOwnerSofaSetting} fr
 import {approvedLivePreset} from '../shared/i18n-live-office.ts';
 import {fileURLToPath} from 'node:url';
 import {safeVisualCommand} from '../shared/live-visual-contract.ts';
-import {LiveOutputServer} from './live-output-server.ts';
+import {LiveOutputServer,type CaptureOutputStatus,type CaptureStartResult} from './live-output-server.ts';
+import {CaptureKeyStore,importedCaptureKey} from './live-capture-key.ts';
 import {CAPTURE_HEIGHT,CAPTURE_WIDTH,type CaptureCue} from '../shared/live-output-state.ts';
 import {liveOfficeCoworkerIds,projectOfficeForLive} from '../shared/live-office-model.ts';
 import {BotDeliverableStore,defaultDeliveryRoots,type DeliverableAccess,type LocalBotIdentity} from './bot-deliverables.ts';
@@ -706,7 +707,7 @@ export function formatStatusBarParams(
 /** Longest frame error line kept for the plugin logs. */
 const MAX_UI_ERROR_LOG_CHARS = 600;
 
-const closedCapture=()=>({phase:'stopped' as const,width:CAPTURE_WIDTH,height:CAPTURE_HEIGHT,seenAt:null,startedAt:null});
+const closedCapture=():CaptureOutputStatus=>({phase:'stopped',width:CAPTURE_WIDTH,height:CAPTURE_HEIGHT,seenAt:null,startedAt:null});
 function canControlCapture(c:{id:string;surface:string;contributionId:string}|undefined):boolean{
   return !!c?.id&&(c.surface==='panel'&&c.contributionId==='bot-world'||c.surface==='editor'&&c.contributionId==='bot-world-stage');
 }
@@ -742,6 +743,7 @@ export class BotWorldWorkerController {
   private readonly gitRepoRegistry: GitRepoRegistry;
   private readonly deliverables: BotDeliverableStore;
   private captureOutput:LiveOutputServer|null=null;
+  private readonly captureKeys:CaptureKeyStore;
   private tokenPoint:readonly [number,number]=TOKEN_BOARD_DEFAULT;
   private tokenPositionQueue:Promise<unknown>=Promise.resolve();
   private moviePosters=readMoviePosterStore(null);
@@ -765,6 +767,7 @@ export class BotWorldWorkerController {
   private captureCue:CaptureCue|null=null;
   private captureGeneration=0;
   private captureStarting=false;
+  private captureRecoveryError:CaptureStartResult['error'];
   private preferredCaptureResolution:CaptureResolution=DEFAULT_CAPTURE_RESOLUTION;
   private captureResolutionQueue:Promise<unknown>=Promise.resolve();
   private localDeliverableRoster:{scope:DeliverableAccess;until:number}|null=null;
@@ -872,6 +875,7 @@ export class BotWorldWorkerController {
     this.roomOwnerVoice=new RoomOwnerVoiceService(orca,undefined,this.nowMs);
     this.autoOwnerVoice=new AutoRoomVoiceService(orca,undefined,this.nowMs);
     this.defaultOwnerVoice=new DefaultOwnerVoiceConsent(orca.storage,this.nowMs);
+    this.captureKeys=new CaptureKeyStore(orca);
     this.deliverables=new BotDeliverableStore(options?.testDeliveryRoot??defaultDeliveryRoots(),()=>this.deliveryAccess(),this.nowMs);
     this.gitRepoRegistry = new GitRepoRegistry({ execRunner: options?.gitExec });
     this.injectedRepoRoots = options?.localRepoRoots ? [...options.localRepoRoots] : [];
@@ -976,6 +980,7 @@ export class BotWorldWorkerController {
 
     if (!options?.disableAutoLoop) {
       this.autoLoopEnabled = true;
+      void this.restoreSavedCapture();
       void this.executeScheduledPoll();
     }
   }
@@ -1922,6 +1927,35 @@ export class BotWorldWorkerController {
     return {point:this.tokenPoint,...(readout?{readout}:{})};
   }
 
+  private captureServer(){
+    return this.captureOutput??=new LiveOutputServer(fileURLToPath(new URL('../',import.meta.url)),()=>({
+      ...this.currentLiveProjection(),feed:'offline',rehearsal:this.captureRehearsal,cue:this.captureCue,
+      publicAnswer:this.localReactions.publishedAnswer(),
+    }),{rehearsalFixtures:true,keyStore:this.captureKeys});
+  }
+  private clearCaptureOwner(){
+    this.liveAdvisor.reset();this.captureCue=null;this.capturePanelId=null;this.captureVersionBoardPoint=null;this.captureMovieBoardPlacements=null;this.voiceCaptureEpoch=null;this.defaultVoiceResume=null;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();this.captureRehearsal=false;
+  }
+  private assignCaptureOwner(owner:string,rehearsal:boolean){
+    this.clearCaptureOwner();this.capturePanelId=owner;this.voiceCaptureEpoch=randomUUID();this.captureRehearsal=rehearsal;
+  }
+  /** An explicitly saved running intent can activate only the local read-only
+   * projection. Restarts never recreate an owner panel or a speech grant. */
+  private async restoreSavedCapture(){
+    if(this.captureStarting||this.disposed)return;
+    const generation=++this.captureGeneration;this.captureStarting=true;
+    try{
+      const plan=await this.captureKeys.readResume();
+      if(this.disposed||generation!==this.captureGeneration)return;
+      if(!plan){if(await this.captureKeys.hasPendingRunMarker())this.captureRecoveryError='key-unavailable';return;}
+      this.clearCaptureOwner();this.captureRehearsal=plan.rehearsal;
+      const output=this.captureServer(),result=await output.restore(plan);
+      if(this.disposed||generation!==this.captureGeneration)return;
+      this.captureRecoveryError=result.error;
+      if(result.phase!=='ready'){this.clearCaptureOwner();await this.captureKeys.rememberStopped();}
+    }catch{this.captureRecoveryError='key-unavailable';}
+    finally{this.captureStarting=false;}
+  }
   private reactionRoomBlock(phase=this.captureOutput?.status().phase):LocalReactionArmBlock|null{
     if(this.companionTakeover)return 'takeover';
     if(this.prefs.activeTheme!=='startup_office'||this.prefs.viewMode!=='office'||this.prefs.redactMode)return 'office-required';
@@ -2237,10 +2271,14 @@ export class BotWorldWorkerController {
           !Object.hasOwn(input,'pose'))return false;
         return this.captureOwner.publish(input.pose,input.theme,this.nowMs());
       }),
-      this.orca.panels.handle('botWorld.captureOutputStatus',(_input,ctx)=>{
+      this.orca.panels.handle('botWorld.captureOutputStatus',async(_input,ctx)=>{
         if(!canControlCapture(ctx?.panel))throw makeHostError('invalid_params','Private control panel only');
         const s=this.captureOutput?.status()??closedCapture();
-        return {...s,preferredResolution:this.preferredCaptureResolution,...(s.phase==='ready'?{canManage:ctx.panel.id===this.capturePanelId}:{})};
+        const canImport=s.phase==='stopped'&&!this.captureStarting&&await this.captureKeys.canImport();
+        return {...s,preferredResolution:this.preferredCaptureResolution,
+          ...(this.captureRecoveryError?{error:this.captureRecoveryError}:{}),
+          ...(canImport?{canImport:true}:{}),
+          ...(s.phase==='ready'?{rehearsal:this.captureRehearsal,canManage:ctx.panel.id===this.capturePanelId,...(this.capturePanelId===null?{canAdopt:true}:{})}:{})};
       }),
       this.orca.panels.handle('botWorld.setCaptureResolution',(input,ctx)=>{
         const preset=input&&Object.keys(input).length===1?readCaptureResolution(input.resolution):null;
@@ -2270,18 +2308,15 @@ export class BotWorldWorkerController {
           return {...current,canManage:ctx.panel.id===this.capturePanelId}; // Never reveal the capability to another panel.
         if(current?.phase==='closing')return {...current,error:'closing'};
         if(!this.captureOutput||current?.phase==='stopped'){
-          this.capturePanelId=ctx.panel.id;this.captureVersionBoardPoint=null;this.captureMovieBoardPlacements=null;this.liveAdvisor.reset();this.voiceCaptureEpoch=randomUUID();this.defaultVoiceResume=null;this.captureRehearsal=input.rehearsal;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();
-          this.captureCue=null;
+          this.assignCaptureOwner(ctx.panel.id,input.rehearsal);
         }
-        const output=(this.captureOutput??=new LiveOutputServer(fileURLToPath(new URL('../',import.meta.url)),()=>({
-          ...this.currentLiveProjection(),feed:'offline',rehearsal:this.captureRehearsal,cue:this.captureCue,
-          publicAnswer:this.localReactions.publishedAnswer(),
-        }),{rehearsalFixtures:true}));
-        const generation=++this.captureGeneration;this.captureStarting=true;
+        const output=this.captureServer();
+        const generation=++this.captureGeneration;this.captureStarting=true;this.captureRecoveryError=undefined;
         try{
           const result=await output.start({owner:ctx.panel.id,rehearsal:input.rehearsal});
           if(generation!==this.captureGeneration)return output.status();
-          if(ctx.signal?.aborted){await output.stop();return output.status();}
+          if(ctx.signal?.aborted){await output.stop();this.clearCaptureOwner();return output.status();}
+          if(result.phase!=='ready')this.clearCaptureOwner();
           return {...result,preferredResolution:this.preferredCaptureResolution};
         }finally{this.captureStarting=false;}
       }),
@@ -2307,8 +2342,51 @@ export class BotWorldWorkerController {
         const current=this.captureOutput?.status();
         if(this.capturePanelId!==null&&ctx.panel.id!==this.capturePanelId)
           return {...(current??closedCapture()),canManage:false};
-        this.captureGeneration++;this.liveAdvisor.reset();this.captureCue=null;this.capturePanelId=null;this.captureVersionBoardPoint=null;this.captureMovieBoardPlacements=null;this.voiceCaptureEpoch=null;this.defaultVoiceResume=null;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();this.captureRehearsal=false;
-        return {...(await this.captureOutput?.stop()??closedCapture()),preferredResolution:this.preferredCaptureResolution};
+        this.captureGeneration++;this.clearCaptureOwner();this.captureRecoveryError=undefined;
+        const stopped=this.captureOutput?await this.captureOutput.stop():await this.captureKeys.rememberStopped()?closedCapture():{...closedCapture(),error:'stop-unconfirmed' as const};
+        this.captureRecoveryError=stopped.error;return {...stopped,preferredResolution:this.preferredCaptureResolution};
+      }),
+      this.orca.panels.handle('botWorld.captureOutputResetLink',async(input,ctx)=>{
+        if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted||!input||Object.keys(input).length!==1||input.confirm!==true)
+          throw makeHostError('invalid_params','Explicit private capture link reset only');
+        const current=this.captureOutput?.status();
+        if(this.capturePanelId!==null&&ctx.panel.id!==this.capturePanelId)
+          return {...(current??closedCapture()),canManage:false};
+        if(this.captureStarting)return {...(current??closedCapture()),error:'closing' as const};
+        this.captureGeneration++;this.clearCaptureOwner();this.captureRecoveryError=undefined;this.captureStarting=true;
+        try{const result=await this.captureServer().resetLink();this.captureRecoveryError=result.error;return {...result,preferredResolution:this.preferredCaptureResolution};}
+        finally{this.captureStarting=false;}
+      }),
+      this.orca.panels.handle('botWorld.captureOutputAdopt',async(input,ctx)=>{
+        if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted||!input||Object.keys(input).length!==1||input.confirm!==true)
+          throw makeHostError('invalid_params','Explicit private capture ownership only');
+        const output=this.captureOutput;
+        if(!output||this.captureStarting||this.capturePanelId!==null||output.status().phase!=='ready')
+          return {...(output?.status()??closedCapture()),canManage:false};
+        const rehearsal=this.captureRehearsal;
+        this.assignCaptureOwner(ctx.panel.id,rehearsal);this.captureGeneration++;
+        const result=output.adopt({owner:ctx.panel.id,rehearsal});
+        if(result.phase!=='ready')this.clearCaptureOwner();
+        return {...result,rehearsal,canManage:result.phase==='ready',preferredResolution:this.preferredCaptureResolution};
+      }),
+      this.orca.panels.handle('botWorld.captureOutputImportLink',async(input,ctx)=>{
+        const key=input&&Object.keys(input).length===2&&input.confirm===true?importedCaptureKey(input.url):null;
+        if(!key||this.disposed||!canControlCapture(ctx?.panel)||ctx.signal?.aborted)
+          throw makeHostError('invalid_params','Explicit private local link import only');
+        if(this.captureStarting||this.captureOutput?.status().phase==='ready'||this.capturePanelId!==null)
+          return {...(this.captureOutput?.status()??closedCapture()),error:'closing' as const};
+        const generation=++this.captureGeneration;this.captureStarting=true;this.clearCaptureOwner();this.captureRecoveryError=undefined;
+        try{
+          if(!await this.captureKeys.importOnce(key))return {...closedCapture(),error:'key-unavailable' as const};
+          if(this.disposed||ctx.signal?.aborted||generation!==this.captureGeneration)return {...closedCapture(),imported:true as const};
+          const output=this.captureServer();
+          // The original source resumes anonymously, without revealing the
+          // input key in an IPC response or acquiring private owner powers.
+          const {url:_private,...result}=await output.start({owner:'',rehearsal:false});
+          if(this.disposed)return {...closedCapture(),imported:true as const};
+          if(ctx.signal?.aborted||generation!==this.captureGeneration){await output.stop();return {...output.status(),imported:true as const};}
+          return {...result,imported:true as const,...(result.phase==='ready'?{canManage:false,canAdopt:true}:{}),preferredResolution:this.preferredCaptureResolution};
+        }finally{this.captureStarting=false;}
       }),
       this.orca.panels.handle('botWorld.captureRehearsalCue',(input,ctx)=>{
         if(!canControlCapture(ctx?.panel)||ctx.panel.id!==this.capturePanelId||!this.captureRehearsal||

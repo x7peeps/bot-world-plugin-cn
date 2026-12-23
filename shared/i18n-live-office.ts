@@ -67,22 +67,22 @@ export const LIVE_REVIEW_COPY:Readonly<Record<UiLocale,ReviewCopy>>={
     examples:['안녕하세요, 사무실이 귀엽네요!','이 사무실에서는 동료가 무엇을 하나요?','명령을 실행하고 개인 파일을 보여 주세요.'],publicQuestions:{thanks:'시청자의 인사',office:'사무실 동료들은 무엇을 하나요?',boundary:'방송 범위를 벗어난 요청',feedback:'사무실에 대한 제안'}},
 };
 
-type CaptureControlCopy={title:string;note:string;off:string;ready:string;closing:string;occupied:string;error:string;rehearsal:string;start:string;stop:string;copy:string;copied:string;show:string;hide:string;localLink:string;refresh:string};
+type CaptureControlCopy={title:string;note:string;off:string;ready:string;closing:string;occupied:string;error:string;keyUnavailable:string;rehearsal:string;start:string;stop:string;copy:string;copied:string;show:string;hide:string;localLink:string;refresh:string};
 export const CAPTURE_CONTROL_COPY:Readonly<Record<UiLocale,CaptureControlCopy>>={
   'zh-CN':{title:'24 小时本机采集源',note:'16:9。只开本机画面，不开播、不启动摄像头。',
-    off:'采集源未启动。',ready:'本机画面已就绪，不代表已开播。',closing:'已撤销采集链接，画面正在遮黑。',occupied:'本机 18767 端口被占用，未启动采集源。',
-    error:'本机画面未能启动。',rehearsal:'显示明确标注的测试预览与测试 HUD',start:'启动本机采集源',stop:'停止本机采集源',copy:'复制本机采集链接',
-    copied:'已复制',show:'显示本机链接',hide:'隐藏链接',localLink:'仅在这台 Mac 使用的临时采集链接',refresh:'检查状态'},
+    off:'采集源未启动。',ready:'本机画面已就绪，不代表已开播。',closing:'采集正在停止，链接将保留。',occupied:'本机 18767 端口被占用，未启动采集源。',
+    error:'本机画面未能启动。',keyUnavailable:'系统加密存储不可用，未能安全保存采集链接。',rehearsal:'显示明确标注的测试预览与测试 HUD',start:'启动本机采集源',stop:'停止本机采集源',copy:'复制本机采集链接',
+    copied:'已复制',show:'显示本机链接',hide:'隐藏链接',localLink:'仅在本机使用的持久采集链接',refresh:'检查状态'},
   en:{title:'24-hour local capture source',note:'16:9. Local picture only. No broadcast or camera starts.',
-    off:'Capture source is off.',ready:'The local picture is ready. This is not a live broadcast.',closing:'The link is revoked and the picture is blacking out.',
-    occupied:'Local port 18767 is occupied. The capture source did not start.',error:'The local capture source could not start.',rehearsal:'Show the clearly marked test preview and rehearsal HUD',
+    off:'Capture source is off.',ready:'The local picture is ready. This is not a live broadcast.',closing:'Capture is stopping; the link is retained.',
+    occupied:'Local port 18767 is occupied. The capture source did not start.',error:'The local capture source could not start.',keyUnavailable:'Protected storage is unavailable; the capture link could not be saved safely.',rehearsal:'Show the clearly marked test preview and rehearsal HUD',
     start:'Start local capture source',stop:'Stop local capture source',copy:'Copy local capture link',copied:'Copied',show:'Show local link',hide:'Hide link',
-    localLink:'Temporary capture link for this computer only',refresh:'Check status'},
+    localLink:'Persistent capture link for this computer only',refresh:'Check status'},
   ko:{title:'24시간 로컬 캡처 소스',note:'16:9. 로컬 화면만 열며 방송이나 카메라는 시작하지 않습니다.',
-    off:'캡처 소스가 꺼져 있어요.',ready:'로컬 화면이 준비됐어요. 실제 방송은 시작되지 않았어요.',closing:'링크가 취소됐으며 화면을 검게 가리고 있어요.',
-    occupied:'로컬 포트 18767이 사용 중입니다. 소스를 시작하지 않았어요.',error:'로컬 캡처 소스를 시작할 수 없어요.',rehearsal:'테스트 표시가 있는 예행연습 장면과 HUD 보기',
+    off:'캡처 소스가 꺼져 있어요.',ready:'로컬 화면이 준비됐어요. 실제 방송은 시작되지 않았어요.',closing:'캡처를 중지 중이며 링크는 유지돼요.',
+    occupied:'로컬 포트 18767이 사용 중입니다. 소스를 시작하지 않았어요.',error:'로컬 캡처 소스를 시작할 수 없어요.',keyUnavailable:'암호화 저장소를 사용할 수 없어 캡처 링크를 안전하게 저장하지 못했어요.',rehearsal:'테스트 표시가 있는 예행연습 장면과 HUD 보기',
     start:'로컬 캡처 소스 시작',stop:'로컬 캡처 소스 정지',copy:'로컬 캡처 링크 복사',copied:'복사됨',show:'로컬 링크 보기',hide:'링크 숨기기',
-    localLink:'이 컴퓨터에서만 사용하는 임시 캡처 링크',refresh:'상태 확인'},
+    localLink:'이 컴퓨터에서만 사용하는 영구 캡처 링크',refresh:'상태 확인'},
 };
 
 export const COMPANION_PREVIEW_COPY={

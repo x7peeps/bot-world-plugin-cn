@@ -52,3 +52,22 @@ test('native handoff accepts no source URLs, implicit approvals or unrelated com
   assert.equal(safeVisualCommand({action:'commit',revision:0,confirmed:true}),null);
   assert.deepEqual(safeVisualCommand({action:'commit',revision:1,confirmed:true}),{action:'commit',revision:1,confirmed:true});
 });
+
+test('a disconnected visual buffer cancels a pending candidate but may resume the same authenticated source',async()=>{
+ const paints:unknown[]=[],acks:CaptureVisualAck[]=[];
+ let complete:()=>void=()=>{},permit=false;
+ const kit=new CaptureVisualBuffer(layer=>{paints.push(layer?.surface);return true;},async ack=>{acks.push(ack);return true;},{
+   load:async r=>{
+     if(!permit)await new Promise<void>(resolve=>{complete=resolve;});
+     return {surface:r.id,box:[0,0,1,1]} as unknown as CaptureVisualLayer;
+   },visiblePage:()=>true,
+ });
+ kit.observe({source,active:first,candidate:null});await next();
+ kit.suspend();complete();await next();
+ assert.deepEqual(paints,[]);assert.deepEqual(acks,[]);
+ permit=true;
+ kit.observe({source:'b'.repeat(24),active:first,candidate:null});await next();
+ assert.deepEqual(paints,[]);
+ kit.observe({source,active:first,candidate:null});await next();
+ assert.deepEqual(paints,[first.id]);assert.deepEqual(acks.map(ack=>ack.stage),['applied']);
+});
