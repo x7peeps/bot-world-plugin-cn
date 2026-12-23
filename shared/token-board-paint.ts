@@ -61,7 +61,7 @@ export function paintTokenBoard(c:CanvasRenderingContext2D,b:TokenBoardDisplay,p
   const scan=Math.floor(elapsed*5)%22;
   area(c,night?'#b3d69e19':'#d0e3ac13',-33,-40+scan,65,1);
  }
- const rank=stats?(b.rank??freshUsageRank(stats.rank,stats.rankPeriod,stats.rankAsOf,ts)?.rank):undefined;
+ const rank=stats?(b.rank??freshUsageRank(stats.rank,stats.rankPeriod,stats.rankAsOf,stats.rankFetchedAt,undefined,ts)?.rank):undefined;
  paintBoardTitle(c,words.title,rank,privateControls,stale);
  c.font='600 7.35px system-ui,sans-serif';
  if(stats){

@@ -55,13 +55,17 @@ test('the optional usage bridge rejects redirects, different local routes, exter
 });
 
 test('optional rank is a current, explicit all-time number; only the number reaches authenticated capture',()=>{
- const rank=(x:Record<string,unknown>={})=>({...fixture,rank:781,rankPeriod:'all_time',rankAsOf:new Date(now-500).toISOString(),...x});
+ const rank=(x:Record<string,unknown>={})=>({...fixture,rank:781,rankPeriod:'total',rankAsOf:new Date(now-24*60*60_000).toISOString(),rankFetchedAt:new Date(now-500).toISOString(),...x});
  const validRank=decodeTokenUsage(rank({rankName:'PRIVATE_RANKER',rankUrl:'PRIVATE_URL',top:['PRIVATE_TOP']}),now);
  assert.equal(validRank?.rank,781);
- assert.equal(validRank?.rankAsOf,now-500);
+ assert.equal(validRank?.rankAsOf,now-24*60*60_000);
+ assert.equal(validRank?.rankFetchedAt,now-500);
+ assert.equal(decodeTokenUsage(rank({rankPeriod:'all_time'}),now)?.rankPeriod,'total');
+ assert.equal(decodeTokenUsage(rank({rankPeriod:'all-time'}),now)?.rankPeriod,'total');
  for(const invalid of [{rank:null},{rank:0},{rank:-1},{rank:2.5},{rank:'781'},{rank:1e7},
   {rankPeriod:'today'},{rankPeriod:'all'},{rankAsOf:undefined},{rankAsOf:now},
-  {rankAsOf:new Date(now-10*60_000).toISOString()},{rankAsOf:new Date(now+5001).toISOString()},
+  {rankAsOf:new Date(now-48*60*60_000).toISOString()},{rankAsOf:new Date(now+5001).toISOString()},
+  {rankFetchedAt:new Date(now-10*60_000).toISOString()},{rankFetchedAt:undefined},{rankStale:true},{rankStale:'false'},
   {rankAsOf:'2026-02-30T01:02:03Z'},{rankAsOf:'2026-12-23T24:00:00Z'}]){
   const that=decodeTokenUsage(rank(invalid),now);
   assert.equal(that?.rank,undefined,JSON.stringify(invalid));
@@ -69,12 +73,12 @@ test('optional rank is a current, explicit all-time number; only the number reac
  }
  const render=safeCaptureState({scene:{theme:'startup_office',tokenBoard:{point:[649,730],readout:validRank,rank:555}}},now);
  assert.equal(render.scene.tokenBoard?.rank,781,'server projection ignores a bare raw rank');
- assert.doesNotMatch(JSON.stringify(render),/rankAsOf|rankPeriod|PRIVATE_RANKER|PRIVATE_URL|PRIVATE_TOP/);
+ assert.doesNotMatch(JSON.stringify(render),/rankAsOf|rankFetchedAt|rankPeriod|PRIVATE_RANKER|PRIVATE_URL|PRIVATE_TOP/);
  const client=safeCaptureState(render,now,true,true);
  assert.equal(client.scene.tokenBoard?.rank,781);
  assert.equal(safeCaptureState({...render,feed:'retrying'},now,true,true).scene.tokenBoard?.rank,undefined);
  assert.equal(safeCaptureState({scene:{theme:'startup_office',tokenBoard:{point:[649,730],readout:decodeTokenUsage(fixture,now),rank:555}}},now).scene.tokenBoard?.rank,undefined);
- const nearExpiry=decodeTokenUsage(rank({rankAsOf:new Date(now-10*60_000+1000).toISOString()}),now);
+ const nearExpiry=decodeTokenUsage(rank({rankFetchedAt:new Date(now-10*60_000+1000).toISOString()}),now);
  assert.equal(nearExpiry?.rank,781);
  const expired=safeUsageReadout(nearExpiry,now+1000);
  assert.equal(expired?.rank,undefined);

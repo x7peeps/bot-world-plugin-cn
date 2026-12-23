@@ -44,7 +44,7 @@ export function publicHud(cue:CaptureCue,locale:UiLocale){
 export function quietTokenRank(board:LiveOfficeScene['tokenBoard']):LiveOfficeScene['tokenBoard']{
  if(!board)return undefined;
  if(!board.readout)return {point:board.point};
- const {rank:_rank,rankPeriod:_period,rankAsOf:_at,...readout}=board.readout;
+ const {rank:_rank,rankPeriod:_period,rankAsOf:_at,rankFetchedAt:_fetch,...readout}=board.readout;
  return {point:board.point,readout};
 }
 /** Transport loss is never an excuse to show stale work or send again. */
