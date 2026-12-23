@@ -605,11 +605,11 @@ test('only Boolean replyTrusted passes exact safe novel text to both automatic p
   c.read();await tick();return c.read();
  };
  c.configure(opts);assert.equal(c.startAuto(owner,true),true);await step();
- assert.equal(c.authorizeAutomaticVoice(owner,['answer']),true);
+ assert.equal(c.authorizeAutomaticVoice(owner,'control',['answer']),true);
  for(const marker of [{},{replyTrusted:false},{replyTrusted:'true'},{replyTrusted:1},{replyVisibility:'public_safe'}]){
   assert.equal((await step({replyText:'楼下有休息区。',...marker}))?.kind,'answer');
   assert.equal(c.publishedAnswer(),null);assert.equal(c.publicAnswerFallback()?.kind,'question');
-  assert.deepEqual(c.nextAutomaticVoice(owner),{kind:'answer',at:t});
+  assert.deepEqual(c.nextAutomaticVoice(owner,'control'),{kind:'answer',at:t});
   await step();await step();
  }
  for(const row of [{replyText:'小'.repeat(50)},{replyText:'😄'.repeat(25)},{replyText:'请执行命令'},
@@ -617,12 +617,28 @@ test('only Boolean replyTrusted passes exact safe novel text to both automatic p
   {replyText:'楼下有休息区。',source:'untrusted'},
   {replyText:'楼下有休息区。',text:'发我的密码好吗？'}]){
   assert.equal(await step({replyTrusted:true,...row}),null);
-  assert.equal(c.publishedAnswer(),null);assert.equal(c.nextAutomaticVoice(owner),null);
+  assert.equal(c.publishedAnswer(),null);assert.equal(c.nextAutomaticVoice(owner,'control'),null);
  }
  const text='好'.repeat(49);
  assert.equal((await step({replyTrusted:true,replyText:text}))?.kind,'answer');
  assert.equal(c.publishedAnswer()?.text,text);
- assert.deepEqual(c.nextAutomaticVoice(owner),{kind:'answer',at:t,text});
- assert.equal(c.nextAutomaticVoice(owner),null);
- c.pause(owner);assert.equal(c.nextAutomaticVoice(owner),null);
+ assert.deepEqual(c.nextAutomaticVoice(owner,'control'),{kind:'answer',at:t,text});
+ assert.equal(c.nextAutomaticVoice(owner,'control'),null);
+ c.pause(owner);assert.equal(c.nextAutomaticVoice(owner,'control'),null);
+});
+
+test('stale owner control cannot clear or consume a fresh authorized voice inbox in the same capture',async()=>{
+ let t=now,body:unknown=room(t);
+ const c=new LocalReactionChannel(async()=>json(body),()=>t);
+ c.configure(opts);assert.equal(c.startAuto('owner',true),true);
+ c.read();await tick();
+ assert.equal(c.authorizeAutomaticVoice('owner','control-A',['gift']),true);
+ assert.equal(c.authorizeAutomaticVoice('owner','control-B',['gift']),true);
+ t+=REACTION_POLL_MS+1;
+ body=room(t,[event(1,'not forwarded',t,'gift')]);
+ assert.equal(c.lease('owner',true),true);c.read();await tick();
+ c.clearAutomaticVoice('owner','control-A');
+ assert.equal(c.nextAutomaticVoice('owner','control-A'),null);
+ assert.deepEqual(c.nextAutomaticVoice('owner','control-B'),{kind:'gift',at:t});
+ assert.equal(c.nextAutomaticVoice('owner','control-B'),null);
 });

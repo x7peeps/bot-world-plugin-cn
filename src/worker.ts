@@ -2001,23 +2001,23 @@ export class BotWorldWorkerController {
           return !this.disposed&&!signal.aborted&&!!epoch&&epoch===this.voiceCaptureEpoch&&owner===this.capturePanelId&&
             this.liveReactionAllowed()&&this.localReactions.publicFixedEnabled&&status.automatic===true&&status.mode==='live';
         };
-        const stop=()=>{voice.stop(owner);this.localReactions.clearAutomaticVoice(owner);return autoSilent;};
-        if(cmd.op==='autoStop')return stop();
         if(cmd.op==='status')return {status:'autoStatus' as const,configured:voice.configured,eligible:allowed(),active:allowed()&&voice.active(owner,epoch)};
-        if(!epoch||!allowed())return stop();
+        const controlId=cmd.controlId;
+        const stop=()=>{voice.stop(owner,controlId);this.localReactions.clearAutomaticVoice(owner,controlId);return autoSilent;};
+        if(cmd.op==='autoStop'||!epoch||!allowed())return stop();
         if(cmd.op==='autoStart'){
           const startAllowed=()=>allowed()&&!this.roomOwnerVoice.busy;
-          if(!await voice.start(owner,epoch,cmd.scope,signal,startAllowed))return autoSilent;
-          if(!allowed()||!this.localReactions.authorizeAutomaticVoice(owner,cmd.scope))return stop();
+          if(!await voice.start(owner,epoch,controlId,cmd.scope,signal,startAllowed))return autoSilent;
+          if(!allowed()||!this.localReactions.authorizeAutomaticVoice(owner,controlId,cmd.scope))return stop();
           return {status:'active' as const};
         }
-        if(cmd.op==='autoPing')return await voice.ping(owner,epoch,allowed)?{status:'active' as const}:stop();
-        if(cmd.op==='autoNext')return voice.next(owner,epoch,()=>{
-          const event=this.localReactions.nextAutomaticVoice(owner);
+        if(cmd.op==='autoPing')return await voice.ping(owner,epoch,controlId,allowed)?{status:'active' as const}:stop();
+        if(cmd.op==='autoNext')return voice.next(owner,epoch,controlId,()=>{
+          const event=this.localReactions.nextAutomaticVoice(owner,controlId);
           return event?autoVoiceLine(event,this.currentLocale()):null;
         },signal,allowed);
-        if(cmd.op==='autoPart')return voice.part(owner,cmd.handle,cmd.offset,allowed);
-        if(cmd.op==='autoDone')voice.done(owner,cmd.handle);
+        if(cmd.op==='autoPart')return voice.part(owner,controlId,cmd.handle,cmd.offset,allowed);
+        if(cmd.op==='autoDone')voice.done(owner,controlId,cmd.handle);
         return autoSilent;
       }),
       this.orca.panels.handle('botWorld.localRoomReaction',(input,ctx)=>{

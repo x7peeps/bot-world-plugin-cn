@@ -48,6 +48,10 @@ The v1 route still needs real confirmation of each line; enabling automatic offi
 
 Any future service version must distinguish its one-time *session authorization* from a v1 *per-line confirmation*. Neither a generated timestamp nor a caller-supplied label is a replacement for the owner’s actual gesture.
 
+### Generation isolation
+
+The private operator holds a fresh opaque control ID for each real click. It is not the secret gateway session ID or a substitute for consent and never reaches the HTTP gateway or capture output. The worker binds this ID to the pane, gateway grant and capture generation. An older control may revoke itself but cannot clear a replacement control’s queue, free a replacement WAV slot or renew it. The worker may authorize a new session while a cancelled old synthesis is still settling; it does not start a second synthesis while that slot is held. A late receipt or WAV, an expired grant, and a failed renewal all fail closed. Server-side retention of a slow upstream slot through HTTP timeout is a separate required gateway test.
+
 ### Frozen v2 wire schema
 
 All requests use the explicitly configured local v2 endpoint, JSON, the plugin's own X-Local-Token and no redirects. There is no discovery, default endpoint or URL credential.

@@ -9,6 +9,7 @@ const endpoint='http://127.0.0.1:29849/v2/owner-voice';
 const settings={ownerRoomAutoVoiceEnabled:true,ownerRoomAutoVoiceUrl:endpoint};
 const epoch='44e140af-79d9-4b91-bc51-9afe03de67fb',epoch2='44e140af-79d9-4b91-bc51-9afe03de67fa';
 const sessionId='0123456789abcdefghijklmnopqrstuvwxyz';
+const control='292581d0-3bb0-4ae8-935c-711d343cc307',controlB='292581d0-3bb0-4ae8-935c-711d343cc308';
 const secret='test-only-scope-for-local-synthesis-0123456789';
 const initial=1797988255147;
 const authorize=()=>true,signal=new AbortController().signal;
@@ -34,10 +35,10 @@ test('automatic authorizations require explicit scoped commands, exact stock phr
  assert.equal(autoVoiceEndpoint(endpoint),endpoint);
  for(const raw of ['http://localhost:29849/v2/owner-voice','http://127.0.0.1:29849/v1/owner-voice','http://127.0.0.1:18767/v2/owner-voice',
   endpoint+'?t=x',endpoint+'/session',endpoint+'\n','https://example.invalid/v2/owner-voice'])assert.equal(autoVoiceEndpoint(raw),null);
- for(const raw of [{op:'autoStart',scope:['welcome']},{op:'autoStart',scope:['gift','gift'],confirmAudible:true},
-  {op:'autoStart',scope:['manual'],confirmAudible:true},{op:'autoStart',scope:['like'],confirmAudible:true,text:'x'},
-  {op:'autoNext',text:'evil'},{op:'autoStart',scope:['like'],confirmAudible:1}])assert.equal(readAutoVoiceCommand(raw),null);
- assert.deepEqual(readAutoVoiceCommand({op:'autoStart',scope:['like','gift'],confirmAudible:true}),{op:'autoStart',scope:['gift','like'],confirmAudible:true});
+ for(const raw of [{op:'autoStart',scope:['welcome']},{op:'autoStart',scope:['gift','gift'],controlId:control,confirmAudible:true},
+  {op:'autoStart',scope:['manual'],controlId:control,confirmAudible:true},{op:'autoStart',scope:['like'],controlId:control,confirmAudible:true,text:'x'},
+  {op:'autoNext',text:'evil'},{op:'autoStart',scope:['like'],controlId:control,confirmAudible:1}])assert.equal(readAutoVoiceCommand(raw),null);
+ assert.deepEqual(readAutoVoiceCommand({op:'autoStart',scope:['like','gift'],controlId:control,confirmAudible:true}),{op:'autoStart',scope:['gift','like'],controlId:control,confirmAudible:true});
  assert.deepEqual(AUTO_VOICE_WELCOME_COPY,{'zh-CN':'欢迎来到直播间！',en:'Welcome to the stream!',ko:'라이브 방송에 오신 걸 환영해요!'});
  for(const locale of ['zh-CN','en','ko'] as const)for(const kind of ['gift','welcome','like','answer'] as const)
   assert.ok(checkAutoVoiceLine(autoVoiceLine({kind,at:1},locale)!));
@@ -63,32 +64,32 @@ test('scoped v2 lease renews, stays serialized, and hands only private WAV chunk
  },()=>t);
  try{
   v.configure({ownerRoomVoiceEnabled:true,ownerRoomVoiceUrl:endpoint.replace('/v2/','/v1/')});
-  assert.equal(await v.start('owner',epoch,['welcome','like'],signal,authorize),false);
+  assert.equal(await v.start('owner',epoch,control,['welcome','like'],signal,authorize),false);
   v.configure(settings);
-  assert.deepEqual(access,[]);assert.equal(await v.start('owner',epoch,['welcome'],signal,()=>false),false);
-  assert.equal(await v.start('owner',epoch,['welcome','like'],signal,authorize),true);
+  assert.deepEqual(access,[]);assert.equal(await v.start('owner',epoch,control,['welcome'],signal,()=>false),false);
+  assert.equal(await v.start('owner',epoch,control,['welcome','like'],signal,authorize),true);
   assert.equal(v.active('owner',epoch),true);
   assert.deepEqual(access,['secrets.protection',OWNER_VOICE_SECRET]);
   assert.deepEqual(requests[0],{path:'/session',body:{captureEpoch:epoch,scope:sc,ttlSec:30}});
   t+=19_000;
-  assert.equal(await v.ping('other',epoch,authorize),false);
-  assert.equal(await v.ping('owner',epoch,authorize),true);
+  assert.equal(await v.ping('other',epoch,control,authorize),false);
+  assert.equal(await v.ping('owner',epoch,control,authorize),true);
   assert.deepEqual(requests[1],{path:'/session/renew',body:{sessionId,captureEpoch:epoch,ttlSec:30}});
-  assert.equal((await v.next('owner',epoch2,()=>line,signal,authorize)).status,'silent');
-  const wave=await v.next('owner',epoch,()=>line,signal,authorize);
+  assert.equal((await v.next('owner',epoch2,control,()=>line,signal,authorize)).status,'silent');
+  const wave=await v.next('owner',epoch,control,()=>line,signal,authorize);
   assert.equal(wave.status,'wave');if(wave.status!=='wave')return;
   assert.doesNotMatch(JSON.stringify(wave),/owner-voice|欢迎|test-only|0123456789abc/);
   assert.deepEqual(Object.keys(requests[2].body).sort(),['captureEpoch','eventId','kind','sessionId','text']);
-  assert.equal(v.part('other',wave.handle,0,authorize).status,'silent');
-  assert.equal(v.part('owner',wave.handle,1,authorize).status,'silent');
-  assert.equal(v.part('owner',wave.handle,0,authorize).status,'part');
-  assert.equal(v.part('owner',wave.handle,0,authorize).status,'silent');
-  assert.equal(v.part('owner',wave.handle,OWNER_VOICE_CHUNK,authorize).status,'part');
-  assert.equal(v.part('owner',wave.handle,OWNER_VOICE_CHUNK*2,authorize).status,'part');
+  assert.equal(v.part('other',control,wave.handle,0,authorize).status,'silent');
+  assert.equal(v.part('owner',control,wave.handle,1,authorize).status,'silent');
+  assert.equal(v.part('owner',control,wave.handle,0,authorize).status,'part');
+  assert.equal(v.part('owner',control,wave.handle,0,authorize).status,'silent');
+  assert.equal(v.part('owner',control,wave.handle,OWNER_VOICE_CHUNK,authorize).status,'part');
+  assert.equal(v.part('owner',control,wave.handle,OWNER_VOICE_CHUNK*2,authorize).status,'part');
   t+=ROOM_VOICE_COOLDOWN_MS;
-  assert.equal((await v.next('owner',epoch,()=>line,signal,authorize)).status,'silent','playback still owns the slot');
-  v.done('owner',wave.handle);
-  v.stop('owner');assert.equal(v.active('owner',epoch),false);assert.equal(v.part('owner',wave.handle,0,authorize).status,'silent');
+  assert.equal((await v.next('owner',epoch,control,()=>line,signal,authorize)).status,'silent','playback still owns the slot');
+  v.done('owner',control,wave.handle);
+  v.stop('owner');assert.equal(v.active('owner',epoch),false);assert.equal(v.part('owner',control,wave.handle,0,authorize).status,'silent');
   await done();assert.deepEqual(requests.at(-1),{path:'/session/revoke',body:{sessionId,captureEpoch:epoch}});
  }finally{v.dispose();}
 });
@@ -106,16 +107,16 @@ test('deadline, insecure credential, enlarged scopes, busy and late WAV cannot c
   },()=>t);
   try{
    v.configure(settings);
-   const start=await v.start('owner',epoch,['welcome'],signal,authorize);
+   const start=await v.start('owner',epoch,control,['welcome'],signal,authorize);
    if(which==='bad-store'||which==='scope-upgrade'){
     assert.equal(start,false);assert.ok(paths.every(p=>p==='/session'||p==='/session/revoke'));continue;
    }
    assert.equal(start,true);
-   const next=v.next('owner',epoch,()=>line,signal,authorize);
-   assert.equal((await v.next('owner',epoch,()=>line,signal,authorize)).status,'silent');
+   const next=v.next('owner',epoch,control,()=>line,signal,authorize);
+   assert.equal((await v.next('owner',epoch,control,()=>line,signal,authorize)).status,'silent');
    if(which==='cancelled'){
     v.stop('owner');t+=ROOM_VOICE_COOLDOWN_MS;
-    assert.equal(await v.start('owner',epoch,['welcome'],signal,authorize),false);
+    assert.equal(await v.start('owner',epoch,control,['welcome'],signal,authorize),false);
     release(new Response(waveBytes(),{headers:{'content-type':'audio/wav'}}));
    }
    assert.equal((await next).status,'silent');
@@ -151,11 +152,11 @@ test('the operator player returns the handle and never plays late, malformed or 
   if(cmd.op==='autoPart')return {status:'part',offset:0,done:true,data:Buffer.from(bytes).toString('base64')};
   return {status:'silent'};
  };
- assert.equal(await pullAutomaticWave(client,signal,()=>focused,async()=>{played++;return true;}),true);
+ assert.equal(await pullAutomaticWave(client,control,signal,()=>focused,async()=>{played++;return true;}),true);
  assert.deepEqual(seen,['autoNext','autoPart','autoDone']);
  assert.equal(await pullAutomaticWave(async cmd=>{
   const part=await client(cmd);if(cmd.op==='autoPart')focused=false;return part;
- },signal,()=>focused,async()=>{played++;return true;}),false);
+ },control,signal,()=>focused,async()=>{played++;return true;}),false);
  assert.equal(played,1);
  assert.equal(seen.at(-1),'autoDone');
 });
@@ -185,4 +186,72 @@ test('one trusted consent click unlocks without sound; focus loss revokes automa
  }finally{
   controls.invalidate();if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');
  }
+});
+
+test('a delayed A renewal and WAV never resurrect A or own the replacement capture B, even in the same private pane',async()=>{
+ const {host}=mockHost();let t=initial,issued=0,bClaims=0;
+ const sessionB='b0123456789abcdefghijklmnopqrstuvwxyz',paths:Array<{path:string;id?:string}>=[];
+ let finishA:(x:Response)=>void=()=>{},renewA:(x:Response)=>void=()=>{};
+ const valid=(id:string,cap:string)=>json({sessionId:id,captureEpoch:cap,scope:['welcome'],expiresAtMs:t+30_000});
+ const pcm=()=>new Response(waveBytes(),{headers:{'content-type':'audio/wav'}});
+ const v=new AutoRoomVoiceService(host,async(url,req)=>{
+  const body=JSON.parse(String(req.body)),path=url.slice(endpoint.length);
+  paths.push({path,id:body.sessionId});
+  if(path==='/session')return body.captureEpoch===epoch?valid(sessionId,epoch):valid(sessionB,epoch2);
+  if(path==='/session/revoke')return new Response(null,{status:204});
+  if(path==='/session/renew')return body.sessionId===sessionId?new Promise(r=>{renewA=r;}):valid(sessionB,epoch2);
+  issued++;return body.sessionId===sessionId?new Promise(r=>{finishA=r;}):pcm();
+ },()=>t);
+ try{
+  const pane='owner';
+  v.configure(settings);
+  assert.equal(await v.start(pane,epoch,control,['welcome'],signal,authorize),true);
+  t+=24_000;
+  const aRenew=v.ping(pane,epoch,control,authorize);
+  const aWav=v.next(pane,epoch,control,()=>line,signal,authorize);
+  v.stop(pane,control);
+  assert.equal(await v.start(pane,epoch2,controlB,['welcome'],signal,authorize),true);
+  assert.equal(await v.start(pane,epoch,control,['welcome'],signal,authorize),false);
+  assert.equal(v.active(pane,epoch2,controlB),true);
+  assert.equal((await v.next(pane,epoch2,controlB,()=>{bClaims++;return line;},signal,authorize)).status,'silent');
+  assert.equal(bClaims,0);
+  t+=19_000;
+  assert.equal(await v.ping(pane,epoch2,controlB,authorize),true,'B uses its own renewal, not A’s outstanding promise');
+  renewA(valid(sessionId,epoch));
+  assert.equal(await aRenew,false);
+  v.stop(pane,control); // Delayed failure and revoke belonging to A.
+  assert.equal(v.active(pane,epoch2,controlB),true);
+  assert.equal(v.active(pane,epoch,control),false);
+  finishA(pcm());
+  assert.equal((await aWav).status,'silent');
+  assert.equal(issued,1);
+  const bWave=await v.next(pane,epoch2,controlB,()=>{bClaims++;return line;},signal,authorize);
+  assert.equal(bWave.status,'wave');if(bWave.status!=='wave')return;
+  assert.equal(bClaims,1);assert.equal(issued,2);
+  v.done(pane,control,bWave.handle);
+  assert.equal(v.part(pane,control,bWave.handle,0,authorize).status,'silent');
+  assert.equal(v.part(pane,controlB,bWave.handle,0,authorize).status,'part');
+  assert.ok(!paths.some(p=>p.path==='/session/revoke'&&p.id===sessionB));
+ }finally{v.dispose();}
+});
+
+test('renewal rejection near expiry revokes; a pending late WAV cannot be read or replayed',async()=>{
+ const {host}=mockHost();let t=initial,release:(x:Response)=>void=()=>{};
+ const v=new AutoRoomVoiceService(host,async(url)=>{
+  if(url.endsWith('/session'))return json({sessionId,captureEpoch:epoch,scope:['welcome'],expiresAtMs:t+30_000});
+  if(url.endsWith('/session/renew'))return new Response(null,{status:503});
+  if(url.endsWith('/session/revoke'))return new Response(null,{status:204});
+  return new Promise(r=>{release=r;});
+ },()=>t);
+ try{
+  v.configure(settings);assert.equal(await v.start('owner',epoch,control,['welcome'],signal,authorize),true);
+  t+=24_000;
+  const late=v.next('owner',epoch,control,()=>line,signal,authorize);
+  assert.equal(await v.ping('owner',epoch,control,authorize),false);
+  assert.equal(v.active('owner',epoch,control),false);
+  t+=7000;release(new Response(waveBytes(),{headers:{'content-type':'audio/wav'}}));
+  assert.equal((await late).status,'silent');
+  assert.equal((await v.next('owner',epoch,control,()=>line,signal,authorize)).status,'silent');
+  assert.equal(await v.start('owner',epoch,control,['welcome'],signal,authorize),false,'consumed control cannot rearm');
+ }finally{v.dispose();}
 });

@@ -111,6 +111,7 @@ export class LocalReactionChannel{
  private idleCueAt=-1;
  private publicFallback:LocalReaction|null=null;
  private readonly autoVoiceInbox=new AutoVoiceInbox();
+ private autoVoiceControl:string|null=null;
  private holder:string|null=null;
  private previewHolder:string|null=null;
  private armedAt=0;
@@ -144,7 +145,7 @@ export class LocalReactionChannel{
   this.reviewEnabled=Boolean(address)&&r?.publicRoomAnswerReviewEnabled===true;
   this.allowPublicFixed=r?.publicRoomFixedActionsEnabled!==false;
   if(!this.allowPublicFixed){
-   this.autoVoiceInbox.clear();this.fixed=null;this.publicFallback=null;
+   this.clearAutomaticVoice();this.fixed=null;this.publicFallback=null;
    if(this.publishedSlot?.scope==='session-safe')this.publishedSlot=null;
   }
   this.allowPublicWelcome=this.allowPublicFixed&&Boolean(address)&&r?.publicRoomWelcomeEnabled!==false;
@@ -197,7 +198,7 @@ export class LocalReactionChannel{
  }
  private clearReview(){this.reviewSlot=null;this.publishedSlot=null;}
  private clearWindow(){
-  this.clearReview();this.autoVoiceInbox.clear();
+  this.clearReview();this.clearAutomaticVoice();
   this.welcomePublicAt=this.welcomeBaseline=-1;
   this.pulse=null;this.hasFreshEffect=false;this.voiceSlot=null;
   if(this.cue?.scope==='live')this.cue=null;
@@ -224,15 +225,19 @@ export class LocalReactionChannel{
   const now=this.now();this.expire(now);
   return this.holder&&this.bridgeReady?safeOwnerReactionPulse(this.pulse,now):null;
  }
- authorizeAutomaticVoice(owner:string,scope:readonly AutoVoiceKind[]):boolean{
+ authorizeAutomaticVoice(owner:string,controlId:string,scope:readonly AutoVoiceKind[]):boolean{
   const now=this.now();this.expire(now);
   if(this.holder!==owner||!this.autoRoom||!this.bridgeReady||!this.allowPublicFixed)return false;
-  this.autoVoiceInbox.start(scope,now);return true;
+  this.autoVoiceControl=controlId;this.autoVoiceInbox.start(scope,now);return true;
  }
- clearAutomaticVoice(owner?:string){if(!owner||this.holder===owner)this.autoVoiceInbox.clear();}
- nextAutomaticVoice(owner:string){
+ clearAutomaticVoice(owner?:string,controlId?:string){
+  if((owner===undefined||this.holder===owner)&&(controlId===undefined||this.autoVoiceControl===controlId)){
+   this.autoVoiceControl=null;this.autoVoiceInbox.clear();
+  }
+ }
+ nextAutomaticVoice(owner:string,controlId:string){
   const now=this.now();this.expire(now);
-  return this.holder===owner&&this.autoRoom&&this.bridgeReady&&this.allowPublicFixed?this.autoVoiceInbox.take(now):null;
+  return this.holder===owner&&this.autoVoiceControl===controlId&&this.autoRoom&&this.bridgeReady&&this.allowPublicFixed?this.autoVoiceInbox.take(now):null;
  }
  publicAnswerFallback():LocalReaction|null{
   const now=this.now();this.expire(now);

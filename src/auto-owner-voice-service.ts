@@ -8,17 +8,18 @@ import {readBoundedWave} from './room-owner-voice-service.ts';
 type Host=Pick<OrcaWorkerApi,'host'|'secrets'|'grantedCapabilities'>;
 type Fetch=(url:string,init:RequestInit)=>Promise<Response>;
 type Receipt=Readonly<{sessionId:string;captureEpoch:string;scope:readonly AutoVoiceKind[];expiresAtMs:number}>;
-type Session={owner:string;endpoint:string;key:string;receipt:Receipt;abort:AbortController};
-type Wave={owner:string;session:Session;bytes:Uint8Array;handle:string;next:number;until:number};
+type Session={owner:string;controlId:string;endpoint:string;key:string;receipt:Receipt;abort:AbortController};
+type Wave={owner:string;controlId:string;session:Session;bytes:Uint8Array;handle:string;next:number;until:number};
 const API_MS=3500,WAV_HTTP_MS=20_000,LEASE_RENEW_MS=12000,WAVE_MS=15_000,JSON_LIMIT=512;
 const token=/^[A-Za-z0-9_-]{32,96}$/u;
 const asObject=(v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
 export const autoSilent={status:'silent'} as const;
 export type AutoVoiceCommand=
- |{op:'status'|'autoPing'|'autoNext'|'autoStop'}
- |{op:'autoStart';scope:AutoVoiceKind[];confirmAudible:true}
- |{op:'autoPart';handle:string;offset:number}
- |{op:'autoDone';handle:string};
+ |{op:'status'}
+ |{op:'autoPing'|'autoNext'|'autoStop';controlId:string}
+ |{op:'autoStart';controlId:string;scope:AutoVoiceKind[];confirmAudible:true}
+ |{op:'autoPart';controlId:string;handle:string;offset:number}
+ |{op:'autoDone';controlId:string;handle:string};
 export type AutoVoiceReply=
  |{status:'autoStatus';configured:boolean;eligible:boolean;active:boolean}
  |{status:'active'}
@@ -34,14 +35,17 @@ export function autoVoiceEndpoint(raw:unknown):string|null{
 export function readAutoVoiceCommand(raw:unknown):AutoVoiceCommand|null{
  const r=asObject(raw);if(!r||!Object.hasOwn(r,'op'))return null;
  const fields=Object.keys(r).length;
- if(fields===1&&(r.op==='status'||r.op==='autoPing'||r.op==='autoNext'||r.op==='autoStop'))return {op:r.op};
- if(r.op==='autoStart'&&fields===3&&r.confirmAudible===true){
-  const scope=autoVoiceScope(r.scope);return scope?{op:r.op,scope,confirmAudible:true}:null;
+ if(fields===1&&r.op==='status')return {op:r.op};
+ const controlId=r.controlId;
+ if(typeof controlId!=='string'||!AUTO_VOICE_ID.test(controlId))return null;
+ if(fields===2&&(r.op==='autoPing'||r.op==='autoNext'||r.op==='autoStop'))return {op:r.op,controlId};
+ if(r.op==='autoStart'&&fields===4&&r.confirmAudible===true){
+  const scope=autoVoiceScope(r.scope);return scope?{op:r.op,controlId,scope,confirmAudible:true}:null;
  }
  if(typeof r.handle==='string'&&AUTO_VOICE_ID.test(r.handle)){
-  if(fields===2&&r.op==='autoDone')return {op:r.op,handle:r.handle};
-  if(fields===3&&r.op==='autoPart'&&typeof r.offset==='number'&&Number.isSafeInteger(r.offset)&&r.offset>=0&&r.offset<ROOM_VOICE_MAX_BYTES)
-   return {op:r.op,handle:r.handle,offset:r.offset};
+  if(fields===3&&r.op==='autoDone')return {op:r.op,controlId,handle:r.handle};
+  if(fields===4&&r.op==='autoPart'&&typeof r.offset==='number'&&Number.isSafeInteger(r.offset)&&r.offset>=0&&r.offset<ROOM_VOICE_MAX_BYTES)
+   return {op:r.op,controlId,handle:r.handle,offset:r.offset};
  }
  return null;
 }
@@ -72,10 +76,11 @@ async function boundedJson(r:Response,signal:AbortSignal):Promise<unknown>{
 export class AutoRoomVoiceService{
  private endpoint:string|null=null;
  private session:Session|null=null;
- private starting:{owner:string;abort:AbortController}|null=null;
- private renewal:Promise<boolean>|null=null;
- private pending:{owner:string;abort:AbortController}|null=null;
+ private starting:{owner:string;controlId:string;abort:AbortController}|null=null;
+ private renewal:{session:Session;work:Promise<boolean>}|null=null;
+ private pending:{owner:string;controlId:string;abort:AbortController}|null=null;
  private wave:Wave|null=null;
+ private readonly consumedControls=new Set<string>();
  private last=-Infinity;
  constructor(private readonly host:Host,private readonly transport:Fetch=fetch,private readonly now=Date.now){}
  get configured(){return !!this.endpoint&&!!this.host.grantedCapabilities?.includes('secrets:own')&&
@@ -85,8 +90,9 @@ export class AutoRoomVoiceService{
   const r=asObject(raw),next=r?.ownerRoomAutoVoiceEnabled===true?autoVoiceEndpoint(r.ownerRoomAutoVoiceUrl):null;
   if(next!==this.endpoint)this.stop();this.endpoint=next;
  }
- active(owner:string,epoch:string|null){
-  const s=this.session;return !!s&&s.owner===owner&&s.receipt.captureEpoch===epoch&&this.valid(s);
+ active(owner:string,epoch:string|null,controlId?:string){
+  const s=this.session;return !!s&&s.owner===owner&&s.receipt.captureEpoch===epoch&&
+   (controlId===undefined||controlId===s.controlId)&&this.valid(s);
  }
  private valid(s:Session){return this.session===s&&!s.abort.signal.aborted&&this.endpoint===s.endpoint&&s.receipt.expiresAtMs>this.now();}
  private async send(endpoint:string,path:string,key:string,body:unknown,signal:AbortSignal,accept='application/json',idempotency?:string){
@@ -104,17 +110,29 @@ export class AutoRoomVoiceService{
   const signal=AbortSignal.timeout(API_MS);
   void this.send(endpoint,'/session/revoke',key,{sessionId,captureEpoch},signal).then(r=>r?.body?.cancel()).catch(()=>{});
  }
- stop(owner?:string){
-  if(!owner||this.starting?.owner===owner)this.starting?.abort.abort();
-  if(!owner||this.pending?.owner===owner)this.pending?.abort.abort();
-  if(!owner||this.wave?.owner===owner)this.wave=null;
-  const s=this.session;
-  if(s&&(!owner||s.owner===owner)){this.session=null;s.abort.abort();this.revoke(s);}
+ private mark(owner:string,controlId:string){
+  const key=owner+'\0'+controlId;
+  if(this.consumedControls.has(key))return false;
+  if(this.consumedControls.size>=128)this.consumedControls.delete(this.consumedControls.values().next().value!);
+  this.consumedControls.add(key);return true;
  }
- async start(owner:string,epoch:string,scope:readonly AutoVoiceKind[],signal:AbortSignal,allowed:()=>boolean):Promise<boolean>{
+ stop(owner?:string,controlId?:string){
+  if(owner&&controlId)this.mark(owner,controlId);
+  const matches=(value:{owner:string;controlId:string}|null)=>value&&
+   (owner===undefined||value.owner===owner)&&(controlId===undefined||value.controlId===controlId);
+  if(matches(this.starting))this.starting?.abort.abort();
+  if(matches(this.pending))this.pending?.abort.abort();
+  if(matches(this.wave))this.wave=null;
+  const s=this.session;
+  if(s&&matches(s)){this.session=null;s.abort.abort();this.revoke(s);}
+ }
+ async start(owner:string,epoch:string,controlId:string,scope:readonly AutoVoiceKind[],signal:AbortSignal,allowed:()=>boolean):Promise<boolean>{
   const base=this.endpoint;
-  if(!owner||!AUTO_VOICE_ID.test(epoch)||!autoVoiceScope(scope)||!this.configured||!base||this.busy||!allowed()||signal.aborted)return false;
-  const launch={owner,abort:new AbortController()};this.starting=launch;
+  // A fresh grant may be made after revoking the old one; no new synthesis
+  // claims its slot until any cancelled old request has really settled.
+  if(!owner||!AUTO_VOICE_ID.test(epoch)||!AUTO_VOICE_ID.test(controlId)||!autoVoiceScope(scope)||!this.configured||!base||
+   this.starting||this.session||this.wave||!allowed()||signal.aborted||!this.mark(owner,controlId))return false;
+  const launch={owner,controlId,abort:new AbortController()};this.starting=launch;
   const combined=AbortSignal.any([signal,launch.abort.signal,AbortSignal.timeout(API_MS)]);
   const canOpen=()=>!combined.aborted&&this.starting===launch&&this.endpoint===base&&allowed();
   try{
@@ -130,37 +148,37 @@ export class AutoRoomVoiceService{
      this.revokeId(base,key,known.sessionId,epoch);
     return false;
    }
-   const s={owner,endpoint:base,key,receipt:grant,abort:new AbortController()};
+   const s={owner,controlId,endpoint:base,key,receipt:grant,abort:new AbortController()};
    if(!canOpen()){this.revoke(s);return false;}
    this.session=s;return true;
   }catch{return false;}
   finally{if(this.starting===launch)this.starting=null;}
  }
- async ping(owner:string,epoch:string,allowed:()=>boolean){
+ async ping(owner:string,epoch:string,controlId:string,allowed:()=>boolean){
   const s=this.session;
-  if(!s||s.owner!==owner||s.receipt.captureEpoch!==epoch)return false;
-  if(!this.valid(s)||!allowed()){this.stop(owner);return false;}
+  if(!s||s.owner!==owner||s.controlId!==controlId||s.receipt.captureEpoch!==epoch)return false;
+  if(!this.valid(s)||!allowed()){this.stop(owner,controlId);return false;}
   if(s.receipt.expiresAtMs-this.now()>LEASE_RENEW_MS)return true;
-  if(this.renewal)return this.renewal;
+  if(this.renewal?.session===s)return this.renewal.work;
   const p=(async()=>{
    const {sessionId,captureEpoch,scope}=s.receipt,signal=AbortSignal.any([s.abort.signal,AbortSignal.timeout(API_MS)]);
    try{
     const r=await this.send(s.endpoint,'/session/renew',s.key,{sessionId,captureEpoch,ttlSec:AUTO_VOICE_SESSION_TTL_SEC},signal);
     const next=receipt(r?await boundedJson(r,signal):null,captureEpoch,scope,this.now(),sessionId);
-    if(!this.valid(s)||!allowed()||!next){if(this.session===s)this.stop(owner);return false;}
+    if(!this.valid(s)||!allowed()||!next){if(this.session===s)this.stop(owner,controlId);return false;}
     s.receipt=next;return true;
-   }catch{if(this.session===s)this.stop(owner);return false;}
+   }catch{if(this.session===s)this.stop(owner,controlId);return false;}
   })();
-  this.renewal=p;
-  try{return await p;}finally{if(this.renewal===p)this.renewal=null;}
+  const renewal={session:s,work:p};this.renewal=renewal;
+  try{return await p;}finally{if(this.renewal===renewal)this.renewal=null;}
  }
- async next(owner:string,epoch:string,claim:()=>AutoVoiceLine|null,signal:AbortSignal,allowed:()=>boolean):Promise<AutoVoiceReply>{
+ async next(owner:string,epoch:string,controlId:string,claim:()=>AutoVoiceLine|null,signal:AbortSignal,allowed:()=>boolean):Promise<AutoVoiceReply>{
   const s=this.session,now=this.now();
   if(this.wave&&this.wave.until<=now)this.wave=null;
-  if(!s||!this.active(owner,epoch)||this.pending||this.wave||signal.aborted||!allowed()||now-this.last<ROOM_VOICE_COOLDOWN_MS)return autoSilent;
+  if(!s||!this.active(owner,epoch,controlId)||this.pending||this.wave||signal.aborted||!allowed()||now-this.last<ROOM_VOICE_COOLDOWN_MS)return autoSilent;
   const offered=claim(),line=offered?checkAutoVoiceLine(offered):null;
   if(!line||!s.receipt.scope.includes(line.kind))return autoSilent;
-  const job={owner,abort:new AbortController()};this.pending=job;this.last=now;
+  const job={owner,controlId,abort:new AbortController()};this.pending=job;this.last=now;
   const combined=AbortSignal.any([signal,s.abort.signal,job.abort.signal,AbortSignal.timeout(WAV_HTTP_MS)]);
   const eligible=()=>this.valid(s)&&allowed()&&!combined.aborted&&this.pending===job;
   try{
@@ -170,17 +188,17 @@ export class AutoRoomVoiceService{
    const bytes=await readBoundedWave(r,combined);
    if(!bytes||!eligible())return autoSilent;
    this.last=this.now(); // Cover playback even after slow synthesis.
-   const handle=randomUUID();this.wave={owner,session:s,bytes,handle,next:0,until:this.now()+WAVE_MS};
+   const handle=randomUUID();this.wave={owner,controlId,session:s,bytes,handle,next:0,until:this.now()+WAVE_MS};
    return {status:'wave',handle,size:bytes.length};
   }catch{return autoSilent;}
   finally{if(this.pending===job)this.pending=null;}
  }
- part(owner:string,handle:string,offset:number,allowed:()=>boolean):AutoVoiceReply{
+ part(owner:string,controlId:string,handle:string,offset:number,allowed:()=>boolean):AutoVoiceReply{
   const w=this.wave;
-  if(!w||w.owner!==owner||w.handle!==handle||w.next!==offset||offset>=w.bytes.length||w.until<=this.now()||!this.valid(w.session)||!allowed())return autoSilent;
+  if(!w||w.owner!==owner||w.controlId!==controlId||w.handle!==handle||w.next!==offset||offset>=w.bytes.length||w.until<=this.now()||!this.valid(w.session)||!allowed())return autoSilent;
   const end=Math.min(offset+OWNER_VOICE_CHUNK,w.bytes.length),data=Buffer.from(w.bytes.subarray(offset,end)).toString('base64');
   w.next=end;return {status:'part',offset,data,done:end===w.bytes.length};
  }
- done(owner:string,handle:string){if(this.wave?.owner===owner&&this.wave.handle===handle)this.wave=null;}
+ done(owner:string,controlId:string,handle:string){if(this.wave?.owner===owner&&this.wave.controlId===controlId&&this.wave.handle===handle)this.wave=null;}
  dispose(){this.stop();this.endpoint=null;}
 }

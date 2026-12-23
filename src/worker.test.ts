@@ -875,7 +875,7 @@ test('a fresh welcome can be kept private and never offers voice',async()=>{
 
 test('automatic voice writes stay with the current authorized live capture owner and consume only a worker event',async()=>{
  const host=mockHost(),{client}=createMockClient();
- const epoch='44e140af-79d9-4b91-bc51-9afe03de67fb',started:unknown[]=[];
+ const epoch='44e140af-79d9-4b91-bc51-9afe03de67fb',controlId='292581d0-3bb0-4ae8-935c-711d343cc307',started:unknown[]=[];
  let controller!:BotWorldWorkerController,handler!:Function;
  let phase:'ready'|'stopped'='ready',automatic=true,granted=false,stops=0;
  const worker=await mountWorker({default:async orca=>{
@@ -890,13 +890,13 @@ test('automatic voice writes stay with the current authorized live capture owner
     authorizeAutomaticVoice:()=>true,clearAutomaticVoice(){},dispose(){},
     nextAutomaticVoice:()=>({kind:'welcome',at:1})},
    autoOwnerVoice:{configured:true,busy:false,stop(){stops++;granted=false;},dispose(){},
-    start:async(owner:string,e:string,scope:unknown,signal:AbortSignal,allow:()=>boolean)=>{
+    start:async(owner:string,e:string,_control:string,scope:unknown,signal:AbortSignal,allow:()=>boolean)=>{
      if(!signal.aborted&&allow()){started.push([owner,e,scope]);granted=true;return true;}return false;},
     active:()=>granted,ping:async()=>granted,
-    next:async(_owner:string,e:string,claim:()=>unknown)=>({status:granted&&e===epoch?'fake-test-result':'silent',line:claim()}),
+    next:async(_owner:string,e:string,_control:string,claim:()=>unknown)=>({status:granted&&e===epoch?'fake-test-result':'silent',line:claim()}),
    }});
  },deactivate:()=>controller.dispose()},{host});
- const start={op:'autoStart',scope:['welcome'],confirmAudible:true};
+ const start={op:'autoStart',controlId,scope:['welcome'],confirmAudible:true};
  const ctx=(id:string,contributionId='bot-world-stage')=>({panel:{id,contributionId,surface:'editor'},signal:new AbortController().signal});
  try{
   assert.equal((await handler(start,ctx('other'))).status,'silent');
@@ -907,11 +907,11 @@ test('automatic voice writes stay with the current authorized live capture owner
   assert.deepEqual(started,[]);
   assert.equal((await handler(start,ctx('owner'))).status,'active');
   assert.deepEqual(started,[['owner',epoch,['welcome']]]);
-  const payload=await handler({op:'autoNext'},ctx('owner'));
+  const payload=await handler({op:'autoNext',controlId},ctx('owner'));
   assert.equal(payload.status,'fake-test-result');assert.equal(payload.line.kind,'welcome');
   assert.ok(['欢迎来到直播间！','Welcome to the stream!','라이브 방송에 오신 걸 환영해요!'].includes(payload.line.text));
   automatic=false;
-  assert.equal((await handler({op:'autoPing'},ctx('owner'))).status,'silent');
+  assert.equal((await handler({op:'autoPing',controlId},ctx('owner'))).status,'silent');
   assert.equal(granted,false);assert.ok(stops>0);
  }finally{await worker.deactivate();}
 });
