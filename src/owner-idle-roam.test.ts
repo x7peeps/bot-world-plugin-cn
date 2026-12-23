@@ -169,3 +169,27 @@ test('operator binding ignores injected input; trusted control, obstruction, and
   allowed=false;binding.frame(now);assert.equal(walking,false);
   binding.dispose();assert.equal(timers.size,0);assert.equal(listeners.size,0);
 });
+
+test('a physical scroll or zoom hands the office back immediately and restarts the full idle delay',()=>{
+  let now=0,next=0,count=0,walking=false;
+  const listeners=new Map<string,(ev:unknown)=>void>();
+  const fixture={
+    performance:{now:()=>now},
+    matchMedia:()=>({matches:false,addEventListener(){},removeEventListener(){}}),
+    setTimeout:()=>++next,clearTimeout(){},
+    addEventListener:(name:string,fn:(ev:unknown)=>void)=>listeners.set(name,fn),
+    removeEventListener:(name:string)=>listeners.delete(name),
+  } as unknown as Window;
+  const binding=bindOwnerIdleRoam(fixture,{
+    allowed:()=>true,tryWalk:()=>{count++;walking=true;return true;},walking:()=>walking,
+    cancel:()=>{const was=walking;walking=false;return was;},pathClear:()=>true,changed(){},
+  });
+  try{
+    binding.sync();now=600_000;binding.sync();assert.equal(walking,true);
+    listeners.get('wheel')?.({isTrusted:false});assert.equal(walking,true);
+    now=600_100;listeners.get('wheel')?.({isTrusted:true});assert.equal(walking,false);
+    now=1_200_099;binding.sync();assert.equal(count,1);
+    now=1_200_100;binding.sync();assert.equal(count,2);
+  }finally{binding.dispose();}
+  assert.ok(!listeners.has('wheel'));
+});

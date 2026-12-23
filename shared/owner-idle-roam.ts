@@ -115,6 +115,7 @@ export function bindOwnerIdleRoam(win:Window,input:OwnerIdleBinding){
   }
   const activity=()=>{stop();plan.interact(clock());sync();};
   const keyboard=(ev:KeyboardEvent)=>{if(ev.isTrusted)activity();};
+  const scroll=(ev:WheelEvent)=>{if(ev.isTrusted)activity();};
   const pointer=(ev:PointerEvent)=>{
     if(!ev.isTrusted)return;
     if(ev.isPrimary)pressed=ev.pointerId;
@@ -127,6 +128,7 @@ export function bindOwnerIdleRoam(win:Window,input:OwnerIdleBinding){
   const blur=()=>{pressed=null;sync();};
   motion.addEventListener('change',sync);
   win.addEventListener('keydown',keyboard,true);
+  win.addEventListener('wheel',scroll,{capture:true,passive:true});
   win.addEventListener('pointerdown',pointer,true);
   win.addEventListener('pointerup',release,true);
   win.addEventListener('pointercancel',release,true);
@@ -145,6 +147,7 @@ export function bindOwnerIdleRoam(win:Window,input:OwnerIdleBinding){
       disposed=true;stop();
       if(timer!==null)win.clearTimeout(timer);
       win.removeEventListener('keydown',keyboard,true);
+      win.removeEventListener('wheel',scroll,true);
       win.removeEventListener('pointerdown',pointer,true);
       win.removeEventListener('pointerup',release,true);
       win.removeEventListener('pointercancel',release,true);

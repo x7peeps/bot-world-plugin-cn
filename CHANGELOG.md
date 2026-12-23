@@ -2,7 +2,7 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
-## Unreleased
+## 1.7.1 — 主人空闲漫步 · Owner idle stroll · 오너의 산책
 
 - 初创办公室主人十分钟无操作可安静短走，长躺、手动操作与减少动态效果优先。直播界面与独立画面共用同一主人姿态。 / The Startup Office owner can take a silent stroll after ten minutes without input. Sofa rest, manual control and reduced motion take precedence; Live Mode and capture share the same pose. / 10분 동안 조작하지 않으면 스타트업 오피스 오너가 조용히 잠깐 산책합니다. 소파 휴식, 수동 조작 및 동작 줄이기가 우선이며 라이브 화면과 캡처는 같은 자세를 사용합니다.
 

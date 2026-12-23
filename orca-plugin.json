@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.0",
-  "description": "像素办公室展示 Orca 同事、工作屏、活动与节日。1.7.0 允许已授权的直播互动在可见窗口切换焦点时继续。语音默认关闭，不会自动发公屏。支持中文、英语、韩语。 / A pixel office for Orca. In 1.7.0, authorized live interactions continue while the operator window remains visible when you switch apps. Voice is off by default; no automatic chat posts. / Orca 동료의 픽셀 사무실입니다. 1.7.0부터 조작 창이 보이면 다른 앱으로 전환해도 허용한 방송 반응이 계속됩니다. 음성은 기본적으로 꺼져 있고 채팅은 자동으로 보내지 않습니다.",
+  "version": "1.7.1",
+  "description": "像素办公室展示 Orca 同事、工位和活动。1.7.1 新增主人十分钟空闲短走，长躺与手动优先。语音默认关闭，不会自动发公屏。支持中文、英语、韩语。 / A pixel office for Orca. In 1.7.1, the owner can stroll after ten idle minutes; manual controls and sofa rest take precedence. Voice is off by default; no automatic chat posts. / Orca 동료의 픽셀 사무실입니다. 1.7.1에서는 오너가 10분 동안 조작하지 않으면 산책합니다. 수동 조작과 소파 휴식이 우선입니다. 음성은 기본적으로 꺼져 있고 채팅은 자동으로 보내지 않습니다.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",

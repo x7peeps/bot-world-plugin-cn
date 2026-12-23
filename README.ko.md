@@ -4,7 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.7.0](https://img.shields.io/badge/version-1.7.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.1](https://img.shields.io/badge/version-1.7.1-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.1**: 스타트업 오피스에서 10분간 조작하지 않으면 오너가 조용히 잠깐 산책합니다. 소파 휴식, 수동 조작과 동작 줄이기가 우선이며 캡처는 같은 익명 자세만 표시합니다. [1.7.1](docs/releases/1.7.1.md).
 
 **1.7.0**: 명시적으로 허용한 뒤에는 같은 조작 창이 보이고 방송 소스가 유효한 동안 다른 앱으로 전환해도 자동 반응과 선택적 음성이 계속됩니다. 창을 숨기거나 일시 정지하거나 소스를 잃으면 중지되며 이전 이벤트는 재생하지 않습니다. [1.7.0](docs/releases/1.7.0.md).
 
