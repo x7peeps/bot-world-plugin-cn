@@ -23,6 +23,7 @@ import { shortToolName } from './i18n-office-canvas.ts';
 import { VerticalWalkFrames, walkFacing, walkFlip } from './walk-facing.ts';
 import { speechFont, speechLayout, placeSpeechBubble, speechBody, speechHeadVisible, speechTail } from './speech-layout.ts';
 import { ActorNameMetrics } from './actor-labels.ts';
+import {mapLevelForBot,safeMapLevel} from './bot-rpg.ts';
 import type {OfficeLife} from './office-life.ts';
 import {OWNER_DESK_FOOT,OWNER_DESK_LABEL,type OwnerDeskAction,paintOwnerFurniture,paintOwnerDesk,paintPartyActivity} from './owner-scene.ts';
 import { actorAt, type ActorHit } from './actor-hit.ts';
@@ -312,6 +313,9 @@ export type StageRenderInput = {
   customDeskPositions?: Readonly<Record<string, DeskCoordinate>>;
   deskKeepsakes?: Readonly<Record<string, DeskKeepsake>>;
   rpgProfiles?: Readonly<Record<string, BotRpgProfile>>;
+  showBotLevels?:boolean;
+  /** Read-only live/capture input, with anonymous stage IDs and level scalars only. */
+  botLevels?:Readonly<Record<string,number>>;
   officeLife?: OfficeLife;
   ownerAvatar?: StageOwnerAvatarInput | null;
   /** Only the anonymous live plane may supply a projected desk action. */
@@ -2075,10 +2079,9 @@ export class StageRenderer {
       const spotlighted =
         this.camera.spotlightBotId === bot.id && this.camera.spotlightRemainingSecs > 0;
 
-      const rpgProf =
-        input.rpgProfiles && isSafeKey(bot.id) && Object.hasOwn(input.rpgProfiles, bot.id)
-          ? input.rpgProfiles[bot.id]
-          : undefined;
+      const mapLevel=input.showBotLevels===false?null
+        : input.botLevels ? safeMapLevel(Object.hasOwn(input.botLevels,bot.id)?input.botLevels[bot.id]:undefined)
+        : mapLevelForBot(input.rpgProfiles,bot.id);
       const nearbyHighlight = Boolean(
         input.ownerAvatar?.roaming && input.ownerAvatar.nearbyBotId === bot.id
       );
@@ -2224,7 +2227,7 @@ export class StageRenderer {
           : bot.activeWorkerCount,
         dimmed,
         isMvp: mvpBotId === bot.id,
-        rpgLevel: rpgProf ? rpgProf.level : null,
+        rpgLevel: mapLevel,
         stuckMinutes: stuckAlert ? stuckAlert.elapsedMinutes : null,
       });
 
@@ -3028,6 +3031,25 @@ export class StageRenderer {
     const npScale = isCrowdedStage ? uiScale * 0.9 : uiScale;
     const boxWScale = isCrowdedStage ? 0.9 : 1;
     let speechScreens:Rect[]=[];
+    // Use the existing measured name-group so the tag moves with its actor and enters the
+    // speech/selection collision pass. No independently animated badge, image or hit layer.
+    const levelTag=(level:number|null,pixels:number)=>{
+      if(level===null)return null;
+      const text='Lv.'+level, font=`700 ${pixels}px ${CANVAS_FONT_FAMILY}`;
+      ctx.font=font;
+      return {level,text,font,w:Math.ceil(this.actorNames.measure(ctx,text,200).width)+8,h:pixels+4};
+    };
+    const paintLevelTag=(tag:NonNullable<ReturnType<typeof levelTag>>,x:number,cy:number)=>{
+      ctx.save();
+      drawRoundedRect(ctx,x,cy-tag.h/2,tag.w,tag.h,Math.min(4,tag.h/2));
+      ctx.fillStyle=tag.level>=5?'#734719':'#35365b';
+      ctx.fill();
+      ctx.strokeStyle=tag.level>=5?'#c6a176':'#9795b5';
+      ctx.lineWidth=.7;ctx.stroke();
+      ctx.fillStyle='#fff7e8';ctx.font=tag.font;ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(tag.text,x+tag.w/2,cy+.35);
+      ctx.restore();
+    };
 
     if (studioPresentation) {
       // The sprite and its visible name both select the same bot.
@@ -3050,13 +3072,16 @@ export class StageRenderer {
         const [x,y,w,h] = overlay.spriteRect;
         const fontPx = Math.max(9, Math.min(14, Math.round(11*npScale)));
         ctx.save();
+        const level=levelTag(overlay.rpgLevel,Math.max(9,fontPx-1));
         ctx.font = `700 ${fontPx}px ${CANVAS_FONT_FAMILY}`;
         const prefix = urgent(overlay) ? '! ' : overlay.isMvp ? '★ ' : '';
         const suffix = overlay.selected && overlay.activeWorkerCount > 0
           ? ` +${Math.min(99, overlay.activeWorkerCount)}` : '';
-        const limit = Math.min(bgW-4, Math.max(80, Math.round(116*vt.scale)));
-        const {lines,width} = this.actorNames.measure(ctx,prefix+overlay.name+suffix,limit);
-        const lineH = fontPx+2, lw = width+4, lh = lineH*lines.length+1;
+        const text=prefix+overlay.name+suffix;
+        const gap=text&&level?4:0, levelSpace=(level?.w??0)+gap;
+        const limit = Math.min(bgW-8-levelSpace, Math.max(80, Math.round(116*vt.scale)));
+        const {lines,width} = this.actorNames.measure(ctx,text,Math.max(12,limit));
+        const lineH = fontPx+2, lw = width+4+levelSpace, lh = Math.max(lineH*lines.length+1,level?.h??0);
         const others = botOverlays.filter(o=>o!==overlay).map(o=>o.spriteRect);
         // Prefer the lower body. At crossings, stack names independently of sprite depth.
         const cx = x+w/2, base = overlay.exercising ? overlay.screenY+lh/2+5*vt.scale : y+.79*h;
@@ -3086,10 +3111,11 @@ export class StageRenderer {
         ctx.lineJoin = 'round';
         ctx.lineWidth = 2;
         lines.forEach((line,i)=>{
-          const tx = label[0]+lw/2, ty = label[1]+.5+lineH*(i+.5);
+          const tx = label[0]+2+width/2, ty = label[1]+.5+lineH*(i+.5);
           ctx.strokeText(line,tx,ty);
           ctx.fillText(line,tx,ty);
         });
+        if(level)paintLevelTag(level,label[0]+2+width+gap,label[1]+lh/2);
         placed.push(label);
         obstacles.push(label);
         nextHitBoxes.push({ botId: overlay.botId, rect: label });
@@ -3118,14 +3144,20 @@ export class StageRenderer {
 
 
       const rightUsed = badgeW + (workerW > 0 ? workerW + 3 : 0) + 6 * npScale;
-      const nameMaxW = Math.max(useStatusDot ? 12 : 24, boxW - rightUsed - 8 * npScale);
+      const baseNameW = Math.max(useStatusDot ? 12 : 24, boxW - rightUsed - 8 * npScale);
+      const level=levelTag(overlay.rpgLevel,Math.max(9,Math.round(8.5*npScale)));
+      // Narrow desks need their status and helper labels first. Put the tag in a reserved
+      // row inside the same nameplate rather than over a nearby desk or warning.
+      const levelInline=!!level&&(baseNameW-level.w-4>=28);
+      const nameMaxW=baseNameW-(levelInline?level!.w+4:0);
       ctx.font = `600 ${Math.max(9, Math.round(10 * npScale))}px ${CANVAS_FONT_FAMILY}`;
 
       const nameFont = ctx.font;
       const {lines} = this.actorNames.measure(ctx,overlay.name,nameMaxW);
       const nameStep = Math.max(11,12*npScale);
       const extraH = (lines.length-1)*nameStep;
-      const pillH = (overlay.taskTitle ? 32 : 20)*npScale+extraH;
+      const bodyH = (overlay.taskTitle ? 32 : 20)*npScale+extraH;
+      const pillH = bodyH+(level&&!levelInline?level.h+3:0);
       const estHeight = spacerH + pillH + calloutH;
       const desiredTop = overlay.spriteTopY - calloutH;
       const top = Math.max(bgTop + 4, Math.min(bgBottom - estHeight - 4, desiredTop));
@@ -3190,7 +3222,7 @@ export class StageRenderer {
           : 'rgba(255,255,255,0.2)';
       ctx.stroke();
 
-      const rowY = pillTop + (overlay.taskTitle ? 10*npScale : pillH/2);
+      const rowY = pillTop + (overlay.taskTitle ? 10*npScale : bodyH/2);
       ctx.font = nameFont;
       ctx.fillStyle = '#f8fafc';
       ctx.textAlign = 'left';
@@ -3239,51 +3271,17 @@ export class StageRenderer {
         );
       }
 
-      let hasLvBadge = false;
-      let lvYPos = pillTop;
-      let lvRightEdge = left;
-      if (overlay.rpgLevel !== null && overlay.rpgLevel >= 1) {
-        const lvText = `Lv.${overlay.rpgLevel}`;
-        ctx.font = `700 ${Math.round(8.5 * npScale)}px ${CANVAS_FONT_FAMILY}`;
-        const lvW = Math.max(24 * npScale, ctx.measureText(lvText).width + 8 * npScale);
-        const lvH = 13 * npScale;
-        const lvX = left + 2 * npScale;
-        const lvY = Math.max(bgTop + 3, pillTop - lvH - 2 * npScale);
-        drawRoundedRect(ctx, lvX, lvY, lvW, lvH, 5 * npScale);
-        ctx.fillStyle = overlay.rpgLevel >= 5 ? 'rgba(180, 83, 9, 0.94)' : 'rgba(67, 56, 202, 0.92)';
-        ctx.fill();
-        ctx.strokeStyle = overlay.rpgLevel >= 5 ? '#facc15' : 'rgba(165, 180, 252, 0.85)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        ctx.fillStyle = '#fefce8';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(lvText, lvX + lvW * 0.5, lvY + lvH * 0.52);
-        obstacles.push([lvX, lvY, lvW, lvH]);
-        hasLvBadge = true;
-        lvYPos = lvY;
-        lvRightEdge = lvX + lvW + 3 * npScale;
-      }
+      if(level)paintLevelTag(level,
+        levelInline?bx-level.w-3:left+(boxW-level.w)/2,
+        levelInline?rowY:pillTop+bodyH+level.h/2);
 
       if (overlay.stuckMinutes !== null && overlay.stuckMinutes > 0) {
         const stuckText = s.watchdogBadge(overlay.stuckMinutes);
         ctx.font = `700 ${Math.round(8.5 * npScale)}px ${CANVAS_FONT_FAMILY}`;
         const stuckW = Math.max(38 * npScale, ctx.measureText(stuckText).width + 10 * npScale);
         const stuckH = 13 * npScale;
-        const desiredStuckX = left + boxW - stuckW - 2 * npScale;
-        const overlapsLevel = hasLvBadge && desiredStuckX < lvRightEdge;
-        let stuckX = desiredStuckX;
-        let stuckY = Math.max(bgTop + 3, pillTop - stuckH - 2 * npScale);
-        if (overlapsLevel) {
-          const aboveLvY = lvYPos - stuckH - 2 * npScale;
-          if (aboveLvY >= bgTop + 3) {
-            stuckY = aboveLvY;
-          } else {
-            // At top clamp, shift horizontally beside Lv. badge instead of stacking onto the same Y
-            stuckX = lvRightEdge;
-            stuckY = lvYPos;
-          }
-        }
+        const stuckX = left + boxW - stuckW - 2 * npScale;
+        const stuckY = Math.max(bgTop + 3, pillTop - stuckH - 2 * npScale);
         drawRoundedRect(ctx, stuckX, stuckY, stuckW, stuckH, 5 * npScale);
         ctx.fillStyle = 'rgba(120, 53, 15, 0.90)';
         ctx.fill();

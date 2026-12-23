@@ -786,6 +786,7 @@ export class BotWorldWorkerController {
     stuckThresholdMin: number;
     bossRaidMode: BossRaidMode;
     redactMode: boolean;
+    showBotLevels:boolean;
     pollIntervalSec: number;
     language: LanguageSetting;
   } = {
@@ -798,6 +799,7 @@ export class BotWorldWorkerController {
     stuckThresholdMin: DEFAULT_STUCK_THRESHOLD_MIN,
     bossRaidMode: 'auto',
     redactMode: false,
+    showBotLevels:true,
     pollIntervalSec: 5,
     language: 'auto',
   };
@@ -951,6 +953,7 @@ export class BotWorldWorkerController {
     stuckThresholdMin: number;
     bossRaidMode: BossRaidMode;
     redactMode: boolean;
+    showBotLevels:boolean;
     pollIntervalSec: number;
     language: LanguageSetting;
   }> {
@@ -963,6 +966,7 @@ export class BotWorldWorkerController {
     let stuckThresholdMin = DEFAULT_STUCK_THRESHOLD_MIN;
     let bossRaidMode: BossRaidMode = 'auto';
     let redactMode = false;
+    let showBotLevels=this.lastSettings.showBotLevels;
     let pollIntervalSec = 5;
     let language: LanguageSetting = 'auto';
     try {
@@ -970,6 +974,7 @@ export class BotWorldWorkerController {
       this.integrations.configure(all);this.tokenUsage.configure(all);this.localReactions.configure(all);this.roomOwnerVoice.configure(all);this.autoOwnerVoice.configure(all);
       if(!this.autoOwnerVoice.configured)this.localReactions.clearAutomaticVoice();
       if (all && typeof all === 'object') {
+        showBotLevels=all.showBotLevels!==false;
         if (isValidThemeId(all.defaultTheme)) {
           defaultTheme = all.defaultTheme;
         }
@@ -1016,6 +1021,7 @@ export class BotWorldWorkerController {
       stuckThresholdMin,
       bossRaidMode,
       redactMode,
+      showBotLevels,
       pollIntervalSec,
       language,
     };
@@ -1066,6 +1072,7 @@ export class BotWorldWorkerController {
       botAppearances: { ...this.prefs.botAppearances },
       deskKeepsakes: visibleDeskKeepsakes(this.deskKeepsakes, safeSnapshot.bots),
       rpgProfiles: buildRpgProfilesForSnapshot(this.rpgStore, safeSnapshot),
+      showBotLevels:this.lastSettings.showBotLevels,
       pollIntervalSec: this.pollIntervalSec,
       locale,
       languageSetting: this.prefs.languageSetting,
@@ -1898,6 +1905,7 @@ export class BotWorldWorkerController {
     const reaction=allowed?(manual??(room?.kind==='enter'&&!this.localReactions.publicWelcome()?null:room)??this.localReactions.publicAnswerFallback()):null;
     return {locale:this.currentLocale(),qqMusic:publicQqMusic(this.integrations.music(),this.nowMs()),scene:projectOfficeForLive(this.session.snapshot,{
       theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
+      showBotLevels:this.lastSettings.showBotLevels,rpgProfiles:this.rpgStore.profiles,
       festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
       owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard:this.currentTokenBoard(),reaction,
       reactionPulse:allowed&&!manual?this.localReactions.ownerPulse():null,

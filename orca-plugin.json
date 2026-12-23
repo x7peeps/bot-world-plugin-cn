@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.1",
-  "description": "像素办公室展示 Orca 同事、工位和活动。1.7.1 新增主人十分钟空闲短走，长躺与手动优先。语音默认关闭，不会自动发公屏。支持中文、英语、韩语。 / A pixel office for Orca. In 1.7.1, the owner can stroll after ten idle minutes; manual controls and sofa rest take precedence. Voice is off by default; no automatic chat posts. / Orca 동료의 픽셀 사무실입니다. 1.7.1에서는 오너가 10분 동안 조작하지 않으면 산책합니다. 수동 조작과 소파 휴식이 우선입니다. 음성은 기본적으로 꺼져 있고 채팅은 자동으로 보내지 않습니다.",
+  "version": "1.7.2",
+  "description": "像素办公室展示 Orca 同事、工位和活动。1.7.2 同事名牌可显示等级。语音默认关闭，不会自动发公屏。支持中文、英语、韩语。 / A pixel office for Orca. 1.7.2 adds optional coworker level tags. Voice is off by default; no automatic chat posts. / Orca 동료의 픽셀 사무실입니다. 1.7.2에서는 동료 이름표에 레벨을 표시할 수 있습니다. 음성은 기본적으로 꺼져 있고 채팅은 자동으로 보내지 않습니다.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",
@@ -202,6 +202,13 @@
         "type": "string",
         "default": "",
         "description": "仅显式 IPv4 回环地址，使用插件自己加密保存的独立凭据。不要把凭据填在地址里。 / Explicit IPv4 loopback only, using the plugin’s encrypted voice credential. Never put a credential in the URL. / 직접 입력한 IPv4 루프백 주소만 허용합니다. 플러그인 자체 암호화 자격 증명을 사용하며 주소에는 자격 증명을 넣지 마세요."
+      },
+      {
+        "key": "showBotLevels",
+        "title": "在办公室地图显示同事等级 / Show bot levels on the office map / 사무실 지도에 동료 레벨 표시",
+        "type": "boolean",
+        "default": true,
+        "description": "默认开启。关闭后普通办公室、直播模式和独立采集均隐藏等级牌。采集仅显示匿名等级，不包含经验值或统计。 / On by default. Turning it off hides the tags in the office, Live Mode and separate capture. Capture shows only the anonymous level, never XP or statistics. / 기본으로 표시하며 끄면 사무실, 라이브 모드 및 별도 캡처에서 모두 숨깁니다. 캡처에는 익명 레벨만 표시하며 경험치나 통계는 포함하지 않습니다."
       },
       {
         "key": "showTokenUsageBoard",

@@ -58,6 +58,19 @@ export function levelForXp(rawXp: number): number {
   return 6 + Math.floor((xp - BASE_LEVEL_THRESHOLDS[5]) / 250);
 }
 
+/** Map captions own no counters and accept only the bounded level scalar. */
+const MAX_MAP_LEVEL = levelForXp(MAX_XP_VALUE);
+export function safeMapLevel(value: unknown): number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= MAX_MAP_LEVEL
+    ? value : 1;
+}
+
+export type MapLevelInputs = Readonly<Record<string, Readonly<{ xp?: unknown }>>>;
+export function mapLevelForBot(profiles: MapLevelInputs | undefined, botId: string): number {
+  const xp = profiles && isSafeKey(botId) && Object.hasOwn(profiles, botId) ? profiles[botId]?.xp : undefined;
+  return typeof xp === 'number' ? levelForXp(xp) : 1;
+}
+
 export function xpFloorForLevel(level: number): number {
   const lv = Math.max(1, Math.trunc(Number.isFinite(level) ? level : 1));
   if (lv <= 6) {

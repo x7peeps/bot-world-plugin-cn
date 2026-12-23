@@ -826,7 +826,7 @@ describe('Boss Raid & Pomodoro Co-op', () => {
       capabilities: string[];
       contributes: { settings: Array<{ key: string; default: unknown; enum: string[] }> };
     };
-    assert.equal(manifest.version, '1.7.1');
+    assert.equal(manifest.version, '1.7.2');
     assert.deepEqual(manifest.capabilities.map((cap:{kind:string})=>cap.kind).sort(),
       ['agent:read','notifications:show','secrets:own','settings:own','storage:own','workspace:write']);
     const raidSetting = manifest.contributes.settings.find((s) => s.key === 'bossRaidMode');

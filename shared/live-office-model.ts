@@ -1,3 +1,4 @@
+import {mapLevelForBot,safeMapLevel,type MapLevelInputs} from './bot-rpg.ts';
 import {AnonymousOfficeHelpers,MAX_UNASSIGNED_LIVE_HELPERS,type AnonymousOfficeHelper} from './live-office-helpers.ts';
 import {safeLocalReaction,safeOwnerReactionPulse,type LocalReaction,type OwnerReactionPulse} from './local-reaction-policy.ts';
 import {tokenBoardDisplay,type TokenBoardDisplay} from './token-board.ts';
@@ -23,7 +24,9 @@ export type LiveOfficeScene = {
   readonly reaction?:LocalReaction;
   readonly reactionPulse?:OwnerReactionPulse;
   readonly helpers?:readonly AnonymousOfficeHelper[];
-  readonly coworkers:readonly {status:BotActivityStatus['kind'];character:CharacterId|null}[];
+  readonly showBotLevels?:false;
+  /** Bounded level only, with 1 implied when absent; never a name, title, XP or task count. */
+  readonly coworkers:readonly {status:BotActivityStatus['kind'];character:CharacterId|null;level?:number}[];
 };
 const statuses=new Set<BotActivityStatus['kind']>(['Idle','Working','Paused','NeedsOwner','WaitingAnswer','Blocked','Error']);
 export const LIVE_MAX_COWORKERS=20;
@@ -35,6 +38,7 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
   const reactionPulse=theme==='startup_office'&&row?.connected===true?safeOwnerReactionPulse(row.reactionPulse,now):null;
   const tokenBoard=theme==='startup_office'?tokenBoardDisplay(row?.tokenBoard,now,captureWire):null;
   const connected=row?.connected===true;
+  const showBotLevels=row?.showBotLevels!==false;
   const rawCoworkers=Array.isArray(row?.coworkers)?row.coworkers.slice(0,LIVE_MAX_COWORKERS):[];
   const visibleIndexes=new Map<number,number>();
   const coworkers:LiveOfficeScene['coworkers'][number][]=[];
@@ -42,7 +46,9 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
     const c=record(value),status=c?.status;
     if(!c||typeof status!=='string'||!statuses.has(status as BotActivityStatus['kind']))continue;
     visibleIndexes.set(i,coworkers.length);
-    coworkers.push({status:status as BotActivityStatus['kind'],character:isValidCharacterId(c.character)?c.character:null});
+    const level=showBotLevels?safeMapLevel(c.level):1;
+    coworkers.push({status:status as BotActivityStatus['kind'],character:isValidCharacterId(c.character)?c.character:null,
+      ...(level>1?{level}:{})});
   }
   if(reaction?.speaker!==undefined){
     const speaker=visibleIndexes.get(reaction.speaker);
@@ -66,6 +72,7 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
     atmosphere:isValidAtmosphereMode(row?.atmosphere)?row.atmosphere:'auto',
     weather:isValidWeatherMode(row?.weather)?row.weather:'auto',
     connected,
+    ...(!showBotLevels?{showBotLevels:false as const}:{}),
     ...(row?.festivePaused===true?{festivePaused:true as const}:{}),
     ...(row?.theme==='startup_office'&&row.ownerSofaRest===true?{ownerSofaRest:true as const}:{}),
     ...(owner?{owner}:{}),
@@ -77,12 +84,14 @@ export function liveOfficeCoworkerIds(snapshot:WorldSnapshot):string[]{
   return snapshot.runtime.connected?snapshot.botOrder.filter(id=>Object.hasOwn(snapshot.bots,id)).slice(0,LIVE_MAX_COWORKERS):[];
 }
 export function projectOfficeForLive(
-  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;reaction?:LocalReaction|null;reactionPulse?:OwnerReactionPulse|null},
+  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;reaction?:LocalReaction|null;reactionPulse?:OwnerReactionPulse|null;showBotLevels?:boolean;rpgProfiles?:MapLevelInputs},
   helperAliases=new AnonymousOfficeHelpers(),now=Date.now(),
 ):LiveOfficeScene{
   const ids=liveOfficeCoworkerIds(snapshot);
-  return safeOfficeScene({...preferences,connected:snapshot.runtime.connected,helpers:helperAliases.project(snapshot,ids,now),
-    coworkers:ids.map(id=>({status:snapshot.bots[id].status.kind,character:Object.hasOwn(preferences.appearances,id)?preferences.appearances[id]:null})),
+  const {rpgProfiles,...visualPreferences}=preferences;
+  return safeOfficeScene({...visualPreferences,connected:snapshot.runtime.connected,helpers:helperAliases.project(snapshot,ids,now),
+    coworkers:ids.map(id=>({status:snapshot.bots[id].status.kind,character:Object.hasOwn(preferences.appearances,id)?preferences.appearances[id]:null,
+      ...(preferences.showBotLevels!==false?{level:mapLevelForBot(rpgProfiles,id)}:{})})),
   },now);
 }
 function statusWithoutDetails(kind:BotActivityStatus['kind']):BotActivityStatus{
@@ -96,6 +105,7 @@ export function liveSceneSnapshot(scene:LiveOfficeScene){
   const source=safeOfficeScene(scene);
   const snapshot=createEmptySnapshot();
   const appearances:Record<string,CharacterId>={};
+  const botLevels:Record<string,number>=Object.create(null);
   snapshot.runtime.connected=source.connected;
   snapshot.initialSyncComplete=source.connected;
   if(source.connected)source.coworkers.forEach((bot,i)=>{
@@ -106,6 +116,7 @@ export function liveSceneSnapshot(scene:LiveOfficeScene){
       currentTaskTitle:null,currentTool:null,lastActivityAt:null,homeChatId:null,needsYouCount:0,activeWorkerCount:0,
     };
     if(bot.character)appearances[id]=bot.character;
+    if(source.showBotLevels!==false)botLevels[id]=safeMapLevel(bot.level);
   });
   for(const child of source.helpers??[]){
     const dispatchId='visual-assistant-'+child.visual,parentBotId=child.parent===null?null:snapshot.botOrder[child.parent];
@@ -115,7 +126,7 @@ export function liveSceneSnapshot(scene:LiveOfficeScene){
       terminalHandle:null,worktreeId:null,liveness:'Live',activity:child.phase,toolName:null,taskTitle:null,updatedAt:null};
     if(parentBotId!==null)snapshot.bots[parentBotId].activeWorkerCount++;
   }
-  return {snapshot,appearances};
+  return {snapshot,appearances,botLevels};
 }
 
 export type LiveComment={readonly id:string;readonly at:number;readonly alias:string;readonly text:string;readonly kind:'message'|'reaction'};

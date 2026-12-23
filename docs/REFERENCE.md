@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.7.1`)
+# Bot World Technical Reference (`v1.7.2`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history. Anonymous welcomes from the read-only room bridge require the operator’s explicit current-session confirmation in the owning Live Mode window; the separate capture may show a fixed, anonymous welcome after confirmation, and the operator can turn it off. The similarly scoped fixed-action switch controls stock gestures, never private chat or voice. The optional, default-off owner voice synthesis client has its own explicit loopback address and encrypted credential; see [the independent voice contract](room-owner-voice-contract.md). Automatic voice additionally requires the explicitly enabled v2 endpoint and a current-session choice of allowed categories; default is off.
 
@@ -209,6 +209,7 @@ orca plugin test . --json
 
 ## Release History (`v0.1.0` → `v1.6.8`)
 
+- **`v1.7.2`**: [Optional map level tags](releases/1.7.2.md). Only anonymous bounded level numbers can enter separate office capture.
 - **`v1.7.1`**: [Short owner walks after ten idle minutes](releases/1.7.1.md). Sofa rest, manual control and reduced motion still take precedence.
 - **`v1.7.0`**: [Keep authorized reactions and voice in a visible operator window](releases/1.7.0.md). Hiding it, pausing or losing the live source still stops the session.
 - **`v1.6.10`**: [Anonymous arrivals and private welcome preview](releases/1.6.10.md). The capture has toggles for anonymous welcomes and stock gestures.

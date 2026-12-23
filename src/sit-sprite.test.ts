@@ -1,3 +1,5 @@
+import { computeBotRpgProfile } from '../shared/bot-rpg.ts';
+import { liveSceneSnapshot, projectOfficeForLive } from '../shared/live-office-model.ts';
 import { actorAt, type ActorHit } from '../shared/actor-hit.ts';
 import { PETAL_FACILITIES,petalFacilityLabel } from '../shared/petal-recreation.ts';
 import fs from 'node:fs';
@@ -930,3 +932,38 @@ test('transparent walker margins and hidden furniture pixels do not steal anothe
     Object.assign(document,{createElement:original});
   }
 }));
+
+
+describe('compact office map level tags',()=>{
+  test('the real office paint path follows existing XP thresholds, defaults to level 1 and removes the tag when switched off',()=>withStage(stage=>{
+    const snap=makeSnapshot(3,true), profiles={
+      b0:computeBotRpgProfile('b0',{xp:39,completions:6789}),
+      b1:computeBotRpgProfile('b1',{xp:40}),
+    };
+    for(const themeId of ['startup_office','cozy_cafe'] as const){
+      for(const locale of ['zh-CN','en','ko'] as const){
+        stage.texts.length=0;stage.render(snap,{themeId,locale,rpgProfiles:profiles});
+        assert.deepEqual(stage.texts.map(t=>t.text).filter(t=>t.startsWith('Lv.')).sort(),['Lv.1','Lv.1','Lv.2']);
+        assert.ok(!stage.texts.some(t=>t.text.includes('6789')));
+        stage.texts.length=0;stage.render(snap,{themeId,locale,rpgProfiles:profiles,showBotLevels:false});
+        assert.ok(!stage.texts.some(t=>t.text.startsWith('Lv.')));
+        assert.ok(stage.texts.some(t=>t.text==='Bot 0'));
+      }
+    }
+  }));
+  test('live/capture paint the same projected levels, and dense name groups stay in the canvas',()=>withStage(stage=>{
+    const snap=makeSnapshot(20,true);
+    snap.bots.b0.name='VERY PRIVATE LONG NAME THAT IS NEVER A CAPTURE LABEL';
+    const source=projectOfficeForLive(snap,{theme:'startup_office',atmosphere:'night',weather:'clear',appearances:{},
+      rpgProfiles:{b0:{xp:750},b1:{xp:500}}});
+    const {snapshot,appearances,botLevels}=liveSceneSnapshot(source);
+    stage.size.width=960;stage.size.height=540;
+    stage.render(snapshot,{redactMode:true,botAppearances:appearances,botLevels,showBotLevels:source.showBotLevels});
+    const tags=stage.texts.filter(t=>t.text.startsWith('Lv.'));
+    assert.equal(tags.length,20);
+    assert.equal(new Set(tags.map(t=>t.x.toFixed(1)+':'+t.y.toFixed(1))).size,20);
+    assert.ok(tags.every(t=>t.x>10&&t.x<950&&t.y>5&&t.y<535));
+    assert.ok(tags.some(t=>t.text==='Lv.7')&&tags.some(t=>t.text==='Lv.6'));
+    assert.ok(stage.texts.every(t=>!t.text.includes('PRIVATE')));
+  }));
+});

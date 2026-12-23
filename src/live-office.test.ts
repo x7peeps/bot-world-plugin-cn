@@ -134,3 +134,38 @@ test('only the boolean holiday pause projects to the anonymous capture scene',()
   assert.ok(!Object.hasOwn(clean,'christmasPreview')&&!Object.hasOwn(clean,'secret'));
   assert.ok(!Object.hasOwn(safeOfficeScene({festivePaused:'true'}),'festivePaused'));
 });
+
+
+test('map level is the only private RPG datum projected per coworker, and the opt-out removes it',()=>{
+  const w=createEmptySnapshot();w.runtime.connected=true;
+  const secret='PRIVATE_LEVELLING_BOT';
+  w.botOrder=[secret,'fallback'];w.bots[secret]={id:secret,status:{kind:'Idle'}} as BotState;
+  w.bots.fallback={id:'fallback',status:{kind:'Working',tool:null}} as BotState;
+  const preferences={theme:'startup_office',atmosphere:'night',weather:'clear',appearances:{},
+    rpgProfiles:{[secret]:{xp:190,completions:91232,botId:secret,title:'PRIVATE_RPG_TITLE'}}} as const;
+  const scene=projectOfficeForLive(w,preferences);
+  assert.deepEqual(scene.coworkers,[{status:'Idle',character:null,level:4},{status:'Working',character:null}]);
+  assert.ok(!/PRIVATE|91232|completions|"xp"|190/.test(JSON.stringify(scene)));
+  const projected=liveSceneSnapshot(scene);
+  assert.equal(projected.botLevels['live-1'],4);
+  assert.equal(projected.botLevels['live-2'],1);
+  const off=projectOfficeForLive(w,{...preferences,showBotLevels:false});
+  assert.equal(off.showBotLevels,false);
+  assert.ok(off.coworkers.every(bot=>!Object.hasOwn(bot,'level')));
+  assert.deepEqual(Object.keys(liveSceneSnapshot(off).botLevels),[]);
+});
+
+test('anonymous map projection defaults old and invalid levels to Lv.1 and bounds the visible roster',()=>{
+  const bad=[0,-1,2.5,'10',NaN,Infinity,1_000_000,{xp:99999}];
+  const clean=safeOfficeScene({connected:true,coworkers:[
+    ...bad.map(level=>({status:'Idle',level,xp:400,privateTitle:'DO NOT PROJECT'})),
+    ...Array.from({length:19},()=>({status:'Working',level:2})),
+  ]},n,true);
+  assert.equal(clean.coworkers.length,20);
+  assert.ok(clean.coworkers.slice(0,bad.length).every(bot=>!Object.hasOwn(bot,'level')));
+  const stage=liveSceneSnapshot(clean);
+  assert.deepEqual(Object.values(stage.botLevels).slice(0,bad.length),bad.map(()=>1));
+  assert.ok(Object.values(stage.botLevels).slice(bad.length).every(level=>level===2));
+  assert.ok(!JSON.stringify(clean).includes('DO NOT PROJECT'));
+  assert.equal(safeOfficeScene({...clean,showBotLevels:false},n,true).coworkers.some(b=>Object.hasOwn(b,'level')),false);
+});

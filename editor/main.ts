@@ -465,6 +465,7 @@ input=>orca.plugin.request('botWorld.localRoomReaction',input),paintOperatorReac
 const liveHelperAliases=new AnonymousOfficeHelpers();
 const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),scene:projectOfficeForLive(state.payload.snapshot,{
   theme:activeThemeId(),atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
+  showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,
   festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:livePayload.tokenBoard,
 },liveHelperAliases)}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);queueMicrotask(syncReactionOperator);},operator:{...liveOwnerInput,moveTokenBoard:moveTeamTokenBoard}});
 function syncReactionOperator(){
@@ -1866,6 +1867,7 @@ function syncOwnerRoamLoop(): void {
             botAppearances: appearances,
             customDeskPositions: activeCustomPositions(),
             rpgProfiles: activeRpgProfiles(),
+            showBotLevels:state.payload.showBotLevels,
             deskKeepsakes: isDemoMode()
               ? (demoDeskKeepsakes=awardDeskKeepsakes(demoDeskKeepsakes,snap.bots)) : state.payload.deskKeepsakes,
             holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
@@ -3098,6 +3100,7 @@ function renderStageFrame(
         : state.payload.deskKeepsakes,
       customDeskPositions: activeCustomPositions(),
       rpgProfiles: activeRpgProfiles(),
+      showBotLevels:state.payload.showBotLevels,
       holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
       officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
       tokenBoard:livePayload.tokenBoard,

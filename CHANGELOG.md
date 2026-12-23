@@ -2,6 +2,10 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.2 — 地图等级徽标 · Office map level tags · 사무실 레벨 표시
+
+- 普通办公室、直播模式与独立采集的同事名牌可显示 `Lv.n`；初始一级，可在插件设置关闭。采集没有精确经验值、称号、统计或私聊；原升级气泡不变。 / Coworker name tags can show `Lv.n` in the office, Live Mode and separate capture. New coworkers start at level one. The tags are optional; level-up bubbles are unchanged. / 사무실, 라이브 모드 및 별도 캡처의 동료 이름표에 레벨이 표시됩니다. 새 동료는 1레벨로 시작하며 설정에서 끌 수 있습니다. 레벨업 말풍선은 그대로 유지됩니다.
+
 ## 1.7.1 — 主人空闲漫步 · Owner idle stroll · 오너의 산책
 
 - 初创办公室主人十分钟无操作可安静短走，长躺、手动操作与减少动态效果优先。直播界面与独立画面共用同一主人姿态。 / The Startup Office owner can take a silent stroll after ten minutes without input. Sofa rest, manual control and reduced motion take precedence; Live Mode and capture share the same pose. / 10분 동안 조작하지 않으면 스타트업 오피스 오너가 조용히 잠깐 산책합니다. 소파 휴식, 수동 조작 및 동작 줄이기가 우선이며 라이브 화면과 캡처는 같은 자세를 사용합니다.

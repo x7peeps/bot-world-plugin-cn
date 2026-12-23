@@ -42,13 +42,13 @@ export class LiveScenePainter{
     },15000);
   }
   render(scene:LiveOfficeScene,locale:UiLocale){
-    const clean=safeOfficeScene(scene,Date.now(),this.dedicatedOutput),{snapshot,appearances}=liveSceneSnapshot(clean);
+    const clean=safeOfficeScene(scene,Date.now(),this.dedicatedOutput),{snapshot,appearances,botLevels}=liveSceneSnapshot(clean);
     this.scene={scene:clean,locale};
     this.observedHoliday=currentHoliday(new Date());
     this.motion.setLocale(locale);
     const {avatar,desk}=captureOwnerPresentation(clean.theme,locale,clean.owner,clean.ownerSofaRest,this.motion.elapsedSecs);
     this.stage.update({themeId:clean.theme,atmosphereMode:clean.atmosphere,weatherMode:clean.weather,
-      snapshot,ownerAvatar:avatar,projectedOwnerDesk:desk,tokenBoard:clean.tokenBoard,localReaction:clean.reaction,localReactionPulse:clean.reactionPulse,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
+      snapshot,botLevels,showBotLevels:clean.showBotLevels,ownerAvatar:avatar,projectedOwnerDesk:desk,tokenBoard:clean.tokenBoard,localReaction:clean.reaction,localReactionPulse:clean.reactionPulse,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
       holiday:this.observedHoliday,christmasPaused:clean.festivePaused,christmasPreview:christmasPreviewSelected(),showZones:false,showCollabNetwork:false,bossRaidSuppressed:true});
   }
   setOwnerPose(owner:LiveOwnerPose|null){
