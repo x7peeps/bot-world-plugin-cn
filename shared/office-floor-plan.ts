@@ -1,46 +1,141 @@
-import type {ThemeConfig,OfficePoint} from './assets-catalog.ts';
-import {officeObjectGeometry,type OfficeLayout} from './office-layout.ts';
+import type {OfficeInteractionSpot,ThemeConfig,OfficePoint} from './assets-catalog.ts';
+import {officeObjectGeometry,startupRoomObjects as room,type OfficeLayout,type LayoutRect} from './office-layout.ts';
 import {PETAL_DEPTH_MASKS,type PetalDepthMask} from './petal-depth.ts';
 import {type PetalFloorObstacles,petalWalkRoute} from './map-navigation.ts';
 import {PHOTO_BAKED_DEPTH,PHOTO_FLOOR_FIXED,PHOTO_LAYOUT_REGISTRY,PHOTO_OBJECT,safePhotoLayout} from './photo-layout-contract.ts';
-export {PHOTO_LAYOUT_REGISTRY};
+import {DEFAULT_OFFICE_FIXTURES,OFFICE_FIXTURES,fixtureAt,fixtureDelta,fixtureMoved,fixtureShift,fixtureSnap,
+  isOfficeFixtureId,overlapsRect,safeOfficeFixturePlacements,shiftRect,withinRect,type OfficeFixtureId,type OfficeFixturePlacements} from './office-fixture-placement.ts';
+export {PHOTO_LAYOUT_REGISTRY,safeOfficeFixturePlacements};
 
 type Geometry=ReturnType<typeof officeObjectGeometry>;
 export type PhotoOfficeFloorPlan=Readonly<{
   placement:OfficeLayout;
+  fixtures:OfficeFixturePlacements;
   floor:PetalFloorObstacles;
   masks:readonly PetalDepthMask[];
   photo:Readonly<{footprint:Geometry['footprint'];depth:Geometry['depth'];seats:readonly OfficePoint[];access:readonly OfficePoint[];card?:OfficePoint}>;
   visitorRoute:(from:OfficePoint,seat:0|1|2)=>ReturnType<typeof petalWalkRoute>;
 }>;
-const derived=new WeakMap<OfficeLayout,PhotoOfficeFloorPlan>();
-const filteredMasks=()=>PETAL_DEPTH_MASKS.filter(mask=>!mask.every((n,i)=>n===PHOTO_BAKED_DEPTH[i]));
-export function photoOfficeFloorPlan(raw:unknown):PhotoOfficeFloorPlan|null{
+const derived=new WeakMap<OfficeLayout,WeakMap<OfficeFixturePlacements,PhotoOfficeFloorPlan|null>>();
+const filteredMasks=(f:OfficeFixturePlacements)=>PETAL_DEPTH_MASKS.filter(mask=>!mask.every((n,i)=>n===PHOTO_BAKED_DEPTH[i])&&
+  !(fixtureMoved(f,'books')&&mask[0]===658&&mask[1]===257));
+// These floor-contact boxes already described the separately rendered fixtures
+// in the authored map. Offset just these, never architectural or desk boxes.
+const DEFAULT_FEET:Readonly<Record<OfficeFixtureId,readonly LayoutRect[]>>={
+  arcade:[[1155,549,1211,587]],
+  records:[[964,681,1018,694]],
+  cycle:[[1232,265,1282,305],[1163,226,1215,260],[1227,230,1278,238]],
+  sofa:[[1047,635,1183,708]],books:[[659,256,832,384]],dumbbell:[[1167,126,1233,187]],
+  yoga:[],stretch:[],
+};
+const sameBox=(a:LayoutRect,b:LayoutRect)=>a.every((v,i)=>v===b[i]);
+const FIXED_CLEAR:readonly LayoutRect[]=[
+  [35,178,1335,203],      // connected northern crosswalk
+  [619,193,651,699],      // shared inner corridor
+  [897,196,932,700],      // shared outer corridor
+  [637,661,949,685],      // south crosswalk, record player starts to its right
+  [1255,591,1335,744],    // entrance and welcome strip
+  [704,605,839,722],      // seasonal decorations, not a drop lane
+  [968,738,1329,767],     // caption layer
+];
+const LIMIT:[number,number,number,number]=[39,108,1327,744];
+const MAIN_ROUTE=[884,218] as const;
+const OCCUPIED_STOCK=Object.values(DEFAULT_FEET).flat();
+const ARCHITECTURAL_FLOOR=PHOTO_FLOOR_FIXED.filter(box=>!OCCUPIED_STOCK.some(o=>sameBox(box,o)));
+const floorArray=(photo:Geometry,fixture:OfficeFixturePlacements):PetalFloorObstacles=>{
+  if(fixture===DEFAULT_OFFICE_FIXTURES)return [...PHOTO_FLOOR_FIXED,photo.footprint];
+  return [...ARCHITECTURAL_FLOOR,...OFFICE_FIXTURES.flatMap(id=>{
+    const offset=fixtureDelta(id,fixtureAt(fixture,id));
+    return DEFAULT_FEET[id].map(r=>shiftRect(r,offset));
+  }),photo.footprint];
+};
+const cachedGeometry=(id:OfficeFixtureId,f:OfficeFixturePlacements)=>officeObjectGeometry(room[id],fixtureAt(f,id));
+export const movedFixtureBodies=(p:PhotoOfficeFloorPlan|null,skip?:OfficeFixtureId):LayoutRect[]=>p?
+  OFFICE_FIXTURES.filter(id=>id!==skip&&fixtureMoved(p.fixtures,id)).map(id=>cachedGeometry(id,p.fixtures).depth):[];
+const inBounds=(b:LayoutRect)=>b[0]>=LIMIT[0]&&b[1]>=LIMIT[1]&&b[2]<=LIMIT[2]&&b[3]<=LIMIT[3];
+
+function validFixtureFloor(photo:Geometry,f:OfficeFixturePlacements,floor:PetalFloorObstacles):boolean{
+  if(f===DEFAULT_OFFICE_FIXTURES)return true;
+  const placed=OFFICE_FIXTURES.map(id=>({id,geo:cachedGeometry(id,f),moved:fixtureMoved(f,id)}));
+  for(const {id,geo,moved} of placed){
+    if(!moved)continue;
+    if(!inBounds(geo.depth)||!inBounds(geo.footprint)||overlapsRect(geo.depth,photo.depth,5)||
+      ARCHITECTURAL_FLOOR.some(r=>overlapsRect(geo.depth,r,4))||
+      FIXED_CLEAR.some(r=>overlapsRect(geo.footprint,r,2))||
+      placed.some(other=>other.id!==id&&overlapsRect(other.geo.depth,geo.depth,6)))return false;
+    // Exclude the actor's seat from the rectangular artwork bounds where a
+    // mat is laid flat. Access still has to be reachable along the real floor.
+    for(const p of [...geo.seats,...geo.access]){
+      if(!withinRect(LIMIT,p)||floor.some(r=>withinRect(r,p))||!petalWalkRoute(MAIN_ROUTE,p,floor))return false;
+    }
+  }
+  return ([ [640,186],[910,658],[1290,623],...photo.access ] as OfficePoint[])
+    .every(p=>!!petalWalkRoute(MAIN_ROUTE,p,floor));
+}
+
+export function photoOfficeFloorPlan(raw:unknown,fixtures?:unknown):PhotoOfficeFloorPlan|null{
   const placement=safePhotoLayout(raw);
   if(!placement)return null;
-  const cached=derived.get(placement);if(cached)return cached;
+  const chosen=safeOfficeFixturePlacements(fixtures)??DEFAULT_OFFICE_FIXTURES;
+  let variants=derived.get(placement);if(!variants){variants=new WeakMap();derived.set(placement,variants);}
+  if(variants.has(chosen))return variants.get(chosen)??null;
   const geo=officeObjectGeometry(PHOTO_OBJECT,placement.positions['photo-corner']);
+  const floor=Object.freeze(floorArray(geo,chosen).map(box=>Object.freeze([...box] as const)));
+  if(!validFixtureFloor(geo,chosen,floor)){
+    const fallback=photoOfficeFloorPlan(placement,DEFAULT_OFFICE_FIXTURES);
+    variants.set(chosen,fallback);return fallback;
+  }
   const photo=Object.freeze({
     footprint:Object.freeze(geo.footprint),depth:Object.freeze(geo.depth),
     seats:Object.freeze(geo.seats.map(p=>Object.freeze(p))),access:Object.freeze(geo.access.map(p=>Object.freeze(p))),
     ...(geo.card?{card:Object.freeze(geo.card)}:{}),
   });
-  const floor=Object.freeze([...PHOTO_FLOOR_FIXED,photo.footprint].map(box=>Object.freeze([...box] as const)));
-  const masks=Object.freeze([...filteredMasks(),photo.depth].map(box=>Object.freeze([...box] as const)));
-  const out:PhotoOfficeFloorPlan=Object.freeze({
-    placement,floor,masks,photo,visitorRoute(from,seat){
+  const masks=Object.freeze([...filteredMasks(chosen),...OFFICE_FIXTURES.filter(id=>id!=='yoga'&&id!=='stretch'&&fixtureMoved(chosen,id))
+    .map(id=>cachedGeometry(id,chosen).depth),photo.depth]
+    .map(box=>Object.freeze([...box] as const)));
+  const out:PhotoOfficeFloorPlan=Object.freeze({placement,fixtures:chosen,floor,masks,photo,visitorRoute(from,seat){
       const gate=photo.access[0],foot=photo.seats[seat];
       const approach=petalWalkRoute(from,gate,floor),into=petalWalkRoute(gate,foot,floor);
       return approach&&into?[...approach,...into.slice(1)]:null;
-    },
-  });
-  derived.set(placement,out);return out;
+  }});
+  variants.set(chosen,out);return out;
 }
+
+/** Candidate preview and commit use exactly the same geometry. A transaction
+ * cannot displace other objects or a worker currently occupying the new base. */
+export function moveOfficeFixture(current:unknown,id:string,next:OfficePoint|null,plan:PhotoOfficeFloorPlan|null,
+    props:readonly LayoutRect[]=[],actors:readonly OfficePoint[]=[]):OfficeFixturePlacements|null{
+  if(!plan||!isOfficeFixtureId(id)||next?.some(v=>!Number.isFinite(v)))return null;
+  const before=safeOfficeFixturePlacements(current)??DEFAULT_OFFICE_FIXTURES;
+  const p=next?fixtureSnap(id,next):room[id].anchor;
+  const geo=officeObjectGeometry(room[id],p);
+  if(props.some(r=>overlapsRect(geo.depth,r,4))||actors.some(a=>withinRect(geo.footprint,a,8)))return null;
+  const positions={...before.positions};
+  if(next===null)delete positions[id];else positions[id]=p;
+  const after=safeOfficeFixturePlacements({schema:1,positions});if(!after)return null;
+  const out=photoOfficeFloorPlan(plan.placement,after);
+  return out?.fixtures===after?after:null;
+}
+
 const themes=new WeakMap<ThemeConfig,WeakMap<PhotoOfficeFloorPlan,ThemeConfig>>();
 export function officeThemeWithLayout(theme:ThemeConfig,floor:PhotoOfficeFloorPlan|null):ThemeConfig{
   if(theme.id!=='startup_office'||!theme.officeNavigation?.storageDivider||!floor)return theme;
   let cache=themes.get(theme);if(!cache){cache=new WeakMap();themes.set(theme,cache);}
   const ready=cache.get(floor);if(ready)return ready;
-  const next=Object.freeze({...theme,officeNavigation:Object.freeze({...theme.officeNavigation,floorObstacles:floor.floor})});
+  const base=theme.officeInteractions;
+  let officeInteractions=base;
+  if(base&&floor.fixtures!==DEFAULT_OFFICE_FIXTURES){
+    const spots={...base.spots};
+    for(const id of OFFICE_FIXTURES){
+      if(id==='records'||!fixtureMoved(floor.fixtures,id))continue;
+      const p=base.spots[id],offset=fixtureDelta(id,fixtureAt(floor.fixtures,id));
+      const spot:OfficeInteractionSpot={foot:fixtureShift(p.foot,offset),prop:fixtureShift(p.prop,offset),detail:fixtureShift(p.detail,offset),
+        ...(p.hostFoot?{hostFoot:fixtureShift(p.hostFoot,offset)}:{}),...(p.laneY!==undefined?{laneY:p.laneY+offset[1]}:{})};
+      spots[id]=Object.freeze(spot);
+    }
+    officeInteractions=Object.freeze({...base,spots:Object.freeze(spots),fixtures:floor.fixtures});
+  }
+  const next=Object.freeze({...theme,...(officeInteractions?{officeInteractions}:{}),
+    officeNavigation:Object.freeze({...theme.officeNavigation,floorObstacles:floor.floor})});
   cache.set(floor,next);return next;
 }

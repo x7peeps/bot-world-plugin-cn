@@ -1,16 +1,17 @@
 import type {OfficePoint} from './assets-catalog.ts';
 import {PETAL_FLOOR_OBSTACLES,petalFloorSegmentClear} from './map-navigation.ts';
 import {CHRISTMAS_GIFT_SPOTS,CHRISTMAS_TREE} from './studio-christmas.ts';
+import {startupRoomObjects as room} from './office-layout.ts';
 
 export type OfficePropRect=readonly [number,number,number,number];
 type Prop=Readonly<{id:string;body:OfficePropRect;foot:OfficePropRect}>;
 const assertGap=(a:OfficePropRect,b:OfficePropRect,pad=0)=>
   a[0]>=b[2]+pad||a[2]+pad<=b[0]||a[1]>=b[3]+pad||a[3]+pad<=b[1];
 export const STATIC_OFFICE_PROPS={
-  tokenBoard:{id:'token-board',body:[-43.5,-56,43.5,5],foot:[-27,-8,27,5]},
-  versionBoard:{id:'version-board',body:[-57,-63,57,5],foot:[-33,-8,33,5]},
-  'movie.owner':{id:'movie.owner',body:[-28,-78,28,4],foot:[-15,-6,15,4]},
-  'movie.cinema':{id:'movie.cinema',body:[-28,-78,28,4],foot:[-15,-6,15,4]},
+  tokenBoard:{id:room['token-board'].id,body:room['token-board'].depth,foot:room['token-board'].footprint},
+  versionBoard:{id:room['version-board'].id,body:room['version-board'].depth,foot:room['version-board'].footprint},
+  'movie.owner':{id:room['movie.owner'].id,body:room['movie.owner'].depth,foot:room['movie.owner'].footprint},
+  'movie.cinema':{id:room['movie.cinema'].id,body:room['movie.cinema'].depth,foot:room['movie.cinema'].footprint},
 } as const satisfies Readonly<Record<string,Prop>>;
 const shift=([x,y]:OfficePoint,[l,t,r,b]:OfficePropRect):OfficePropRect=>[l+x,t+y,r+x,b+y];
 export const officePropBody=(prop:Prop,point:OfficePoint)=>shift(point,prop.body);
@@ -22,7 +23,7 @@ const PROTECTED_OFFICE_FLOOR:readonly OfficePropRect[]=[
  [897,179,937,703],            // outer spine
  [637,661,943,687],            // common south junction and assistant routes
  [1255,593,1338,728],          // doorway and welcome strip
- [943,671,1034,744],           // record player and space to place/work around it
+ [943,642,1034,744],           // record player and space to place/work around it
  [1037,618,1246,742],          // sofa, owner and both visitor seats
  [920,187,1301,357],           // shared fitness approach & equipment
  [636,227,852,389],            // library side and shelving approach
@@ -43,7 +44,7 @@ export function officePropClear(prop:Prop,point:OfficePoint,reserved:readonly Of
 }
 
 const version=STATIC_OFFICE_PROPS.versionBoard,token=STATIC_OFFICE_PROPS.tokenBoard;
-export const VERSION_BOARD_HOME=[514,730] as const;
+export const VERSION_BOARD_HOME=room['version-board'].anchor;
 export const VERSION_BOARD_ALT=[400,728] as const;
 export const VERSION_BOARD_GRID=8;
 export const releaseBoardBody=(point:OfficePoint)=>officePropBody(version,point);

@@ -1,16 +1,13 @@
 import type {OfficePoint} from './assets-catalog.ts';
 import {PETAL_FLOOR_OBSTACLES} from './map-navigation.ts';
-import {applyOfficeMove,defaultOfficeLayout,resetOfficeLayout,officeObjectGeometry,officeLayoutProjection,type OfficeLayout,type OfficeLayoutRegistry,type OfficeObject} from './office-layout.ts';
+import {applyOfficeMove,defaultOfficeLayout,resetOfficeLayout,officeObjectGeometry,officeLayoutProjection,startupRoomObjects,type OfficeLayout,type OfficeLayoutRegistry,type OfficeObject} from './office-layout.ts';
 
-export const PHOTO_HOME:OfficePoint=[655,470];
+export const PHOTO_HOME:OfficePoint=startupRoomObjects['photo-corner'].anchor;
 export const PHOTO_BAKED_FLOOR=[664,507,842,635] as const;
 export const PHOTO_BAKED_DEPTH=[665,529,839,635] as const;
 const keep=(r:OfficeObject['footprint'])=>!r.every((n,i)=>n===PHOTO_BAKED_FLOOR[i]);
 export const PHOTO_FLOOR_FIXED=PETAL_FLOOR_OBSTACLES.filter(keep);
-export const PHOTO_OBJECT:OfficeObject={
-  id:'photo-corner',type:'exhibit',anchor:PHOTO_HOME,footprint:[9,37,187,165],depth:[10,10,198,165],
-  seats:[[15,173],[52,173],[89,173]],access:[[210,173]],card:[127,67],
-};
+export const PHOTO_OBJECT:OfficeObject=startupRoomObjects['photo-corner'];
 export const PHOTO_LAYOUT_REGISTRY:OfficeLayoutRegistry={
   theme:'startup_office',grid:8,clearance:8,floor:[35,108,1335,744],fixedFloor:PHOTO_FLOOR_FIXED,
   placementKeepouts:[[928,188,1298,364],[955,625,1252,744],[1248,591,1335,744],[720,671,829,735]],

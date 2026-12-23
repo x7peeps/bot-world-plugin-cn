@@ -1,4 +1,4 @@
-import {getThemeConfig,type OfficePoint} from './assets-catalog.ts';
+import {getThemeConfig,type OfficePoint,type OfficeInteractions} from './assets-catalog.ts';
 import {facilitySeats} from './facility-seats.ts';
 import {petalClosestFloor,petalFloorSegmentClear,type PetalFloorObstacles} from './map-navigation.ts';
 import {OWNER_DESK_FOOT,type OwnerDeskAction} from './owner-scene.ts';
@@ -35,7 +35,7 @@ export function sampleLiveOwnerWalk(from:OfficePoint,to:OfficePoint,t:number,pet
 }
 const PUBLISH_MS=130, STALE_MOVE_MS=2000;
 
-export function safeLiveOwnerPose(raw:unknown,themeId:ThemeId,floor?:PetalFloorObstacles):LiveOwnerPose|null{
+export function safeLiveOwnerPose(raw:unknown,themeId:ThemeId,floor?:PetalFloorObstacles,geometry?:OfficeInteractions):LiveOwnerPose|null{
   const p=o(raw);if(!p)return null;
   if(p.kind==='desk')return {kind:'desk',action:themeId==='startup_office'&&actions.includes(p.action as OwnerDeskAction)?p.action as OwnerDeskAction:'sit'};
   if(p.kind!=='roam'||typeof p.x!=='number'||typeof p.y!=='number'||!Number.isFinite(p.x)||!Number.isFinite(p.y)||
@@ -43,7 +43,7 @@ export function safeLiveOwnerPose(raw:unknown,themeId:ThemeId,floor?:PetalFloorO
   let x=quarter(p.x),y=quarter(p.y);
   const pose={kind:'roam' as const,facing:p.facing as Facing,moving:p.moving};
   if(themeId==='startup_office'){
-    const g=getThemeConfig(themeId,'en').officeInteractions;
+    const g=geometry??getThemeConfig(themeId,'en').officeInteractions;
     if(!g)return null;
     if(p.sofa==='resting'){
       [x,y]=ownerSofaFoot(g);
@@ -69,20 +69,20 @@ export function safeLiveOwnerPose(raw:unknown,themeId:ThemeId,floor?:PetalFloorO
 }
 
 /** Project the presentation, not the controller or any task/party member information. */
-export function projectLiveOwner(owner:OwnerAvatarController,life:OfficeLife,themeId:ThemeId,realOffice:boolean):LiveOwnerPose|null{
+export function projectLiveOwner(owner:OwnerAvatarController,life:OfficeLife,themeId:ThemeId,realOffice:boolean,geometry?:OfficeInteractions):LiveOwnerPose|null{
   if(!realOffice)return null;
   const [w,h]=getThemeConfig(themeId,'en').designSize;
   const host=!owner.longSofa&&themeId==='startup_office'?life.frame?.owner:null;
   if(host){
     const game=life.party?.kind==='game'&&!host.moving;
     return safeLiveOwnerPose({kind:'roam',x:host.footX,y:host.footY,facing:host.facing,moving:host.moving,
-      visit:game?{facility:'arcade',slot:0,elapsed:0}:null},themeId,owner.currentFloorObstacles);
+      visit:game?{facility:'arcade',slot:0,elapsed:0}:null},themeId,owner.currentFloorObstacles,geometry);
   }
   if(owner.longSofa||owner.roaming){
     const visit=owner.recreation;
     return safeLiveOwnerPose({kind:'roam',x:owner.x*w,y:owner.y*h,facing:owner.facing,moving:owner.isMoving,
       sofa:owner.longSofa?(owner.sofaResting?'resting':'walking'):null,
-      visit:visit?{facility:visit.kind,slot:visit.slot??0,elapsed:visit.time}:null},themeId,owner.currentFloorObstacles);
+      visit:visit?{facility:visit.kind,slot:visit.slot??0,elapsed:visit.time}:null},themeId,owner.currentFloorObstacles,geometry);
   }
   return {kind:'desk',action:themeId==='startup_office'?life.action:'sit'};
 }
@@ -91,9 +91,9 @@ export function projectLiveOwner(owner:OwnerAvatarController,life:OfficeLife,the
 export class LiveOwnerChannel {
   private copy:{theme:ThemeId;state:LiveOwnerPose|null;at:number}|null=null;
   clear(){this.copy=null;}
-  publish(raw:unknown,theme:ThemeId,now:number,floor?:PetalFloorObstacles){
+  publish(raw:unknown,theme:ThemeId,now:number,floor?:PetalFloorObstacles,geometry?:OfficeInteractions){
     if(raw===null){this.clear();return true;}
-    const state=safeLiveOwnerPose(raw,theme,floor);if(!state)return false;
+    const state=safeLiveOwnerPose(raw,theme,floor,geometry);if(!state)return false;
     if(this.copy&&now-this.copy.at<90)return true; // trusted UI is already coalesced; also cap back-end writes
     this.copy={theme,state,at:now};return true;
   }
@@ -130,12 +130,12 @@ export class LiveOwnerPublisher {
 }
 
 export function captureOwnerPresentation(themeId:ThemeId,locale:UiLocale,raw:unknown,persistentSofa=false,
-    elapsed=0,floor?:PetalFloorObstacles):{avatar:StageOwnerAvatarInput|null;desk:OwnerDeskAction|undefined}{
+    elapsed=0,floor?:PetalFloorObstacles,geometry?:OfficeInteractions):{avatar:StageOwnerAvatarInput|null;desk:OwnerDeskAction|undefined}{
   const theme=getThemeConfig(themeId,locale),[w,h]=theme.designSize;
-  const pose=safeLiveOwnerPose(raw,themeId,floor);
+  const pose=safeLiveOwnerPose(raw,themeId,floor,geometry);
   if(!pose&&persistentSofa&&theme.officeInteractions){
-    const [x,y]=ownerSofaFoot(theme.officeInteractions);
-    return captureOwnerPresentation(themeId,locale,{kind:'roam',x,y,sofa:'resting',facing:'Left',moving:false},false,elapsed,floor);
+    const [x,y]=ownerSofaFoot(geometry??theme.officeInteractions);
+    return captureOwnerPresentation(themeId,locale,{kind:'roam',x,y,sofa:'resting',facing:'Left',moving:false},false,elapsed,floor,geometry);
   }
   if(themeId==='startup_office'&&(!pose||pose.kind==='desk'))
     return {avatar:null,desk:pose?.kind==='desk'?pose.action:'sit'};

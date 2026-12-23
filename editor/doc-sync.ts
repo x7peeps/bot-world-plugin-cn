@@ -1,4 +1,7 @@
-import {safePhotoLayout} from '../shared/photo-layout-contract.ts';
+import {DEFAULT_OFFICE_FIXTURES,OFFICE_FIXTURES,safeOfficeFixturePlacements,type OfficeFixturePlacements} from '../shared/office-fixture-placement.ts';
+import {photoOfficeFloorPlan} from '../shared/office-floor-plan.ts';
+import {exactTokenBoard} from '../shared/token-board.ts';
+import {DEFAULT_PHOTO_LAYOUT,safePhotoLayout} from '../shared/photo-layout-contract.ts';
 import {MOVIE_BOARD_IDS,safeMovieBoardPlacements} from '../shared/movie-billboards.ts';
 import {exactVersionBoard} from '../shared/office-prop-placement.ts';
 import {
@@ -158,6 +161,8 @@ export function mergeBotWorldDocuments(
   const outShowZones = typeof outside?.showZones === 'boolean' ? outside.showZones : baseShowZones;
   const showZones = mineShowZones !== baseShowZones ? mineShowZones : outShowZones;
 
+  const baseToken=exactTokenBoard(base.tokenBoardPlacement),localToken=exactTokenBoard(mine.tokenBoardPlacement);
+  const tokenBoardPlacement=JSON.stringify(baseToken)===JSON.stringify(localToken)?exactTokenBoard(outside.tokenBoardPlacement):localToken;
   const oldPlacement=exactVersionBoard(base.versionBoardPlacement);
   const localPlacement=exactVersionBoard(mine.versionBoardPlacement);
   const remotePlacement=exactVersionBoard(outside.versionBoardPlacement);
@@ -170,10 +175,23 @@ export function mergeBotWorldDocuments(
     const back=baseMovies?.[id],local=mineMovies?.[id];
     return [id,back?.[0]===local?.[0]&&back?.[1]===local?.[1]?otherMovies?.[id]:local];
   }));
-  const movieBoardPlacements=safeMovieBoardPlacements(mergedMovies,undefined,versionBoardPlacement??undefined);
+  const movieBoardPlacements=safeMovieBoardPlacements(mergedMovies,tokenBoardPlacement??undefined,versionBoardPlacement??undefined);
   const basePhoto=safePhotoLayout(base.photoLayout),localPhoto=safePhotoLayout(mine.photoLayout);
   const otherPhoto=safePhotoLayout(outside.photoLayout);
   const photoLayout=JSON.stringify(basePhoto)===JSON.stringify(localPhoto)?otherPhoto:localPhoto;
+  const baseF=safeOfficeFixturePlacements(base.officeFixtures)??DEFAULT_OFFICE_FIXTURES;
+  const mineF=safeOfficeFixturePlacements(mine.officeFixtures)??DEFAULT_OFFICE_FIXTURES;
+  const outF=safeOfficeFixturePlacements(outside.officeFixtures)??DEFAULT_OFFICE_FIXTURES;
+  const chosenPositions:Partial<OfficeFixturePlacements['positions']>={};
+  for(const id of OFFICE_FIXTURES){
+    const point=JSON.stringify(baseF.positions[id])===JSON.stringify(mineF.positions[id])?outF.positions[id]:mineF.positions[id];
+    if(point)Object.defineProperty(chosenPositions,id,{value:point,enumerable:true});
+  }
+  const safeChoice=safeOfficeFixturePlacements({schema:1,positions:chosenPositions});
+  const room=photoLayout??DEFAULT_PHOTO_LAYOUT;
+  const chosenFloor=photoOfficeFloorPlan(room,safeChoice);
+  const officeFixtures=chosenFloor?.fixtures===safeChoice?safeChoice:
+    photoOfficeFloorPlan(room,mineF)?.fixtures??DEFAULT_OFFICE_FIXTURES;
   return {
     version: 1,
     themeId,
@@ -186,6 +204,7 @@ export function mergeBotWorldDocuments(
     ...(versionBoardPlacement?{versionBoardPlacement}:{}),
     ...(movieBoardPlacements?{movieBoardPlacements}:{}),
     ...(photoLayout?{photoLayout}:{}),
+    ...(tokenBoardPlacement?{tokenBoardPlacement}:{}),...(officeFixtures&&Object.keys(officeFixtures.positions).length?{officeFixtures}:{}),
     zones,
     showZones,
   };
@@ -200,13 +219,18 @@ export function decodeBotWorldContent(content: { kind: 'text'; text: string } | 
       zones: [],
     };
   }
-  return validateBotWorldDocument(content.text).data;
+  const data=validateBotWorldDocument(content.text).data;
+  const plan=photoOfficeFloorPlan(data.photoLayout??DEFAULT_PHOTO_LAYOUT,data.officeFixtures);
+  if(data.officeFixtures&&plan?.fixtures!==data.officeFixtures)return {...data,officeFixtures:plan?.fixtures};
+  return data;
 }
 
 export function encodeBotWorldContent(data: BotWorldDocumentData): { kind: 'text'; text: string } {
-  const versionBoardPlacement=exactVersionBoard(data.versionBoardPlacement);
-  const movieBoardPlacements=safeMovieBoardPlacements(data.movieBoardPlacements,undefined,versionBoardPlacement??undefined);
+  const tokenBoardPlacement=exactTokenBoard(data.tokenBoardPlacement);
+  const versionBoardPlacement=exactVersionBoard(data.versionBoardPlacement,tokenBoardPlacement??undefined);
+  const movieBoardPlacements=safeMovieBoardPlacements(data.movieBoardPlacements,tokenBoardPlacement??undefined,versionBoardPlacement??undefined);
   const photoLayout=safePhotoLayout(data.photoLayout);
+  const officeFixtures=photoOfficeFloorPlan(photoLayout??DEFAULT_PHOTO_LAYOUT,data.officeFixtures)?.fixtures;
   const safeDoc: BotWorldDocumentData = {
     version: 1,
     themeId: isValidThemeId(data.themeId) ? data.themeId : 'startup_office',
@@ -219,6 +243,7 @@ export function encodeBotWorldContent(data: BotWorldDocumentData): { kind: 'text
     ...(versionBoardPlacement?{versionBoardPlacement}:{}),
     ...(movieBoardPlacements?{movieBoardPlacements}:{}),
     ...(photoLayout?{photoLayout}:{}),
+    ...(tokenBoardPlacement?{tokenBoardPlacement}:{}),...(officeFixtures&&Object.keys(officeFixtures.positions).length?{officeFixtures}:{}),
     zones: sanitizeTeamZones(data.zones),
     showZones: typeof data.showZones === 'boolean' ? data.showZones : true,
   };

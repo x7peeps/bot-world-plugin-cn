@@ -160,3 +160,35 @@ export function resetOfficeLayout(registry:OfficeLayoutRegistry,current:OfficeLa
 export function officeLayoutProjection(registry:OfficeLayoutRegistry,raw:unknown):OfficeLayout|null{
   return readOfficeLayout(registry,raw);
 }
+
+/** Runtime startup-office object registry, in the original design coordinate space.
+ * Geometry lives here; document and capture payloads never carry definitions. */
+export const startupRoomObjects={
+  'token-board':{id:'token-board',type:'display',anchor:[649,730],footprint:[-27,-8,27,5],depth:[-43.5,-56,43.5,5]},
+  'version-board':{id:'version-board',type:'display',anchor:[514,730],footprint:[-33,-8,33,5],depth:[-57,-63,57,5]},
+  'movie.owner':{id:'movie.owner',type:'display',anchor:[77,732],footprint:[-15,-6,15,4],depth:[-28,-78,28,4]},
+  'movie.cinema':{id:'movie.cinema',type:'display',anchor:[156,732],footprint:[-15,-6,15,4],depth:[-28,-78,28,4]},
+  'photo-corner':{id:'photo-corner',type:'exhibit',anchor:[655,470],footprint:[9,37,187,165],depth:[10,10,198,165],
+    seats:[[15,173],[52,173],[89,173]],access:[[210,173]],card:[127,67]},
+  arcade:{id:'arcade',type:'facility',anchor:[1185,571],footprint:[-30,-22,26,16],depth:[-34,-42,34,24],
+    seats:[[-22,48],[21,48]],access:[[-22,60],[21,60]]},
+  records:{id:'records',type:'facility',anchor:[990,692],footprint:[-26,-11,28,2],depth:[-37,-52,38,38],
+    seats:[[-47,-6]],access:[[-47,12]]},
+  cycle:{id:'cycle',type:'facility',anchor:[1194,271],footprint:[-31,-45,88,34],depth:[-32,-88,88,39],
+    seats:[[0,15],[56,-22]],access:[[0,47],[56,-8]]},
+  sofa:{id:'sofa',type:'facility',anchor:[1123,675],footprint:[-76,-40,60,37],depth:[-81,-45,69,49],
+    seats:[[1,43],[41,43],[-46,45]],access:[[1,54],[-46,55]]},
+  books:{id:'books',type:'facility',anchor:[740,341],footprint:[-81,-85,92,43],depth:[-90,-135,96,47],
+    seats:[[0,58],[45,58],[-53,62]],access:[[0,68],[-53,72]]},
+  yoga:{id:'yoga',type:'facility',anchor:[1000,253],footprint:[-41,-48,40,54],depth:[-43,-49,43,58],
+    seats:[[0,16],[-26,-31]],access:[[0,62],[-36,-58]]},
+  stretch:{id:'stretch',type:'facility',anchor:[1098,253],footprint:[-42,-48,42,54],depth:[-45,-49,45,58],
+    seats:[[0,16],[-21,-31]],access:[[0,62],[-26,-58]]},
+  dumbbell:{id:'dumbbell',type:'facility',anchor:[1200,157],footprint:[-33,-31,33,30],depth:[-88,-33,36,33],
+    seats:[[-65,23],[-147,16]],access:[[-65,45],[-147,38]]},
+  'architecture.coffee':{id:'architecture.coffee',type:'architecture',anchor:[1103,410],
+    footprint:[-193,-37,192,61],depth:[-180,-59,194,63],fixedReason:'architecture'},
+  'architecture.entry':{id:'architecture.entry',type:'architecture',anchor:[1290,630],footprint:[-35,-37,45,98],depth:[-35,-75,45,98],fixedReason:'threshold'},
+  'architecture.owner-desk':{id:'architecture.owner-desk',type:'architecture',anchor:[658,160],footprint:[-48,-48,125,13],depth:[-48,-65,125,13],fixedReason:'assigned-desk'},
+} as const satisfies Readonly<Record<string,OfficeObject>>;
+export type StartupRoomObjectId=keyof typeof startupRoomObjects;

@@ -1,3 +1,4 @@
+import type {OfficeFixturePlacements} from '../shared/office-fixture-placement.ts';
 import type {PhotoMediaCommand} from '../shared/photo-media.ts';
 import type {CaptureResolution} from '../shared/capture-resolution.ts';
 import type {OfficePhotoFrame} from '../shared/office-photo-visits.ts';
@@ -56,7 +57,7 @@ declare module 'orca' {
     'botWorld.companionPreview': {input?:undefined;output:CompanionPreview|null};
     'botWorld.companionTestAction':{input:CompanionTestCommand;output:CompanionTestResponse};
     'botWorld.localRoomReaction': {input:LocalReactionCommand;output:{status:LocalReactionStatus;reaction:OperatorReaction|null;pulse?:OwnerReactionPulse;review?:RoomAnswerReview|null;publicReviewEnabled?:boolean;published?:boolean;armBlock?:LocalReactionArmBlock;advisorAssigned?:boolean;advisor?:AdvisorPublicVisual}|null};
-    'botWorld.captureVersionBoard':{input:{point:readonly [number,number]|null;movieBoardPlacements?:MovieBoardPlacements|null;photoLayout?:OfficeLayout|null};output:boolean};
+    'botWorld.captureVersionBoard':{input:{point:readonly [number,number]|null;movieBoardPlacements?:MovieBoardPlacements|null;photoLayout?:OfficeLayout|null;officeFixtures?:OfficeFixturePlacements|null;tokenPoint?:readonly [number,number]|null};output:boolean};
     'botWorld.photoMediaEdit': {input:PhotoMediaCommand;output:boolean};
     'botWorld.capturePhotoVisits':{input:{frame:OfficePhotoFrame|null;roster:readonly string[]};output:boolean};
     'botWorld.captureOwnerPose':{input:{theme:ThemeId;pose:LiveOwnerPose|null};output:boolean};

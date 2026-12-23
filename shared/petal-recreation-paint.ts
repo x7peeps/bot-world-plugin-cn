@@ -1,3 +1,4 @@
+import {fixtureAt,fixtureDelta,fixtureShift,isOfficeFixtureId} from './office-fixture-placement.ts';
 import {facilitySeats,fitnessEquipment} from './facility-seats.ts';
 import { bikeCrank, bikeGrips, bikeSaddle, cadence, pedalAt, fitnessPhase } from './fitness-motion.ts';
 import type { OfficeInteractions, OfficePoint } from './assets-catalog.ts';
@@ -118,7 +119,7 @@ export function paintPetalFacilityHints(c:CanvasRenderingContext2D,g:OfficeInter
     tea:[985,377],books:[740,280],sofa:[1119,643],yoga:[1000,302],stretch:[1098,302],dumbbell:[1199,116],cycle:[1204,311],arcade:[1186,529],
   };
   for(const k of PETAL_FACILITIES) {
-    const [x,y]=positions[k],label=petalFacilityLabel(k,locale);
+    const [x,y]=g.fixtures&&isOfficeFixtureId(k)?fixtureShift(positions[k],fixtureDelta(k,fixtureAt(g.fixtures,k))):positions[k],label=petalFacilityLabel(k,locale);
     // The mats sit 98 design pixels apart. Fit translated labels without clipping them.
     const width=Math.min(c.measureText(label).width,k==='stretch'||k==='yoga'?84:140);
     const w=width+10;

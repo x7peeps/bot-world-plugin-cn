@@ -1,7 +1,9 @@
+import type {OfficeFixturePlacements} from './office-fixture-placement.ts';
 import {readPublicPhotoMedia,type PhotoMediaView} from './photo-media.ts';
 import {type OfficePhotoFrame,safeOfficePhotoFrame} from './office-photo-visits.ts';
 import {DEFAULT_PHOTO_LAYOUT} from './photo-layout-contract.ts';
-import {photoOfficeFloorPlan} from './office-floor-plan.ts';
+import {officeThemeWithLayout,photoOfficeFloorPlan} from './office-floor-plan.ts';
+import {getThemeConfig} from './assets-catalog.ts';
 import type {OfficeLayout} from './office-layout.ts';
 import {safeMovieBoardPlacements,type MovieBoardPlacements} from './movie-billboards.ts';
 import {exactVersionBoard} from './office-prop-placement.ts';
@@ -37,6 +39,7 @@ export type LiveOfficeScene = {
   readonly versionBoardPlacement?:readonly [number,number];
   readonly movieBoardPlacements?:MovieBoardPlacements;
   readonly photoLayout?:OfficeLayout;
+  readonly officeFixtures?:OfficeFixturePlacements;
   readonly photoVisitors?:OfficePhotoFrame;
   readonly photoMedia?:PhotoMediaView;
   readonly showMovieBillboards?:false;
@@ -57,8 +60,8 @@ export const LIVE_MAX_COWORKERS=20;
 export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):LiveOfficeScene{
   const row=record(value);
   const theme=isValidThemeId(row?.theme)?row.theme:'startup_office';
-  const photo=theme==='startup_office'?photoOfficeFloorPlan(row?.photoLayout):null;
-  const owner=safeLiveOwnerPose(row?.owner,theme,photo?.floor);
+  const photo=theme==='startup_office'?photoOfficeFloorPlan(row?.photoLayout??DEFAULT_PHOTO_LAYOUT,row?.officeFixtures):null;
+  const owner=safeLiveOwnerPose(row?.owner,theme,photo?.floor,officeThemeWithLayout(getThemeConfig(theme),photo).officeInteractions);
   let reaction=theme==='startup_office'?safeLocalReaction(row?.reaction,now):null;
   const reactionPulse=theme==='startup_office'&&row?.connected===true?safeOwnerReactionPulse(row.reactionPulse,now):null;
   const tokenBoard=theme==='startup_office'?tokenBoardDisplay(row?.tokenBoard,now,captureWire):null;
@@ -127,7 +130,7 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
     ...(connected&&theme==='startup_office'&&row?.deliveryPreviewReady===true?{deliveryPreviewReady:true as const}:{}),
     ...(row?.showMovieBillboards===false?{showMovieBillboards:false as const}:{}),
     ...(approvedMoviePosters?{approvedMoviePosters}:{}),
-    ...(tokenBoard?{tokenBoard}:{}),...(versionBoard?{versionBoard}:{}),...(versionBoardPlacement?{versionBoardPlacement}:{}),...(movieBoardPlacements?{movieBoardPlacements}:{}),...(photo?{photoLayout:photo.placement}:{}),...(photoVisitors?{photoVisitors}:{}),...(photoMedia?{photoMedia}:{}),...(reaction?{reaction}:{}),...(reactionPulse?{reactionPulse}:{}),...(advisor?{advisor}:{}),
+    ...(tokenBoard?{tokenBoard}:{}),...(versionBoard?{versionBoard}:{}),...(versionBoardPlacement?{versionBoardPlacement}:{}),...(movieBoardPlacements?{movieBoardPlacements}:{}),...(photo?{...(row?.photoLayout!=null?{photoLayout:photo.placement}:{}),...(Object.keys(photo.fixtures.positions).length?{officeFixtures:photo.fixtures}:{})}:{}),...(photoVisitors?{photoVisitors}:{}),...(photoMedia?{photoMedia}:{}),...(reaction?{reaction}:{}),...(reactionPulse?{reactionPulse}:{}),...(advisor?{advisor}:{}),
     coworkers,...(helpers.length?{helpers}:{}),
   };
 }
@@ -135,7 +138,7 @@ export function liveOfficeCoworkerIds(snapshot:WorldSnapshot):string[]{
   return snapshot.runtime.connected?snapshot.botOrder.filter(id=>Object.hasOwn(snapshot.bots,id)).slice(0,LIVE_MAX_COWORKERS):[];
 }
 export function projectOfficeForLive(
-  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;versionBoard?:VersionBoardDisplay|null;versionBoardPlacement?:readonly [number,number]|null;movieBoardPlacements?:MovieBoardPlacements|null;photoLayout?:OfficeLayout|null;photoVisitors?:OfficePhotoFrame|null;photoMedia?:PhotoMediaView|null;showMovieBillboards?:boolean;approvedMoviePosters?:PublicMoviePosters|null;deliveryPreview?:DeliveryPreview|null;deliveryPreviewReady?:boolean;reaction?:LocalReaction|null;reactionPulse?:OwnerReactionPulse|null;showBotLevels?:boolean;rpgProfiles?:MapLevelInputs;advisor?:AdvisorPublicVisual|null},
+  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;versionBoard?:VersionBoardDisplay|null;versionBoardPlacement?:readonly [number,number]|null;movieBoardPlacements?:MovieBoardPlacements|null;photoLayout?:OfficeLayout|null;officeFixtures?:OfficeFixturePlacements|null;photoVisitors?:OfficePhotoFrame|null;photoMedia?:PhotoMediaView|null;showMovieBillboards?:boolean;approvedMoviePosters?:PublicMoviePosters|null;deliveryPreview?:DeliveryPreview|null;deliveryPreviewReady?:boolean;reaction?:LocalReaction|null;reactionPulse?:OwnerReactionPulse|null;showBotLevels?:boolean;rpgProfiles?:MapLevelInputs;advisor?:AdvisorPublicVisual|null},
   helperAliases=new AnonymousOfficeHelpers(),now=Date.now(),
 ):LiveOfficeScene{
   const ids=liveOfficeCoworkerIds(snapshot);

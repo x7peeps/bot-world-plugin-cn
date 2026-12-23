@@ -1,16 +1,17 @@
 import {TOKEN_BOARD_COPY} from './i18n-token-board.ts';
 import type {OfficePoint} from './assets-catalog.ts';
+import {startupRoomObjects as room} from './office-layout.ts';
 import type {UiLocale} from '../src/types.ts';
-import {officePropBody,officePropClear,officePropFoot,STATIC_OFFICE_PROPS} from './office-prop-placement.ts';
+import {officePropBody,officePropClear,officePropFoot,STATIC_OFFICE_PROPS,VERSION_BOARD_GRID} from './office-prop-placement.ts';
 
 export const TOKEN_BOARD_WIDTH=87;
 export const TOKEN_BOARD_HEIGHT=56;
 export const TOKEN_BOARD_STORE='botWorld.tokenBoardPoint.v1';
-export const TOKEN_BOARD_DEFAULT=[649,730] as const;
-export const TOKEN_BOARD_SNAP_PX=46;
+export const TOKEN_BOARD_DEFAULT=room['token-board'].anchor;
+export const TOKEN_BOARD_SNAP_PX=12;
 type Rect=readonly [number,number,number,number];
 
-/** Grabbable spots are furniture-clear display bays, not main footpaths. */
+/** Historical saved points still round-trip; other legal floor points snap to the common grid. */
 const BAY_LAYOUT:readonly OfficePoint[]=[
  TOKEN_BOARD_DEFAULT,[514,730],[400,728],[285,728],[169,726],[76,724],
  [887,735],[270,161],[393,164],[499,164],
@@ -27,12 +28,14 @@ export function snapTokenBoard([x,y]:OfficePoint):OfficePoint|null{
   const d=Math.hypot(q[0]-x,q[1]-y);
   if(d<min&&d<=TOKEN_BOARD_SNAP_PX){min=d;best=q;}
  }
- return best;
+ return best??exactTokenBoard([Math.round(x/VERSION_BOARD_GRID)*VERSION_BOARD_GRID,Math.round(y/VERSION_BOARD_GRID)*VERSION_BOARD_GRID]);
 }
-/** Signed/displayed coordinates must be exactly one of the authored, visible positions. */
+/** Preserve legacy points, otherwise accept only exact, validated grid points. */
 export function exactTokenBoard(raw:unknown):OfficePoint|null{
- return Array.isArray(raw)&&raw.length===2
-   ? TOKEN_BOARD_BAYS.find(q=>raw[0]===q[0]&&raw[1]===q[1])??null:null;
+ if(!Array.isArray(raw)||raw.length!==2||!raw.every(Number.isSafeInteger))return null;
+ const legacy=TOKEN_BOARD_BAYS.find(q=>raw[0]===q[0]&&raw[1]===q[1]);
+ const point:OfficePoint=[raw[0],raw[1]];
+ return legacy??(point.every(v=>v%VERSION_BOARD_GRID===0)&&tokenBoardClear(point)?point:null);
 }
 export function tokenBoardPoint(raw:unknown):OfficePoint{
  return exactTokenBoard(raw)??TOKEN_BOARD_DEFAULT;

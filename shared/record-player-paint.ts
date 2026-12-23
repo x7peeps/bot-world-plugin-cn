@@ -17,8 +17,8 @@ function capsule(c:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,
   if(stroke){c.strokeStyle=stroke;c.stroke();}
 }
 /** Walnut 60 × 50 player with a brass dial and petrol cloth; sized to sit on the left sofa rug. */
-export function paintRecordPlayer(c:CanvasRenderingContext2D,phase:'day'|'sunset'|'night',v:RecordPresentation,time:number,layer:'below'|'above',reduce:boolean,gesture?:{press:number;turn:number}|null){
-  const {x,y}=RECORD_POSITION;
+export function paintRecordPlayer(c:CanvasRenderingContext2D,phase:'day'|'sunset'|'night',v:RecordPresentation,time:number,layer:'below'|'above',reduce:boolean,gesture?:{press:number;turn:number}|null,point?:readonly [number,number]){
+  const [x,y]=point??[RECORD_POSITION.x,RECORD_POSITION.y];
   c.save();c.translate(x,y);c.lineWidth=1;
   const night=phase==='night';
   if(layer==='below'){
@@ -51,8 +51,8 @@ export function paintRecordPlayer(c:CanvasRenderingContext2D,phase:'day'|'sunset
   if(gesture&&gesture.press>.1){
     const g=gesture.press;
     c.save();c.globalAlpha*=g;
-    const left=RECORD_VISIT_POSITION[0]-x+17;
-    const y0=RECORD_VISIT_POSITION[1]-y-24;
+    const left=RECORD_VISIT_POSITION[0]-RECORD_POSITION.x+17;
+    const y0=RECORD_VISIT_POSITION[1]-RECORD_POSITION.y-24;
     c.strokeStyle='#655540';c.lineWidth=4;
     c.beginPath();c.moveTo(left,y0);c.quadraticCurveTo(left+7,y0+1,-23,-29);c.stroke();
     ellipse(c,-22,-29,2.9,2.4,'#e5c98b');

@@ -12,7 +12,7 @@ type Point=Readonly<DeskCoordinate>;
 export function petalFacilityDrop(theme:ThemeConfig, raw:Point):PetalFacility|null {
   const room = theme.officeInteractions;
   if (theme.id !== 'startup_office' || !room) return null;
-  return petalFacilityAt(raw.x,raw.y) ?? PETAL_FACILITIES.find(kind => {
+  return petalFacilityAt(raw.x,raw.y,room) ?? PETAL_FACILITIES.find(kind => {
     const {foot,hostFoot} = room.spots[kind];
     return [foot,hostFoot].some(p => p && Math.hypot(raw.x-p[0],raw.y-p[1]) <= 22);
   }) ?? null;

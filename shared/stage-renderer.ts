@@ -1,9 +1,13 @@
+import {paintMovedFixtures} from './office-fixture-backdrop.ts';
+import {officeObjectGeometry,isOfficeObjectMovable,startupRoomObjects,type StartupRoomObjectId,type LayoutRect} from './office-layout.ts';
+import {DEFAULT_OFFICE_FIXTURES,OFFICE_FIXTURES,fixtureAt,isOfficeFixtureId,withinRect,type OfficeFixturePlacements} from './office-fixture-placement.ts';
+import {LAYOUT_COPY,layoutObjectLabel} from './i18n-office-layout.ts';
 import {publicPhotoMedia,type PhotoMediaStore,type PhotoMediaView} from './photo-media.ts';
 import {photoVisitPose,safeOfficePhotoFrame,type OfficePhotoFrame} from './office-photo-visits.ts';
 import {paintPhotoLocalCard} from './photo-local-card.ts';
 import {DEFAULT_PHOTO_LAYOUT,photoMovePlacement} from './photo-layout-contract.ts';
 import {paintPhotoExhibit,paintPhotoGrip,photoGripPart,PHOTO_PLACEMENT_COPY,type PhotoExhibitStyle} from './photo-exhibit.ts';
-import {officeThemeWithLayout,photoOfficeFloorPlan,type PhotoOfficeFloorPlan} from './office-floor-plan.ts';
+import {officeThemeWithLayout,photoOfficeFloorPlan,moveOfficeFixture,movedFixtureBodies,type PhotoOfficeFloorPlan} from './office-floor-plan.ts';
 import {readAdvisorPublicVisual,type AdvisorPublicVisual} from './advisor-gesture-policy.ts';
 import {publicBotRoleLabel,rosterPublicBotRole} from './i18n-public-bot-roles.ts';
 import {advisorBadgePlacement,advisorPose,paintAdvisorGesture} from './advisor-gesture-paint.ts';
@@ -13,7 +17,7 @@ import {ownerGestureNod,paintLocalReaction,paintOwnerReactionBeat} from './local
 import {safeLocalReaction,safeOperatorReaction,safeOwnerReactionPulse,safePublishedRoomAnswer,type LocalReaction,type OperatorReaction,type OwnerReactionPulse,type PublishedRoomAnswer} from './local-reaction-policy.ts';
 import {tokenBoardDisplay,snapTokenBoard,type TokenBoardDisplay} from './token-board.ts';
 import {paintTokenBoard,tokenBoardPart} from './token-board-paint.ts';
-import {officePropBody,officePropClear,releaseBoardPart,snapVersionBoard,STATIC_OFFICE_PROPS} from './office-prop-placement.ts';
+import {officePropBody,officePropClear,exactVersionBoard,releaseBoardPart,snapVersionBoard,STATIC_OFFICE_PROPS} from './office-prop-placement.ts';
 import {VERSION_BOARD_COPY} from './i18n-version-board.ts';
 import {readVersionBoardDisplay,versionBoardBody,versionBoardPoint,type VersionBoardDisplay} from './version-board.ts';
 import {MOVIE_BOARD_IDS,movieBillboardBody,movieBillboardPositions,movieBoardPart,paintMovieBoardGrip,snapMovieBoard,type MovieBoardId,type MovieBoardPlacements} from './movie-billboards.ts';
@@ -27,7 +31,7 @@ import {paintOwnerSofaRest} from './owner-sofa-paint.ts';
 import {OfficeRenderRecovery,type OfficeFault} from './office-render-recovery.ts';
 import {qqMusicHint,qqMusicLook,safeQqMusic,type QqMusicDisplay} from './qq-music.ts';
 import type {CaptureVisualLayer} from './live-visual-contract.ts';
-import {isRecordPlayerPoint,recordGesture,RECORD_POSITION} from './record-player.ts';
+import {isRecordPlayerPoint,recordGesture,recordPoint} from './record-player.ts';
 import {paintRecordPlayer} from './record-player-paint.ts';
 import {BroadcastReportPainter} from './broadcast-report-paint.ts';
 import {DeliveryPreviewPainter} from './delivery-preview-paint.ts';
@@ -345,6 +349,8 @@ export type StageRenderInput = {
   versionBoardPlacement?:readonly [number,number]|null;
   movieBoardPlacements?:MovieBoardPlacements|null;
   photoLayout?:unknown;
+  officeFixtures?:OfficeFixturePlacements|null;
+  layoutEditing?:boolean;
   photoVisitors?:OfficePhotoFrame|null;
   photoMedia?:PhotoMediaStore;
   publicPhotoMedia?:PhotoMediaView;
@@ -467,6 +473,9 @@ export class StageRenderer {
   private projectedOwnerWalk:{from:readonly [number,number];to:readonly [number,number];since:number}|null=null;
   private lastViewport: ViewportTransform | null = null;
   private lastStageViewport: StageViewport | null = null;
+  private readonly arrange?:{change:(id:StartupRoomObjectId,point:OfficePoint|null)=>boolean;select?:(id:StartupRoomObjectId)=>void;result?:(ok:boolean)=>void};
+  private arrangementSelection:StartupRoomObjectId|null=null;
+  private arrangementDrag:{pointerId:number;id:StartupRoomObjectId;pointer:OfficePoint;from:OfficePoint;raw:OfficePoint;target:OfficePoint|null;key:string;changed:boolean}|null=null;
   private hitBoxes: HitBox[] = [];
   private studioAssistantHoverBoxes:ReadonlyMap<string,Rect>=new Map();
   private studioCrewHover:StudioCrewSelection|undefined;
@@ -515,6 +524,7 @@ export class StageRenderer {
     canvas: HTMLCanvasElement,
     options: {
       onRecordPlayer?:()=>void;
+      arrange?:StageRenderer['arrange'];
       onPhotoArrival?:(slot:number)=>void;
       onMovePhotoCorner?:(point:readonly [number,number]|null)=>boolean|Promise<boolean>;
       onMoveMovieBoard?:(id:MovieBoardId,point:readonly [number,number]|null)=>boolean|Promise<boolean>;
@@ -551,6 +561,7 @@ export class StageRenderer {
       ()=>this.repairOfficeFrame(),()=>this.active&&this.pageVisible&&!this.destroyed);
     canvas.addEventListener('contextlost',this.handleContextLoss);
     canvas.addEventListener('contextrestored',this.handleContextRestore);
+    this.arrange=options.arrange;
     this.tokenBoardMove=options.onMoveTokenBoard;
     this.versionBoardMove=options.onMoveVersionBoard;
     this.movieBoardMove=options.onMoveMovieBoard;
@@ -824,7 +835,7 @@ export class StageRenderer {
     }
     if(previous?.themeId!==input.themeId||!input.ownerAvatar?.isMoving)this.projectedOwnerWalk=null;
     this.lastInput = input;
-    this.photoFloor=this.allowsStudioDeskProps(input)?photoOfficeFloorPlan(input.photoLayout??DEFAULT_PHOTO_LAYOUT):null;
+    this.photoFloor=this.allowsStudioDeskProps(input)?photoOfficeFloorPlan(input.photoLayout??DEFAULT_PHOTO_LAYOUT,input.officeFixtures):null;
     if(this.captureOutput||this.liveOnlyControls){
       this.photoVisitors=this.photoFloor?safeOfficePhotoFrame(input.photoVisitors,this.photoFloor,Date.now()):null;
       this.photoRoster=this.photoVisitors?input.snapshot.botOrder.slice(0,20):[];
@@ -1275,7 +1286,7 @@ export class StageRenderer {
   private snapPendingVersion(p:readonly [number,number]){
     const token=this.currentBoard()?.point,version=this.currentVersionPoint();
     const reserved=this.lastInput?.showMovieBillboards===false?[]:movieBillboardPositions(token,version??undefined,this.lastInput?.movieBoardPlacements).map(movieBillboardBody);
-    return snapVersionBoard(p,token,[...reserved,...(this.photoFloor?[this.photoFloor.photo.depth]:[])]);
+    return snapVersionBoard(p,token,[...reserved,...(this.photoFloor?[this.photoFloor.photo.depth]:[]),...movedFixtureBodies(this.photoFloor)]);
   }
   private allowMovieDrag(){
     return !!this.movieBoardMove&&!this.liveOnlyControls&&!this.captureOutput&&!this.lastInput?.publishRecordPlayer&&
@@ -1303,7 +1314,7 @@ export class StageRenderer {
     if(!next)return next;
     const version=this.currentVersionPoint(),movies=this.currentMoviePoints();
     const other=[...(version?[versionBoardBody(version)]:[]),...movies.map(movieBillboardBody),
-      ...(this.photoFloor?[this.photoFloor.photo.depth]:[])];
+      ...(this.photoFloor?[this.photoFloor.photo.depth]:[]),...movedFixtureBodies(this.photoFloor)];
     return officePropClear(STATIC_OFFICE_PROPS.tokenBoard,next,other)?next:null;
   }
   private allowPhotoDrag(){
@@ -1314,7 +1325,7 @@ export class StageRenderer {
   private photoProposal(p:readonly [number,number]|null){
     const token=this.currentBoard()?.point,version=this.currentVersionPoint();
     const blockers=[...(token?[officePropBody(STATIC_OFFICE_PROPS.tokenBoard,token)]:[]),
-      ...(version?[versionBoardBody(version)]:[]),...this.currentMoviePoints().map(movieBillboardBody)];
+      ...(version?[versionBoardBody(version)]:[]),...this.currentMoviePoints().map(movieBillboardBody),...movedFixtureBodies(this.photoFloor)];
     const feet:OfficePoint[]=[];
     const input=this.lastInput,avatar=input?.ownerAvatar;
     if(avatar?.roaming)feet.push([avatar.x*1376,avatar.y*768]);
@@ -1322,6 +1333,110 @@ export class StageRenderer {
     for(const o of input?.motion.studioAssistants.actors()??[])feet.push([o.x,o.y]);
     for(const d of input?.motion.layout.botDesks.values()??[])feet.push([d.x,d.y]);
     return photoMovePlacement(this.photoFloor?.placement,p,blockers,feet);
+  }
+  private arranging(){
+    const input=this.lastInput;
+    return !!(this.arrange&&input?.layoutEditing===true&&input.versionBoardEditable&&this.operatorDisplay&&
+      !input.publishRecordPlayer&&!this.liveOnlyControls&&this.allowsStudioDeskProps(input)&&!input.officeLife?.party);
+  }
+  arrangementObjects():Array<{id:StartupRoomObjectId;at:OfficePoint}>{
+    const input=this.lastInput,plan=this.photoFloor;
+    if(!this.arrange||!input||!plan||!this.allowsStudioDeskProps(input))return [];
+    const found:Array<{id:StartupRoomObjectId;at:OfficePoint}>=[];
+    const add=(id:StartupRoomObjectId,at:OfficePoint|null|undefined)=>{
+      if(at&&isOfficeObjectMovable(startupRoomObjects[id]))found.push({id,at});
+    };
+    add('token-board',this.currentBoard()?.point);add('version-board',this.currentVersionPoint());
+    this.currentMoviePoints().forEach((p,i)=>{if(this.movieVisible(MOVIE_BOARD_IDS[i]))add(MOVIE_BOARD_IDS[i],p);});
+    add('photo-corner',this.photoAnchor());
+    for(const id of OFFICE_FIXTURES)add(id,fixtureAt(plan.fixtures,id));
+    return found;
+  }
+  selectArrangement(id:StartupRoomObjectId|null){
+    if(this.arrangementSelection===id)return;
+    this.arrangementSelection=id;
+    if(id)this.arrange?.select?.(id);
+    if(this.active&&this.pageVisible)this.renderNow();
+  }
+  cancelArrangement(){
+    if(this.arrangementDrag){const id=this.arrangementDrag.pointerId;this.arrangementDrag=null;this.releaseCapture(id);}
+    this.arrangementSelection=null;this.canvas.style.cursor='default';
+  }
+  private fixtureUsage(id:StartupRoomObjectId){
+    const input=this.lastInput;
+    return !!(input?.motion.officeVisits.some(visit=>visit.kind===id)||input?.ownerAvatar?.facility===id||
+      id==='photo-corner'&&this.photoVisitors?.traces.length);
+  }
+  private arrangementPoint(id:StartupRoomObjectId,point:OfficePoint|null,exact=false):OfficePoint|null{
+    const plan=this.photoFloor;
+    if(!plan||!this.arrangementObjects().some(o=>o.id===id)||this.fixtureUsage(id))return null;
+    if(!point){point=startupRoomObjects[id].anchor;exact=true;}
+    if(isOfficeFixtureId(id)){
+      const props=this.arrangementObjects().filter(o=>!isOfficeFixtureId(o.id)&&o.id!=='photo-corner')
+        .map(o=>officeObjectGeometry(startupRoomObjects[o.id],o.at).depth);
+      const actors:OfficePoint[]=this.hitBoxes.flatMap(h=>h.body?[[h.body.x,h.body.y]]:[]);
+      const a=this.lastInput?.ownerAvatar;if(a?.roaming)actors.push([a.x*1376,a.y*768]);
+      for(const walker of this.lastInput?.motion.studioAssistants.actors()??[])actors.push([walker.x,walker.y]);
+      const moved=moveOfficeFixture(plan.fixtures,id,point,plan,props,actors);
+      return moved?fixtureAt(moved,id):null;
+    }
+    if(id==='photo-corner'){
+      const next=this.photoProposal(point);
+      return next&&photoOfficeFloorPlan(next,plan.fixtures)?.fixtures===plan.fixtures?next.positions[id]:null;
+    }
+    if(id==='token-board')return this.snapPendingToken(point);
+    if(id==='version-board')return !exact?this.snapPendingVersion(point):exactVersionBoard(point,this.currentBoard()?.point,
+      [...this.currentMoviePoints().map(movieBillboardBody),plan.photo.depth,...movedFixtureBodies(plan)]);
+    if(id==='movie.owner'||id==='movie.cinema'){
+      const others=this.arrangementObjects().filter(o=>o.id!==id&&!isOfficeFixtureId(o.id)&&o.id!=='photo-corner')
+        .map(o=>officeObjectGeometry(startupRoomObjects[o.id],o.at).depth);
+      return exact?(officePropClear(STATIC_OFFICE_PROPS[id],point,[plan.photo.depth,...movedFixtureBodies(plan),...others])?point:null):
+        snapMovieBoard(id,point,this.currentBoard()?.point,this.currentVersionPoint()??undefined,this.currentMoviePoints(),[plan.photo.depth,...movedFixtureBodies(plan)]);
+    }
+    return null;
+  }
+  nudgeArrangement(id:StartupRoomObjectId,by:OfficePoint|null){
+    if(!this.arranging()||!this.arrange)return false;
+    const current=this.arrangementObjects().find(o=>o.id===id)?.at;if(!current)return false;
+    const target=this.arrangementPoint(id,by?[current[0]+by[0],current[1]+by[1]]:null);
+    return !!target&&this.arrange.change(id,target);
+  }
+  restoreArrangement(id:StartupRoomObjectId,point:OfficePoint):boolean{
+    if(!this.arranging()||!this.arrange)return false;
+    const exact=this.arrangementPoint(id,point,true);
+    return !!exact&&exact[0]===point[0]&&exact[1]===point[1]&&this.arrange.change(id,point);
+  }
+  private updateArrangementDrag(point:OfficePoint){
+    const d=this.arrangementDrag;if(!d)return;
+    d.changed||=Math.hypot(point[0]-d.pointer[0],point[1]-d.pointer[1])>4;
+    if(!d.changed)return;
+    d.raw=[d.from[0]+point[0]-d.pointer[0],d.from[1]+point[1]-d.pointer[1]];
+    const cell=Math.round((d.raw[0]-d.from[0])/8)+':'+Math.round((d.raw[1]-d.from[1])/8);
+    if(cell!==d.key){d.key=cell;d.target=this.arrangementPoint(d.id,d.raw);}
+    this.renderNow();
+  }
+  private paintArrangement(ctx:CanvasRenderingContext2D,vt:ViewportTransform,locale:UiLocale){
+    if(!this.arranging())return;
+    ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
+    ctx.fillStyle='#fff0cf27';
+    for(let y=112;y<=744;y+=24)for(let x=48;x<=1328;x+=24)ctx.fillRect(x,y,1.5,1.5);
+    for(const {id,at} of this.arrangementObjects()){
+      const [l,t,r,b]=officeObjectGeometry(startupRoomObjects[id],at).depth,selected=id===this.arrangementSelection;
+      ctx.strokeStyle=selected?'#ffe5a6':'#ffedd077';ctx.lineWidth=selected?2:1;
+      ctx.strokeRect(l,t,r-l,b-t);
+      ctx.fillStyle=selected?'#f6d28a':'#ead1aa';ctx.fillRect(l+3,t+3,8,3);ctx.fillRect(l+3,t+8,8,3);
+      if(selected){ctx.fillStyle='#262025ee';ctx.fillRect(l,t-15,Math.min(140,r-l+20),15);ctx.fillStyle='#ffe6b5';
+        ctx.font='600 10px system-ui,sans-serif';ctx.textAlign='left';ctx.fillText(layoutObjectLabel(id,locale),l+4,t-4,Math.min(132,r-l+12));}
+    }
+    const drag=this.arrangementDrag;
+    if(drag?.changed){
+      const [l,t,r,b]=officeObjectGeometry(startupRoomObjects[drag.id],drag.target??drag.raw).depth;
+      ctx.strokeStyle=drag.target?'#b4ec9c':'#ff9d8c';ctx.fillStyle=drag.target?'#a6dc8434':'#ef776738';ctx.lineWidth=2;
+      ctx.fillRect(l,t,r-l,b-t);ctx.strokeRect(l,t,r-l,b-t);
+      if(!drag.target){ctx.font='600 10px system-ui,sans-serif';ctx.textAlign='left';ctx.fillStyle='#ffd1c5';
+        ctx.fillText(LAYOUT_COPY[locale].invalid,l+3,b+13,160);}
+    }
+    ctx.restore();
   }
   private boardPoint(ev:MouseEvent):readonly [number,number]|null{
     const norm=this.screenClientToNormalized(ev.clientX,ev.clientY),v=this.lastViewport;
@@ -1385,7 +1500,7 @@ export class StageRenderer {
   }
 
   private readonly handleDoubleClick = (ev: MouseEvent): void => {
-    if (!this.onDoubleClickFloor || !this.lastInput?.ownerAvatar?.roaming) return;
+    if (this.arranging()||!this.onDoubleClickFloor || !this.lastInput?.ownerAvatar?.roaming) return;
     const norm = this.screenClientToNormalized(ev.clientX, ev.clientY);
     if (norm) {
       this.onDoubleClickFloor(norm[0], norm[1]);
@@ -1393,7 +1508,7 @@ export class StageRenderer {
   };
 
   private readonly handleClick = (ev: MouseEvent): void => {
-    if (this.dragCandidate || this.panDrag) return;
+    if (this.arranging()||this.dragCandidate || this.panDrag) return;
     const pressed = this.pressedBot;
     this.pressedBot = undefined;
     if (this.suppressNextClick) {
@@ -1413,14 +1528,14 @@ export class StageRenderer {
       !live.customBackground&&!live.replay?.isReplay&&!live.timelapseActive&&!live.gitTheater?.isActive()){
       const n=this.screenClientToNormalized(ev.clientX,ev.clientY);
       const s=getThemeConfig(live.themeId,live.locale).designSize;
-      if(n&&isRecordPlayerPoint(n[0]*s[0],n[1]*s[1])&&!pressed&&!this.findHitBotId(ev.clientX,ev.clientY)){
+      if(n&&isRecordPlayerPoint(n[0]*s[0],n[1]*s[1],this.photoFloor?.fixtures)&&!pressed&&!this.findHitBotId(ev.clientX,ev.clientY)){
         this.onRecordPlayer();return;
       }
     }
     if(this.onDoubleClickFloor&&live?.ownerAvatar?.roaming&&this.allowsStudioDeskProps(live)){
       const norm=this.screenClientToNormalized(ev.clientX,ev.clientY);
       const size=getThemeConfig(live.themeId,live.locale).designSize;
-      if(norm&&petalFacilityAt(norm[0]*size[0],norm[1]*size[1])){
+      if(norm&&petalFacilityAt(norm[0]*size[0],norm[1]*size[1],officeThemeWithLayout(getThemeConfig(live.themeId,live.locale),this.photoFloor).officeInteractions)){
         this.onDoubleClickFloor(...norm);
         return;
       }
@@ -1447,6 +1562,19 @@ export class StageRenderer {
         !this.active || !this.pageVisible || ev.isPrimary === false) return;
     this.suppressNextClick = false;
     this.pressedBot = undefined;
+    if(this.arranging()){
+      if(!ev.isTrusted||this.arrangementDrag)return;
+      const point=this.boardPoint(ev);if(!point)return;
+      const items=this.arrangementObjects();
+      const target=items.find(({id,at})=>id===this.arrangementSelection&&withinRect(officeObjectGeometry(startupRoomObjects[id],at).depth,point))??
+        items.find(({id,at})=>withinRect(officeObjectGeometry(startupRoomObjects[id],at).depth,point));
+      if(target){
+        this.selectArrangement(target.id);
+        this.arrangementDrag={pointerId:ev.pointerId,id:target.id,pointer:point,from:target.at,raw:target.at,target:null,key:'',changed:false};
+        this.canvas.style.cursor='grabbing';try{this.canvas.setPointerCapture?.(ev.pointerId);}catch{}
+      }
+      return;
+    }
     if(ev.isTrusted&&!this.boardDrag&&!this.boardPending){
       const p=this.boardPoint(ev),version=this.allowVersionDrag()?this.currentVersionPoint():null;
       const vPart=version&&p?releaseBoardPart(version,p):null;
@@ -1526,6 +1654,12 @@ export class StageRenderer {
   }
 
   private readonly handlePointerMove = (ev: PointerEvent): void => {
+    if(this.arranging()){
+      const drag=this.arrangementDrag,point=this.boardPoint(ev);
+      if(drag&&point&&ev.pointerId===drag.pointerId)this.updateArrangementDrag(point);
+      else if(!drag&&point)this.canvas.style.cursor=this.arrangementObjects().some(({id,at})=>withinRect(officeObjectGeometry(startupRoomObjects[id],at).depth,point))?'grab':'default';
+      return;
+    }
     if(this.boardDrag){this.moveBoardGesture(ev);return;}
     const photoPoint=this.boardPoint(ev),anchor=this.allowPhotoDrag()?this.photoAnchor():undefined;
     const photoPart=photoPoint&&anchor?photoGripPart(anchor,photoPoint):null;
@@ -1540,11 +1674,11 @@ export class StageRenderer {
       this.canvas.title=MOVIE_PLACEMENT_COPY[this.lastInput?.locale??'en'][movie.part];return;
     }
     if(this.movieBoardMove)this.canvas.removeAttribute('title');
-    if(this.allowVersionDrag()){
+    if(this.operatorDisplay&&!this.liveOnlyControls){
       const version=this.currentVersionPoint(),point=this.boardPoint(ev);
       const part=version&&point?releaseBoardPart(version,point):null;
       const copy=VERSION_BOARD_COPY[this.lastInput?.locale??'en'];
-      if(part){
+      if(part&&this.allowVersionDrag()){
         this.canvas.style.cursor=part==='reset'?'pointer':'grab';
         this.canvas.title=copy[part==='grab'?'move':'reset'];return;
       }
@@ -1632,8 +1766,8 @@ export class StageRenderer {
   }
 
   private abortGesture():void {
-    const gesture = this.boardDrag ?? this.dragCandidate ?? this.panDrag;
-    this.boardDrag=null;
+    const gesture = this.arrangementDrag ?? this.boardDrag ?? this.dragCandidate ?? this.panDrag;
+    this.boardDrag=null;this.arrangementDrag=null;
     this.pressedBot = undefined;
     if (!gesture) return;
     this.dragCandidate = null;
@@ -1653,7 +1787,18 @@ export class StageRenderer {
   };
 
   private readonly handlePointerUp = (ev: PointerEvent): void => {
-    if(this.finishBoardGesture(ev)||this.liveOnlyControls)return;
+    const edit=this.arrangementDrag;
+    if(edit?.pointerId===ev.pointerId){
+      const p=this.boardPoint(ev);
+      if(this.arranging()&&p)this.updateArrangementDrag(p);
+      this.arrangementDrag=null;this.suppressNextClick=true;this.canvas.style.cursor='default';this.releaseCapture(ev.pointerId);
+      if(this.arranging()&&edit.changed){
+        const validated=this.arrangementPoint(edit.id,edit.raw);
+        this.arrange?.result?.(!!validated&&this.arrange.change(edit.id,validated));
+      }
+      this.renderNow();return;
+    }
+    if(this.arranging()||this.finishBoardGesture(ev)||this.liveOnlyControls)return;
     if (this.panDrag?.pointerId === ev.pointerId) {
       this.suppressNextClick = this.panDrag.moved;
       this.panDrag = null;
@@ -1679,7 +1824,7 @@ export class StageRenderer {
     if (!input) return;
     let snap:DeskPlacement|null = {at:cand.currentPos,clearOverride:false};
     if (this.allowsStudioDeskProps(input)) {
-      const theme = getThemeConfig(input.themeId,input.locale);
+      const theme = officeThemeWithLayout(getThemeConfig(input.themeId,input.locale),this.photoFloor);
       const point = this.screenClientToNormalized(ev.clientX,ev.clientY);
       const target = point ? {x:point[0]*theme.designSize[0],y:point[1]*theme.designSize[1]} : cand.currentPos;
       const facility = petalFacilityDrop(theme,target) ?? petalFacilityDrop(theme,cand.currentPos);
@@ -1698,7 +1843,7 @@ export class StageRenderer {
   };
 
   private readonly handlePointerCancel = (ev: PointerEvent): void => {
-    if ((this.boardDrag ?? this.dragCandidate ?? this.panDrag)?.pointerId !== ev.pointerId) return;
+    if ((this.arrangementDrag ?? this.boardDrag ?? this.dragCandidate ?? this.panDrag)?.pointerId !== ev.pointerId) return;
     this.handleBlur();
   };
 
@@ -1711,7 +1856,7 @@ export class StageRenderer {
   }
 
   private readonly handlePointerLeave = (ev: PointerEvent): void => {
-    const gesture = this.boardDrag ?? this.dragCandidate ?? this.panDrag;
+    const gesture = this.arrangementDrag ?? this.boardDrag ?? this.dragCandidate ?? this.panDrag;
     if (gesture) {
       if (gesture.pointerId !== ev.pointerId || this.canvas.hasPointerCapture?.(ev.pointerId)) return;
       this.handlePointerCancel(ev);
@@ -1722,7 +1867,7 @@ export class StageRenderer {
   };
 
   private readonly handleWheel = (ev: WheelEvent): void => {
-    if (this.dragCandidate || !this.lastInput || !this.lastStageViewport) return;
+    if (this.arranging() || this.dragCandidate || !this.lastInput || !this.lastStageViewport) return;
     if (Math.abs(ev.deltaY) < 0.01) return;
     ev.preventDefault();
     const rect = this.canvas.getBoundingClientRect();
@@ -1765,7 +1910,7 @@ export class StageRenderer {
     bgW: number,
     bgH: number,
     bgImg: HTMLImageElement | null,
-    isCustomBg: boolean,photoExhibit?:PhotoExhibitStyle
+    isCustomBg: boolean,photoExhibit?:PhotoExhibitStyle,fixtures?:OfficeFixturePlacements
   ): void {
     ctx.fillStyle = '#1c1917';
     ctx.fillRect(0, 0, cssW, cssH);
@@ -1786,9 +1931,10 @@ export class StageRenderer {
         ctx.restore();
       } else {
         ctx.drawImage(bgImg, vt.originX, vt.originY, bgW, bgH);
-        if(photoExhibit){
+        if(photoExhibit||fixtures){
           ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
-          paintPhotoExhibit(ctx,bgImg,photoExhibit);
+          if(photoExhibit)paintPhotoExhibit(ctx,bgImg,photoExhibit);
+          paintMovedFixtures(ctx,bgImg,fixtures);
           ctx.restore();
         }
       }
@@ -1912,7 +2058,7 @@ export class StageRenderer {
 
     const locale = input.locale ?? 'en';
     const s = tStrings(locale);
-    const theme: ThemeConfig = getThemeConfig(input.themeId, locale);
+    const theme: ThemeConfig = officeThemeWithLayout(getThemeConfig(input.themeId, locale),this.photoFloor);
     const stageVp = createStageViewport(cssW, cssH, theme.designSize);
     this.lastStageViewport = stageVp;
     const vt = composeViewportTransform(stageVp, {
@@ -1942,8 +2088,10 @@ export class StageRenderer {
     const galleryArt=(input.photoMedia??input.publicPhotoMedia)?.gallery??undefined;
     const photoExhibit=petalScene&&!customBgUrl?{locale,night:petalNight,anchor:this.photoAnchor(),artwork:galleryArt}:undefined;
     const photoKey=photoExhibit?[locale,petalNight,photoExhibit.anchor?.[0],photoExhibit.anchor?.[1],galleryArt?.pixels].join(':'):'none';
+    const backdropFixtures=petalScene&&!customBgUrl?this.photoFloor?.fixtures:undefined;
+    const fixtureKey=backdropFixtures?JSON.stringify(backdropFixtures.positions):'';
     const bgImgDim = bgImg ? `${bgImg.naturalWidth}x${bgImg.naturalHeight}` : 'none';
-    const bgKey = `${this.canvas.width}x${this.canvas.height}:${dpr}:${input.themeId}:${chosenImg ? chosenBg : 'fallback'}:${customBgUrl ?? ''}:${bgImgDim}:${photoKey}:${vt.originX.toFixed(2)},${vt.originY.toFixed(2)},${vt.scale.toFixed(4)}`;
+    const bgKey = `${this.canvas.width}x${this.canvas.height}:${dpr}:${input.themeId}:${chosenImg ? chosenBg : 'fallback'}:${customBgUrl ?? ''}:${bgImgDim}:${photoKey}:${fixtureKey}:${vt.originX.toFixed(2)},${vt.originY.toFixed(2)},${vt.scale.toFixed(4)}`;
     const bgCtx = this.getBgCache(this.canvas.width, this.canvas.height);
     if (bgCtx && this.bgCacheCanvas) {
       if (this.bgCacheKey !== bgKey) {
@@ -1958,7 +2106,7 @@ export class StageRenderer {
           bgW,
           bgH,
           bgImg,
-          Boolean(customBgImg),photoExhibit
+          Boolean(customBgImg),photoExhibit,backdropFixtures
         );
         bgCtx.restore();
         this.bgCacheKey = bgKey;
@@ -1968,7 +2116,7 @@ export class StageRenderer {
       ctx.drawImage(this.bgCacheCanvas, 0, 0);
       ctx.restore();
     } else {
-      this.paintBackgroundDirect(ctx, cssW, cssH, vt, bgW, bgH, bgImg, Boolean(customBgImg),photoExhibit);
+      this.paintBackgroundDirect(ctx, cssW, cssH, vt, bgW, bgH, bgImg, Boolean(customBgImg),photoExhibit,backdropFixtures);
     }
 
     this.petalWeatherVisible=false;
@@ -2049,7 +2197,7 @@ export class StageRenderer {
     const timeForRecord=Date.now();
     const status=canPaintRecord&&privateRecord&&this.windowVisible?qqMusicHint(this.qqMusic,locale,timeForRecord):null;
     if(this.qqStatusHelp){
-      const [px,py]=designToScreen(vt,RECORD_POSITION.x+57,RECORD_POSITION.y-27);
+      const [rx,ry]=recordPoint(this.photoFloor?.fixtures),[px,py]=designToScreen(vt,rx+57,ry-27);
       this.qqStatusHelp.place(status,px,py,cssW,cssH);
     }
     motion.setOfficeConversationPaused(Boolean(this.dragCandidate?.isDragging || life?.party || reducedPetal));
@@ -2068,7 +2216,7 @@ export class StageRenderer {
         const published=!!this.captureOutput||input.publishRecordPlayer===true;
         paintRecordPlayer(ctx,atmospherePhase,qqMusicLook(published||!redactMode?this.qqMusic:null,locale,timeForRecord,reducedPetal,
           privateRecord?'office':'capture'),
-          motion.elapsedSecs,layer,reducedPetal,recordGesture(visits.find(v=>v.kind==='records'&&v.phase==='action'),reducedPetal));
+          motion.elapsedSecs,layer,reducedPetal,recordGesture(visits.find(v=>v.kind==='records'&&v.phase==='action'),reducedPetal),recordPoint(geometry.fixtures));
       }
       for(const visit of visits){
         if(visit.manual && (visit.cargoProgress??0)<1)continue;
@@ -3771,6 +3919,7 @@ export class StageRenderer {
       this.paintMilestoneBanner(ctx, vt, bgW, motion.milestoneBanner, s.milestoneBannerText(motion.milestoneBanner.count), uiScale);
     }
 
+    this.paintArrangement(ctx,vt,locale);
     ctx.restore();
     return true;
   }

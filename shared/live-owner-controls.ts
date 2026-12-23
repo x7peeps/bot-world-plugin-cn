@@ -22,7 +22,7 @@ export function liveOwnerControls(host:Host){
   floor(nx:number,ny:number){
    if(!host.allowed()||!Number.isFinite(nx)||!Number.isFinite(ny)||nx<=0||nx>=1||ny<=0||ny>=1)return;
    const g=host.theme(),size=g.designSize,where:OfficePoint=[nx*size[0],ny*size[1]];
-   const kind=g.officeInteractions?petalFacilityAt(...where):undefined;
+   const kind=g.officeInteractions?petalFacilityAt(where[0],where[1],g.officeInteractions):undefined;
    if(kind==='sofa'){host.owner.clearKeys();host.openSofa();return;}
    if(host.sofaBusy()||host.owner.longSofa&&!kind)return;
    enable();

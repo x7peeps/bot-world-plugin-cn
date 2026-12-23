@@ -1,7 +1,11 @@
+import {fixtureAt,fixtureDelta,fixtureShift,type OfficeFixturePlacements} from './office-fixture-placement.ts';
+import type {OfficePoint} from './assets-catalog.ts';
 export const RECORD_VISIT_POSITION=[943,686] as const;
 export const RECORD_POSITION={x:990,y:692,width:62,height:50} as const;
-export function isRecordPlayerPoint(x:number,y:number){
-  return Math.abs(x-RECORD_POSITION.x)<=35&&y>=RECORD_POSITION.y-47&&y<=RECORD_POSITION.y+29;
+export const recordPoint=(layout?:OfficeFixturePlacements):OfficePoint=>layout?fixtureAt(layout,'records'):[RECORD_POSITION.x,RECORD_POSITION.y];
+export const recordVisit=(layout?:OfficeFixturePlacements):OfficePoint=>layout?fixtureShift(RECORD_VISIT_POSITION,fixtureDelta('records',fixtureAt(layout,'records'))):RECORD_VISIT_POSITION;
+export function isRecordPlayerPoint(x:number,y:number,layout?:OfficeFixturePlacements){
+  const [px,py]=recordPoint(layout);return Math.abs(x-px)<=35&&y>=py-47&&y<=py+29;
 }
 export type LyricCue=Readonly<{ms:number;text:string}>;
 export type RecordLyricBubble=LyricCue&{progress:number;opacity:number;rise?:number};

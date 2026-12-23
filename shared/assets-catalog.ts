@@ -60,6 +60,7 @@ export type OfficeInteractions = {
   screens: readonly OfficeScreen[];
   bossScreen: OfficeScreen;
   keepsakePoints?: readonly OfficePoint[];
+  fixtures?: import('./office-fixture-placement.ts').OfficeFixturePlacements;
   spots: Readonly<Record<OfficeZoneInteraction, OfficeInteractionSpot>>;
 };
 

@@ -1,4 +1,4 @@
-import {RECORD_VISIT_POSITION} from './record-player.ts';
+import {recordVisit} from './record-player.ts';
 import { walkFacing, type WalkFacing } from './walk-facing.ts';
 import { facilitySeats,isSharedFitness } from './facility-seats.ts';
 import type { OfficeInteractions, OfficeNavigation, OfficePoint, OfficeScreen } from './assets-catalog.ts';
@@ -230,7 +230,7 @@ export class OfficeBreaks {
       // Hold the landing until the departing bot has cleared its first steps.
       if (v.kind === kind && (v.phase !== 'inbound' || v.time < .35)) busy.add(v.slot ?? 0);
     }
-    return (kind==='window'?PETAL_WINDOW_PAUSES:kind==='records'?[RECORD_VISIT_POSITION]:facilitySeats(kind,g)).findIndex((_,i)=>!busy.has(i));
+    return (kind==='window'?PETAL_WINDOW_PAUSES:kind==='records'?[recordVisit(g.fixtures)]:facilitySeats(kind,g)).findIndex((_,i)=>!busy.has(i));
   }
 
   isLongSleeper(id:string){return this.running.get(id)?.longSleep===true;}
@@ -372,7 +372,7 @@ export class OfficeBreaks {
     if (slot<0) return false;
     const spot=atDesk?undefined: kind==='window'
       ? {...interactions.spots.stretch,foot:PETAL_WINDOW_PAUSES[slot]}
-      : kind==='records'?{...interactions.spots.sofa,foot:RECORD_VISIT_POSITION}
+      : kind==='records'?{...interactions.spots.sofa,foot:recordVisit(interactions.fixtures)}
       : {...interactions.spots[kind],foot:facilitySeats(kind,interactions)[slot]};
     const origin = this.visualFor(seat.id)?.position ?? seat.foot;
     const path=spot?(nav.storageDivider?this.walkRoute(origin,spot.foot):officeInteractionRoute(nav,seat.foot,spot)):[seat.foot];

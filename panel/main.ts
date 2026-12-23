@@ -423,10 +423,6 @@ function sampleLiveOwner(force=false){
   liveScene.setOwnerPose(pose);
   captureOwnerPublisher.sample(pose);
 }
-function moveTeamTokenBoard(point:readonly [number,number]|null){
-  if(isDemoMode()||replay.isReplay||isPetMode()||state.payload.activeTheme!=='startup_office')return Promise.resolve(false);
-  return orca.plugin.request('botWorld.moveTokenBoard',{point}).catch(()=>false);
-}
 const liveOwnerInput=liveOwnerControls({
   allowed:()=>!isDemoMode()&&!replay.isReplay&&!isPetMode()&&!theaterEngine.isActive(),
   theme:()=>getThemeConfig(state.payload.activeTheme,currentLocale()),
@@ -485,7 +481,7 @@ const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqM
   theme:state.payload.activeTheme,atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
   showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,
   festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:state.payload.tokenBoard,versionBoard:state.payload.versionBoard,showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoMedia:!state.payload.redactMode&&state.payload.photoMedia?publicPhotoMedia(state.payload.photoMedia):undefined,deliveryPreview:state.payload.deliveryPreview,
-},liveHelperAliases)}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:{...liveOwnerInput,moveTokenBoard:moveTeamTokenBoard}});
+},liveHelperAliases)}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});
 function syncReactionOperator(){
   captureMenu.reactions?.setLiveView(liveScene.dialog.open);
   const visible=!document.hidden&&!isDemoMode()&&!isPetMode()&&!replay.isReplay&&!timelapse.active&&!theaterEngine.isActive()&&!companionFestivePaused&&!state.payload.redactMode&&state.payload.activeTheme==='startup_office';
@@ -916,7 +912,7 @@ const qqMusicView=new QqMusicPanelPoll(()=>orca.plugin.request('botWorld.qqMusic
 
 const renderer = new StageRenderer(canvasEl, {
   backgroundOffice:true,qqStatusHelp:true,
-  onMoveTokenBoard:moveTeamTokenBoard,
+
   deliveryIds:()=>deliverables.ids,
   onDeliveryAnchors:(anchors)=>deliverables.anchors(anchors),
 

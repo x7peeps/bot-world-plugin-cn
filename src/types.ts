@@ -1,3 +1,5 @@
+import {safeOfficeFixturePlacements,type OfficeFixturePlacements} from '../shared/office-fixture-placement.ts';
+import {exactTokenBoard} from '../shared/token-board.ts';
 import type {PhotoMediaStore} from '../shared/photo-media.ts';
 import {safePhotoLayout} from '../shared/photo-layout-contract.ts';
 import type {OfficeLayout} from '../shared/office-layout.ts';
@@ -603,6 +605,8 @@ export type BotWorldDocumentData = {
   versionBoardPlacement?: readonly [number,number]|null;
   movieBoardPlacements?:MovieBoardPlacements|null;
   photoLayout?:OfficeLayout|null;
+  officeFixtures?:OfficeFixturePlacements|null;
+  tokenBoardPlacement?:readonly [number,number]|null;
   zones?: TeamZone[];
   showZones?: boolean;
 };
@@ -710,9 +714,11 @@ export function validateBotWorldDocument(
     }
 
     const customDeskPositions = sanitizeCustomDeskPositions(rec.customDeskPositions);
-    const versionBoardPlacement=exactVersionBoard(rec.versionBoardPlacement);
-    const movieBoardPlacements=safeMovieBoardPlacements(rec.movieBoardPlacements,undefined,versionBoardPlacement??undefined);
+    const tokenBoardPlacement=exactTokenBoard(rec.tokenBoardPlacement);
+    const versionBoardPlacement=exactVersionBoard(rec.versionBoardPlacement,tokenBoardPlacement??undefined);
+    const movieBoardPlacements=safeMovieBoardPlacements(rec.movieBoardPlacements,tokenBoardPlacement??undefined,versionBoardPlacement??undefined);
     const photoLayout=safePhotoLayout(rec.photoLayout);
+    const officeFixtures=safeOfficeFixturePlacements(rec.officeFixtures);
     const zones = rec.zones !== undefined ? sanitizeTeamZones(rec.zones) : fallbackZones;
     const showZones = typeof rec.showZones === 'boolean' ? rec.showZones : fallbackShowZones;
 
@@ -729,6 +735,7 @@ export function validateBotWorldDocument(
         ...(versionBoardPlacement?{versionBoardPlacement}:{}),
         ...(movieBoardPlacements?{movieBoardPlacements}:{}),
         ...(photoLayout?{photoLayout}:{}),
+        ...(officeFixtures&&Object.keys(officeFixtures.positions).length?{officeFixtures}:{}),...(tokenBoardPlacement?{tokenBoardPlacement}:{}),
         zones,
         showZones,
       },

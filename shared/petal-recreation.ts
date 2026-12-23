@@ -1,3 +1,4 @@
+import {fixtureAt,fixtureDelta,isOfficeFixtureId} from './office-fixture-placement.ts';
 import {facilitySeats,isSharedFitness} from './facility-seats.ts';
 import { OFFICE_ACTIVITIES } from './i18n-office-activities.ts';
 import type { OfficeInteractions, OfficePoint, OfficeScreen, OfficeZoneInteraction } from './assets-catalog.ts';
@@ -15,10 +16,11 @@ export const PETAL_FACILITY_HITS: Record<PetalFacility,OfficeScreen> = {
 };
 export function petalFacilityLabel(k:PetalFacility, locale:UiLocale):string {return OFFICE_ACTIVITIES[locale].facilities[k];}
 
-export function petalFacilityAt(x:number,y:number):PetalFacility|undefined {
+export function petalFacilityAt(x:number,y:number,geometry?:OfficeInteractions):PetalFacility|undefined {
   return PETAL_FACILITIES.find(k=>{
     const [px,py,w,h]=PETAL_FACILITY_HITS[k];
-    return x>=px&&y>=py&&x<=px+w&&y<=py+h;
+    const [dx,dy]=geometry?.fixtures&&isOfficeFixtureId(k)?fixtureDelta(k,fixtureAt(geometry.fixtures,k)):[0,0];
+    return x>=px+dx&&y>=py+dy&&x<=px+dx+w&&y<=py+dy+h;
   });
 }
 
@@ -70,7 +72,7 @@ export function handlePetalFacilityTap(
   owner:import('./owner-avatar.ts').OwnerAvatarController,motion:import('./motion.ts').MotionDirector,
   snapshot:import('../src/types.ts').WorldSnapshot, g:OfficeInteractions, x:number, y:number,
 ):boolean {
-  const kind=petalFacilityAt(x,y);
+  const kind=petalFacilityAt(x,y,g);
   if(!kind)return false;
   requestOfficeFacility(owner,motion,snapshot,g,kind);
   return true;
