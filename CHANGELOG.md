@@ -2,6 +2,10 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## Unreleased
+
+- 初创办公室主人十分钟无操作可安静短走，长躺、手动操作与减少动态效果优先。直播界面与独立画面共用同一主人姿态。 / The Startup Office owner can take a silent stroll after ten minutes without input. Sofa rest, manual control and reduced motion take precedence; Live Mode and capture share the same pose. / 10분 동안 조작하지 않으면 스타트업 오피스 오너가 조용히 잠깐 산책합니다. 소파 휴식, 수동 조작 및 동작 줄이기가 우선이며 라이브 화면과 캡처는 같은 자세를 사용합니다.
+
 ## 1.7.0 — 直播切窗不断 · Visible-window live continuity · 보이는 창의 방송 유지
 
 - 主人明确授权本场后，操作窗仍可见时切到别的应用不撤销自动互动或语音；仍须确认原采集归属和真实直播状态。隐藏、退出、暂停、接管、断流或租约失效立即回退；恢复不补播旧消息。 / A visible operator window can lose focus without revoking expressly authorized reactions or voice. Hiding, leaving, pausing, takeover, lost live signal or expiry still stops the session, with no replay. / 명시적으로 허용한 뒤 조작 창이 보이면 다른 앱으로 전환해도 반응과 음성이 유지됩니다. 창 숨김, 종료, 일시 정지, 제어권 변경, 신호 끊김 또는 기간 만료 시 중지되며 이전 이벤트는 재생하지 않습니다.

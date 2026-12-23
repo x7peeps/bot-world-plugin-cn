@@ -75,6 +75,8 @@ All shortcuts work outside text inputs in both the Sidebar Panel and `.botworld`
 
 ## Bot RPG & Owner Roaming Mechanics
 
+The Startup Office owner may choose a short, silent route through central floor bays after ten minutes of local inactivity. A mounted visible operator chooses it; a visible capture-owning operator may keep doing so after switching apps. Pointer presses and keyboard input take over immediately. Long sofa rest, facility visits, office activities, modal dialogs, and reduced motion prevent automatic walking. On lost visibility or an occupied route, stop at the current floor position. The read-only capture mirrors only the existing anonymous pose and never plans a second walk. See [the verification checklist](owner-idle-roam.md).
+
 ### Level Progression & Titles
 
 | Level | XP Floor | English Title | 한국어 칭호 |

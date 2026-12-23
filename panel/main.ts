@@ -3,6 +3,7 @@ import type {OperatorReaction,OwnerReactionPulse} from '../shared/local-reaction
 import {liveOwnerControls} from '../shared/live-owner-controls.ts';
 import {LiveOwnerPublisher,projectLiveOwner} from '../shared/live-owner-pose.ts';
 import {OWNER_SOFA_SLOT,OwnerSofaPreference,ownerSofaFoot} from '../shared/owner-sofa-rest.ts';
+import {bindOwnerIdleRoam,ownerIdleObstacles,ownerIdleRoute,ownerIdleSegmentClear} from '../shared/owner-idle-roam.ts';
 import {OWNER_SOFA_COPY} from '../shared/i18n-owner-sofa.ts';
 import {LiveCaptureMenu} from '../shared/live-capture-menu.ts';
 import {QqMusicPanelPoll} from '../shared/qq-music.ts';
@@ -1681,12 +1682,17 @@ async function triggerOwnerProximityInteraction(action: OwnerInteractionAction):
 
 function syncOwnerRoamLoop(): void {
   ownerAvatar.configurePetalFloor(ownerPetalTheme()?.designSize);
-  if (ownerAvatar.roaming && !isPetMode() && visibilityWatcher.isVisible()) {
+  if (ownerAvatar.needsRoamFrame && !isPetMode() && visibilityWatcher.isVisible()) {
     if (ownerRoamRafId === null) {
       lastOwnerRoamMs = performance.now();
       const tick = (nowMs: number) => {
-        if (!ownerAvatar.roaming || isPetMode() || !visibilityWatcher.isVisible()) {
+        if (!ownerAvatar.needsRoamFrame || isPetMode() || !visibilityWatcher.isVisible()) {
           ownerRoamRafId = null;
+          return;
+        }
+        ownerIdleRoam.frame(nowMs);
+        if(ownerAvatar.autoWalking&&nowMs-lastOwnerRoamMs<1000/31){
+          ownerRoamRafId=requestAnimationFrame(tick);
           return;
         }
         const dtSecs = Math.max(0, Math.min(0.25, (nowMs - lastOwnerRoamMs) / 1000));
@@ -1768,7 +1774,7 @@ function syncOwnerRoamLoop(): void {
             gitTheater: theaterEngine.isActive() ? theaterEngine : null,
           });
         }
-        if (ownerAvatar.roaming && !isPetMode() && visibilityWatcher.isVisible()) {
+        if (ownerAvatar.needsRoamFrame && !isPetMode() && visibilityWatcher.isVisible()) {
           ownerRoamRafId = requestAnimationFrame(tick);
         } else {
           ownerRoamRafId = null;
@@ -2836,6 +2842,7 @@ let demoDeskKeepsakes: Readonly<Record<string, DeskKeepsake>> = {};
 function renderUi(): void {
   syncReactionOperator();
   alignOwnerSofa();
+  ownerIdleRoam.sync();
   sampleLiveOwner();
   const { activeTheme, redactMode, botAppearances, events } = state.payload;
   const locale = currentLocale();
@@ -3896,6 +3903,7 @@ const visibilityWatcher = watchDocumentVisibility((visible) => {
   reportUiActive(visible);
   syncReactionOperator();
   if(!visible){ownerAvatar.clearKeys();deliverables.sync(null);}
+  ownerIdleRoam.sync();
   renderer.setPageVisible(visible);
   petRenderer.setPageVisible(visible);
   syncOwnerRoamLoop();
@@ -3909,6 +3917,32 @@ const visibilityWatcher = watchDocumentVisibility((visible) => {
   }
 });
 
+const idleRoamObstacles=()=>ownerIdleObstacles(liveMotion,state.payload.tokenBoard?.point);
+const ownerIdleRoam=bindOwnerIdleRoam(window,{
+  allowed:()=>visibilityWatcher.isVisible()&&(document.hasFocus()||captureOwnerPublisher.active)&&
+    activeViewMode()==='office'&&!isDemoMode()&&!state.payload.redactMode&&state.payload.snapshot.runtime.connected&&
+    Boolean(ownerPetalTheme())&&!ownerSofaPreference.active&&!ownerSofaPreference.saving&&!ownerAvatar.facility&&
+    !officeMenu.life.active&&!liveMotion.ownerSocial&&!officeMap.open&&!officeMenu.open&&!holidayMenu.open&&
+    !captureMenu.isOpen&&!liveConsole.dialog.open&&!state.shortcutsOpen&&!state.reportOpen&&
+    !state.raidOpen&&!state.zonesOpen&&!state.creatorOpen&&!state.theaterOpen,
+  tryWalk:()=>{
+    const theme=ownerPetalTheme();
+    if(!theme)return false;
+    ownerAvatar.configurePetalFloor(theme.designSize);
+    const from=ownerAvatar.autoFoot;
+    if(!from)return false;
+    const route=ownerIdleRoute(from,Math.random(),idleRoamObstacles());
+    return !!route&&ownerAvatar.startAutoWalk(route);
+  },
+  walking:()=>ownerAvatar.autoWalking,
+  cancel:()=>ownerAvatar.cancelAutoWalk(),
+  pathClear:()=>{
+    const segment=ownerAvatar.autoSegment;
+    return !!segment&&ownerIdleSegmentClear(segment[0],segment[1],idleRoamObstacles());
+  },
+  changed:()=>{syncOwnerRoamLoop();renderUi();sampleLiveOwner(true);},
+});
+
 window.addEventListener('keydown', handleKeyDown);
 window.addEventListener('keyup', handleKeyUp);
 window.addEventListener('blur', handleWindowBlur);
@@ -3920,6 +3954,7 @@ function cleanup(): void {
   if (cleanedUp) return;
   cleanedUp = true;
   reportUiActive(false);
+  ownerIdleRoam.dispose();
   visibilityWatcher.dispose();
   clearDemoReplyTimers();
   if (demoTimerId !== null) {

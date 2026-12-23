@@ -97,6 +97,7 @@ New features ship with all three languages, documentation and regression coverag
 - **Bot RPG & Owner Roaming**
   - Privacy-safe local XP & leveling (`Lv.1 Intern` → `Lv.6+ Archmage`) unlocks 6 pixel desk props (`🦆`, `🪴`, `⌨️`, `🖥️`, `🐱`, `🏆`) displayed right on each bot's desk.
   - Toggle **Owner Avatar Roaming** (`V`), walk with `WASD` / Arrow keys / canvas double-click, press `H` for **High-Five** (`+8 XP`) or `K` for **Hand Coffee** (`+10 XP`), and enjoy idle watercooler banter.
+  - In Startup Office, the owner can take a short, silent walk after ten minutes without input. Any control takes over immediately; long sofa rest and Reduce Motion keep the owner still. Live Mode and the capture view mirror the same pose.
 - **Zero-Layout-Shift Toolbar & Performance Engine**
   - Fixed-height, fixed-width toolbar (2-row 440px panel · single-row 1280px editor with `0px` shift on click) and lightweight JPEG office backdrops.
   - Parallel CLI polling with unchanged-snapshot fingerprint IPC suppression and 12s inactive-UI backoff, plus `ResizeObserver`, `visibilitychange` pause, offscreen background cache, `DPR <= 2` cap, and 3-tier Pocket Pet throttling.

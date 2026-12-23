@@ -1,4 +1,5 @@
 import {OWNER_SOFA_SLOT} from './owner-sofa-rest.ts';
+import {OWNER_DESK_FOOT} from './owner-scene.ts';
 import { walkFacing } from './walk-facing.ts';
 import { type WorldSnapshot, isSafeKey } from '../src/types.ts';
 import type { Facing } from './motion.ts';
@@ -70,6 +71,43 @@ export class OwnerAvatarController {
 
   private floor: OfficePoint | undefined;
   private waypoints: Array<[number,number]> = [];
+  private automatic = false;
+  private automaticStand = false;
+  get autoWalking(){return this.automatic;}
+  // An autonomous stroll from the desk can stop outside the desk without
+  // turning a previously idle operator into a permanently ticking manual walker.
+  get needsRoamFrame(){return this.roaming&&(!this.automaticStand||this.automatic);}
+  get autoFoot():OfficePoint|null{
+    if(!this.floor||this.leisure||this.heldDirs.size||this.targetX!==null||this.isMoving)return null;
+    return this.roaming?[this.x*this.floor[0],this.y*this.floor[1]]:OWNER_DESK_FOOT;
+  }
+  get autoSegment():readonly [OfficePoint,OfficePoint]|null{
+    if(!this.automatic||!this.floor||this.targetX===null||this.targetY===null)return null;
+    const [w,h]=this.floor;
+    const to:OfficePoint=[this.targetX*w,this.targetY*h];
+    const x=this.x*w,y=this.y*h;
+    // Recover exact authored axes after division/multiplication in normalized space.
+    return [[Math.abs(x-to[0])<1e-7?to[0]:x,Math.abs(y-to[1])<1e-7?to[1]:y],to];
+  }
+  startAutoWalk(route:readonly OfficePoint[]):boolean{
+    const from=this.autoFoot;
+    if(!from||!this.floor||route.length<2||route.length>32||
+      route[0][0]!==from[0]||route[0][1]!==from[1]||
+      !route.every((p,i)=>!i||petalFloorSegmentClear(route[i-1],p)))return false;
+    const [w,h]=this.floor;
+    if(!this.roaming)this.automaticStand=true;
+    this.roaming=true;this.x=from[0]/w;this.y=from[1]/h;
+    this.waypoints=route.slice(1).map(([x,y])=>[x/w,y/h]);
+    [this.targetX,this.targetY]=this.waypoints.shift()!;
+    this.ripple=null;this.automatic=true;
+    return true;
+  }
+  cancelAutoWalk():boolean{
+    if(!this.automatic)return false;
+    this.automatic=false;this.waypoints=[];
+    this.targetX=this.targetY=null;this.isMoving=false;
+    return true;
+  }
   private leisure: { kind:PetalFacility; foot:OfficePoint; slot:number; age:number; release?:()=>void; ownerLong?:true } | null = null;
   private sofaReturn:[number,number]|null=null;
   get longSofa(){return this.leisure?.ownerLong===true;}
@@ -87,6 +125,7 @@ export class OwnerAvatarController {
 
   configurePetalFloor(size?:OfficePoint): void {
     if (this.floor?.[0]===size?.[0] && this.floor?.[1]===size?.[1]) return;
+    this.cancelAutoWalk();
     this.floor=size;
     this.waypoints=[];
     this.releaseLeisure();
@@ -150,6 +189,7 @@ export class OwnerAvatarController {
 
   anchorToBossDesk(bossDeskNorm: readonly [number, number]): void {
     if(this.longSofa)return;
+    this.cancelAutoWalk();this.automaticStand=false;
     const [cx, cy] = clampOwnerCoord(bossDeskNorm[0], bossDeskNorm[1]);
     this.x = cx;
     this.y = cy;
@@ -161,6 +201,7 @@ export class OwnerAvatarController {
   }
 
   setRoaming(enabled: boolean, bossDeskNorm?: readonly [number, number]): void {
+    this.cancelAutoWalk();this.automaticStand=false;
     if (this.roaming === enabled||this.longSofa) return;
     this.roaming = enabled;
     this.heldDirs.clear();
@@ -195,6 +236,7 @@ export class OwnerAvatarController {
     if (!dir) return false;
     if(this.longSofa)return true;
     if (pressed) {
+      this.cancelAutoWalk();this.automaticStand=false;
       this.heldDirs.add(dir);
       this.waypoints=[];this.releaseLeisure();
       this.targetX = null;
@@ -207,6 +249,7 @@ export class OwnerAvatarController {
 
   walkToNormalized(nx: number, ny: number,explicitInterrupt=false): boolean {
     if (!this.roaming||this.longSofa&&!explicitInterrupt) return false;
+    this.cancelAutoWalk();this.automaticStand=false;
     let [cx, cy] = clampOwnerCoord(nx, ny);
     if(this.floor) {
       const [w,h]=this.floor;
@@ -281,6 +324,7 @@ export class OwnerAvatarController {
         this.targetX=next?.[0]??null;
         this.targetY=next?.[1]??null;
         this.isMoving=Boolean(next);
+        if(!next)this.automatic=false;
       } else {
         this.facing=walkFacing(dx,dy);
         const x=this.x+(dx/dist)*stepDist, y=this.y+(dy/dist)*stepDist;
