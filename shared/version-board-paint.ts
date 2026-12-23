@@ -28,7 +28,9 @@ export function paintVersionBoard(ctx:CanvasRenderingContext2D,point:OfficePoint
   const receipt=board.publishedVersion;
   const catalog=receipt?(receipt===board.runningVersion?copy.confirmed:copy.last).replace('{version}',receipt):copy.unknown;
   const fullHistory=CUMULATIVE_VERSION_BOARD_CHANGES.every(change=>board.changes.includes(change));
-  const changes=fullHistory?[...copy.history,...(board.changes.includes('coworkerRoleNames')?[copy.changes.coworkerRoleNames]:[])]:
+  const extras=(['coworkerRoleNames','movieLightboxControls'] as const)
+    .filter(key=>board.changes.includes(key)).map(key=>copy.changes[key]);
+  const changes=fullHistory?[...copy.history,...(extras.length?[extras.join(' · ')]:[])]:
     board.changes.slice(0,4).map(change=>copy.changes[change]);
   changes.forEach((change,i)=>line(change,-33+i*5.3,'#d9c7e0',5.8));
   line(catalog,-12,receipt?'#cfdbad':'#e4c49b',5.5);

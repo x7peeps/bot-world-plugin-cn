@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.7.8`)
+# Bot World Technical Reference (`v1.7.9`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history. Anonymous welcomes from the read-only room bridge require the operator’s explicit current-session confirmation in the owning Live Mode window; the separate capture may show a fixed, anonymous welcome after confirmation, and the operator can turn it off. The similarly scoped fixed-action switch controls stock gestures, never private chat or voice. The optional, default-off owner voice synthesis client has its own explicit loopback address and encrypted credential; see [the independent voice contract](room-owner-voice-contract.md). Automatic voice additionally requires the explicitly enabled v2 endpoint and a current-session choice of allowed categories; default is off.
 
@@ -209,6 +209,7 @@ orca plugin test . --json
 
 ## Release History (`v0.1.0` → `v1.6.8`)
 
+- **`v1.7.9`**: [Local movie lightbox images](movie-billboard-local-images.md) and [placement](movie-board-placement.md). RGB565 thumbnails consume a bounded local projection; capture receives no original files, image metadata, controls or source path.
 - **`v1.7.8`**: [Release board and role labels](releases/1.7.8.md). Document-scoped map placement sends only validated coordinates to the dedicated capture; coworker display uses a closed semantic role list.
 - **`v1.7.7`**: [Live report briefs](releases/1.7.7.md). The same opt-in delivery registry may supply a separately approved, bounded public report excerpt. No source document is read; unsafe or missing excerpts preserve the type cue.
 - **`v1.7.6`**: [Registered delivery cards](releases/1.7.6.md). The separately opted-in IPv4 loopback registry can deliver vetted metadata and a tiny palette raster; it never reads delivery files or shares a private artifact. [Protocol and limits](delivery-preview-registry.md).

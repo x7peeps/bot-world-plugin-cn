@@ -247,7 +247,7 @@ describe('BotWorld worker lifecycle & panel requests', () => {
       await controller.init({disableAutoLoop:true});
     },deactivate:()=>controller?.dispose()},{host});
     try{
-      const board={runningVersion:'1.7.8',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames']};
+      const board={runningVersion:'1.7.9',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls']};
       assert.deepEqual((await w.request('botWorld.getState')).versionBoard,board);
       assert.deepEqual((await w.request('botWorld.liveOfficeScene')).scene.versionBoard,board);
       assert.equal((await w.request('botWorld.getState')).showMovieBillboards,true);
@@ -943,5 +943,35 @@ test('automatic voice writes stay with the current authorized live capture owner
   session.snapshot.runtime.connected=true;session.snapshot.initialSyncComplete=true;
   assert.equal((await handler({op:'autoPing',controlId},ctx('owner'))).status,'silent');
   assert.equal(granted,false);assert.ok(stops>0);
+ }finally{await worker.deactivate();}
+});
+
+test('movie poster import persists approved local poster pixels through private trusted controls, never the source path; public capture cannot edit',async()=>{
+ const host=mockHost({settings:{defaultTheme:'startup_office',redactMode:false}}),{client}=createMockClient();
+ const handlers=new Map<string,Function>();let controller!:BotWorldWorkerController;
+ const launch=()=>mountWorker({default:async orca=>{
+  const panels={...orca.panels,handle:(name:string,fn:Function)=>{handlers.set(name,fn);return orca.panels.handle(name as never,fn as never);}};
+  controller=new BotWorldWorkerController({...orca,panels} as typeof orca,client);
+  await controller.init({disableAutoLoop:true});
+ },deactivate:()=>controller.dispose()},{host});
+ const ctx=(contributionId:string,surface='editor')=>({panel:{id:'test-owner',contributionId,surface},signal:new AbortController().signal});
+ const cmd={op:'import',slot:'owner',poster:{approved:true,title:'Local Artwork',pixels:btoa(String.fromCharCode(...new Uint8Array(88*100*2).fill(255))),sourcePath:'/private/photo.jpg'},makeDefault:true};
+ let worker=await launch();
+ try{
+  const op=()=>handlers.get('botWorld.moviePosterEdit')!;
+  const privateCtx=ctx('bot-world-stage'),publicCtx=ctx('bot-world-live-output','panel');
+  assert.equal(await op()(cmd,publicCtx),false);
+  assert.equal(await op()({...cmd,poster:{...cmd.poster,approved:false}},privateCtx),false);
+  assert.equal(await op()(cmd,privateCtx),true);
+  const scene=handlers.get('botWorld.liveOfficeScene')!().scene;
+  assert.equal(scene.approvedMoviePosters.owner.title,'Local Artwork');
+  assert.ok(!JSON.stringify(scene).includes('/private/photo.jpg'));
+  assert.equal(await op()({op:'rename',slot:'owner',title:'New Poster'},privateCtx),true);
+  assert.equal(await op()({op:'restore',slot:'owner'},privateCtx),true);
+  assert.equal(handlers.get('botWorld.liveOfficeScene')!().scene.approvedMoviePosters.owner.title,'Local Artwork');
+  await worker.deactivate();worker=await launch();
+  assert.equal(handlers.get('botWorld.liveOfficeScene')!().scene.approvedMoviePosters.owner.title,'Local Artwork');
+  assert.equal(await op()({op:'visibility',slot:'owner',enabled:false},privateCtx),true);
+  assert.equal(handlers.get('botWorld.liveOfficeScene')!().scene.approvedMoviePosters.owner,false);
  }finally{await worker.deactivate();}
 });

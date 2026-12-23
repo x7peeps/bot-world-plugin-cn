@@ -7,10 +7,12 @@ import {ownerGestureNod,paintLocalReaction,paintOwnerReactionBeat} from './local
 import {safeLocalReaction,safeOperatorReaction,safeOwnerReactionPulse,safePublishedRoomAnswer,type LocalReaction,type OperatorReaction,type OwnerReactionPulse,type PublishedRoomAnswer} from './local-reaction-policy.ts';
 import {tokenBoardDisplay,snapTokenBoard,type TokenBoardDisplay} from './token-board.ts';
 import {paintTokenBoard,tokenBoardPart} from './token-board-paint.ts';
-import {releaseBoardPart,snapVersionBoard} from './office-prop-placement.ts';
+import {officePropClear,releaseBoardPart,snapVersionBoard,STATIC_OFFICE_PROPS} from './office-prop-placement.ts';
 import {VERSION_BOARD_COPY} from './i18n-version-board.ts';
 import {readVersionBoardDisplay,versionBoardBody,versionBoardPoint,type VersionBoardDisplay} from './version-board.ts';
-import {movieBillboardBody,movieBillboardPositions} from './movie-billboards.ts';
+import {MOVIE_BOARD_IDS,movieBillboardBody,movieBillboardPositions,movieBoardPart,paintMovieBoardGrip,snapMovieBoard,type MovieBoardId,type MovieBoardPlacements} from './movie-billboards.ts';
+import type {MoviePosterDisplay} from './movie-poster-store.ts';
+import {MOVIE_PLACEMENT_COPY} from './i18n-movie-billboards.ts';
 import {paintMovieBillboards} from './movie-billboards-paint.ts';
 import {paintVersionBoard} from './version-board-paint.ts';
 import {TOKEN_BOARD_COPY} from './i18n-token-board.ts';
@@ -335,8 +337,10 @@ export type StageRenderInput = {
   tokenBoard?:TokenBoardDisplay|null;
   versionBoard?:VersionBoardDisplay|null;
   versionBoardPlacement?:readonly [number,number]|null;
+  movieBoardPlacements?:MovieBoardPlacements|null;
   versionBoardEditable?:boolean;
   showMovieBillboards?:boolean;
+  approvedMoviePosters?:MoviePosterDisplay|null;
   deliveryPreview?:DeliveryPreview|null;
   expandDeliveryReports?:boolean;
   localReaction?:LocalReaction|null;
@@ -409,13 +413,15 @@ export class StageRenderer {
   private readonly onHoverBot?: (botId: string | null) => void;
   private readonly onMoveBot?: (botId: string, pos: DeskCoordinate, clearOverride?: boolean, swap?: DeskPlacement['swap']) => void;
   private readonly onCameraChange?: () => void;
+  private readonly movieBoardMove?: (id:MovieBoardId,point:readonly [number,number]|null)=>boolean|Promise<boolean>;
+  private movieSaving=false;
   private readonly versionBoardMove?: (point:readonly [number,number]|null)=>boolean|Promise<boolean>;
   private versionPending:readonly [number,number]|null=null;
   private versionSaving=false;
   private readonly tokenBoardMove?: (point:readonly [number,number]|null)=>boolean|Promise<boolean>;
   private readonly liveFloorClick?: (x:number,y:number)=>void;
   private readonly liveOnlyControls:boolean;
-  private boardDrag:{pointerId:number;kind:'token'|'version';part:'grab'|'reset';startX:number;startY:number;dx:number;dy:number;
+  private boardDrag:{pointerId:number;kind:'token'|'version'|MovieBoardId;part:'grab'|'reset';startX:number;startY:number;dx:number;dy:number;
     raw:readonly [number,number];snap:readonly [number,number]|null;moving:boolean}|null=null;
   private boardPending:readonly [number,number]|null=null;
   private readonly onDoubleClickFloor?: (normX: number, normY: number) => void;
@@ -491,6 +497,7 @@ export class StageRenderer {
     canvas: HTMLCanvasElement,
     options: {
       onRecordPlayer?:()=>void;
+      onMoveMovieBoard?:(id:MovieBoardId,point:readonly [number,number]|null)=>boolean|Promise<boolean>;
       onMoveVersionBoard?:(point:readonly [number,number]|null)=>boolean|Promise<boolean>;
       onMoveTokenBoard?:(point:readonly [number,number]|null)=>boolean|Promise<boolean>;
       onLiveFloorClick?:(x:number,y:number)=>void;
@@ -526,6 +533,7 @@ export class StageRenderer {
     canvas.addEventListener('contextrestored',this.handleContextRestore);
     this.tokenBoardMove=options.onMoveTokenBoard;
     this.versionBoardMove=options.onMoveVersionBoard;
+    this.movieBoardMove=options.onMoveMovieBoard;
     this.liveFloorClick=options.onLiveFloorClick;
     this.liveOnlyControls=options.liveOnlyControls===true;
     this.onSelectBot = options.onSelectBot;
@@ -1226,8 +1234,36 @@ export class StageRenderer {
   }
   private snapPendingVersion(p:readonly [number,number]){
     const token=this.currentBoard()?.point,version=this.currentVersionPoint();
-    const reserved=this.lastInput?.showMovieBillboards===false?[]:movieBillboardPositions(token,version??undefined).map(movieBillboardBody);
+    const reserved=this.lastInput?.showMovieBillboards===false?[]:movieBillboardPositions(token,version??undefined,this.lastInput?.movieBoardPlacements).map(movieBillboardBody);
     return snapVersionBoard(p,token,reserved);
+  }
+  private allowMovieDrag(){
+    return !!this.movieBoardMove&&!this.liveOnlyControls&&!this.captureOutput&&!this.lastInput?.publishRecordPlayer&&
+      this.lastInput?.versionBoardEditable!==false&&!this.movieSaving;
+  }
+  private currentMoviePoints(){
+    const input=this.lastInput;
+    return input&&this.allowsStudioDeskProps(input)&&input.showMovieBillboards!==false?
+      movieBillboardPositions(this.currentBoard()?.point,this.currentVersionPoint()??undefined,input.movieBoardPlacements):[];
+  }
+  private movieVisible(id:MovieBoardId){
+    return this.lastInput?.approvedMoviePosters?.[id==='movie.owner'?'owner':'cinema']!==false;
+  }
+  private movieHandle(p:readonly [number,number]){
+    if(!this.allowMovieDrag())return null;
+    for(const [i,center] of this.currentMoviePoints().entries()){
+      if(!this.movieVisible(MOVIE_BOARD_IDS[i]))continue;
+      const part=movieBoardPart(center,p);
+      if(part)return {center,part,id:MOVIE_BOARD_IDS[i]};
+    }
+    return null;
+  }
+  private snapPendingToken(p:readonly [number,number]){
+    const next=snapTokenBoard(p);
+    if(!next||!this.allowVersionDrag()&&!this.allowMovieDrag())return next;
+    const version=this.currentVersionPoint(),movies=this.currentMoviePoints();
+    const other=[...(version?[versionBoardBody(version)]:[]),...movies.map(movieBillboardBody)];
+    return officePropClear(STATIC_OFFICE_PROPS.tokenBoard,next,other)?next:null;
   }
   private boardPoint(ev:MouseEvent):readonly [number,number]|null{
     const norm=this.screenClientToNormalized(ev.clientX,ev.clientY),v=this.lastViewport;
@@ -1238,14 +1274,19 @@ export class StageRenderer {
     if(!d||d.pointerId!==ev.pointerId||!point)return;
     d.moving||=Math.hypot(ev.clientX-d.startX,ev.clientY-d.startY)>4;
     if(d.moving&&d.part==='grab'){
-      d.raw=[point[0]+d.dx,point[1]+d.dy];d.snap=d.kind==='version'?this.snapPendingVersion(d.raw):snapTokenBoard(d.raw);this.renderNow();
+      d.raw=[point[0]+d.dx,point[1]+d.dy];
+      d.snap=d.kind==='version'?this.snapPendingVersion(d.raw):d.kind==='token'?this.snapPendingToken(d.raw):
+        snapMovieBoard(d.kind,d.raw,this.currentBoard()?.point,this.currentVersionPoint()??undefined,this.currentMoviePoints());
+      this.renderNow();
     }
   }
   private finishBoardGesture(ev:PointerEvent){
     const d=this.boardDrag;if(!d||d.pointerId!==ev.pointerId)return false;
     this.moveBoardGesture(ev);
-    const board=d.kind==='version'?this.currentVersionPoint():this.currentBoard()?.point,point=this.boardPoint(ev);
-    const part=board&&point?(d.kind==='version'?releaseBoardPart(board,point):tokenBoardPart(board,point)):null;
+    const board=d.kind==='version'?this.currentVersionPoint():d.kind==='token'?this.currentBoard()?.point:
+      this.currentMoviePoints()[MOVIE_BOARD_IDS.indexOf(d.kind)];
+    const point=this.boardPoint(ev);
+    const part=board&&point?(d.kind==='version'?releaseBoardPart(board,point):d.kind==='token'?tokenBoardPart(board,point):movieBoardPart(board,point)):null;
     const reset=d.part==='reset'&&!d.moving&&part==='reset';
     const moved=d.part==='grab'&&d.moving&&d.snap!==null;
     this.boardDrag=null;this.suppressNextClick=true;this.releaseCapture(d.pointerId);
@@ -1262,6 +1303,12 @@ export class StageRenderer {
         void Promise.resolve(this.tokenBoardMove(selected)).catch(()=>false).finally(()=>{
           if(this.boardPending===selected){this.boardPending=null;this.renderNow();}
         });
+      }
+      if(d.kind!=='token'&&d.kind!=='version'&&this.allowMovieDrag()&&this.movieVisible(d.kind)){
+        this.movieSaving=true;
+        const done=()=>{this.movieSaving=false;this.renderNow();};
+        try{void Promise.resolve(this.movieBoardMove?.(d.kind,selected)).catch(()=>false).finally(done);}
+        catch{done();}
       }
     }
     this.renderNow();return true;
@@ -1333,9 +1380,10 @@ export class StageRenderer {
     if(ev.isTrusted&&!this.boardDrag&&!this.boardPending){
       const p=this.boardPoint(ev),version=this.allowVersionDrag()?this.currentVersionPoint():null;
       const vPart=version&&p?releaseBoardPart(version,p):null;
+      const movie=!vPart&&p?this.movieHandle(p):null;
       const token=this.tokenBoardMove?this.currentBoard()?.point:null;
-      const tPart=!vPart&&token&&p?tokenBoardPart(token,p):null;
-      const kind=vPart?'version':'token',board=vPart?version:token,part=vPart??tPart;
+      const tPart=!vPart&&!movie&&token&&p?tokenBoardPart(token,p):null;
+      const kind=vPart?'version':movie?.id??'token',board=vPart?version:movie?.center??token,part=vPart??movie?.part??tPart;
       if(board&&p&&part){
         this.boardDrag={pointerId:ev.pointerId,kind,part,startX:ev.clientX,startY:ev.clientY,
           dx:board[0]-p[0],dy:board[1]-p[1],raw:board,snap:board,moving:false};
@@ -1405,6 +1453,12 @@ export class StageRenderer {
 
   private readonly handlePointerMove = (ev: PointerEvent): void => {
     if(this.boardDrag){this.moveBoardGesture(ev);return;}
+    const floor=this.boardPoint(ev),movie=floor?this.movieHandle(floor):null;
+    if(movie){
+      this.canvas.style.cursor=movie.part==='reset'?'pointer':'grab';
+      this.canvas.title=MOVIE_PLACEMENT_COPY[this.lastInput?.locale??'en'][movie.part];return;
+    }
+    if(this.movieBoardMove)this.canvas.removeAttribute('title');
     if(this.allowVersionDrag()){
       const version=this.currentVersionPoint(),point=this.boardPoint(ev);
       const part=version&&point?releaseBoardPart(version,point):null;
@@ -2670,10 +2724,20 @@ export class StageRenderer {
     const tokenPoint=this.boardPending??displayBoard?.point;
     const versionDrag=this.boardDrag?.kind==='version'&&this.boardDrag.moving&&this.boardDrag.part==='grab'?this.boardDrag:null;
     const versionPoint=versionBoard?versionBoardPoint(tokenPoint,this.versionPending??input.versionBoardPlacement):null;
-    const moviePoints=officePropsAllowed&&input.showMovieBillboards!==false?movieBillboardPositions(tokenPoint,versionPoint??undefined):[];
+    const moviePoints=officePropsAllowed&&input.showMovieBillboards!==false?
+      movieBillboardPositions(tokenPoint,versionPoint??undefined,input.movieBoardPlacements):[];
     if(moviePoints.length){
       ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
-      paintMovieBillboards(ctx,moviePoints,locale,atmospherePhase);
+      const movieDrag=this.boardDrag?.moving&&this.boardDrag.part==='grab'&&
+        this.boardDrag.kind!=='version'&&this.boardDrag.kind!=='token'?this.boardDrag:null;
+      const guide=movieDrag?.snap??movieDrag?.raw;
+      const inside=guide&&guide[0]>=28&&guide[0]<=1348&&guide[1]>=78&&guide[1]<=764;
+      const drawn=movieDrag&&inside?moviePoints.map((p,i)=>MOVIE_BOARD_IDS[i]===movieDrag.kind?guide:p):moviePoints;
+      paintMovieBillboards(ctx,drawn,locale,atmospherePhase,input.approvedMoviePosters);
+      if(this.allowMovieDrag())for(const [i,p] of drawn.entries()){
+        if(!this.movieVisible(MOVIE_BOARD_IDS[i]))continue;
+        paintMovieBoardGrip(ctx,p,movieDrag?.kind===MOVIE_BOARD_IDS[i]?(movieDrag.snap?'valid':'invalid'):undefined);
+      }
       ctx.restore();
     }
     if(versionBoard&&versionPoint){

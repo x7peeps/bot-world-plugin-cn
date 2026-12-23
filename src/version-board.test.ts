@@ -13,7 +13,7 @@ const receipt={source:'catalog-confirmed',releaseId:'release-17',version:'1.7.4'
 const exact={runningVersion:'1.7.4',changes:['versionBoard']};
 
 test('the actual plugin manifest and packaged notes load without inventing a release receipt',async()=>{
-  assert.deepEqual(await loadVersionBoardPackage(),{runningVersion:'1.7.8',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames']});
+  assert.deepEqual(await loadVersionBoardPackage(),{runningVersion:'1.7.9',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls']});
   assert.deepEqual(versionBoardFromPackage(running,undefined),{runningVersion:'1.7.4',changes:[]});
   assert.deepEqual(versionBoardFromPackage(running,{...bundled,packagedFor:'1.7.3',receipt}),{runningVersion:'1.7.4',changes:[]});
   assert.equal(versionBoardFromPackage(undefined,bundled),null);
@@ -63,9 +63,10 @@ test('both authored bays clear furniture and never overlap any committed Token b
   }
 });
 
-test('the packaged board keeps all seven cumulative features and adds the verified public role labels',async()=>{
+test('the packaged board keeps the cumulative history and includes the movie lightbox controls',async()=>{
  const listed=(await loadVersionBoardPackage())?.changes;
- assert.equal(listed?.length,8);
+ assert.equal(listed?.length,9);
+ assert.ok(listed?.includes('movieLightboxControls'));
  assert.ok(listed?.includes('coworkerRoleNames'));
  assert.ok(listed?.includes('toolbarHints')&&listed.includes('broadcastReports')&&listed.includes('advisorGestures'));
 });
@@ -111,6 +112,6 @@ test('capture version-board updates require the owning editor and public capture
  assert.match(worker,/ctx\.panel\.surface!=='editor'/);
  assert.match(worker,/ctx\.panel\.id!==this\.capturePanelId/);
  assert.match(worker,/status\(\)\.phase!=='ready'/);
- assert.match(worker,/Object\.keys\(input\)\.length!==1/);
+ assert.match(worker,/key!=='point'&&key!=='movieBoardPlacements'/);
  assert.doesNotMatch(source('live-output/capture-entry.ts'),/captureVersionBoard|onMoveVersionBoard/);
 });

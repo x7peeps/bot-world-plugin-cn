@@ -1137,3 +1137,83 @@ test('the cumulative board shows three readable groups in each language',()=>wit
    assert.ok(stage.texts.some(t=>t.text===VERSION_BOARD_COPY[locale].last.replace('{version}','1.7.8')));
  }
 }));
+
+test('an approved real poster uses a cached metadata-free raster in ordinary and projected scenes; hidden slot leaves other board intact',()=>withStage(stage=>{
+ const snapshot=makeSnapshot(2,true);
+ const poster={approved:true as const,title:'Approved Poster',pixels:btoa(String.fromCharCode(...Array.from({length:88*100},()=>[7,224]).flat()))};
+ stage.render(snapshot,{approvedMoviePosters:{owner:poster,cinema:false},locale:'en'});
+ assert.ok(stage.texts.some(t=>t.text==='Approved Poster'));
+ assert.ok(!stage.texts.some(t=>t.text===MOVIE_BILLBOARDS_COPY.en.cinema.title));
+ assert.ok(stage.draws.some(t=>!t.src&&t.w>=40&&t.h>=40),'the approved raster rather than ASCII/path');
+ const scene=projectOfficeForLive(snapshot,{theme:'startup_office',atmosphere:'day',weather:'clear',appearances:{},approvedMoviePosters:{owner:poster}});
+ const live=liveSceneSnapshot(scene,'zh-CN');
+ stage.texts.length=0;
+ stage.render(live.snapshot,{redactMode:true,locale:'zh-CN',botAppearances:live.appearances,approvedMoviePosters:scene.approvedMoviePosters});
+ assert.ok(stage.texts.some(t=>t.text==='Approved Poster'));
+},true));
+
+test('left and right movie boards drag and reset independently in the ordinary editor only',()=>{
+ const changes:[string,readonly [number,number]|null][]=[];
+ const move=(id:string,point:readonly [number,number]|null)=>{changes.push([id,point]);return true;};
+ const scene=makeSnapshot(3);
+ withStage(stage=>{
+   stage.render(scene);
+   stage.emit('pointerdown',1,55,663);stage.emit('pointermove',1,258,659);stage.emit('pointerup',1,258,659);
+   assert.deepEqual(changes,[['movie.owner',[280,728]]]);
+ },false,{onMoveMovieBoard:move});
+ withStage(stage=>{
+   stage.render(scene,{movieBoardPlacements:{'movie.owner':[280,728]}});
+   stage.emit('pointerdown',1,134,663);stage.emit('pointermove',1,338,659);stage.emit('pointerup',1,338,659);
+   assert.deepEqual(changes,[['movie.owner',[280,728]],['movie.cinema',[360,728]]]);
+ },false,{onMoveMovieBoard:move});
+ withStage(stage=>{
+   stage.render(scene,{movieBoardPlacements:{'movie.owner':[280,728],'movie.cinema':[360,728]}});
+   stage.emit('pointerdown',1,300,728);stage.emit('pointerup',1,300,728);
+   assert.deepEqual(changes,[['movie.owner',[280,728]],['movie.cinema',[360,728]],['movie.owner',null]]);
+ },false,{onMoveMovieBoard:move});
+ withStage(stage=>{
+   stage.render(scene,{movieBoardPlacements:{'movie.owner':[280,728],'movie.cinema':[360,728]}});
+   stage.emit('pointerdown',1,258,659);stage.emit('pointermove',1,338,659);stage.emit('pointerup',1,338,659);
+   assert.equal(changes.length,3);
+ },false,{onMoveMovieBoard:move});
+ withStage(stage=>{
+   stage.render(scene,{publishRecordPlayer:true});
+   stage.emit('pointerdown',1,55,663);stage.emit('pointermove',1,258,659);stage.emit('pointerup',1,258,659);
+   assert.equal(changes.length,3);
+ },false,{onMoveMovieBoard:move,liveOnlyControls:true});
+});
+
+test('two approved rasters retain their slot, follow the drag preview and saved place, and never leave hidden grip ink',()=>{
+ const positions:any[]=[];
+ const put=(id:string,point:readonly [number,number]|null)=>{positions.push([id,point]);return true;};
+ const snapshot=makeSnapshot(3,true);
+ const pixels=(lo:number,hi:number)=>btoa(String.fromCharCode(...Array.from({length:88*100},()=>[lo,hi]).flat()));
+ const posters={owner:{approved:true as const,title:'Local Owner Poster',pixels:pixels(32,129)},
+  cinema:{approved:true as const,title:'Local Cinema Poster',pixels:pixels(47,166)}};
+ const during=(stage:StageHarness)=>stage.draws.filter(d=>!d.src&&d.x===-22&&d.y===-64&&d.w===44&&d.h===50)
+   .map(d=>d.bounds[0]+22);
+ withStage(stage=>{
+  stage.render(snapshot,{approvedMoviePosters:posters});
+  assert.deepEqual(during(stage).slice(-2),[77,156]);
+  stage.draws.length=0;
+  stage.emit('pointerdown',1,55,663);stage.emit('pointermove',1,258,659);
+  assert.deepEqual(during(stage).slice(-2),[280,156]);
+  stage.emit('pointerup',1,258,659);
+  assert.deepEqual(positions,[['movie.owner',[280,728]]]);
+ },false,{onMoveMovieBoard:put});
+ withStage(stage=>{
+  const scene=projectOfficeForLive(snapshot,{theme:'startup_office',atmosphere:'day',weather:'clear',appearances:{},
+    movieBoardPlacements:{'movie.owner':[280,728],'movie.cinema':[360,728]},approvedMoviePosters:posters});
+  const live=liveSceneSnapshot(scene,'en');
+  stage.render(live.snapshot,{redactMode:true,publishRecordPlayer:true,botAppearances:live.appearances,
+    movieBoardPlacements:scene.movieBoardPlacements,approvedMoviePosters:scene.approvedMoviePosters});
+  assert.deepEqual(during(stage).slice(-2),[280,360]);
+  assert.equal(stage.rectFills.includes('#f1d29b'),false);
+ },true);
+ withStage(stage=>{
+  stage.render(snapshot,{approvedMoviePosters:{owner:posters.owner,cinema:false}});
+  stage.emit('pointerdown',1,134,663);stage.emit('pointermove',1,338,659);stage.emit('pointerup',1,338,659);
+  assert.deepEqual(positions,[['movie.owner',[280,728]]],'a hidden slot is not a grab target');
+  assert.ok(during(stage).every(x=>x===77));
+ },false,{onMoveMovieBoard:put});
+});

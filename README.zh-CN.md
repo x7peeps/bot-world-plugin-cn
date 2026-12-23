@@ -4,7 +4,9 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.7.8](https://img.shields.io/badge/version-1.7.8-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.9](https://img.shields.io/badge/version-1.7.9-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.9**：两块电影灯箱可在创作工坊分别导入获准展示的本机图片，并在可编辑办公室文件中各自移动、复位。个人图和电影海报均不随公开包分发。[1.7.9](docs/releases/1.7.9.md)。
 
 **1.7.8**：可编辑办公室内支持拖动、复位版本牌，直播只同步位置；画面显示获准的 AI 岗位短名，未知岗位留空，不显示编号或原始私有名称。[1.7.8](docs/releases/1.7.8.md)。
 

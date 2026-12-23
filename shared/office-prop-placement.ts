@@ -9,6 +9,8 @@ const assertGap=(a:OfficePropRect,b:OfficePropRect,pad=0)=>
 export const STATIC_OFFICE_PROPS={
   tokenBoard:{id:'token-board',body:[-43.5,-56,43.5,5],foot:[-27,-8,27,5]},
   versionBoard:{id:'version-board',body:[-57,-63,57,5],foot:[-33,-8,33,5]},
+  'movie.owner':{id:'movie.owner',body:[-28,-78,28,4],foot:[-15,-6,15,4]},
+  'movie.cinema':{id:'movie.cinema',body:[-28,-78,28,4],foot:[-15,-6,15,4]},
 } as const satisfies Readonly<Record<string,Prop>>;
 const shift=([x,y]:OfficePoint,[l,t,r,b]:OfficePropRect):OfficePropRect=>[l+x,t+y,r+x,b+y];
 export const officePropBody=(prop:Prop,point:OfficePoint)=>shift(point,prop.body);

@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.9 — 电影灯箱本机换图与独立拖放 · Local posters and independent lightbox positions · 로컬 포스터와 개별 위치
+
+- 两块灯箱可分别导入获准公开展示的本机静态图片、修改短标题、隐藏或恢复默认图。原图、文件名和元数据不会进直播画面或公开包。
+- Place or reset either board in the editable Startup Office file. The saved location and approved picture follow the stable left/right board roles; separate capture has no editing controls.
+- 두 영화 안내판의 위치와 포스터를 각각 설정할 수 있습니다. 승인된 현지 포스터가 없으면 대기 상태를 표시합니다.
+
 ## 1.7.8 — 版本牌与岗位名 · Release board and role labels · 버전 안내판과 직무 이름
 
 - 初创办公室版本牌可在可编辑的办公室文件中拖动、回弹、复位并保存位置。直播与采集只显示最终位置和累计摘要，不含编辑控件。

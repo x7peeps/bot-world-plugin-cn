@@ -1,4 +1,7 @@
+import {movieBillboardPositions,safeMovieBoardPlacements,snapMovieBoard,type MovieBoardId} from '../shared/movie-billboards.ts';
+import {versionBoardPoint} from '../shared/version-board.ts';
 import {exactVersionBoard} from '../shared/office-prop-placement.ts';
+import {moviePosterEditor} from '../shared/movie-poster-editor.ts';
 import type {AdvisorPublicVisual} from '../shared/advisor-gesture-policy.ts';
 import {AnonymousOfficeHelpers} from '../shared/live-office-helpers.ts';
 import type {OperatorReaction,OwnerReactionPulse} from '../shared/local-reaction-policy.ts';
@@ -429,7 +432,8 @@ function moveTeamTokenBoard(point:readonly [number,number]|null){
 function publishVersionBoardPlacement(){
   if(!captureOwnerPublisher.active||!docSession||activeThemeId()!=='startup_office'||isDemoMode()||replay.isReplay)return;
   const point=exactVersionBoard(state.docData.versionBoardPlacement);
-  void orca.plugin.request('botWorld.captureVersionBoard',{point}).catch(()=>false);
+  const movieBoardPlacements=safeMovieBoardPlacements(state.docData.movieBoardPlacements,undefined,point??undefined);
+  void orca.plugin.request('botWorld.captureVersionBoard',{point,movieBoardPlacements}).catch(()=>false);
 }
 function moveVersionBoard(point:readonly [number,number]|null):boolean{
   if(!docSession||docSession.readOnly||liveScene.dialog.open||isDemoMode()||replay.isReplay||
@@ -437,6 +441,23 @@ function moveVersionBoard(point:readonly [number,number]|null):boolean{
   const valid=point===null?null:exactVersionBoard(point,livePayload.tokenBoard?.point);
   if(point!==null&&!valid)return false;
   updateDocumentPrefs({versionBoardPlacement:valid});
+  publishVersionBoardPlacement();renderUi(true);
+  return true;
+}
+function moveMovieBoard(id:MovieBoardId,point:readonly [number,number]|null):boolean{
+  if(!docSession||docSession.readOnly||liveScene.dialog.open||isDemoMode()||replay.isReplay||isPetMode()||isBroadcastMode()||
+      activeThemeId()!=='startup_office'||timelapse.active||theaterEngine.isActive()||state.payload.showMovieBillboards===false)return false;
+  const token=livePayload.tokenBoard?.point;
+  const version=state.payload.versionBoard?versionBoardPoint(token,state.docData.versionBoardPlacement):undefined;
+  const pair=movieBillboardPositions(token,version,state.docData.movieBoardPlacements);
+  const next={...state.docData.movieBoardPlacements};
+  if(point===null)delete next[id];
+  else{
+    const valid=snapMovieBoard(id,point,token,version,pair);
+    if(!valid||valid[0]!==point[0]||valid[1]!==point[1])return false;
+    next[id]=valid;
+  }
+  updateDocumentPrefs({movieBoardPlacements:safeMovieBoardPlacements(next)});
   publishVersionBoardPlacement();renderUi(true);
   return true;
 }
@@ -482,7 +503,7 @@ const liveHelperAliases=new AnonymousOfficeHelpers();
 const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),scene:projectOfficeForLive(state.payload.snapshot,{
   theme:activeThemeId(),atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
   showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,
-  festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:livePayload.tokenBoard,versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,showMovieBillboards:state.payload.showMovieBillboards,deliveryPreview:state.payload.deliveryPreview,
+  festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:livePayload.tokenBoard,versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,movieBoardPlacements:state.docData.movieBoardPlacements,showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,deliveryPreview:state.payload.deliveryPreview,
 },liveHelperAliases)}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);queueMicrotask(syncReactionOperator);},operator:{...liveOwnerInput,moveTokenBoard:moveTeamTokenBoard}});
 function syncReactionOperator(){
   captureMenu.reactions?.setLiveView(liveScene.dialog.open);
@@ -1004,6 +1025,7 @@ const renderer = new StageRenderer(canvasEl, {
   backgroundOffice:true,qqStatusHelp:true,
   onMoveTokenBoard:moveTeamTokenBoard,
   onMoveVersionBoard:moveVersionBoard,
+  onMoveMovieBoard:moveMovieBoard,
   deliveryIds:()=>deliverables.ids,
   onDeliveryAnchors:(anchors)=>deliverables.anchors(anchors),
 
@@ -1890,7 +1912,7 @@ function syncOwnerRoamLoop(): void {
               ? (demoDeskKeepsakes=awardDeskKeepsakes(demoDeskKeepsakes,snap.bots)) : state.payload.deskKeepsakes,
             holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
             officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
-            tokenBoard:livePayload.tokenBoard,versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,versionBoardEditable:!!docSession&&!docSession.readOnly,showMovieBillboards:state.payload.showMovieBillboards,deliveryPreview:state.payload.deliveryPreview,
+            tokenBoard:livePayload.tokenBoard,versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,versionBoardEditable:!!docSession&&!docSession.readOnly,movieBoardPlacements:state.docData.movieBoardPlacements,showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,deliveryPreview:state.payload.deliveryPreview,
             ownerAvatar: {
               roaming: ownerAvatar.roaming,
               x: ownerAvatar.x,
@@ -2067,6 +2089,7 @@ function updateDocumentPrefs(patch: Partial<BotWorldDocumentData>): void {
     zones: patch.zones ?? [...(state.docData.zones ?? [])],
     showZones: patch.showZones !== undefined ? patch.showZones : (state.docData.showZones !== false),
     versionBoardPlacement:patch.versionBoardPlacement!==undefined?patch.versionBoardPlacement:state.docData.versionBoardPlacement,
+    movieBoardPlacements:patch.movieBoardPlacements!==undefined?patch.movieBoardPlacements:state.docData.movieBoardPlacements,movieBoardPlacements:state.docData.movieBoardPlacements,
   };
   state.docData = next;
   if (docSession && !docSession.readOnly) {
@@ -2660,6 +2683,7 @@ function renderCreatorStudio(): void {
     creatorAssets: assets,
     redactMode,
     locale,
+    moviePosterEditor:open&&!redactMode&&!isDemoMode()?moviePosterEditor(locale,state.payload.approvedMoviePosters,cmd=>orca.plugin.request('botWorld.moviePosterEdit',cmd)):null,
     statusMessage: state.creatorStatusMessage,
     statusIsError: state.creatorStatusIsError,
     onUploadAvatar: (botId, file) => void handleUploadCustomAvatar(botId, file).catch(() => {}),
@@ -3122,7 +3146,7 @@ function renderStageFrame(
       showBotLevels:state.payload.showBotLevels,
       holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
       officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
-      tokenBoard:livePayload.tokenBoard,versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,versionBoardEditable:!!docSession&&!docSession.readOnly,showMovieBillboards:state.payload.showMovieBillboards,deliveryPreview:state.payload.deliveryPreview,
+      tokenBoard:livePayload.tokenBoard,versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,versionBoardEditable:!!docSession&&!docSession.readOnly,movieBoardPlacements:state.docData.movieBoardPlacements,showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,deliveryPreview:state.payload.deliveryPreview,
       ownerAvatar: {
         roaming: ownerAvatar.roaming,
         x: ownerAvatar.x,

@@ -88,7 +88,7 @@ function unavailable(){
   health.textContent=OFFICE_RECOVERY_COPY[currentLocale()].connection;health.hidden=false;
   if(old){
     // Keep the room quietly alive, but never imply work is still running after loss.
-    const {reaction:_stale,advisor:_expiredAdvisor,deliveryPreview:_expiredDelivery,deliveryPreviewReady:_registryQuiet,helpers:_expiredHelpers,tokenBoard,...rest}=old.scene;
+    const {reaction:_stale,advisor:_expiredAdvisor,deliveryPreview:_expiredDelivery,deliveryPreviewReady:_registryQuiet,helpers:_expiredHelpers,approvedMoviePosters:_expiredPosters,tokenBoard,...rest}=old.scene;
     const clean={...rest,...(tokenBoard?{tokenBoard:quietTokenRank(tokenBoard)}:{})};
     const scene=now-lastSeen<12_000?clean:idleOfflineScene(clean);
     if(old.publicAnswer)discardedPublishedAt=Math.max(discardedPublishedAt,old.publicAnswer.publishedAt);

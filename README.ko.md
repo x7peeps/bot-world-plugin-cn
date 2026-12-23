@@ -4,7 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.7.8](https://img.shields.io/badge/version-1.7.8-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.9](https://img.shields.io/badge/version-1.7.9-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.9**: 창작 스튜디오에서 두 영화 안내판에 승인된 로컬 이미지를 각각 가져올 수 있으며, 사무실 파일에서는 한 안내판씩 이동하거나 초기화할 수 있습니다. 원본 이미지는 공개 파일에 포함하지 않습니다. [1.7.9](docs/releases/1.7.9.md).
 
 **1.7.8**: 편집 가능한 사무실에서 버전 안내판을 이동하거나 초기화할 수 있습니다. 별도 캡처에는 저장된 위치와 승인된 AI 직무 이름만 표시하며, 모르는 직무는 비워 둡니다. [1.7.8](docs/releases/1.7.8.md).
 

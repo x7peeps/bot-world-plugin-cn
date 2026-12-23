@@ -1,3 +1,4 @@
+import {MOVIE_BOARD_IDS,safeMovieBoardPlacements} from '../shared/movie-billboards.ts';
 import {exactVersionBoard} from '../shared/office-prop-placement.ts';
 import {
   type AtmosphereMode,
@@ -161,6 +162,14 @@ export function mergeBotWorldDocuments(
   const remotePlacement=exactVersionBoard(outside.versionBoardPlacement);
   const same=oldPlacement?.[0]===localPlacement?.[0]&&oldPlacement?.[1]===localPlacement?.[1];
   const versionBoardPlacement=same?remotePlacement:localPlacement;
+  const baseMovies=safeMovieBoardPlacements(base.movieBoardPlacements);
+  const mineMovies=safeMovieBoardPlacements(mine.movieBoardPlacements);
+  const otherMovies=safeMovieBoardPlacements(outside.movieBoardPlacements);
+  const mergedMovies=Object.fromEntries(MOVIE_BOARD_IDS.map(id=>{
+    const back=baseMovies?.[id],local=mineMovies?.[id];
+    return [id,back?.[0]===local?.[0]&&back?.[1]===local?.[1]?otherMovies?.[id]:local];
+  }));
+  const movieBoardPlacements=safeMovieBoardPlacements(mergedMovies,undefined,versionBoardPlacement??undefined);
   return {
     version: 1,
     themeId,
@@ -171,6 +180,7 @@ export function mergeBotWorldDocuments(
     botAppearances: toPlainSafeRecord(mergedAppearances),
     customDeskPositions: toPlainSafeRecord(mergedPositions),
     ...(versionBoardPlacement?{versionBoardPlacement}:{}),
+    ...(movieBoardPlacements?{movieBoardPlacements}:{}),
     zones,
     showZones,
   };
@@ -190,6 +200,7 @@ export function decodeBotWorldContent(content: { kind: 'text'; text: string } | 
 
 export function encodeBotWorldContent(data: BotWorldDocumentData): { kind: 'text'; text: string } {
   const versionBoardPlacement=exactVersionBoard(data.versionBoardPlacement);
+  const movieBoardPlacements=safeMovieBoardPlacements(data.movieBoardPlacements,undefined,versionBoardPlacement??undefined);
   const safeDoc: BotWorldDocumentData = {
     version: 1,
     themeId: isValidThemeId(data.themeId) ? data.themeId : 'startup_office',
@@ -200,6 +211,7 @@ export function encodeBotWorldContent(data: BotWorldDocumentData): { kind: 'text
     botAppearances: normalizeAppearances(data.botAppearances),
     customDeskPositions: sanitizeCustomDeskPositions(data.customDeskPositions),
     ...(versionBoardPlacement?{versionBoardPlacement}:{}),
+    ...(movieBoardPlacements?{movieBoardPlacements}:{}),
     zones: sanitizeTeamZones(data.zones),
     showZones: typeof data.showZones === 'boolean' ? data.showZones : true,
   };

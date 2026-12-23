@@ -1,4 +1,5 @@
 import { BOT_STATUS_STRINGS } from './i18n-bot-status.ts';
+import {safeMovieBoardPlacements,type MovieBoardPlacements} from '../shared/movie-billboards.ts';
 import {exactVersionBoard} from '../shared/office-prop-placement.ts';
 import type { DeskKeepsake } from './desk-keepsakes.ts';
 export type UiLocale = 'en' | 'ko' | 'zh-CN';
@@ -597,6 +598,7 @@ export type BotWorldDocumentData = {
   botAppearances: Record<string, CharacterId>;
   customDeskPositions?: Record<string, DeskCoordinate>;
   versionBoardPlacement?: readonly [number,number]|null;
+  movieBoardPlacements?:MovieBoardPlacements|null;
   zones?: TeamZone[];
   showZones?: boolean;
 };
@@ -705,6 +707,7 @@ export function validateBotWorldDocument(
 
     const customDeskPositions = sanitizeCustomDeskPositions(rec.customDeskPositions);
     const versionBoardPlacement=exactVersionBoard(rec.versionBoardPlacement);
+    const movieBoardPlacements=safeMovieBoardPlacements(rec.movieBoardPlacements,undefined,versionBoardPlacement??undefined);
     const zones = rec.zones !== undefined ? sanitizeTeamZones(rec.zones) : fallbackZones;
     const showZones = typeof rec.showZones === 'boolean' ? rec.showZones : fallbackShowZones;
 
@@ -719,6 +722,7 @@ export function validateBotWorldDocument(
         botAppearances: toPlainSafeRecord(appearancesMap),
         customDeskPositions,
         ...(versionBoardPlacement?{versionBoardPlacement}:{}),
+        ...(movieBoardPlacements?{movieBoardPlacements}:{}),
         zones,
         showZones,
       },
@@ -1189,6 +1193,7 @@ export type BotWorldStatePayload = {
   tokenBoard?: import('../shared/token-board.ts').TokenBoardDisplay|null;
   versionBoard?: import('../shared/version-board.ts').VersionBoardDisplay|null;
   showMovieBillboards?:boolean;
+  approvedMoviePosters?:import('../shared/movie-poster-store.ts').MoviePosterDisplay|null;
   deliveryPreview?: import('../shared/delivery-preview.ts').DeliveryPreview|null;
   allowQuickSend?: boolean;
   desktopNotifications?: boolean;

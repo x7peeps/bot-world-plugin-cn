@@ -9,7 +9,8 @@ import type {UiLocale} from '../src/types.ts';
 export const CAPTURE_WIDTH=1920;
 export const CAPTURE_HEIGHT=1080;
 export const CAPTURE_STEP_MS=50;
-export const CAPTURE_STATE_MAX_BYTES=6144;
+// Two bounded, explicitly approved 88x100 RGB565 thumbnails plus the original 6 KiB scene.
+export const CAPTURE_STATE_MAX_BYTES=56*1024;
 export const CAPTURE_HUD_MS=22_000;
 export type CaptureLink='offline'|'connected'|'retrying';
 export type CaptureCue={readonly kind:ReplyKind;readonly expiresAt:number;readonly scope:'verified'|'rehearsal'};
@@ -51,7 +52,7 @@ export function quietTokenRank(board:LiveOfficeScene['tokenBoard']):LiveOfficeSc
 /** Transport loss is never an excuse to show stale work or send again. */
 export function idleOfflineScene(previous:LiveOfficeScene):LiveOfficeScene{
   const owner=previous.owner?.kind==='roam'&&previous.owner.moving?{...previous.owner,moving:false}:previous.owner;
-  const {reaction:_stale,reactionPulse:_expiredPulse,advisor:_expiredAdvisor,deliveryPreview:_expiredDelivery,deliveryPreviewReady:_registryQuiet,helpers:_expiredHelpers,tokenBoard,...quiet}=previous;
+  const {reaction:_stale,reactionPulse:_expiredPulse,advisor:_expiredAdvisor,deliveryPreview:_expiredDelivery,deliveryPreviewReady:_registryQuiet,helpers:_expiredHelpers,approvedMoviePosters:_expiredPosters,tokenBoard,...quiet}=previous;
   return {...quiet,...(tokenBoard?{tokenBoard:quietTokenRank(tokenBoard)}:{}),...(owner?{owner}:{}),coworkers:previous.coworkers.map(p=>({character:p.character,status:'Idle'}))};
 }
 export class RetryCadence{

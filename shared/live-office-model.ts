@@ -1,4 +1,6 @@
+import {safeMovieBoardPlacements,type MovieBoardPlacements} from './movie-billboards.ts';
 import {exactVersionBoard} from './office-prop-placement.ts';
+import {readMoviePosterDisplay,type MoviePosterDisplay} from './movie-poster-store.ts';
 import {previewObject,readPreviewVisual,type DeliveryPreview,type PublicDeliveryPreview} from './delivery-preview.ts';
 import {readVersionBoardDisplay,type VersionBoardDisplay} from './version-board.ts';
 import {readAdvisorPublicVisual,type AdvisorPublicVisual} from './advisor-gesture-policy.ts';
@@ -28,7 +30,10 @@ export type LiveOfficeScene = {
   readonly tokenBoard?:TokenBoardDisplay;
   readonly versionBoard?:VersionBoardDisplay;
   readonly versionBoardPlacement?:readonly [number,number];
+  readonly movieBoardPlacements?:MovieBoardPlacements;
   readonly showMovieBillboards?:false;
+  /** Explicitly approved display pixels only; never the original asset, file reference or metadata. */
+  readonly approvedMoviePosters?:MoviePosterDisplay;
   readonly deliveryPreview?:PublicDeliveryPreview;
   readonly deliveryPreviewReady?:true;
   readonly reaction?:LocalReaction;
@@ -50,6 +55,8 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
   const tokenBoard=theme==='startup_office'?tokenBoardDisplay(row?.tokenBoard,now,captureWire):null;
   const versionBoard=theme==='startup_office'?readVersionBoardDisplay(row?.versionBoard):null;
   const versionBoardPlacement=versionBoard?exactVersionBoard(row?.versionBoardPlacement,tokenBoard?.point):null;
+  const approvedMoviePosters=theme==='startup_office'&&row?.showMovieBillboards!==false?readMoviePosterDisplay(row?.approvedMoviePosters):null;
+  const movieBoardPlacements=theme==='startup_office'&&row?.showMovieBillboards!==false?safeMovieBoardPlacements(row?.movieBoardPlacements,tokenBoard?.point,versionBoardPlacement??undefined):null;
   const connected=row?.connected===true;
   const showBotLevels=row?.showBotLevels!==false;
   const rawCoworkers=Array.isArray(row?.coworkers)?row.coworkers.slice(0,LIVE_MAX_COWORKERS):[];
@@ -99,7 +106,8 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
     ...(owner?{owner}:{}),...(deliveryPreview?{deliveryPreview}:{}),
     ...(connected&&theme==='startup_office'&&row?.deliveryPreviewReady===true?{deliveryPreviewReady:true as const}:{}),
     ...(row?.showMovieBillboards===false?{showMovieBillboards:false as const}:{}),
-    ...(tokenBoard?{tokenBoard}:{}),...(versionBoard?{versionBoard}:{}),...(versionBoardPlacement?{versionBoardPlacement}:{}),...(reaction?{reaction}:{}),...(reactionPulse?{reactionPulse}:{}),...(advisor?{advisor}:{}),
+    ...(approvedMoviePosters?{approvedMoviePosters}:{}),
+    ...(tokenBoard?{tokenBoard}:{}),...(versionBoard?{versionBoard}:{}),...(versionBoardPlacement?{versionBoardPlacement}:{}),...(movieBoardPlacements?{movieBoardPlacements}:{}),...(reaction?{reaction}:{}),...(reactionPulse?{reactionPulse}:{}),...(advisor?{advisor}:{}),
     coworkers,...(helpers.length?{helpers}:{}),
   };
 }
@@ -107,7 +115,7 @@ export function liveOfficeCoworkerIds(snapshot:WorldSnapshot):string[]{
   return snapshot.runtime.connected?snapshot.botOrder.filter(id=>Object.hasOwn(snapshot.bots,id)).slice(0,LIVE_MAX_COWORKERS):[];
 }
 export function projectOfficeForLive(
-  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;versionBoard?:VersionBoardDisplay|null;versionBoardPlacement?:readonly [number,number]|null;showMovieBillboards?:boolean;deliveryPreview?:DeliveryPreview|null;deliveryPreviewReady?:boolean;reaction?:LocalReaction|null;reactionPulse?:OwnerReactionPulse|null;showBotLevels?:boolean;rpgProfiles?:MapLevelInputs;advisor?:AdvisorPublicVisual|null},
+  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;versionBoard?:VersionBoardDisplay|null;versionBoardPlacement?:readonly [number,number]|null;movieBoardPlacements?:MovieBoardPlacements|null;showMovieBillboards?:boolean;approvedMoviePosters?:MoviePosterDisplay|null;deliveryPreview?:DeliveryPreview|null;deliveryPreviewReady?:boolean;reaction?:LocalReaction|null;reactionPulse?:OwnerReactionPulse|null;showBotLevels?:boolean;rpgProfiles?:MapLevelInputs;advisor?:AdvisorPublicVisual|null},
   helperAliases=new AnonymousOfficeHelpers(),now=Date.now(),
 ):LiveOfficeScene{
   const ids=liveOfficeCoworkerIds(snapshot);

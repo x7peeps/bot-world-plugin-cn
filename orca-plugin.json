@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.8",
-  "description": "像素办公室展示 Orca 同事、工位和活动。1.7.8 让版本牌可拖放，并在公开画面显示安全岗位短名。 / A pixel office for Orca. 1.7.8 adds a movable release board and approved public role labels. / Orca 동료의 픽셀 사무실입니다. 1.7.8에서는 이동 가능한 버전 안내판과 승인된 직무 이름표를 추가했습니다.",
+  "version": "1.7.9",
+  "description": "像素办公室展示 Orca 同事、工位和活动。1.7.9 支持两块电影灯箱分别导入已获准展示的本机图片并拖动位置。 / A pixel office for Orca. 1.7.9 adds approved local poster imports and independent placement for both cinema lightboxes. / Orca 동료의 픽셀 사무실입니다. 1.7.9에서는 두 영화 안내판에 승인된 로컬 이미지를 가져오고 각각 이동할 수 있습니다.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",
