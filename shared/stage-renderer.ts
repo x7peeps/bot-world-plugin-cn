@@ -1752,7 +1752,7 @@ export class StageRenderer {
     const speechNow=Date.now();
     const reaction=this.officeReaction(input,speechNow),reviewedSpeech=this.approvedOwnerSpeech(input,speechNow),
       ownerPulse=this.officeReactionPulse(input,speechNow),
-      speaker=reaction&&'speaker' in reaction?reaction.speaker:undefined,ownerGesture=(speaker===undefined?reaction:null)??reviewedSpeech;
+      reactionSpeaker=reaction&&'speaker' in reaction?reaction.speaker:undefined,ownerGesture=(reactionSpeaker===undefined?reaction:null)??reviewedSpeech;
     const seatedOwner=petalScene&&!host&&!input.ownerAvatar?.roaming?
       (life?.action??input.projectedOwnerDesk??(ownerGesture||ownerPulse?'sit':undefined)):undefined;
     const ownerVisit = petalScene ? input.ownerAvatar?.recreation : undefined;
@@ -2860,9 +2860,9 @@ export class StageRenderer {
       const spot:readonly [number,number]=owner?[owner.footX,owner.footY]:OWNER_DESK_FOOT;
       ctx.save();
       ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
-      if(reaction&&speaker===undefined)paintLocalReaction(ctx,reaction,spot,locale,speechNow,reducedPetal);
-      else if(reaction&&speaker!==undefined){
-        const bot=actors.find(a=>!a.isOwner&&a.botId===input.snapshot.botOrder[speaker]);
+      if(reaction&&reactionSpeaker===undefined)paintLocalReaction(ctx,reaction,spot,locale,speechNow,reducedPetal);
+      else if(reaction&&reactionSpeaker!==undefined){
+        const bot=actors.find(a=>!a.isOwner&&a.botId===input.snapshot.botOrder[reactionSpeaker]);
         if(bot)paintLocalReaction(ctx,reaction,[bot.footX,bot.footY],locale,speechNow,reducedPetal);
       }
       if(reviewedSpeech)paintLocalReaction(ctx,reviewedSpeech,spot,locale,speechNow,reducedPetal,Boolean(reaction));
