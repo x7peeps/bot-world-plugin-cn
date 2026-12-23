@@ -21,11 +21,18 @@ export class LiveLocalAudio implements LiveVoiceBridge{
   stop(){this.pending?.abort();this.pending=null;}
   async playApproved(body:string,signal:AbortSignal):Promise<boolean>{
     const template=matchApprovedVoice(body);
-    if(!template||this.media.hidden()||signal.aborted||this.pending)return false;
+    return template?this.local(signal,s=>this.source(template,s)):false;
+  }
+  /** For the separate owner-voice confirmation gate to play a validated local buffer. */
+  playWave(wave:Uint8Array,signal:AbortSignal):Promise<boolean>{
+    return this.local(signal,async()=>wave);
+  }
+  private async local(signal:AbortSignal,source:(signal:AbortSignal)=>Promise<Uint8Array|null>):Promise<boolean>{
+    if(this.media.hidden()||signal.aborted||this.pending)return false;
     const c=new AbortController();this.pending=c;
     const combined=AbortSignal.any([signal,c.signal]);
     try{
-      const wave=await this.source(template,combined);
+      const wave=await source(combined);
       if(!wave||combined.aborted||this.media.hidden()||!isDaluWav(wave))return false;
       const buffer=new ArrayBuffer(wave.byteLength);new Uint8Array(buffer).set(wave);
       const url=this.media.create(new Blob([buffer],{type:'audio/wav'}));

@@ -23,7 +23,7 @@ function trilingual(label:string) {
 
 describe('static Orca surfaces carry Chinese, English and Korean together',()=>{
   test('every setting ships with three titles and descriptions',()=>{
-    assert.deepEqual(settings.map(s=>s.key),['localRoomReactionsEnabled','localRoomReactionsUrl','publicRoomAnswerReviewEnabled','showTokenUsageBoard','tokenUsageBridgeEnabled','tokenUsageBridgeUrl','localCompanionEnabled','localCompanionUrl','qqMusicBridgeEnabled','qqMusicBridgeUrl','defaultTheme','redactMode','pollIntervalSec','language',
+    assert.deepEqual(settings.map(s=>s.key),['localRoomReactionsEnabled','localRoomReactionsUrl','publicRoomAnswerReviewEnabled','ownerRoomVoiceEnabled','ownerRoomVoiceUrl','showTokenUsageBoard','tokenUsageBridgeEnabled','tokenUsageBridgeUrl','localCompanionEnabled','localCompanionUrl','qqMusicBridgeEnabled','qqMusicBridgeUrl','defaultTheme','redactMode','pollIntervalSec','language',
       'atmosphereMode','weatherMode','viewMode','allowQuickSend','desktopNotifications','stuckThresholdMin','bossRaidMode']);
     assert.equal(settings.find(s=>s.key==='publicRoomAnswerReviewEnabled')?.default,false);
     for(const setting of settings){

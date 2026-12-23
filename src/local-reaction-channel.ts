@@ -109,6 +109,7 @@ export class LocalReactionChannel{
  private reviewEnabled=false;
  private reviewSlot:RoomAnswerReview|null=null;
  private publishedSlot:PublishedRoomAnswer|null=null;
+ private voiceSlot:Readonly<{at:number;kind:'gift'|'answer';answer?:string}>|null=null;
  constructor(private readonly transport:Fetch=fetch,private readonly now=Date.now){}
  configure(raw:unknown){
   const r=obj(raw),address=r?.localRoomReactionsEnabled===true?localReactionUrl(r.localRoomReactionsUrl):null;
@@ -147,7 +148,7 @@ export class LocalReactionChannel{
  private clearReview(){this.reviewSlot=null;this.publishedSlot=null;}
  private clearWindow(){
   this.clearReview();
-  this.pulse=null;this.hasFreshEffect=false;
+  this.pulse=null;this.hasFreshEffect=false;this.voiceSlot=null;
   if(this.cue?.scope==='live')this.cue=null;
   this.bridgeReady=false;this.watermark=-1;this.lastPacket=-1;
  }
@@ -171,6 +172,12 @@ export class LocalReactionChannel{
   const now=this.now();this.expire(now);
   return this.holder&&this.bridgeReady?safeOwnerReactionPulse(this.pulse,now):null;
  }
+ voiceOffer(owner:string,at:number){
+  const now=this.now();this.expire(now);
+  const slot=this.voiceSlot;
+  return this.holder===owner&&this.bridgeReady&&slot?.at===at&&now-at<=20_000&&now-this.lastPacket<=FRESH_MS?slot:null;
+ }
+ consumeVoiceOffer(owner:string,at:number){if(this.voiceOffer(owner,at))this.voiceSlot=null;}
  get publicReviewEnabled(){return this.reviewEnabled;}
  review(owner:string):RoomAnswerReview|null{
   const now=this.now();this.expire(now);
@@ -215,6 +222,7 @@ export class LocalReactionChannel{
   if(best){this.pulse=Object.freeze({startsAt:now,endsAt:now+OWNER_PULSE_MS});this.hasFreshEffect=true;}
   if(best&&now>=this.nextCue){
    this.cue=Object.freeze({...best,scope:'live',startsAt:now,endsAt:now+REACTION_DURATION_MS});this.nextCue=now+REACTION_COOLDOWN_MS;
+   if(best.kind==='gift'||best.kind==='answer')this.voiceSlot={...best,kind:best.kind,at:now};
    if(best.kind==='answer'&&this.reviewEnabled){
     this.reviewSlot=Object.freeze({text:best.answer,reviewId:now,expiresAt:now+ROOM_ANSWER_REVIEW_MS});
    }

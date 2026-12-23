@@ -437,6 +437,11 @@ input=>orca.plugin.request('botWorld.localRoomReaction',input),paintOperatorReac
     !isDemoMode()&&!isPetMode()&&!isBroadcastMode()&&!replay.isReplay&&!timelapse.active&&!theaterEngine.isActive()&&!state.payload.redactMode}),
   speak:cue=>liveScene.setPrivateBotSpeech(cue),
   open:(botId,chatId)=>void focusTerminal('orca_session_id:'+chatId,botId),
+},{
+  request:input=>orca.plugin.request('botWorld.ownerVoice',input),
+  secrets:{feature:async()=>orca.host.has('secrets.protection')&&(await orca.host.call('secrets.protection')).status==='os-keyring',
+    write:(key,value)=>orca.secrets.set(key,value),remove:key=>orca.secrets.delete(key),
+    invalidate:()=>orca.plugin.request('botWorld.ownerVoice',{op:'cancel'})},
 });
 const liveHelperAliases=new AnonymousOfficeHelpers();
 const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),scene:projectOfficeForLive(state.payload.snapshot,{

@@ -162,6 +162,20 @@
         "description": "默认关闭；每条答案在操作窗再次确认后才可上屏，不公开原问题、昵称或金额，不发公屏、不播放语音。 / Off by default. A separate operator confirmation is required for each public caption. No original question, names, amounts, chat posts or audio. / 기본 꺼짐입니다. 답변마다 별도 확인이 필요하며 원문, 이름, 금액, 채팅 전송 및 음성은 포함하지 않습니다."
       },
       {
+        "key": "ownerRoomVoiceEnabled",
+        "title": "启用本机主人语音 / Enable local owner voice / 로컬 소유자 음성 켜기",
+        "type": "boolean",
+        "default": false,
+        "description": "默认关闭；需要本人逐句确认和独立加密凭据，不加入独立采集。 / Off by default. Requires each line to be confirmed and a dedicated encrypted credential. No separate-capture audio. / 기본 꺼짐입니다. 문장별 확인과 전용 암호화 자격 증명이 필요하며 별도 캡처에는 음성이 들어가지 않습니다."
+      },
+      {
+        "key": "ownerRoomVoiceUrl",
+        "title": "本机主人语音合成地址 / Local owner voice synthesis URL / 로컬 소유자 음성 합성 주소",
+        "type": "string",
+        "default": "",
+        "description": "仅接受显式本机回环语音地址，不在此处放凭据。 / An explicit loopback-only synthesis address. Do not put a credential here. / 로컬 루프백 합성 주소만 허용합니다. 자격 증명은 여기에 입력하지 마세요."
+      },
+      {
         "key": "showTokenUsageBoard",
         "title": "显示 Token 用量牌 / Show token usage board / 토큰 사용 표지 표시",
         "type": "boolean",

@@ -5,6 +5,7 @@ import type {UiLocale} from '../src/types.ts';
 
 /** Limit serialized bytes below the panel bridge budget even after base64. */
 export const ROOM_VOICE_MAX_BYTES=480_044;
+export const OWNER_VOICE_CHUNK=48*1024;
 export const ROOM_VOICE_COOLDOWN_MS=12_000;
 export const ROOM_VOICE_REVIEW_MS=20_000;
 export type RoomVoiceLine=Readonly<{kind:'gift'|'answer';text:string}>;

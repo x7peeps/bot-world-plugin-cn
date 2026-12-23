@@ -782,3 +782,39 @@ test('reaction arm reports private blockers without starting a bridge or losing 
    assert.equal(handler(command,x),null);
  }finally{await worker.deactivate();}
 });
+
+test('owner voice worker keeps preparation on the owning room and excludes off-air preview from ready capture',async()=>{
+ const host=mockHost();const {client}=createMockClient();let controller!:BotWorldWorkerController,handler!:Function;
+ const requested:unknown[]=[];let phase:'stopped'|'ready'|'closing'='stopped',authorizedAt=1770010200000;
+ const worker=await mountWorker({default:async orca=>{
+  const panels={...orca.panels,handle:(name:string,fn:Function)=>{
+   if(name==='botWorld.ownerVoice')handler=fn;
+   return orca.panels.handle(name as never,fn as never);
+  }};
+  controller=new BotWorldWorkerController({...orca,panels} as typeof orca,client);
+  await controller.init({disableAutoLoop:true});
+  Object.assign(controller,{capturePanelId:'room-owner',captureOutput:{status:()=>({phase}),dispose(){}},
+   localReactions:{status:()=>({armed:phase==='ready',mode:phase==='ready'?'live':'off'}),dispose(){},
+     voiceOffer:(owner:string,at:number)=>owner==='room-owner'&&at===authorizedAt?{at,kind:'answer',answer:'Safe synthetic response.'}:null,
+     consumeVoiceOffer:()=>{authorizedAt=0;}},
+   roomOwnerVoice:{configured:true,prepare:(owner:string,line:{kind:'manual'|'answer'},allow:(kind:string)=>boolean)=>{
+    if(!allow(line.kind))return {status:'silent'};
+    requested.push({owner,line});return {status:'prepared',offer:line};
+   },dispose(){}}});
+ },deactivate:()=>controller.dispose()},{host});
+ const ctx=(id:string,contributionId='bot-world-stage')=>({panel:{id,contributionId,surface:'editor'},signal:new AbortController().signal});
+ const manual={op:'prepare',kind:'manual',offAir:true};
+ const real={op:'prepare',kind:'room',at:authorizedAt};
+ try{
+  assert.equal(handler(manual,ctx('room-owner')).status,'prepared');
+  assert.equal(handler(real,ctx('room-owner')).status,'silent');
+  phase='ready';
+  assert.equal(handler(manual,ctx('room-owner')).status,'silent');
+  assert.equal(handler(real,ctx('other')).status,'silent');
+  assert.equal(handler(real,ctx('room-owner','unknown')).status,'silent');
+  assert.equal(handler({...real,text:'made up'},ctx('room-owner')).status,'silent');
+  assert.equal(handler(real,ctx('room-owner')).status,'prepared');
+  assert.equal(handler(real,ctx('room-owner')).status,'silent');
+  assert.deepEqual(requested.map((r:any)=>r.line.kind),['manual','answer']);
+ }finally{await worker.deactivate();}
+});

@@ -1,6 +1,7 @@
 /** Community installations never discover a bridge. Only localhost's literal
  * IPv4 address and the documented fixed API paths are admitted. */
 export const COMPANION_SECRET='botWorld.companionAccess';
+export const OWNER_VOICE_SECRET='botWorld.ownerVoiceAccess';
 const ownToken=/^[A-Za-z0-9._~+/-]{24,250}={0,2}$/u;
 const listener=/^http:\/\/127\.0\.0\.1:([1-9]\d{3,4})(\/api\/botworld\/v1|\/nowplaying|\/usage)?$/u;
 export function safeCompanionSecret(raw:unknown):string|null{

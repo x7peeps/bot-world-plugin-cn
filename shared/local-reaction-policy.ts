@@ -5,7 +5,7 @@ export type LocalReactionScope='preview'|'live';
 type ReactionTiming=Readonly<{scope:LocalReactionScope;startsAt:number;endsAt:number}>;
 export type LocalReaction=Readonly<{kind:LocalReactionKind}>&ReactionTiming;
 export type OperatorAnswer=Readonly<{kind:'answer';scope:'live';answer:string;startsAt:number;endsAt:number}>|Readonly<{kind:'answer';scope:'preview';startsAt:number;endsAt:number}>;
-export type OperatorReaction=LocalReaction|OperatorAnswer|Readonly<{kind:'nod';scope:'preview';startsAt:number;endsAt:number}>;
+export type OperatorReaction=LocalReaction|OperatorAnswer|Readonly<{kind:'nod'|'voiceTest';scope:'preview';startsAt:number;endsAt:number}>;
 
 export const REACTION_DURATION_MS=5000;
 export const OWNER_PULSE_MS=2450;
@@ -96,7 +96,7 @@ export function safeOperatorReaction(raw:unknown,now:number):OperatorReaction|nu
  if(fixed)return fixed;
  const t=reactionTiming(raw,now);if(!t)return null;
  const r=raw as Record<string,unknown>;
- if(r.kind==='nod'&&t.scope==='preview')return {kind:'nod',...t,scope:'preview'};
+ if((r.kind==='nod'||r.kind==='voiceTest')&&t.scope==='preview')return {kind:r.kind,...t,scope:'preview'};
  if(r.kind!=='answer')return null;
  if(t.scope==='preview')return r.answer===undefined?{kind:'answer',...t,scope:'preview'}:null;
  const answer=safeRoomAnswer(r.answer);

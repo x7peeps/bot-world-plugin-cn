@@ -1,5 +1,6 @@
 import type {OfficePoint} from './assets-catalog.ts';
 import {LOCAL_REACTION_LINES,LOCAL_REACTION_MENU_COPY,OWNER_GESTURE_COPY,PREVIEW_LOCAL_ANSWER} from './i18n-local-reactions.ts';
+import {OWNER_VOICE_COPY} from './i18n-owner-voice.ts';
 import type {OperatorReaction,OwnerReactionPulse} from './local-reaction-policy.ts';
 import type {UiLocale} from '../src/types.ts';
 
@@ -14,9 +15,10 @@ const pixels:Readonly<Record<OperatorReaction['kind'],readonly string[]>>={
  gift:['0100010','0010100','1111111','1111111','0111110','0111110','0111110'],
  answer:['0111110','1111111','1010101','1111111','1111111','0111110','0001000'],
  nod:['0111110','1111111','1101011','1111111','0011100','0001000'],
+ voiceTest:['0111110','1111111','1010101','1111111','1111111','0111110','0001000'],
 };
 const tint:Readonly<Record<OperatorReaction['kind'],string>>={
- wave:'#ffce7a',heart:'#ffa4b2',office:'#9fe3d4',idea:'#ffe58e',music:'#cdbcff',thanks:'#ffe0a8',like:'#ff92ad',gift:'#ffc685',answer:'#a9e3dc',nod:'#acdcca',
+ wave:'#ffce7a',heart:'#ffa4b2',office:'#9fe3d4',idea:'#ffe58e',music:'#cdbcff',thanks:'#ffe0a8',like:'#ff92ad',gift:'#ffc685',answer:'#a9e3dc',nod:'#acdcca',voiceTest:'#cdbcff',
 };
 export function reactionPlacement(foot:OfficePoint,age:number,reduced:boolean):OfficePoint{
  // Above the owner when practical. Stay clear of the caption strip, title,
@@ -46,7 +48,7 @@ export function paintLocalReaction(ctx:CanvasRenderingContext2D,reaction:Operato
  // both visually anchored to the same anonymous owner, with a separate lane.
  const y=!secondary?anchorY:anchorY+(anchorY>=208?-88:88);
  const text=reaction.kind==='answer'?(reaction.scope==='preview'?PREVIEW_LOCAL_ANSWER[locale]:reaction.answer):
-   reaction.kind==='nod'?OWNER_GESTURE_COPY[locale].nodLine:LOCAL_REACTION_LINES[locale][reaction.kind];
+   reaction.kind==='nod'?OWNER_GESTURE_COPY[locale].nodLine:reaction.kind==='voiceTest'?OWNER_VOICE_COPY[locale].line:LOCAL_REACTION_LINES[locale][reaction.kind];
  ctx.save();ctx.translate(Math.round(x),Math.round(y));ctx.textAlign='center';
  // Pixel motion belongs to the ornament, not the real actor, floor or task.
  ctx.globalAlpha*=reduced?1:Math.min(1,.23+age/180,remaining/650);
@@ -83,7 +85,7 @@ export function paintLocalReaction(ctx:CanvasRenderingContext2D,reaction:Operato
 }
 
 export function ownerGestureNod(cue:OperatorReaction|null,now:number,reduced:boolean):number{
- if(reduced||!cue||!['nod','answer','gift','thanks'].includes(cue.kind)||cue.endsAt<=now)return 0;
+ if(reduced||!cue||!['nod','answer','voiceTest','gift','thanks'].includes(cue.kind)||cue.endsAt<=now)return 0;
  const age=now-cue.startsAt;
  if(age<0||age>760)return 0;
  return 3.6*Math.abs(Math.sin(age/100))*Math.sin(Math.PI*age/760);
@@ -115,7 +117,7 @@ export function paintOwnerReactionBeat(ctx:CanvasRenderingContext2D,footX:number
    for(const sign of [-1,1] as const){const x=sign*(resting?15:9)+hand;
     ctx.fillRect(x-2,resting?-24:-38,4,9);ctx.fillRect(x-4,resting?-22:-36,8,3);
    }
-  }else if(cue.kind==='answer'||cue.kind==='nod'){
+  }else if(cue.kind==='answer'||cue.kind==='nod'||cue.kind==='voiceTest'){
    for(const [i,size] of [4,3,2].entries())ctx.fillRect(20+i*5,(resting?-22:-45)-hand+i*2,size,size);
   }
  }

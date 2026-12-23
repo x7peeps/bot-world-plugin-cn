@@ -2,6 +2,8 @@ import {LOCAL_ANSWER_REVIEW_COPY,LOCAL_REACTION_ARM_COPY,LOCAL_REACTION_MENU_COP
 import {ownerPreviewReaction,OWNER_PREVIEW_GESTURES,safeOperatorReaction,safeOwnerReactionPulse,safeRoomAnswerReview,type OperatorReaction,type OwnerPreviewGesture,type OwnerReactionPulse,type RoomAnswerReview} from './local-reaction-policy.ts';
 import type {LocalReactionArmBlock,LocalReactionCommand,LocalReactionStatus} from '../src/local-reaction-channel.ts';
 import type {UiLocale} from '../src/types.ts';
+import {OwnerVoiceControls,type OwnerVoiceClient} from './room-owner-voice-controls.ts';
+import type {CredentialsUiHost} from './live-companion-credentials.ts';
 
 type Reply={status:LocalReactionStatus;reaction:OperatorReaction|null;pulse?:OwnerReactionPulse;review?:RoomAnswerReview|null;publicReviewEnabled?:boolean;published?:boolean;armBlock?:LocalReactionArmBlock};
 export type LocalReactionClient=(request:LocalReactionCommand)=>Promise<Reply|null>;
@@ -25,6 +27,7 @@ export class LocalReactionControls{
  private readonly gestures=e('section');
  private readonly gestureLabel=e('small');
  private readonly gestureButtons=OWNER_PREVIEW_GESTURES.map(()=>e('button'));
+ private readonly voice:OwnerVoiceControls|null;
  private status:LocalReactionStatus={mode:'off',configured:false,armed:false};
  private cue:OperatorReaction|null=null;
  private manualCue:OperatorReaction|null=null;
@@ -42,7 +45,11 @@ export class LocalReactionControls{
  private epoch=0;
  private currentRead:Promise<OperatorReaction|null>|null=null;
  private wake:ReturnType<typeof setTimeout>|null=null;
- constructor(private request:LocalReactionClient,private readonly onChange:(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null)=>void){
+ constructor(private request:LocalReactionClient,private readonly onChange:(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null)=>void,
+   voice?:{request:OwnerVoiceClient;secrets:CredentialsUiHost}){
+  this.voice=voice?new OwnerVoiceControls(voice.request,voice.secrets,cue=>{
+   this.manualCue=cue;this.emit();this.schedule();
+  }):null;
   this.root.className='bw-local-reactions';
   this.stateLine.setAttribute('role','status');
   [this.test,this.enable,this.pause,this.cancel].forEach(b=>b.type='button');
@@ -60,6 +67,7 @@ export class LocalReactionControls{
    button.addEventListener('click',ev=>this.manualPreview(kind,ev));
   });
   this.root.append(this.summary,this.stateLine,this.enable,this.cancel,this.pause,this.test,this.note,this.approval,this.gestures);
+  if(this.voice)this.root.append(this.voice.root);
   this.publish.addEventListener('click',ev=>void this.publishAnswer(ev));
   this.root.addEventListener('toggle',()=>{if(this.root.open)void this.read(true);else{this.confirming=false;this.reviewing=null;this.publication=null;this.clearManual();this.paint();}});
   this.test.addEventListener('click',e=>void this.action('preview',e));
@@ -76,6 +84,7 @@ export class LocalReactionControls{
  refreshAvailability(){
   if(this.privateMenu&&this.root.open&&!this.status.armed&&!this.pending)void this.read(true);
  }
+ pauseVoice(){this.voice?.invalidate();}
  setOperator(next:boolean){
   if(this.operator===next)return;
   this.operator=next;
@@ -150,7 +159,7 @@ export class LocalReactionControls{
   this.pulse=this.status.armed?safeOwnerReactionPulse(reply?.pulse,now):null;
   this.review=reply?.publicReviewEnabled&&this.status.armed?safeRoomAnswerReview(reply.review,now):null;
   if(this.reviewing!==this.review?.reviewId)this.reviewing=null;
-  this.paint();this.emit();this.schedule();
+  this.paint();this.voice?.offer(this.cue);this.emit();this.schedule();
  }
  private clearWake(){
   if(this.wake!==null)clearTimeout(this.wake);
@@ -182,6 +191,7 @@ export class LocalReactionControls{
  }
  private paint(){
   const c=LOCAL_REACTION_MENU_COPY[this.locale],s=this.status;
+  this.voice?.setContext(this.locale,this.operator&&this.privateMenu&&this.root.open,s.armed);
   const armCopy=LOCAL_REACTION_ARM_COPY[this.locale];
   const gestures=OWNER_GESTURE_COPY[this.locale];
   this.root.hidden=!this.operator;

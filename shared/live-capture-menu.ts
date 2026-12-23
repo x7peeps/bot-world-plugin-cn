@@ -6,6 +6,8 @@ import {CaptureVisualControls} from './live-visual-controls.ts';
 import {PrivateBotConversation,type PrivateBotConversationInput,type PrivateBotSpeech} from './private-bot-conversation.ts';
 import type {UiLocale} from '../src/types.ts';
 import type {CaptureOutputStatus,CaptureStartResult} from '../src/live-output-server.ts';
+import type {OwnerVoiceClient} from './room-owner-voice-controls.ts';
+import type {CredentialsUiHost} from './live-companion-credentials.ts';
 
 const e=<K extends keyof HTMLElementTagNameMap>(kind:K)=>document.createElement(kind);
 const popoverID='bw-office-capture-menu';
@@ -46,9 +48,10 @@ export class LiveCaptureMenu{
     private readonly visibleChange?:(open:boolean)=>void,
     reactionClient?:LocalReactionClient,reactionChanged?:(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null)=>void,
     private readonly conversationTool?:()=>HTMLElement,
-    privateChat?:{input:()=>PrivateBotConversationInput;speak:(cue:PrivateBotSpeech|null)=>void;open:(botId:string,chatId:string)=>void}){
+    privateChat?:{input:()=>PrivateBotConversationInput;speak:(cue:PrivateBotSpeech|null)=>void;open:(botId:string,chatId:string)=>void},
+    voices?:{request:OwnerVoiceClient;secrets:CredentialsUiHost}){
     this.visualTools=client.visual?new CaptureVisualControls(client.visual):null;
-    this.reactions=reactionClient?new LocalReactionControls(reactionClient,reactionChanged??(()=>{})):null;
+    this.reactions=reactionClient?new LocalReactionControls(reactionClient,reactionChanged??(()=>{}),voices):null;
     this.privateConversation=privateChat?new PrivateBotConversation(privateChat.input,privateChat.speak,privateChat.open):null;
     this.root.id=popoverID;this.root.className='bw-office-capture-menu';this.root.hidden=true;
     this.root.setAttribute('role','group');
@@ -149,6 +152,7 @@ export class LiveCaptureMenu{
     const phase=this.status?.phase;
     if(action==='stop'&&(phase!=='ready'||this.status?.canManage===false)||
       (action==='start'||action==='test')&&phase!==undefined&&phase!=='stopped')return;
+    this.reactions?.pauseVoice();
     const gen=this.epoch;this.working=true;this.message='busy';this.paint();
     try{
       const ans=action==='stop'?await this.client.stop():await this.client.start(action==='test');
