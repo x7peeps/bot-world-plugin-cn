@@ -1,5 +1,5 @@
 import {TOKEN_BOARD_COPY} from './i18n-token-board.ts';
-import {compactTokens,tokenUsd,USAGE_STALE_MS,type TokenBoardDisplay} from './token-board.ts';
+import {compactTokens,tokenUsd,USAGE_STALE_MS,freshUsageRank,safeUsageRankNumber,type TokenBoardDisplay} from './token-board.ts';
 import type {OfficePoint} from './assets-catalog.ts';
 import type {UiLocale} from '../src/types.ts';
 
@@ -19,6 +19,19 @@ function timeLabel(time:number,l:UiLocale,zone?:string){
  const hit=formatCache.get(l);
  if(hit?.asOf===time&&hit.zone===zone)return hit.label;
  const label=usageTime(time,l,zone);formatCache.set(l,{asOf:time,label,zone});return label;
+}
+const titleFont='700 6.6px system-ui,sans-serif',rankFont='700 5.2px ui-monospace,monospace';
+export function paintBoardTitle(c:CanvasRenderingContext2D,title:string,rank:number|undefined,privateControls:boolean,stale:boolean){
+ const titleColor=stale?'#ddd3ad':'#e2f4bf';
+ c.textAlign='center';c.textBaseline='middle';c.font=titleFont;c.fillStyle=titleColor;
+ if(!safeUsageRankNumber(rank)){c.fillText(title,0,-46);return;}
+ const left=-35,right=privateControls?26:35,gap=2.5,label='#'+String(rank);
+ const titleW=c.measureText(title).width;
+ c.font=rankFont;
+ const rankW=Math.min(27,c.measureText(label).width),fit=Math.min(titleW,right-left-gap-rankW);
+ const x=(left+right-fit-gap-rankW)*.5;
+ c.textAlign='left';c.font=titleFont;c.fillText(title,x,-46,fit);
+ c.font=rankFont;c.fillStyle='#f3d895';c.fillText(label,x+fit+gap,-46,rankW);c.textAlign='center';
 }
 /** In-scene, readable at 1x, without the bright billboard halo of a monitor. */
 export function paintTokenBoard(c:CanvasRenderingContext2D,b:TokenBoardDisplay,phase:Phase,locale:UiLocale,
@@ -48,9 +61,8 @@ export function paintTokenBoard(c:CanvasRenderingContext2D,b:TokenBoardDisplay,p
   const scan=Math.floor(elapsed*5)%22;
   area(c,night?'#b3d69e19':'#d0e3ac13',-33,-40+scan,65,1);
  }
- c.textAlign='center';c.textBaseline='middle';c.font='700 6.6px system-ui,sans-serif';
- c.fillStyle=stale?'#ddd3ad':'#e2f4bf';
- c.fillText(words.title,0,-46);
+ const rank=stats?(b.rank??freshUsageRank(stats.rank,stats.rankPeriod,stats.rankAsOf,ts)?.rank):undefined;
+ paintBoardTitle(c,words.title,rank,privateControls,stale);
  c.font='600 7.35px system-ui,sans-serif';
  if(stats){
   c.textAlign='left';c.fillStyle=stale?'#bab8a6':'#bad1ab';

@@ -43,3 +43,22 @@ test('readout accepts a genuine zero but never treats an absent sample as zero; 
  assert.deepEqual(tokenBoardDisplay({point:TOKEN_BOARD_DEFAULT,readout:{today:0,total:5,asOf:t-9*24*60*60_000}},t),
   {point:TOKEN_BOARD_DEFAULT});
 });
+
+test('three title lines fit an exact seven-digit rank inside the scoreboard, including the private reset handle',async()=>{
+ const {paintBoardTitle}=await import('../shared/token-board-paint.ts');
+ const {TOKEN_BOARD_COPY}=await import('../shared/i18n-token-board.ts');
+ for(const l of ['zh-CN','en','ko'] as const)for(const privateControls of [true,false]){
+  const painted:Array<{text:string;x:number;y:number;width?:number;font:string}>=[];
+  const ctx={
+   font:'',fillStyle:'',textAlign:'',textBaseline:'',
+   measureText(s:string){return {width:s.length*5.2};},
+   fillText(text:string,x:number,y:number,width?:number){painted.push({text,x,y,width,font:this.font});},
+  } as unknown as CanvasRenderingContext2D;
+  paintBoardTitle(ctx,TOKEN_BOARD_COPY[l].title,9_999_999,privateControls,false);
+  assert.deepEqual(painted.map(p=>p.text),[TOKEN_BOARD_COPY[l].title,'#9999999']);
+  assert.ok(painted.every(p=>p.x>=-35&&p.x+(p.width??0)<=(privateControls?26:35)+.001&&p.y===-46));
+  assert.match(painted[1].font,/5\.2px/);
+  painted.length=0;paintBoardTitle(ctx,TOKEN_BOARD_COPY[l].title,undefined,privateControls,false);
+  assert.deepEqual(painted.map(p=>[p.text,p.x]),[[TOKEN_BOARD_COPY[l].title,0]]);
+ }
+});

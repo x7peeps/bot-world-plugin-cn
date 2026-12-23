@@ -1169,7 +1169,7 @@ export class StageRenderer {
   private currentBoard(){
     const input=this.lastInput;
     return input?.themeId==='startup_office'&&!input?.customBackground&&!input?.replay?.isReplay&&
-      !input?.timelapseActive&&!input?.gitTheater?.isActive()?tokenBoardDisplay(input.tokenBoard,Date.now()):null;
+      !input?.timelapseActive&&!input?.gitTheater?.isActive()?tokenBoardDisplay(input.tokenBoard,Date.now(),!!this.captureOutput):null;
   }
   private boardPoint(ev:MouseEvent):readonly [number,number]|null{
     const norm=this.screenClientToNormalized(ev.clientX,ev.clientY),v=this.lastViewport;

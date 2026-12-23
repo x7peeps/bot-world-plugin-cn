@@ -32,7 +32,7 @@ export class LiveScenePainter{
   private observedHoliday:HolidayId|null=null;
   private readonly timer:ReturnType<typeof setInterval>;
   private active=true;
-  constructor(readonly canvas:HTMLCanvasElement,dedicatedOutput=false,privateRecovery=false,operator?:LiveOperator){
+  constructor(readonly canvas:HTMLCanvasElement,private readonly dedicatedOutput=false,privateRecovery=false,operator?:LiveOperator){
     this.stage=new StageRenderer(canvas,{onSelectBot:()=>{},readOnlyDisplay:!privateRecovery,liveOnlyControls:privateRecovery,keepAnimatingWhenHidden:privateRecovery,qqStatusHelp:privateRecovery,
       ...(operator&&privateRecovery&&!dedicatedOutput?{onMoveTokenBoard:operator.moveTokenBoard,onLiveFloorClick:operator.floor}:{}),
       captureOutput:dedicatedOutput?{width:CAPTURE_WIDTH,height:CAPTURE_HEIGHT,frameMs:CAPTURE_STEP_MS}:undefined});
@@ -42,7 +42,7 @@ export class LiveScenePainter{
     },15000);
   }
   render(scene:LiveOfficeScene,locale:UiLocale){
-    const clean=safeOfficeScene(scene),{snapshot,appearances}=liveSceneSnapshot(clean);
+    const clean=safeOfficeScene(scene,Date.now(),this.dedicatedOutput),{snapshot,appearances}=liveSceneSnapshot(clean);
     this.scene={scene:clean,locale};
     this.observedHoliday=currentHoliday(new Date());
     this.motion.setLocale(locale);

@@ -6,7 +6,7 @@ import {CaptureVisualBuffer} from './capture-visual-buffer.ts';
 import {VISUAL_ACK_URL} from '../shared/live-visual-contract.ts';
 import {LiveScenePainter} from '../shared/live-office-scene.ts';
 import {
-  CAPTURE_TOKEN_PATTERN,CAPTURE_STATE_MAX_BYTES,CAPTURE_WIDTH,CAPTURE_HEIGHT,RetryCadence,safeCaptureState,publicHud,idleOfflineScene,
+  CAPTURE_TOKEN_PATTERN,CAPTURE_STATE_MAX_BYTES,CAPTURE_WIDTH,CAPTURE_HEIGHT,RetryCadence,safeCaptureState,publicHud,idleOfflineScene,quietTokenRank,
   type CaptureState,
 } from '../shared/live-output-state.ts';
 
@@ -86,7 +86,8 @@ function unavailable(){
   health.textContent=OFFICE_RECOVERY_COPY[currentLocale()].connection;health.hidden=false;
   if(old){
     // Keep the room quietly alive, but never imply work is still running after loss.
-    const {reaction:_stale,helpers:_expiredHelpers,...clean}=old.scene;
+    const {reaction:_stale,helpers:_expiredHelpers,tokenBoard,...rest}=old.scene;
+    const clean={...rest,...(tokenBoard?{tokenBoard:quietTokenRank(tokenBoard)}:{})};
     const scene=now-lastSeen<12_000?clean:idleOfflineScene(clean);
     if(old.publicAnswer)discardedPublishedAt=Math.max(discardedPublishedAt,old.publicAnswer.publishedAt);
     // A reconnect needs a fresh state, not the old lyric or active helpers.
@@ -122,7 +123,7 @@ async function poll(){
     if(!r.ok||!r.headers.get('content-type')?.startsWith('application/json'))throw Error();
     const len=Number(r.headers.get('content-length'));if(!Number.isFinite(len)||len<10||len>CAPTURE_STATE_MAX_BYTES)throw Error();
     const bytes=await r.arrayBuffer();if(bytes.byteLength!==len||bytes.byteLength>CAPTURE_STATE_MAX_BYTES)throw Error();
-    const state=safeCaptureState(JSON.parse(new TextDecoder().decode(bytes)),Date.now(),true);
+    const state=safeCaptureState(JSON.parse(new TextDecoder().decode(bytes)),Date.now(),true,true);
     if(controller.signal.aborted||closed)return;
     lastSeen=Date.now();previous=state;etag=r.headers.get('etag')??'';
     health.hidden=true;boot.hidden=true;main.dataset.transport='ready';delay=Math.min(retries.success(),CAPTURE_POLL_MAX_MS);paint(state);

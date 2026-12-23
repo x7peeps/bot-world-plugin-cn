@@ -27,13 +27,13 @@ export type LiveOfficeScene = {
 };
 const statuses=new Set<BotActivityStatus['kind']>(['Idle','Working','Paused','NeedsOwner','WaitingAnswer','Blocked','Error']);
 export const LIVE_MAX_COWORKERS=20;
-export function safeOfficeScene(value:unknown,now=Date.now()):LiveOfficeScene{
+export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):LiveOfficeScene{
   const row=record(value);
   const theme=isValidThemeId(row?.theme)?row.theme:'startup_office';
   const owner=safeLiveOwnerPose(row?.owner,theme);
   let reaction=theme==='startup_office'?safeLocalReaction(row?.reaction,now):null;
   const reactionPulse=theme==='startup_office'&&row?.connected===true?safeOwnerReactionPulse(row.reactionPulse,now):null;
-  const tokenBoard=theme==='startup_office'?tokenBoardDisplay(row?.tokenBoard,now):null;
+  const tokenBoard=theme==='startup_office'?tokenBoardDisplay(row?.tokenBoard,now,captureWire):null;
   const connected=row?.connected===true;
   const rawCoworkers=Array.isArray(row?.coworkers)?row.coworkers.slice(0,LIVE_MAX_COWORKERS):[];
   const visibleIndexes=new Map<number,number>();

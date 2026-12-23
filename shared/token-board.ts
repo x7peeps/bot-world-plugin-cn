@@ -61,10 +61,21 @@ export function tokenBoardPoint(raw:unknown):OfficePoint{
  return exactTokenBoard(raw)??TOKEN_BOARD_DEFAULT;
 }
 
-export type UsageReadout=Readonly<{today:number;total:number;costUsd?:number;asOf:number;date?:string;through?:string;timezone?:string}>;
-export type TokenBoardDisplay=Readonly<{point:OfficePoint;readout?:UsageReadout}>;
+export type UsageReadout=Readonly<{today:number;total:number;costUsd?:number;asOf:number;date?:string;through?:string;timezone?:string;
+ rank?:number;rankPeriod?:'all_time';rankAsOf?:number}>;
+/** On the separate capture wire only the anonymous display number accompanies the aggregates. */
+export type TokenBoardDisplay=Readonly<{point:OfficePoint;readout?:UsageReadout;rank?:number}>;
 const integer=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
 export const USAGE_STALE_MS=10*60_000;
+export const USAGE_RANK_STALE_MS=10*60_000;
+export const MAX_DISPLAYED_USAGE_RANK=9_999_999;
+export function safeUsageRankNumber(value:unknown):value is number{
+ return integer(value)&&value>0&&value<=MAX_DISPLAYED_USAGE_RANK;
+}
+export function freshUsageRank(rank:unknown,period:unknown,asOf:unknown,now:number):Readonly<{rank:number;rankPeriod:'all_time';rankAsOf:number}>|null{
+ return safeUsageRankNumber(rank)&&period==='all_time'&&integer(asOf)&&asOf>0&&
+  asOf<=now+5000&&now-asOf<USAGE_RANK_STALE_MS?{rank,rankPeriod:period,rankAsOf:asOf}:null;
+}
 export const USAGE_VISIBILITY_LIMIT_MS=7*24*60*60_000;
 const datePattern=/^\d{4}-\d{2}-\d{2}$/u;
 const zonePattern=/^[A-Za-z_]+(?:\/[A-Za-z_+-]+)+$/u;
@@ -100,13 +111,23 @@ export function safeUsageReadout(raw:unknown,now:number):UsageReadout|null{
  }
  return {today:v.today,total:v.total,asOf:v.asOf,
    ...(typeof v.date==='string'&&typeof v.through==='string'&&typeof v.timezone==='string'?{date:v.date,through:v.through,timezone:v.timezone}:{}),
-   ...(typeof v.costUsd==='number'&&Number.isFinite(v.costUsd)&&v.costUsd>=0&&v.costUsd<=100_000_000?{costUsd:v.costUsd}:{})};
+   ...(typeof v.costUsd==='number'&&Number.isFinite(v.costUsd)&&v.costUsd>=0&&v.costUsd<=100_000_000?{costUsd:v.costUsd}:{}),
+   ...freshUsageRank(v.rank,v.rankPeriod,v.rankAsOf,now)};
 }
-export function tokenBoardDisplay(raw:unknown,now:number):TokenBoardDisplay|null{
+export function tokenBoardDisplay(raw:unknown,now:number,captureWire=false):TokenBoardDisplay|null{
  const v=object(raw);if(!v)return null;
  const point=exactTokenBoard(v.point);if(!point)return null;
  const readout=safeUsageReadout(v.readout,now);
- return {point,...(readout?{readout}:{})};
+ return {point,...(readout?{readout}:{}),
+  ...(readout&&captureWire&&safeUsageRankNumber(v.rank)?{rank:v.rank}:{})};
+}
+/** Backend validates period and timestamp; only the number travels in the
+ * authenticated camera frame. The capture client clears it on transport loss. */
+export function toCaptureTokenBoard(board:TokenBoardDisplay|undefined):TokenBoardDisplay|undefined{
+ if(!board?.readout)return board;
+ const {rank,rankPeriod:_period,rankAsOf:_asOf,...readout}=board.readout;
+ const projected=board.rank??rank;
+ return {point:board.point,readout,...(projected!==undefined?{rank:projected}:{})};
 }
 export function compactTokens(value:number,locale:UiLocale):string{
  if(!integer(value))return '–';

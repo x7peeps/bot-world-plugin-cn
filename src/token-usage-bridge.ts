@@ -4,6 +4,7 @@ import {isUsageDate,safeUsageReadout,type UsageReadout} from '../shared/token-bo
 const N=4096;
 export const TOKEN_USAGE_PERIOD_MS=45_000;
 const iso=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/u;
+const rankClock=/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/u;
 const object=(v:unknown):Record<string,unknown>|null=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
 type Fetch=(url:string,options:RequestInit)=>Promise<Response>;
 
@@ -12,7 +13,8 @@ export function decodeTokenUsage(raw:unknown,now:number):UsageReadout|null{
  if(x?.ok!==true||x.source!=='TokenTracker'||x.reason!==null||!isUsageDate(x.date)||!isUsageDate(x.dataThrough)||
     typeof x.timezone!=='string'||typeof x.updatedAt!=='string'||!iso.test(x.updatedAt)||!today||!total)return null;
  return safeUsageReadout({today:today.tokens,total:total.tokens,costUsd:total.costUsd,asOf:Date.parse(x.updatedAt),
-  timezone:x.timezone,date:x.date,through:x.dataThrough},now);
+  timezone:x.timezone,date:x.date,through:x.dataThrough,rank:x.rank,rankPeriod:x.rankPeriod,
+  rankAsOf:typeof x.rankAsOf==='string'&&rankClock.test(x.rankAsOf)&&isUsageDate(x.rankAsOf.slice(0,10))?Date.parse(x.rankAsOf):null},now);
 }
 /** No file permissions, discovery, redirects, token header, database or upstream login. */
 export async function readTokenUsage(address:unknown,signal:AbortSignal,transport:Fetch=fetch):Promise<unknown>{

@@ -1,3 +1,4 @@
+import {toCaptureTokenBoard} from './token-board.ts';
 import {safeLocalReaction,safePublishedRoomAnswer,type PublishedRoomAnswer} from './local-reaction-policy.ts';
 import {publicQqMusic,type QqMusicCaptureDisplay} from './qq-music.ts';
 import {LIVE_REVIEW_COPY,approvedLivePreset} from './i18n-live-office.ts';
@@ -16,7 +17,7 @@ export type CaptureState={readonly version:1;readonly locale:UiLocale;readonly s
   readonly publicAnswer?:PublishedRoomAnswer;readonly feed:CaptureLink;readonly cue:CaptureCue|null;readonly rehearsal:boolean;readonly visual?:CaptureVisualState;readonly qqMusic?:QqMusicCaptureDisplay};
 const isObj=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
 export const CAPTURE_TOKEN_PATTERN=/^[a-f0-9]{48}$/;
-export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false):CaptureState{
+export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false,captureWire=false):CaptureState{
   const v=isObj(raw)?raw:{},c=isObj(v.cue)?v.cue:null;
   const locale= v.locale==='en'||v.locale==='ko'?v.locale:'zh-CN';
   const feed=v.feed==='connected'||v.feed==='retrying'?v.feed:'offline';
@@ -28,22 +29,29 @@ export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false):
     cue={kind:c.kind as ReplyKind,expiresAt:c.expiresAt,scope:c.scope as CaptureCue['scope']};
   }
   const visual=rehearsal?safeVisualState(v.visual):null;
-  const {reaction,reactionPulse,...scene}=safeOfficeScene(v.scene,now);
+  const {reaction,reactionPulse,tokenBoard,...scene}=safeOfficeScene(v.scene,now,captureWire);
+  const publicBoard=toCaptureTokenBoard(feed==='retrying'?quietTokenRank(tokenBoard):tokenBoard);
   const validated=safeLocalReaction(reaction,now,rehearsal?'preview':'live');
   const effect=feed==='retrying'||validated?.kind==='enter'&&v.rehearsal===true?null:validated;
   const pulse=!rehearsal&&v.rehearsal!==true&&feed!=='retrying'?reactionPulse:null;
   const publicAnswer=!rehearsal&&v.rehearsal!==true&&feed!=='retrying'&&scene.theme==='startup_office'?safePublishedRoomAnswer(v.publicAnswer,now):null;
-  return {version:1,locale,scene:{...scene,...(effect?{reaction:effect}:{}),...(pulse?{reactionPulse:pulse}:{})},feed,cue,rehearsal,...(publicAnswer?{publicAnswer}:{}),...(visual?{visual}:{}),
+  return {version:1,locale,scene:{...scene,...(effect?{reaction:effect}:{}),...(pulse?{reactionPulse:pulse}:{}),...(publicBoard?{tokenBoard:publicBoard}:{})},feed,cue,rehearsal,...(publicAnswer?{publicAnswer}:{}),...(visual?{visual}:{}),
     ...(Object.hasOwn(v,'qqMusic')?{qqMusic:publicQqMusic(v.qqMusic,now,rehearsal)}:{})};
 }
 export function publicHud(cue:CaptureCue,locale:UiLocale){
   return {question:LIVE_REVIEW_COPY[locale].publicQuestions[cue.kind],answer:approvedLivePreset(locale,cue.kind)??''};
 }
+export function quietTokenRank(board:LiveOfficeScene['tokenBoard']):LiveOfficeScene['tokenBoard']{
+ if(!board)return undefined;
+ if(!board.readout)return {point:board.point};
+ const {rank:_rank,rankPeriod:_period,rankAsOf:_at,...readout}=board.readout;
+ return {point:board.point,readout};
+}
 /** Transport loss is never an excuse to show stale work or send again. */
 export function idleOfflineScene(previous:LiveOfficeScene):LiveOfficeScene{
   const owner=previous.owner?.kind==='roam'&&previous.owner.moving?{...previous.owner,moving:false}:previous.owner;
-  const {reaction:_stale,reactionPulse:_expiredPulse,helpers:_expiredHelpers,...quiet}=previous;
-  return {...quiet,...(owner?{owner}:{}),coworkers:previous.coworkers.map(p=>({character:p.character,status:'Idle'}))};
+  const {reaction:_stale,reactionPulse:_expiredPulse,helpers:_expiredHelpers,tokenBoard,...quiet}=previous;
+  return {...quiet,...(tokenBoard?{tokenBoard:quietTokenRank(tokenBoard)}:{}),...(owner?{owner}:{}),coworkers:previous.coworkers.map(p=>({character:p.character,status:'Idle'}))};
 }
 export class RetryCadence{
   private attempt=0;
