@@ -1,3 +1,4 @@
+import {RHYTHM_COPY} from './i18n-rhythm-practice.ts';
 import {TOOLBAR_HINT_STATE} from './i18n-toolbar-hint.ts';
 import {paintLiveOfficeButton} from './live-office-button.ts';
 import {LIVE_CAPTURE_MENU_COPY} from './i18n-live-capture-menu.ts';
@@ -75,6 +76,7 @@ export type ToolbarChromeHandlers = {
   onToggleReport: () => void;
   onToggleRaid?: () => void;
   onToggleTheater?: () => void;
+  onOpenRhythm?: (trigger:HTMLButtonElement,event:MouseEvent) => void;
   onToggleRedact: () => void;
   onToggleLanguage: () => void;
   onToggleDemo: () => void;
@@ -106,6 +108,7 @@ export type ToolbarChrome = {
   reportBtn: HTMLButtonElement;
   raidBtn: HTMLButtonElement;
   theaterBtn: HTMLButtonElement;
+  rhythmBtn: HTMLButtonElement;
   redactBtn: HTMLButtonElement;
   langBtn: HTMLButtonElement;
   demoBtn: HTMLButtonElement;
@@ -442,6 +445,11 @@ export function createToolbarChrome(
     svgIcon('refresh-cw')
   ) as HTMLButtonElement;
 
+  const rhythmBtn=el('button',{type:'button',className:iconBtnClass+' bw-rhythm-toolbar',ariaLabel:RHYTHM_COPY[initialLocale].title,
+    tooltip:RHYTHM_COPY[initialLocale].title},svgIcon('clock')) as HTMLButtonElement;
+  rhythmBtn.hidden=!handlers.onOpenRhythm;rhythmBtn.setAttribute('aria-haspopup','dialog');rhythmBtn.setAttribute('aria-expanded','false');
+  rhythmBtn.addEventListener('click',ev=>handlers.onOpenRhythm?.(rhythmBtn,ev));
+
   const root = isPanel
     ? el(
         'div',
@@ -478,6 +486,7 @@ export function createToolbarChrome(
           reportBtn,
           raidBtn,
           theaterBtn,
+          rhythmBtn,
           el('span', { className: 'bw-toolbar-sep' }),
           redactBtn,
           langBtn,
@@ -517,6 +526,7 @@ export function createToolbarChrome(
           reportBtn,
           raidBtn,
           theaterBtn,
+          rhythmBtn,
           el('span', { className: 'bw-toolbar-sep' }),
           redactBtn,
           langBtn,
@@ -550,6 +560,7 @@ export function createToolbarChrome(
     reportBtn,
     raidBtn,
     theaterBtn,
+    rhythmBtn,
     redactBtn,
     langBtn,
     demoBtn,
@@ -697,6 +708,10 @@ export function syncToolbarChrome(chrome: ToolbarChrome, st: ToolbarSyncState): 
   stateTip(chrome.raidBtn,s.tipRaid,'X',!!st.raidOpen,'expanded',!!st.raidActive);
   chrome.raidBtn.setAttribute('aria-label', s.raidButtonTitle);
   chrome.raidBtn.classList.toggle('bw-btn-active', Boolean(st.raidOpen || st.raidActive));
+
+  setButtonContent(chrome.rhythmBtn,'clock');
+  setTooltip(chrome.rhythmBtn,RHYTHM_COPY[st.locale].title);
+  chrome.rhythmBtn.setAttribute('aria-label',RHYTHM_COPY[st.locale].title);
 
   setButtonContent(chrome.theaterBtn, 'film');
   stateTip(chrome.theaterBtn,s.tipTheater,'Y',!!st.theaterOpen,'expanded',!!st.theaterActive);

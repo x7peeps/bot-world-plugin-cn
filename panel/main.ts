@@ -1,3 +1,4 @@
+import {RhythmPractice} from '../shared/rhythm-practice.ts';
 import {moviePosterEditor} from '../shared/movie-poster-editor.ts';
 import type {AdvisorPublicVisual} from '../shared/advisor-gesture-policy.ts';
 import {AnonymousOfficeHelpers} from '../shared/live-office-helpers.ts';
@@ -333,6 +334,20 @@ function reportUiActive(active: boolean): void {
   void orca.plugin.request('botWorld.setUiActive', { active, clientId: uiClientId }).catch(() => {});
 }
 
+function rhythmAvailable(){
+  return !liveScene.dialog.open&&!isBroadcastMode()&&!isDemoMode()&&!isPetMode()&&!replay.isReplay&&!timelapse.active&&!theaterEngine.isActive()&&!state.payload.redactMode;
+}
+const rhythmPractice=new RhythmPractice({
+  allowed:rhythmAvailable,
+  // Optional procedural sound is disabled while the separate capture is
+  // enabled or unknown. This readonly request has no effect on the player.
+  canSound:async()=>{const status=await orca.plugin.request('botWorld.captureOutputStatus');return status.phase==='stopped'&&!status.error;},
+  onVisible:open=>{if(open)ownerAvatar.clearKeys();ownerIdleRoam.sync();},
+});
+function syncRhythmAvailability(){
+  toolbarChrome.rhythmBtn.hidden=!rhythmAvailable();rhythmPractice.sync();
+}
+
 const toolbarChrome = createToolbarChrome('panel', initialLocale, {
   onSelectTheme: (themeId) => void switchTheme(themeId).catch(() => {}),
   onToggleViewMode: () => void toggleViewMode().catch(() => {}),
@@ -360,6 +375,7 @@ const toolbarChrome = createToolbarChrome('panel', initialLocale, {
   onToggleReport: () => toggleReportModal(),
   onToggleRaid: () => toggleRaidModal(),
   onToggleTheater: () => toggleTheaterModal(),
+  onOpenRhythm: (anchor,event) => rhythmPractice.open(currentLocale(),anchor,event),
   onToggleRedact: () => void toggleRedact().catch(() => {}),
   onToggleLanguage: () => void toggleLanguage().catch((err) => reportUiError('panel', 'toggleLanguage', err)),
   onToggleDemo: () => {
@@ -467,7 +483,7 @@ const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqM
   theme:state.payload.activeTheme,atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
   showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,
   festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:state.payload.tokenBoard,versionBoard:state.payload.versionBoard,showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,deliveryPreview:state.payload.deliveryPreview,
-},liveHelperAliases)}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);queueMicrotask(syncReactionOperator);},operator:{...liveOwnerInput,moveTokenBoard:moveTeamTokenBoard}});
+},liveHelperAliases)}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:{...liveOwnerInput,moveTokenBoard:moveTeamTokenBoard}});
 function syncReactionOperator(){
   captureMenu.reactions?.setLiveView(liveScene.dialog.open);
   const visible=!document.hidden&&!isDemoMode()&&!isPetMode()&&!replay.isReplay&&!timelapse.active&&!theaterEngine.isActive()&&!companionFestivePaused&&!state.payload.redactMode&&state.payload.activeTheme==='startup_office';
@@ -2653,6 +2669,7 @@ let lastChromeLocale: UiLocale | null = null;
 
 function syncChromeLocale(locale: UiLocale): void {
   captureMenu.setLocale(locale);
+  rhythmPractice.setLocale(locale);syncRhythmAvailability();
   const s = tStrings(locale);
   const snap = currentDisplayedSnapshot();
   const botCount = Object.keys(snap.bots).length;
@@ -3749,6 +3766,7 @@ const handleGestureUnlock = (): void => {
 };
 
 const handleKeyDown = (ev: KeyboardEvent): void => {
+  if(rhythmPractice.isOpen)return;
   if(officeMap.open||officeMenu.open||holidayMenu.open)return;
   handleGestureUnlock();
   const modalOpen = state.shortcutsOpen || state.reportOpen || state.raidOpen || state.zonesOpen || state.creatorOpen;
@@ -3948,7 +3966,7 @@ const ownerIdleRoam=bindOwnerIdleRoam(window,{
     activeViewMode()==='office'&&!isDemoMode()&&!state.payload.redactMode&&state.payload.snapshot.runtime.connected&&
     Boolean(ownerPetalTheme())&&!ownerSofaPreference.active&&!ownerSofaPreference.saving&&!ownerAvatar.facility&&
     !officeMenu.life.active&&!liveMotion.ownerSocial&&!officeMap.open&&!officeMenu.open&&!holidayMenu.open&&
-    !captureMenu.isOpen&&!liveConsole.dialog.open&&!state.shortcutsOpen&&!state.reportOpen&&
+    !captureMenu.isOpen&&!liveConsole.dialog.open&&!rhythmPractice.isOpen&&!state.shortcutsOpen&&!state.reportOpen&&
     !state.raidOpen&&!state.zonesOpen&&!state.creatorOpen&&!state.theaterOpen,
   tryWalk:()=>{
     const theme=ownerPetalTheme();
@@ -3979,6 +3997,7 @@ function cleanup(): void {
   if (cleanedUp) return;
   cleanedUp = true;
   reportUiActive(false);
+  rhythmPractice.dispose();
   ownerIdleRoam.dispose();
   visibilityWatcher.dispose();
   clearDemoReplyTimers();

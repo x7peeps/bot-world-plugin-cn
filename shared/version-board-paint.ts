@@ -7,7 +7,7 @@ type Phase='day'|'sunset'|'night';
 const summaryGroups=[
   ['advisorGestures','coworkerRoleNames','ownerIdleRoam'],
   ['versionBoard','movieBillboards','movieLightboxControls','movieImageOnly'],
-  ['deliveryPreview','toolbarHints','broadcastReports'],
+  ['deliveryPreview','toolbarHints','broadcastReports','rhythmPractice'],
   ['ownerVoiceDefault','captureResolution','stableCaptureLink'],
 ] as const satisfies readonly (readonly VersionBoardDisplay['changes'][number][])[];
 export function versionBoardSummary(board:VersionBoardDisplay,locale:UiLocale):readonly string[]{

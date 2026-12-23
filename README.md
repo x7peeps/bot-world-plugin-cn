@@ -4,7 +4,9 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.7.13](https://img.shields.io/badge/version-1.7.13-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.14](https://img.shields.io/badge/version-1.7.14-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.14**: Open **Steady Hold · Rhythm Studio** from the ordinary-office toolbar. There are five levels, visual cues, optional original local sounds, and a private practice board. Automated bot demos are separate. The dedicated capture player is unchanged. [Play guide](docs/rhythm-practice.md) · [Release notes](docs/releases/1.7.14.md).
 
 **1.7.13**: The movie lightboxes show only the approved local images, with about 29% more image area. Images, placements and restore defaults are preserved; the optional private label is never rendered. First-time capture shows the choice to retain an old link or explicitly create a new one without modifying a saved link. [1.7.13](docs/releases/1.7.13.md).
 

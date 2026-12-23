@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.14 — 稳稳夹住 · Rhythm Studio · 리듬 스튜디오
+
+- 中文：普通办公室新增五关本机节拍练习。鼠标、触控、Space 或 J 都可按住／松开；失焦自动暂停，手动继续。真人档案和明确标记的 Bot 自动演示分榜。默认静音，不进入独立采集，也不改链接或语音授权。
+- English: Adds five private rhythm charts, local practice profiles, a separate bot demonstration board and optional procedural audio. Losing focus pauses immediately; the dedicated capture player is unchanged.
+- 한국어: 일반 오피스에서 다섯 리듬 레벨과 로컬 연습 순위를 즐길 수 있습니다. 자동 봇 시범은 별도이며 포커스를 잃으면 일시 정지합니다. 전용 캡처 및 채널 권한에는 변화가 없습니다.
+
 ## 1.7.13 — 纯图电影灯箱 · Image-only lightboxes · 이미지 전용 영화 안내판
 
 - 放大两块灯箱的图片区（面积约 +29%），不裁切或拉伸已导入的图。普通办公室、直播与独立采集不再叠加海报标题；空位为无字图框。
