@@ -65,7 +65,8 @@ test('both authored bays clear furniture and never overlap any committed Token b
 
 test('the packaged board keeps the cumulative history and includes the stable link, image-only lightboxes and rhythm game',async()=>{
  const listed=(await loadVersionBoardPackage())?.changes;
- assert.equal(listed?.length,15);
+ assert.equal(listed?.length,16);
+ assert.ok(listed?.includes('officeLayout'));
  assert.ok(listed?.includes('rhythmPractice'));
  assert.ok(listed?.includes('photoCorner'));
  assert.ok(listed?.includes('movieImageOnly'));
@@ -128,9 +129,9 @@ test('the real board painter lays out four left-aligned numbered rows and no cat
  const {VERSION_BOARD_COPY}=await import('../shared/i18n-version-board.ts');
  const actual=await loadVersionBoardPackage();assert.ok(actual);
  const cases=[
-   ['zh-CN',['参谋动作 · 岗位名 · 主人漫步','版本牌 · 灯箱拖放 · 纯图 · 摄影','产物浮卡 · 工具提示 · 报告简报 · 节拍','语音授权 · 分辨率 · 固定链接']],
-   ['en',['Advisor · Roles · Stroll','Board · Lightboxes · Image only · Photo','Cards · Hints · Briefs · Rhythm','Voice · Size · Stable link']],
-   ['ko',['참모 동작 · 역할표 · 산책','버전판 · 포스터 이동 · 이미지만 · 사진','전달물 · 도구 힌트 · 보고서 · 리듬','음성 승인 · 해상도 · 고정 링크']],
+   ['zh-CN',['参谋动作 · 岗位名 · 主人漫步 · 布置','版本牌 · 灯箱拖放 · 纯图 · 摄影','产物浮卡 · 工具提示 · 报告简报 · 节拍','语音授权 · 分辨率 · 固定链接']],
+   ['en',['Advisor · Roles · Stroll · Layout','Board · Lightboxes · Image only · Photo','Cards · Hints · Briefs · Rhythm','Voice · Size · Stable link']],
+   ['ko',['참모 동작 · 역할표 · 산책 · 배치','버전판 · 포스터 이동 · 이미지만 · 사진','전달물 · 도구 힌트 · 보고서 · 리듬','음성 승인 · 해상도 · 고정 링크']],
  ] as const;
  for(const [locale,expected] of cases)for(const publishedVersion of [undefined,actual.runningVersion,'8.2.0']){
    type Draw={text:string;x:number;y:number;w:number;align:CanvasTextAlign};

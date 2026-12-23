@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.7.16`)
+# Bot World Technical Reference (`v1.7.17`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history. Anonymous welcomes from the read-only room bridge require the operator’s explicit current-session confirmation in the owning Live Mode window; the separate capture may show a fixed, anonymous welcome after confirmation, and the operator can turn it off. The similarly scoped fixed-action switch controls stock gestures, never private chat or voice. The optional, default-off owner voice synthesis client has its own explicit loopback address and encrypted credential; see [the independent voice contract](room-owner-voice-contract.md). Automatic voice is off until the operator explicitly configures the v2 endpoint and saves a durable choice of allowed categories. A saved choice automatically restores the scoped live authorization in eligible owner windows, including after refresh; a room pause stays in effect until the bridge freshly confirms departure from live (idle). No real voice or external actions occur when unconfigured.
 
@@ -209,6 +209,7 @@ orca plugin test . --json
 
 ## Release History (`v0.1.0` → `v1.6.8`)
 
+- **`v1.7.17`**: [Office arrangement](releases/1.7.17.md). Thirteen registered objects in the editable Startup Office can be placed on legal floor, saved and undone locally. Capture only reads final geometry.
 - **`v1.7.16`**: [Delivery queue synchronization](releases/1.7.16.md). The worker immediately publishes queue changes to the ordinary office, even if the read-only capture advances the shared queue first. Expiry is local and does not increase bridge polling.
 - **`v1.7.15`**: [Photo corner and local exhibit settings](photo-visits.md). The private Creator Studio accepts user-selected JPEG/PNG/WebP stills after explicit public-display approval; plugin storage keeps only bounded opaque 36×24 pixels and safe descriptions. Capture can see at most the approved gallery picture and the current exhibit, never the original file, paths, other exhibits, or editor controls.
 - **`v1.7.14`**: [Private local rhythm practice](releases/1.7.14.md). Five rhythm charts, local practice profiles, a distinct bot demonstration board, and visual/audio cues without capture or platform access.
