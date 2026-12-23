@@ -2,7 +2,7 @@
 
 # Bot World Technical Reference (`v1.6.10`)
 
-Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history. Anonymous welcomes from the read-only room bridge require the operator’s two-step confirmation; the separate capture may show a fixed, anonymous welcome after confirmation, and the operator can turn it off. The similarly scoped fixed-action switch controls stock gestures, never private chat or voice. The optional, default-off owner voice synthesis client has its own explicit loopback address and encrypted credential; see [the independent voice contract](room-owner-voice-contract.md).
+Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history. Anonymous welcomes from the read-only room bridge require the operator’s explicit current-session confirmation in the owning Live Mode window; the separate capture may show a fixed, anonymous welcome after confirmation, and the operator can turn it off. The similarly scoped fixed-action switch controls stock gestures, never private chat or voice. The optional, default-off owner voice synthesis client has its own explicit loopback address and encrypted credential; see [the independent voice contract](room-owner-voice-contract.md).
 
 ---
 

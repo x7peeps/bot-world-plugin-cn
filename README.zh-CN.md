@@ -6,7 +6,7 @@
 
 ![Version 1.6.10](https://img.shields.io/badge/version-1.6.10-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
-**1.6.10**：确认开播后，主人可对新进房观众挥手并显示固定欢迎语，最多每 15 秒一次。不叫名、不报人数、不出声；双确认开启直播互动后，独立采集默认可见，可关闭。没有弹幕桥时，主人仍可手动把固定动作上屏。[1.6.10](docs/releases/1.6.10.md)。
+**1.6.10**：确认开播后，主人可对新进房观众挥手并显示固定欢迎语，最多每 15 秒一次。不叫名、不报人数、不出声；主人确认开启本场自动互动后，独立采集默认可见，可关闭。没有弹幕桥时，主人仍可手动把固定动作上屏。[1.6.10](docs/releases/1.6.10.md)。
 
 **1.6.9**：小互动未能开启时，操作窗显示拦截原因；采集控制权、两步确认和文字输出不变。[1.6.9](docs/releases/1.6.9.md)。
 

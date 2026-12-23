@@ -6,7 +6,7 @@
 
 ![Version 1.6.10](https://img.shields.io/badge/version-1.6.10-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
-**1.6.10**: 방송 중임을 두 번 확인하면 새 시청자에게 15초에 한 번만 손인사와 정해진 환영 문구를 표시합니다. 이름, 인원수와 음성은 없으며 확인한 방송에서는 캡처에 기본으로 표시되며 끌 수 있습니다. 채팅 브리지 없이도 정해진 동작을 직접 표시할 수 있습니다. [1.6.10](docs/releases/1.6.10.md).
+**1.6.10**: 제어 창에서 이번 방송을 직접 확인하면 새 시청자에게 15초에 한 번만 손인사와 정해진 환영 문구를 표시합니다. 이름, 인원수와 음성은 없으며 확인한 방송에서는 캡처에 기본으로 표시되며 끌 수 있습니다. 채팅 브리지 없이도 정해진 동작을 직접 표시할 수 있습니다. [1.6.10](docs/releases/1.6.10.md).
 
 **1.6.9**: 반응을 켤 수 없을 때 비공개 메뉴에서 이유를 보여 줍니다. 캡처 제어 권한과 두 단계 확인 및 텍스트 출력은 그대로 유지됩니다. [1.6.9](docs/releases/1.6.9.md).
 

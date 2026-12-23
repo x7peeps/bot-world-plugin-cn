@@ -505,3 +505,93 @@ test('operator fixed shortcuts have no audience dependency or arbitrary text and
  assert.equal(c.readFixed('host',[])?.kind,'nod');
  t+=5000;assert.equal(c.readFixed('host',[]),null);
 });
+
+test('one explicit auto grant probes a fresh real room, skips the baseline and revokes on a lost stream',async()=>{
+ let t=now,calls=0,body:unknown=room(t);
+ const channel=new LocalReactionChannel(async()=>{calls++;return json(body);},()=>t);
+ const poll=async()=>{channel.read();await tick();return channel.read();};
+ const step=async(make:(ts:number)=>unknown[]=()=>[],mode='live')=>{
+  t+=REACTION_POLL_MS+1;channel.lease('host',true);body=room(t,make(t),mode);return poll();
+ };
+ channel.configure(opts);
+ assert.equal(channel.startAuto('host',false),false);
+ assert.equal(await poll(),null);assert.equal(calls,0);
+ assert.equal(channel.arm('host',true),true);
+ assert.equal(channel.status().automatic,undefined);
+ assert.equal(await step(),null);
+ assert.equal(channel.startAuto('other',true),false);
+ assert.equal(channel.startAuto('host',true),true);
+ assert.equal(channel.status().mode,'waiting');
+ assert.equal(channel.status().automatic,true);
+ assert.equal(await step(ts=>[event(1,'private',ts,'gift')]),null); // No replay on legacy upgrade.
+ assert.equal((await step(ts=>[event(2,'private',ts,'gift')]))?.kind,'gift');
+ assert.equal(await step(()=>[],'idle'),null);
+ assert.deepEqual(channel.status(),{configured:true,armed:false,mode:'off'});
+ const after=calls;
+ assert.equal(await step(ts=>[event(3,'',ts,'like')]),null);
+ assert.equal(calls,after,'cannot rearm on a later good packet');
+ assert.equal(channel.startAuto('host',true),true);
+ assert.equal(await step(ts=>[event(3,'',ts,'like')]),null);
+ assert.equal(channel.pause('other'),false);
+ assert.equal(channel.pause('host'),true);
+ assert.equal(channel.read(),null);
+});
+
+test('auto optical session draws only a tagged safe short answer or a fixed fallback; idle stock dialogue is silent',async()=>{
+ let t=now,body:unknown=room(t);
+ const channel=new LocalReactionChannel(async()=>json(body),()=>t,()=>2);
+ const host='owner',question=(seq:number,ts:number,replyText:string,more:Record<string,unknown>={})=>(
+  {...event(seq,'休息区在哪里？',ts),replyText,...more});
+ const step=async(make:(ts:number)=>unknown[]=()=>[],delay=REACTION_POLL_MS+1)=>{
+  t+=delay;assert.equal(channel.lease(host,true),true);body=room(t,make(t));channel.read();await tick();return channel.read();
+ };
+ channel.configure(opts);assert.equal(channel.startAuto(host,true),true);
+ assert.equal(await step(),null);
+ let answer=await step(ts=>[question(1,ts,'楼下有休息区。')]);
+ assert.equal(answer?.kind,'answer');
+ assert.equal(channel.publishedAnswer(),null);
+ assert.equal(channel.publicAnswerFallback()?.kind,'question');
+ for(let i=0;i<2;i++)await step(()=>[],5000);
+ assert.equal(await step(ts=>[question(2,ts,'加我微信',{replyVisibility:'public_safe'})]),null);
+ assert.equal(channel.publishedAnswer(),null);
+ answer=await step(ts=>[question(3,ts,'楼下有休息区。',{replyVisibility:'public_safe'})]);
+ assert.equal(answer?.kind,'answer');
+ assert.equal(channel.publishedAnswer()?.scope,'session-safe');
+ assert.equal(channel.publishedAnswer()?.text,'楼下有休息区。');
+ assert.equal(channel.review(host),null);
+ assert.ok(channel.voiceOffer(host,t),'manual voice is still expressly offered');
+ for(let i=0;i<9;i++)await step(()=>[],5000);
+ assert.equal(await step(()=>[],5000).then(r=>r?.kind),'office');
+ assert.equal(channel.voiceOffer(host,t),null,'stock idle creates no voice offer');
+ for(let i=0;i<9;i++)await step(()=>[],5000);
+ const stock=await step(()=>[],5000);
+ assert.equal(stock?.kind,'roomAside');assert.equal(stock&&'speaker' in stock?stock.speaker:null,0);
+ assert.equal(channel.publishedAnswer(),null);
+ assert.equal(channel.pause(host),true);assert.equal(channel.read(),null);
+});
+
+test('the live owner can grant auto visuals once; leaving the live operating view revokes the gesture lease',async()=>{
+ const {LocalReactionControls}=await import('../shared/local-reaction-controls.ts');
+ const original=Object.getOwnPropertyDescriptor(globalThis,'document');
+ class El{open=false;hidden=false;disabled=false;textContent='';dataset={};
+  append(..._v:unknown[]){} setAttribute(..._v:unknown[]){} addEventListener(..._v:unknown[]){}
+ }
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{hidden:false,hasFocus:()=>true,createElement:()=>new El()}});
+ const commands:unknown[]=[];
+ const controls=new LocalReactionControls(async cmd=>{
+  commands.push(cmd);
+  return {reaction:null,status:cmd.op==='autoArm'?{configured:true,armed:true,mode:'waiting',automatic:true}:{configured:true,armed:false,mode:'off'}};
+ },()=>{});
+ const ui=controls as unknown as {action:(k:string,event:{isTrusted:boolean})=>Promise<void>};
+ try{
+  controls.setOperator(true);controls.setMenu('zh-CN',true);controls.setFixedReady(true);
+  await ui.action('autoArm',{isTrusted:true});assert.deepEqual(commands,[]);
+  controls.setLiveView(true);
+  await ui.action('autoArm',{isTrusted:false});assert.deepEqual(commands,[]);
+  await ui.action('autoArm',{isTrusted:true});assert.deepEqual(commands,[{op:'autoArm',confirmLive:true}]);
+  controls.setLiveView(false);
+  assert.deepEqual(commands,[{op:'autoArm',confirmLive:true},{op:'pause'}]);
+ }finally{
+  controls.setOperator(false);if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');
+ }
+});

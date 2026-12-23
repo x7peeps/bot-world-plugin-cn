@@ -1,5 +1,5 @@
 import {isSafeLiveReply} from './live-reply-policy.ts';
-export const LOCAL_REACTION_KINDS=['wave','heart','office','idea','music','thanks','like','gift','enter','nod'] as const;
+export const LOCAL_REACTION_KINDS=['wave','heart','office','idea','music','thanks','like','gift','enter','nod','question','roomAside'] as const;
 export type LocalReactionKind=typeof LOCAL_REACTION_KINDS[number];
 export type LocalReactionScope='preview'|'live';
 type ReactionTiming=Readonly<{scope:LocalReactionScope;startsAt:number;endsAt:number}>;
@@ -65,7 +65,7 @@ export function safeLocalReaction(raw:unknown,now:number,scope?:LocalReactionSco
  if(!timing)return null;
  const r=raw as Record<string,unknown>,kind=r.kind as LocalReactionKind,speaker=r.speaker;
  if(!LOCAL_REACTION_KINDS.includes(kind))return null;
- if(speaker!==undefined&&(kind!=='office'||timing.scope!=='live'||typeof speaker!=='number'||!Number.isSafeInteger(speaker)||speaker<0||speaker>=20))return null;
+ if(speaker!==undefined&&(kind!=='office'&&kind!=='roomAside'||timing.scope!=='live'||typeof speaker!=='number'||!Number.isSafeInteger(speaker)||speaker<0||speaker>=20))return null;
  return {kind,...timing,...(typeof speaker==='number'?{speaker}:{})};
 }
 /** Treat bridge answers as data. Do not trim/truncate/repair them. The extra
@@ -110,7 +110,7 @@ export function safeOperatorReaction(raw:unknown,now:number):OperatorReaction|nu
 export const ROOM_ANSWER_REVIEW_MS=20_000;
 export const PUBLIC_ROOM_ANSWER_MS=7000;
 export type RoomAnswerReview=Readonly<{text:string;reviewId:number;expiresAt:number}>;
-export type PublishedRoomAnswer=Readonly<{scope:'operator-reviewed';text:string;publishedAt:number;expiresAt:number}>;
+export type PublishedRoomAnswer=Readonly<{scope:'operator-reviewed'|'session-safe';text:string;publishedAt:number;expiresAt:number}>;
 export function safeRoomAnswerReview(raw:unknown,now:number):RoomAnswerReview|null{
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
  const r=raw as Record<string,unknown>,text=safeRoomAnswer(r.text);
@@ -121,7 +121,7 @@ export function safeRoomAnswerReview(raw:unknown,now:number):RoomAnswerReview|nu
 export function safePublishedRoomAnswer(raw:unknown,now:number):PublishedRoomAnswer|null{
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
  const r=raw as Record<string,unknown>,text=safeRoomAnswer(r.text);
- if(!text||r.scope!=='operator-reviewed'||typeof r.publishedAt!=='number'||typeof r.expiresAt!=='number'||
+ if(!text||r.scope!=='operator-reviewed'&&r.scope!=='session-safe'||typeof r.publishedAt!=='number'||typeof r.expiresAt!=='number'||
     !Number.isSafeInteger(r.publishedAt)||!Number.isSafeInteger(r.expiresAt)||r.publishedAt>now||
     r.expiresAt<=now||r.expiresAt!==r.publishedAt+PUBLIC_ROOM_ANSWER_MS)return null;
  return {scope:r.scope,text,publishedAt:r.publishedAt,expiresAt:r.expiresAt};

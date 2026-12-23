@@ -449,6 +449,7 @@ const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqM
   festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:state.payload.tokenBoard,
 },liveHelperAliases)}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),visible:()=>{captureMenu.reactions?.setOperator(false);queueMicrotask(syncReactionOperator);},operator:{...liveOwnerInput,moveTokenBoard:moveTeamTokenBoard}});
 function syncReactionOperator(){
+  captureMenu.reactions?.setLiveView(liveScene.dialog.open);
   captureMenu.reactions?.setOperator(!document.hidden&&document.hasFocus()&&!isDemoMode()&&!isPetMode()&&
     !replay.isReplay&&!timelapse.active&&!theaterEngine.isActive()&&!companionFestivePaused&&!state.payload.redactMode&&state.payload.activeTheme==='startup_office');
 }

@@ -1,4 +1,4 @@
-import {LOCAL_ANSWER_REVIEW_COPY,LOCAL_REACTION_ARM_COPY,LOCAL_REACTION_MENU_COPY,OWNER_GESTURE_COPY,PUBLIC_FIXED_COPY} from './i18n-local-reactions.ts';
+import {LOCAL_ANSWER_REVIEW_COPY,LOCAL_REACTION_ARM_COPY,LOCAL_REACTION_MENU_COPY,OWNER_GESTURE_COPY,PUBLIC_FIXED_COPY,AUTO_ROOM_COPY} from './i18n-local-reactions.ts';
 import {ownerPreviewReaction,PUBLIC_FIXED_ACTIONS,type PublicFixedAction,OWNER_PREVIEW_GESTURES,safeOperatorReaction,safeOwnerReactionPulse,safeRoomAnswerReview,type OperatorReaction,type OwnerPreviewGesture,type OwnerReactionPulse,type RoomAnswerReview} from './local-reaction-policy.ts';
 import type {LocalReactionArmBlock,LocalReactionCommand,LocalReactionStatus} from '../src/local-reaction-channel.ts';
 import type {UiLocale} from '../src/types.ts';
@@ -16,6 +16,10 @@ export class LocalReactionControls{
  private readonly fixedPicker=e('select');
  private readonly fixedShow=e('button');
  private readonly fixedResult=e('p');
+ private readonly automatic=e('button');
+ private readonly automaticState=e('p');
+ private liveView=false;
+ private autoStopped=false;
  private fixedReady=false;
  private fixedPending=false;
  private fixedSent=false;
@@ -65,7 +69,9 @@ export class LocalReactionControls{
   for(const action of PUBLIC_FIXED_ACTIONS){
     const option=e('option');option.value=action;this.fixedPicker.append(option);
   }
-  this.fixedBar.append(this.fixedPicker,this.fixedShow,this.fixedResult);
+  this.automatic.type='button';this.automaticState.setAttribute('role','status');
+  this.automatic.addEventListener('click',ev=>void this.action(this.status.automatic?'pause':'autoArm',ev));
+  this.fixedBar.append(this.automatic,this.automaticState,this.fixedPicker,this.fixedShow,this.fixedResult);
   this.fixedShow.addEventListener('click',ev=>void this.showFixed(ev));
   this.stateLine.setAttribute('role','status');
   [this.test,this.enable,this.pause,this.cancel].forEach(b=>b.type='button');
@@ -92,6 +98,12 @@ export class LocalReactionControls{
   this.cancel.addEventListener('click',e=>{if(e.isTrusted){this.confirming=false;this.paint();}});
   this.paint();
  }
+ setLiveView(open:boolean){
+  if(this.liveView===open)return;
+  this.liveView=open;this.autoStopped=false;
+  if(!open)this.setOperator(false);
+  this.paint();
+ }
  setFixedReady(ready:boolean){
   this.fixedReady=ready;this.paintFixed();
  }
@@ -104,6 +116,13 @@ export class LocalReactionControls{
     if(option)option.textContent=c[action];
   });
   this.fixedShow.textContent=c.show;this.fixedShow.disabled=this.fixedPending;
+  const a=AUTO_ROOM_COPY[this.locale],s=this.status;
+  this.automatic.hidden=!this.liveView||s.armed&&!s.automatic;
+  this.automatic.textContent=s.automatic?a.pause:a.enable;
+  this.automatic.disabled=this.pending||!s.automatic&&(!s.configured||this.armBlock!==null);
+  this.automaticState.hidden=!this.liveView||!s.automatic&&!this.autoStopped&&!this.armBlock;
+  this.automaticState.textContent=s.automatic?(s.mode==='live'?a.active:a.waiting):
+   this.armBlock?LOCAL_REACTION_ARM_COPY[this.locale][this.armBlock]:this.autoStopped?a.stop:'';
  }
  private async showFixed(ev:MouseEvent){
   if(!ev.isTrusted||document.hidden||!document.hasFocus()||!this.privateMenu||!this.operator||!this.fixedReady||this.fixedPending)return;
@@ -129,7 +148,7 @@ export class LocalReactionControls{
   this.paint();
  }
  refreshAvailability(){
-  if(this.privateMenu&&this.root.open&&!this.status.armed&&!this.pending)void this.read(true);
+  if(this.privateMenu&&(this.root.open||this.liveView&&this.fixedReady)&&!this.status.armed&&!this.pending)void this.read(true);
  }
  pauseVoice(){this.voice?.invalidate();}
  setOperator(next:boolean){
@@ -144,7 +163,7 @@ export class LocalReactionControls{
   if(this.status.armed||this.status.mode==='preview'||actionInFlight){
    void this.request({op:'pause'}).catch(()=>null);
   }
-  this.status={...this.status,armed:false,mode:'off'};
+  this.status={configured:this.status.configured,armed:false,mode:'off'};
   this.paint();
  }
  private manualPreview(kind:OwnerPreviewGesture,event:MouseEvent){
@@ -162,7 +181,8 @@ export class LocalReactionControls{
   if(!force&&!this.status.armed&&!this.cue&&!(this.privateMenu&&this.root.open))return null;
   if(this.currentRead)return await this.currentRead;
   const own=this.epoch;
-  const result=this.request({op:this.status.armed?'lease':'status'}).then(s=>{
+  if(this.status.automatic&&!this.liveView){this.setOperator(false);return null;}
+  const result=this.request({op:this.status.automatic?'autoLease':this.status.armed?'lease':'status'}).then(s=>{
    if(own!==this.epoch||!this.operator||this.pending||document.hidden)return this.cue;
    this.adopt(s);return this.cue;
   }).catch(()=>{
@@ -172,16 +192,24 @@ export class LocalReactionControls{
   this.currentRead=result;
   try{return await result;}finally{if(this.currentRead===result)this.currentRead=null;}
  }
- private async action(op:'arm'|'pause'|'preview',event:MouseEvent){
-  if(!event.isTrusted||document.hidden||!this.operator||!this.privateMenu||!this.root.open||this.pending)return;
-  if(op==='arm'&&this.armBlock)return;
+ private async action(op:'arm'|'autoArm'|'pause'|'preview',event:MouseEvent){
+  const autoControl=op==='autoArm'||op==='pause'&&this.status.automatic;
+  if(!event.isTrusted||document.hidden||!this.operator||!this.privateMenu||!(autoControl?this.liveView&&this.fixedReady&&document.hasFocus():this.root.open)||this.pending)return;
+  if((op==='arm'||op==='autoArm')&&this.armBlock)return;
+  if(op==='autoArm')this.autoStopped=false;
   if(op==='arm'&&!this.confirming){this.armFailed=false;this.confirming=true;this.paint();return;}
   const own=++this.epoch;
   this.pending=true;this.confirming=false;this.paint();
   try{
-   const result=await this.request(op==='arm'?{op,confirmLive:true}:{op});
-   if(own===this.epoch&&this.operator&&!document.hidden){this.armFailed=op==='arm'&&!result;this.adopt(result);}
-  }catch{if(own===this.epoch){this.armFailed=op==='arm';this.adopt(null);}}
+   const result=await this.request(op==='arm'||op==='autoArm'?{op,confirmLive:true}:{op});
+   if(own===this.epoch&&this.operator&&!document.hidden){
+    this.armFailed=(op==='arm'||op==='autoArm')&&!result;
+    if(op==='autoArm'&&!result)this.autoStopped=true;
+    this.adopt(result);
+   }
+  }catch{
+   if(own===this.epoch){this.armFailed=op==='arm'||op==='autoArm';if(op==='autoArm')this.autoStopped=true;this.adopt(null);}
+  }
   finally{if(own===this.epoch){this.pending=false;this.paint();}}
  }
  private async publishAnswer(event:MouseEvent){
@@ -200,7 +228,9 @@ export class LocalReactionControls{
   finally{if(own===this.epoch){this.pending=false;this.paint();}}
  }
  private adopt(reply:Reply|null){
-  this.status=reply?.status??{...this.status,armed:false,mode:'off'};
+  const wasAuto=this.status.automatic;
+  this.status=reply?.status??{configured:this.status.configured,armed:false,mode:'off'};
+  if(wasAuto&&!this.status.automatic)this.autoStopped=true;
   this.armBlock=reply?.armBlock??null;
   if(this.armBlock)this.confirming=false;
   const now=Date.now();
@@ -253,7 +283,7 @@ export class LocalReactionControls{
   this.gestureLabel.textContent=gestures.title;OWNER_PREVIEW_GESTURES.forEach((kind,i)=>{this.gestureButtons[i].textContent=gestures[kind];});
   this.test.textContent=c.test;this.test.disabled=this.pending||s.armed||s.mode==='preview';
   this.enable.textContent=this.confirming?c.confirm:c.arm;
-  this.enable.hidden=!s.configured||s.armed;this.enable.disabled=this.pending||this.armBlock!==null;
+  this.enable.hidden=this.liveView||!s.configured||s.armed;this.enable.disabled=this.pending||this.armBlock!==null;
   this.cancel.textContent=c.cancel;this.cancel.hidden=!this.confirming;
   const lines=LOCAL_ANSWER_REVIEW_COPY[this.locale],review=this.review;
   this.reviewLabel.textContent=lines.label;this.reviewLabel.hidden=!review;

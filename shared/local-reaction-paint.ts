@@ -16,10 +16,12 @@ const pixels:Readonly<Record<OperatorReaction['kind'],readonly string[]>>={
  gift:['0100010','0010100','1111111','1111111','0111110','0111110','0111110'],
  answer:['0111110','1111111','1010101','1111111','1111111','0111110','0001000'],
  nod:['0111110','1111111','1101011','1111111','0011100','0001000'],
+ question:['0111110','1111111','1010101','1111111','1111111','0111110','0001000'],
+ roomAside:['0001000','0011100','0111110','1111111','0110110','0110110','0111110'],
  voiceTest:['0111110','1111111','1010101','1111111','1111111','0111110','0001000'],
 };
 const tint:Readonly<Record<OperatorReaction['kind'],string>>={
- wave:'#ffce7a',heart:'#ffa4b2',office:'#9fe3d4',idea:'#ffe58e',music:'#cdbcff',thanks:'#ffe0a8',like:'#ff92ad',gift:'#ffc685',answer:'#a9e3dc',nod:'#acdcca',voiceTest:'#cdbcff',enter:'#ffce7a',
+ wave:'#ffce7a',heart:'#ffa4b2',office:'#9fe3d4',idea:'#ffe58e',music:'#cdbcff',thanks:'#ffe0a8',like:'#ff92ad',gift:'#ffc685',answer:'#a9e3dc',nod:'#acdcca',voiceTest:'#cdbcff',enter:'#ffce7a',question:'#a9e3dc',roomAside:'#9fe3d4',
 };
 export function reactionPlacement(foot:OfficePoint,age:number,reduced:boolean):OfficePoint{
  // Above the owner when practical. Stay clear of the caption strip, title,

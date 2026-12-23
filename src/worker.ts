@@ -731,7 +731,7 @@ export class BotWorldWorkerController {
   private tokenPositionQueue:Promise<unknown>=Promise.resolve();
   private readonly tokenUsage=new TokenUsageBridge(()=>{if(!this.disposed)this.postStateUpdated();});
   private readonly captureOwner=new LiveOwnerChannel();
-  private readonly localReactions=new LocalReactionChannel(undefined,()=>this.nowMs());
+  private readonly localReactions=new LocalReactionChannel(undefined,()=>this.nowMs(),()=>liveOfficeCoworkerIds(this.session.snapshot).length);
   private ownerSofa=DEFAULT_OWNER_SOFA_SETTING;
   private ownerSofaQueue:Promise<void>=Promise.resolve();
   private companionTakeover=false;
@@ -1883,7 +1883,7 @@ export class BotWorldWorkerController {
     const allowed=this.liveReactionAllowed()&&this.localReactions.publicFixedEnabled;
     if(!allowed)this.localReactions.clearFixed();
     const manual=allowed&&this.capturePanelId?this.localReactions.readFixed(this.capturePanelId,liveOfficeCoworkerIds(this.session.snapshot)):null;
-    const reaction=allowed?(manual??(room?.kind==='enter'&&!this.localReactions.publicWelcome()?null:room)):null;
+    const reaction=allowed?(manual??(room?.kind==='enter'&&!this.localReactions.publicWelcome()?null:room)??this.localReactions.publicAnswerFallback()):null;
     return {locale:this.currentLocale(),qqMusic:publicQqMusic(this.integrations.music(),this.nowMs()),scene:projectOfficeForLive(this.session.snapshot,{
       theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
       festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
@@ -2002,15 +2002,17 @@ export class BotWorldWorkerController {
         // Tell a trusted operator why they cannot arm, without revealing the
         // other window's identity, link, status, cues or review. Never call the
         // bridge or transfer capture ownership in this branch.
-        if(phase==='ready'&&!owns)return cmd.op==='status'||cmd.op==='arm'?denied('different-capture-owner'):null;
+        if(phase==='ready'&&!owns)return cmd.op==='status'||cmd.op==='arm'||cmd.op==='autoArm'?denied('different-capture-owner'):null;
         const armBlock=this.reactionRoomBlock(phase)??(!status.configured?'bridge-not-configured':null);
         const allowed=owns&&armBlock===null;
-        if(armBlock&&(cmd.op==='arm'||cmd.op==='status'&&status.mode!=='preview')){
+        if(armBlock&&(cmd.op==='arm'||cmd.op==='autoArm'||cmd.op==='status'&&status.mode!=='preview')){
           if(owns&&status.armed)this.localReactions.stop();
           return denied(armBlock);
         }
+        if(cmd.op==='autoArm'&&!this.localReactions.startAuto(owner,cmd.confirmLive&&allowed&&this.session.snapshot.runtime.connected&&this.session.snapshot.initialSyncComplete))return null;
         if(cmd.op==='arm'&&!this.localReactions.arm(owner,cmd.confirmLive&&allowed))return null;
-        if(cmd.op==='lease'&&!this.localReactions.lease(owner,allowed))return null;
+        if(cmd.op==='lease'&&!this.localReactions.lease(owner,allowed&&!status.automatic))return null;
+        if(cmd.op==='autoLease'&&(!status.automatic||!this.localReactions.lease(owner,allowed)))return null;
         if(cmd.op==='pause'){
           if(!this.localReactions.pause(owner))return null;
           this.roomOwnerVoice.cancel(owner);
