@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.19 — 直播摄影棚 · Photo Studio · 촬영 스튜디오
+
+- 中文：原有摄影区改成三脚架相机面对背景板的可移动像素摄影棚。四组原创离线像素背景每45秒柔和换景，可固定或暂停；减少动态效果时不做淡入动画。保留现有照片授权、三席来访、到场展品卡和合法拖放。普通、直播与只读采集共享背景，用不上真实相机、视频或录屏。
+- English: Upgrades the existing movable photo corner with a decorative tripod camera facing four original offline backdrops, rotating every 45 seconds with an optional fixed or held scene. Approved prints, up to three idle visitors, arrival-only exhibit cards and the legal layout are preserved. No camera device, video or recording access.
+- 한국어: 기존 이동식 사진 전시대가 장식용 삼각대 카메라와 45초마다 바뀌는 네 가지 로컬 배경을 갖춘 픽셀 촬영 스튜디오가 되었습니다. 배경을 고정하거나 멈출 수 있으며 승인된 사진, 방문객 세 자리, 도착 후 전시품 카드 및 배치 설정은 유지됩니다. 실제 카메라, 동영상 및 녹화를 사용하지 않습니다.
+
 ## 1.7.18 — 私有直播状态入口 · Private live status · 비공개 방송 상태
 
 - 中文：原工具栏的直播采集按钮改为「直播互动 / 语音」状态入口，指明采集归属、本场确认、真实点击解锁或等待新事件，显示最近一次本机播报结果与失败原因。独立采集仍只出画面，不公开操作或声音。

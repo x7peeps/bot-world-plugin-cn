@@ -4,7 +4,9 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.7.18](https://img.shields.io/badge/version-1.7.18-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.19](https://img.shields.io/badge/version-1.7.19-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.19**：可移动直播摄影棚新增像素相机三脚架和四组自动柔和换景的原创背景板，可在创作工坊固定或停止轮换。保留授权照片和到位来访的展品图卡。[摄影棚设置](docs/photo-visits.md) · [版本说明](docs/releases/1.7.19.md)。
 
 **1.7.18**：原私有工具栏直接显示直播互动 / 语音状态、下一步操作、本机播放结果和安全失败原因。独立采集仍只出画面。 [1.7.18](docs/releases/1.7.18.md).
 
@@ -133,6 +135,8 @@
 - **回放、摘要与隐私优先设计**
   - 拖动 24 小时快照、播放 **10 秒每日延时**、查看 **24 小时办公室摘要** (`I`)（含每日 MVP、Bot 成长和 **7 天周趋势**），或保存 **PNG 照片卡片** (`P`)。
   - 状态轮询只读，一键**脱敏模式** (`R`)，严格 `connect-src 'none'` CSP 零外部网络；快速发送开箱即用（可在设置中关闭），OS 桌面通知为选择性启用。
+
+- **直播摄影棚**：像素三脚架相机和四套离线原创背景，可自动柔和轮播、固定或暂停，保留原审批照片、到位来访和本地展品卡。[设置与摆放](docs/photo-visits.md)。
 
 ## 展示
 

@@ -1,11 +1,17 @@
 # 摄影展区 / Photo corner / 사진 전시
 
-在初创办公室原柜体处找摄影展台。它默认展示内置原创像素风景；在普通可编辑办公室（不是采集页）可拖左上手柄到合法空地、点右下角复位。布局保存在当前办公室文件。现有可移动电子牌、版本牌、电影灯箱仍按各自规则；不是所有旧家具都可拖动。
+在初创办公室原柜体处找摄影展台。直播摄影棚在原有范围内保留了照片画廊、原三处来访站位和产品卡，并加入朝向背景板的像素三脚架相机；它只是地图道具。在普通可编辑办公室（不是采集页）可拖左上手柄到合法空地、点右下角复位。布局保存在当前办公室文件。现有可移动电子牌、版本牌、电影灯箱仍按各自规则；不是所有旧家具都可拖动。
 
 在普通操作窗口按 **U → 创作工坊 → 摄影展示与本地展品**。选择确实有权公开展示、且无个人隐私的本机 JPEG/PNG/WebP 静态图片，勾选确认并导入。可为展台存一张照片，为三件展品分别存图、短标题、最多 49 字介绍。照片与图卡只保存 36×24 的有界像素，不保存原图、路径、文件名、EXIF、链接或价格字段。不扫描本机照片目录。可清除插件内副本，不会删除原始图片。
 
-选择「展示本地演示」「轮播已授权本地展品」或「关闭自动到访与图卡」。轮展没配置产品时不会冒充商品。当前可信办公室连续可用约三分钟后，最多三位真正空闲的同事会偶尔按合法动线去摄影桌；图卡右侧缩略图只在实际到位后出现。工作、长睡和主人手动操作优先，不触发真实任务。每轮约间隔六分钟，同一角色约十五分钟冷却。可编辑的桌面办公室是动作权威，直播操作窗和只读采集同步；只读采集不能邀请、拖放或改图。主机关窗或无人接管采集时，不编造新到访。
+同一私有设置内的「摄影棚背景」默认自动轮换日落山湖、绿意庭院、城市天际线和雪夜小屋四种原创本地像素场景，每 45 秒换场、约 1.4 秒柔和淡入淡出。可固定某种场景、暂停当前背景或恢复自动。减少动态效果时不做交叠动画而直接换场。背景只由本机时钟和保存的场景选项决定，因此办公室、直播模式、只读采集共享同一场景，不依赖 Bot 到访才变换，也不会覆盖授权照片或展品图卡。设置独立于保存的照片和产品。插件不读取真实相机、不播放或采集视频、不联网。
 
-**English:** Open **Creator Studio → Photography and local exhibits** from your ordinary office. Approve one photograph and up to three exhibit cards from local JPEG/PNG/WebP stills. Images are reduced to bounded opaque pixels; capture receives only the approved gallery and the current arrived-visitor card. The rotation can be stopped, and approved copies can be removed without changing your originals. Only authorized artwork shows in public capture. There is no camera, recording, shop listing, audio, third-party upload or platform message.
+选择「展示本地演示」「轮播已授权本地展品」或「关闭自动到访与图卡」。轮展没配置产品时不会冒充商品。当前可信办公室连续可用约三分钟后，最多三位真正空闲的同事会偶尔按合法动线走到摄影背景板前站立；图卡右侧缩略图只在实际到位后出现。工作、长睡和主人手动操作优先，不触发真实任务。每轮约间隔六分钟，同一角色约十五分钟冷却。可编辑的桌面办公室是动作权威，直播操作窗和只读采集同步；只读采集不能邀请、拖放或改图。主机关窗或无人接管采集时，不编造新到访。
 
-**한국어:** 일반 사무실의 **창작 스튜디오 → 사진과 로컬 전시품**에서 공개 권한이 있는 로컬 정지 사진 한 장과 전시품 최대 세 개를 승인할 수 있습니다. 캡처에는 승인된 작은 사진과 실제 도착한 임시 카드만 표시됩니다. 원본 파일, 경로, 메타데이터, 편집 도구를 전송하지 않습니다. 카메라, 녹화, 상품 등록 및 플랫폼 전송은 없습니다.
+**English:** The photo studio is a movable pixel set with a decorative tripod-mounted camera facing a backdrop, a separate gallery print and up to three existing visitor spots with standing poses in front of the backdrop. All four original local scenery themes (sunset lake, garden, skyline and snowy cottages) rotate every 45 seconds with a gentle 1.4-second transition. In **Creator Studio → Photography and local exhibits → Studio backdrop**, choose Auto, hold the current scene or fix any one theme. Reduce Motion changes the scene without animation. All three office surfaces use the same local clock and persisted preset. No physical camera, video or recording is accessed.
+
+Open **Creator Studio → Photography and local exhibits** from your ordinary office. Approve one photograph and up to three exhibit cards from local JPEG/PNG/WebP stills. Images are reduced to bounded opaque pixels; capture receives only the approved gallery and the current arrived-visitor card. The rotation can be stopped, and approved copies can be removed without changing your originals. Only authorized artwork shows in public capture. There is no device camera access, recording, shop listing, audio, third-party upload or platform message.
+
+**한국어:** 사진 전시대를 그대로 옮길 수 있는 픽셀 촬영 스튜디오로 꾸몄습니다. 장식용 삼각대 카메라가 배경막을 바라보고, 승인된 사진과 도착한 방문객의 전시품 카드는 별도로 표시됩니다. 해질녘 호수, 정원, 도시 풍경, 눈 오는 마을의 네 가지 로컬 배경이 45초마다 부드럽게 1.4초 동안 전환됩니다. **창작 스튜디오 → 사진과 로컬 전시품 → 스튜디오 배경**에서 자동 전환, 현재 배경 유지 또는 고정 배경을 선택할 수 있습니다. 동작 줄이기에서는 애니메이션 없이 바뀝니다. 일반 사무실, 라이브 모드 및 읽기 전용 캡처는 동일한 로컬 시계와 저장된 설정을 공유합니다. 실제 카메라, 동영상, 녹화는 사용하지 않습니다.
+
+일반 사무실의 **창작 스튜디오 → 사진과 로컬 전시품**에서 공개 권한이 있는 로컬 정지 사진 한 장과 전시품 최대 세 개를 승인할 수 있습니다. 캡처에는 승인된 작은 사진과 실제 도착한 임시 카드만 표시됩니다. 원본 파일, 경로, 메타데이터, 편집 도구를 전송하지 않습니다. 실제 카메라 사용, 녹화, 상품 등록 및 플랫폼 전송은 없습니다.

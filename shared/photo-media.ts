@@ -1,3 +1,4 @@
+import {readPhotoStudioSetting,type PhotoStudioSetting} from './photo-studio-backdrops.ts';
 import {isSafeLiveDisplayText,LIVE_REPLY_MAX} from './live-reply-policy.ts';
 
 /** Small opaque pixels, not a file path, URL, filename, raw photo or image metadata. */
@@ -9,10 +10,10 @@ export type PhotoProductSlot=typeof PHOTO_PRODUCT_SLOTS[number];
 export type PhotoMediaMode='demo'|'custom'|'off';
 export type PhotoArtwork=Readonly<{approved:true;pixels:string}>;
 export type PhotoProduct=PhotoArtwork&Readonly<{title:string;intro:string}>;
-export type PhotoMediaStore=Readonly<{version:1;mode:PhotoMediaMode;gallery:PhotoArtwork|null;products:readonly [PhotoProduct|null,PhotoProduct|null,PhotoProduct|null]}>;
+export type PhotoMediaStore=Readonly<{version:1;mode:PhotoMediaMode;gallery:PhotoArtwork|null;products:readonly [PhotoProduct|null,PhotoProduct|null,PhotoProduct|null];studio?:PhotoStudioSetting}>;
 export type PhotoMediaView=Readonly<{mode:PhotoMediaMode;gallery?:PhotoArtwork;product?:PhotoProduct}>;
 export type PhotoMediaCommand=Readonly<
-  {op:'mode';mode:PhotoMediaMode}|{op:'gallery';image:PhotoArtwork|null}|{op:'product';slot:PhotoProductSlot;value:PhotoProduct|null}>;
+  {op:'studio';setting:PhotoStudioSetting}|{op:'mode';mode:PhotoMediaMode}|{op:'gallery';image:PhotoArtwork|null}|{op:'product';slot:PhotoProductSlot;value:PhotoProduct|null}>;
 const rec=(v:unknown):Record<string,unknown>|null=>v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
 const mode=(v:unknown):v is PhotoMediaMode=>v==='demo'||v==='custom'||v==='off';
 const pixels=(v:unknown):v is string=>typeof v==='string'&&v.length===PHOTO_PIXELS_BASE64&&/^[A-Za-z0-9+/]+$/.test(v);
@@ -30,12 +31,14 @@ export function readPhotoMedia(v:unknown):PhotoMediaStore{
   const r=rec(v);
   if(r?.version!==1)return blank();
   const products=Array.isArray(r.products)?r.products:[];
+  const studio=readPhotoStudioSetting(r.studio);
   return {version:1,mode:mode(r.mode)?r.mode:'demo',gallery:readArtwork(r.gallery),
-    products:[readProduct(products[0]),readProduct(products[1]),readProduct(products[2])]};
+    products:[readProduct(products[0]),readProduct(products[1]),readProduct(products[2])],...(studio?{studio}:{})};
 }
 export function readPhotoMediaCommand(v:unknown):PhotoMediaCommand|null{
   const r=rec(v);if(!r)return null;
   const count=Object.keys(r).length;
+  if(r.op==='studio'&&count===2){const setting=readPhotoStudioSetting(r.setting);return setting?{op:'studio',setting}:null;}
   if(r.op==='mode'&&count===2&&mode(r.mode))return {op:'mode',mode:r.mode};
   if(r.op==='gallery'&&count===2){
     const image=readArtwork(r.image);
@@ -50,6 +53,7 @@ export function readPhotoMediaCommand(v:unknown):PhotoMediaCommand|null{
   return null;
 }
 export function applyPhotoMedia(before:PhotoMediaStore,action:PhotoMediaCommand):PhotoMediaStore{
+  if(action.op==='studio')return {...before,studio:action.setting};
   if(action.op==='mode')return {...before,mode:action.mode};
   if(action.op==='gallery')return {...before,gallery:action.image};
   const products=[...before.products] as [PhotoProduct|null,PhotoProduct|null,PhotoProduct|null];

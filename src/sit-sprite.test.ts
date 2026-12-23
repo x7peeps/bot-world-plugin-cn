@@ -1310,8 +1310,10 @@ test('an approved photo and product render only on their actual stage, after an 
    stage.render(snapshot,{photoMedia:media});
    stage.renderer.setOfficePhotoVisitors(frame,[id]);
    assert.ok(!stage.texts.some(t=>t.text===product.title),'arrival without stage confirmation never shows an approved product');
+   stage.draws.length=0;
    stage.renderer.setOfficePhotoVisitors({...frame,cardSlot:1,productIndex:0},[id]);
    assert.ok(stage.texts.some(t=>t.text===product.title));
+   assert.equal(findDraw(stage,'ddochi').src,IDLE('ddochi'),'a real photography visitor stands without an office chair');
    assert.ok(stage.texts.some(t=>t.text===PHOTO_MEDIA_COPY.en.card));
    assert.ok(!stage.texts.some(t=>t.text===PHOTO_LOCAL_CARD.en.label));
    assert.ok(stage.draws.some(d=>!d.src&&d.w===27&&d.h===18),'locally approved image is rendered inside the small product card');
@@ -1320,10 +1322,12 @@ test('an approved photo and product render only on their actual stage, after an 
  withStage(stage=>{
    stage.render(snapshot,options);
    assert.ok(stage.texts.some(t=>t.text===product.title),'the same approved card is present in the projected live painter');
+   assert.equal(findDraw(stage,'ddochi').src,IDLE('ddochi'),'the projected photography visitor stands too');
  },true,{liveOnlyControls:true});
  withStage(stage=>{
    snapshot.bots[id].status={kind:'Working',tool:null};
    stage.render(snapshot,options);
    assert.ok(!stage.texts.some(t=>t.text===product.title),'switching to real work hides the product immediately');
+   assert.equal(findDraw(stage,'ddochi').src,BACK('ddochi'),'real work returns to the normal facing monitor chair');
  },false,{liveOnlyControls:true});
 });

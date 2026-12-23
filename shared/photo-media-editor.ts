@@ -1,6 +1,7 @@
+import {DEFAULT_PHOTO_STUDIO,PHOTO_STUDIO_SCENES,freezePhotoStudio,isPhotoStudioScene,type PhotoStudioSetting} from './photo-studio-backdrops.ts';
 import type {UiLocale} from '../src/types.ts';
 import {el} from './dom.ts';
-import {PHOTO_MEDIA_COPY} from './i18n-photo-scene.ts';
+import {PHOTO_MEDIA_COPY,PHOTO_STUDIO_COPY} from './i18n-photo-scene.ts';
 import {withLocalStillImage} from './movie-poster-import.ts';
 import {LIVE_REPLY_MAX} from './live-reply-policy.ts';
 import {PHOTO_PIXELS_W,PHOTO_PIXELS_H,PHOTO_PRODUCT_SLOTS,PHOTO_PRODUCT_TITLE_MAX,encodePhotoPixels,validPhotoDescription,readPhotoMedia,
@@ -38,6 +39,23 @@ export function photoMediaEditor(locale:UiLocale,initial:PhotoMediaStore|undefin
     void commit({op:'mode',mode}).then(ok=>{if(!ok)modes.value=store.mode;}).finally(()=>{busy=false;});
   });
   section.append(el('label',null,copy.display,modes));
+  const studio=PHOTO_STUDIO_COPY[locale],background=el('select',{className:'bw-input bw-photo-background-select',ariaLabel:studio.backdrop});
+  let current:PhotoStudioSetting=store.studio??DEFAULT_PHOTO_STUDIO;
+  const optionFor=(p:PhotoStudioSetting)=>p.mode==='fixed'?'fixed:'+p.scene:p.mode;
+  background.append(el('option',{value:'auto'},studio.auto),el('option',{value:'paused'},studio.pause));
+  for(const scene of PHOTO_STUDIO_SCENES)background.append(el('option',{value:'fixed:'+scene},studio.fixed+' · '+studio[scene]));
+  background.value=optionFor(current);
+  background.addEventListener('change',ev=>{
+    if(!ev.isTrusted||busy){background.value=optionFor(current);return;}
+    const value=background.value,key=value.slice(6);
+    const setting:PhotoStudioSetting|null=value==='auto'?DEFAULT_PHOTO_STUDIO:
+      value==='paused'?freezePhotoStudio(current,Date.now()):
+      value.startsWith('fixed:')&&isPhotoStudioScene(key)?{mode:'fixed',scene:key}:null;
+    if(!setting){background.value=optionFor(current);return;}
+    busy=true;void commit({op:'studio',setting}).then(ok=>{if(ok)current=setting;else background.value=optionFor(current);})
+      .finally(()=>{busy=false;});
+  });
+  section.append(el('label',null,studio.backdrop,background),el('small',null,studio.note));
   const field=(slot:PhotoProductSlot|null)=>{
     const heading=slot===null?copy.gallery:copy.product+' '+(slot+1),old=slot===null?store.gallery:store.products[slot];
     const file=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',ariaLabel:copy.file+' · '+heading});

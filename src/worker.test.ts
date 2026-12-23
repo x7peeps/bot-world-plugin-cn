@@ -247,7 +247,7 @@ describe('BotWorld worker lifecycle & panel requests', () => {
       await controller.init({disableAutoLoop:true});
     },deactivate:()=>controller?.dispose()},{host});
     try{
-      const board={runningVersion:'1.7.18',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout']};
+      const board={runningVersion:'1.7.19',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout']};
       assert.deepEqual((await w.request('botWorld.getState')).versionBoard,board);
       assert.deepEqual((await w.request('botWorld.liveOfficeScene')).scene.versionBoard,board);
       assert.equal((await w.request('botWorld.getState')).showMovieBillboards,true);
@@ -1245,11 +1245,21 @@ test('local exhibit media writes require a trusted private panel, survive restar
    assert.equal(await edit()({op:'gallery',image:gallery},ctx('bot-world-stage')),true);
    assert.equal(await edit()({op:'product',slot:2,value:product},ctx('bot-world-stage')),true);
    assert.equal(await edit()({op:'mode',mode:'custom'},ctx('bot-world-stage')),true);
+   const studio={mode:'fixed',scene:'garden'};
+   assert.equal(await edit()({op:'studio',setting:studio},ctx('bot-world-live-output','panel')),false);
+   assert.equal(await edit()({op:'studio',setting:{...studio,path:'/private/forbidden'}},ctx('bot-world-stage')),false);
+   assert.equal(await edit()({op:'studio',setting:studio},ctx('bot-world-stage')),true);
+   assert.deepEqual((await worker.request('botWorld.getState')).photoStudio,studio);
+   assert.deepEqual(projection().photoStudio,studio);
+
    assert.ok(!JSON.stringify(projection()).includes('Test exhibit'),'no idle exhibit card before a coworker arrival');
    await worker.deactivate();worker=await launch();
    const stored=(await worker.request('botWorld.getState')).photoMedia;
    assert.equal(stored.mode,'custom');assert.deepEqual(stored.gallery,gallery);
    assert.deepEqual(stored.products,[null,null,product]);
+   assert.deepEqual(stored.studio,studio);
+   assert.deepEqual(projection().photoStudio,studio);
+
    assert.equal(await edit()({op:'mode',mode:'off'},ctx('bot-world-stage')),true);
    assert.equal(await edit()({op:'gallery',image:null},ctx('bot-world-stage')),true);
    assert.equal((await worker.request('botWorld.getState')).photoMedia.gallery,null);

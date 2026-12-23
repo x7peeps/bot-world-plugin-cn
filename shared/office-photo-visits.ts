@@ -44,7 +44,9 @@ export function photoVisitPose(trace:PhotoVisitTrace,now:number):{point:OfficePo
     if(remaining<d)return {point:[a[0]+dx*remaining/d,a[1]+dy*remaining/d],moving:now>=trace.start,facing};
     remaining-=d;
   }
-  return {point:trace.path.at(-1)!,moving:false,facing:trace.phase==='out'?'Up':facing};
+  // At the front of the set, pose toward the camera. Walk/return facing
+  // remains derived from the validated route.
+  return {point:trace.path.at(-1)!,moving:false,facing:trace.phase==='out'?'Down':facing};
 }
 
 export function safeOfficePhotoFrame(raw:unknown,plan:PhotoOfficeFloorPlan,now:number):OfficePhotoFrame|null {

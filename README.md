@@ -4,7 +4,9 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.7.18](https://img.shields.io/badge/version-1.7.18-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.19](https://img.shields.io/badge/version-1.7.19-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.19**: The movable Photo Studio has a pixel camera and tripod facing four original automatically rotating backdrop scenes. Use Creator Studio to fix or pause the backdrop. Approved prints and arrived-visitor exhibit cards stay separate. [Studio guide](docs/photo-visits.md) · [Release notes](docs/releases/1.7.19.md).
 
 **1.7.18**: The existing private toolbar now shows live-reaction and owner-voice status, including the next required action, local playback results, and safe failure reasons. Dedicated capture remains picture-only. [1.7.18](docs/releases/1.7.18.md).
 
@@ -131,6 +133,8 @@ New features ship with all three languages, documentation and regression coverag
 - **Replay, Digest & Privacy-First Design**
   - Scrub 24h snapshots, play a **10s Daily Timelapse**, inspect the **24h Office Digest** (`I`) with Daily MVP, Bot Growth, and **7-Day Weekly Trend**, or save a **PNG Photo Card** (`P`).
   - Read-only polling, one-click **Redact Mode** (`R`), strict `connect-src 'none'` CSP with zero external network, Quick Send on by default (turn it off in Settings for a fully read-only view), and opt-in OS Desktop Notifications.
+
+- **Photo Studio** — an offline decorative camera on a tripod, four gently rotating original backdrops (or a fixed/held scene), and the existing locally approved gallery and visitor exhibit cards. [Setup and movement](docs/photo-visits.md).
 
 ## Showcase
 

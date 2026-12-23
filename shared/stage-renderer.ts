@@ -1,3 +1,6 @@
+import {PHOTO_STUDIO_COPY} from './i18n-photo-scene.ts';
+import {photoStudioFrame,type PhotoStudioSetting,type PhotoStudioFrame} from './photo-studio-backdrops.ts';
+import {paintPhotoStudioBackdrop} from './photo-studio-art.ts';
 import {paintMovedFixtures} from './office-fixture-backdrop.ts';
 import {officeObjectGeometry,isOfficeObjectMovable,startupRoomObjects,type StartupRoomObjectId,type LayoutRect} from './office-layout.ts';
 import {DEFAULT_OFFICE_FIXTURES,OFFICE_FIXTURES,fixtureAt,isOfficeFixtureId,withinRect,type OfficeFixturePlacements} from './office-fixture-placement.ts';
@@ -352,6 +355,7 @@ export type StageRenderInput = {
   officeFixtures?:OfficeFixturePlacements|null;
   layoutEditing?:boolean;
   photoVisitors?:OfficePhotoFrame|null;
+  photoStudio?:PhotoStudioSetting|null;
   photoMedia?:PhotoMediaStore;
   publicPhotoMedia?:PhotoMediaView;
   versionBoardEditable?:boolean;
@@ -467,6 +471,9 @@ export class StageRenderer {
   private readonly petalWeather = new PetalWindowWeather();
   private readonly christmas = new StudioChristmas();
   private christmasTimer:ReturnType<typeof setTimeout>|null=null;
+  private photoStudioTimer:ReturnType<typeof setTimeout>|null=null;
+  private photoStudioWakeAt=Infinity;
+  private photoStudioAnimating=false;
   private christmasWakeAt=Infinity;
   private petalWeatherVisible = false;
   private lastInput: StageRenderInput | null = null;
@@ -672,6 +679,24 @@ export class StageRenderer {
     this.screenWake = null;
   }
 
+  private cancelPhotoStudio(){
+    if(this.photoStudioTimer!==null)clearTimeout(this.photoStudioTimer);
+    this.photoStudioTimer=null;this.photoStudioWakeAt=Infinity;this.photoStudioAnimating=false;
+  }
+  private schedulePhotoStudio(frame:PhotoStudioFrame|null){
+    // A detached stage has no visible audience. Do not retain a timer or
+    // revive it after a renderer has been discarded.
+    if(!frame||this.destroyed||!this.active||!this.pageVisible||!this.canvas.isConnected){this.cancelPhotoStudio();return;}
+    this.photoStudioAnimating=frame.animating;
+    if(this.photoStudioWakeAt===frame.nextWakeAt)return;
+    if(this.photoStudioTimer!==null)clearTimeout(this.photoStudioTimer);
+    this.photoStudioWakeAt=frame.nextWakeAt;
+    this.photoStudioTimer=Number.isFinite(frame.nextWakeAt)?setTimeout(()=>{
+      this.photoStudioTimer=null;this.photoStudioWakeAt=Infinity;
+      if(this.active&&this.pageVisible&&!this.destroyed&&this.canvas.isConnected){this.renderNow();this.ensureAnimationLoopIfNeeded();}
+    },Math.max(1,frame.nextWakeAt-Date.now())):null;
+  }
+
   private cancelChristmas(){
     this.christmas.reset();
     if(this.christmasTimer!==null)clearTimeout(this.christmasTimer);
@@ -709,7 +734,7 @@ export class StageRenderer {
     if (!active) {
       this.artifactSince=Date.now()+1;this.artifactPainter.clear();this.broadcastReport.clear();
       this.qqStatusHelp?.hide();
-      this.cancelChristmas();
+      this.cancelChristmas();this.cancelPhotoStudio();
       this.abortGesture();
       this.cancelScreenWake();
       this.stopFrameLoop();
@@ -740,7 +765,7 @@ export class StageRenderer {
     if (this.pageVisible === visible) return;
     this.pageVisible = visible;
     if (!visible) {
-      this.cancelChristmas();
+      this.cancelChristmas();this.cancelPhotoStudio();
       this.abortGesture();
       this.cancelScreenWake();
       this.stopFrameLoop();
@@ -1052,6 +1077,7 @@ export class StageRenderer {
   private shouldAnimate(input: StageRenderInput): boolean {
     if (!this.active || !this.pageVisible||this.recovery.blocked) return false;
     const now=Date.now();
+    if(this.photoStudioAnimating&&this.allowsStudioDeskProps(input)&&!this.reduceStudioMotion?.matches)return true;
     if(this.artifact(input,now))return true;
     if((this.officeReaction(input,now)||this.approvedOwnerSpeech(input,now)||this.officeReactionPulse(input,now))&&!this.reduceStudioMotion?.matches)return true;
     if(input.ownerAvatar?.ownerSofaResting&&!this.reduceStudioMotion?.matches&&this.allowsStudioDeskProps(input))return true;
@@ -2127,6 +2153,15 @@ export class StageRenderer {
       this.paintBackgroundDirect(ctx, cssW, cssH, vt, bgW, bgH, bgImg, Boolean(customBgImg),photoExhibit,backdropFixtures);
     }
 
+    const photoStage=photoExhibit&&bgImg?photoStudioFrame(input.photoStudio??input.photoMedia?.studio,Date.now(),Boolean(this.reduceStudioMotion?.matches)):null;
+    this.schedulePhotoStudio(photoStage);
+    if(photoStage&&photoExhibit){
+      ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
+      const label=PHOTO_STUDIO_COPY[locale][photoStage.next&&photoStage.mix>=.5?photoStage.next:photoStage.scene];
+      paintPhotoStudioBackdrop(ctx,photoExhibit.anchor??this.photoAnchor()??DEFAULT_PHOTO_LAYOUT.positions['photo-corner'],photoStage,label);
+      ctx.restore();
+    }
+
     this.petalWeatherVisible=false;
     if(petalScene && weatherKind!=='clear' && showsPetalWindows(vt,cssW,cssH)){
       const glass=this.loadImage(PETAL_GLASS_PATH);
@@ -2537,7 +2572,9 @@ export class StageRenderer {
           : null;
 
       // A saved floor location has no chair, even when the actor is stationary.
-      const atDesk = !studioPresentation || Boolean(desk.screen);
+      // Real photography visitors stand in front of the backdrop, not
+      // in the desk sprite’s built-in office chair.
+      const atDesk = !photoPose && (!studioPresentation || Boolean(desk.screen));
       const isSeated = atDesk && !pose.isWalking && !isDraggingBot && !customAvatarUrl;
       const towardMonitor = isSeated && monitorSeat;
       const sprite = customAvatarUrl
@@ -5144,7 +5181,7 @@ export class StageRenderer {
     this.watchBackdrop(true);
     this.canvas.removeEventListener('contextlost',this.handleContextLoss);
     this.canvas.removeEventListener('contextrestored',this.handleContextRestore);
-    this.cancelChristmas();
+    this.cancelChristmas();this.cancelPhotoStudio();
     this.abortGesture();
     this.canvas.style.touchAction = this.previousTouchAction;
     this.canvas.removeEventListener('lostpointercapture', this.handlePointerCancel);

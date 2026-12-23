@@ -4,7 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.7.18](https://img.shields.io/badge/version-1.7.18-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.19](https://img.shields.io/badge/version-1.7.19-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.19**: 이동 가능한 픽셀 촬영 스튜디오에 장식용 삼각대 카메라와 네 가지 자동 전환 배경을 추가했습니다. 창작 스튜디오에서 배경 고정과 일시 정지가 가능하고 승인된 사진과 방문객 전시품 카드는 유지됩니다. [설정 안내](docs/photo-visits.md) · [릴리스 노트](docs/releases/1.7.19.md).
 
 **1.7.18**: 기존 비공개 도구 모음에서 방송 반응과 음성 상태, 필요한 다음 조작 및 로컬 재생 결과와 실패 이유를 보여 줍니다. 별도 캡처는 화면만 제공합니다. [1.7.18](docs/releases/1.7.18.md).
 
@@ -131,6 +133,8 @@ OBS 옆 **라이브 모드**는 실제 이름, 작업, 말풍선, 산출물 없�
 - **리플레이, 다이제스트와 프라이버시**
   - 24시간 스냅샷 탐색, **10초 일간 타임랩스**, **24시간 오피스 리포트(`I`)**(오늘의 MVP, 봇 성장·레벨, **7일 주간 추이**, Markdown 복사), **PNG 포토 카드(`P`)** 저장을 제공합니다.
   - 읽기 전용 폴링, 원클릭 **가림 모드(`R`)**, `connect-src 'none'` CSP, 기본 켜짐인 빠른 전송(설정에서 끄면 완전한 읽기 전용)과 옵트인 OS 데스크톱 알림 보호 장치를 적용합니다.
+
+- **촬영 스튜디오** — 장식용 삼각대 카메라, 네 가지 로컬 자동 전환 또는 고정 배경, 승인된 사진과 방문객 전시품 카드. [설정과 이동](docs/photo-visits.md).
 
 ## 쇼케이스
 

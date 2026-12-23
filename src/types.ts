@@ -1208,6 +1208,7 @@ export type BotWorldStatePayload = {
   showMovieBillboards?:boolean;
   approvedMoviePosters?:import('../shared/movie-poster-store.ts').MoviePosterDisplay|null;
   photoMedia?: PhotoMediaStore;
+  photoStudio?: import('../shared/photo-studio-backdrops.ts').PhotoStudioSetting;
   deliveryPreview?: import('../shared/delivery-preview.ts').DeliveryPreview|null;
   allowQuickSend?: boolean;
   desktopNotifications?: boolean;

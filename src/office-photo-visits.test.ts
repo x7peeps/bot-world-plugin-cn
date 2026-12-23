@@ -32,6 +32,7 @@ test('real idle visits reserve up to three separate seats; no card before a rend
  const pose=photoVisitPose(at.traces[0],later+100);
  assert.deepEqual(pose.point,plan.photo.seats[0]);
  assert.equal(pose.moving,false);
+ assert.equal(pose.facing,'Down','arrived photography visitors pose toward the camera');
  assert.equal(safeOfficePhotoFrame({...at,privateChat:'do-not-copy'},plan,later+100)?.cardSlot,1);
  assert.equal(safeOfficePhotoFrame(at,plan,later+10_000),null);
 });
