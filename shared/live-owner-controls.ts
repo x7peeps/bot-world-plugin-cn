@@ -14,7 +14,7 @@ type Host=Readonly<{
 export function liveOwnerControls(host:Host){
  const enable=()=>{
   const g=host.theme(),[w,h]=g.designSize;
-  host.owner.configurePetalFloor(g.officeInteractions?g.designSize:undefined);
+  host.owner.configurePetalFloor(g.officeInteractions?g.designSize:undefined,g.officeNavigation?.floorObstacles);
   if(!host.owner.roaming)host.owner.setRoaming(true,[g.bossDesk.x/w,g.bossDesk.y/h]);
   return g;
  };
@@ -33,7 +33,8 @@ export function liveOwnerControls(host:Host){
    }else{
     // Clicking clipped furniture does not pull the owner through it: the same
     // authored walk-floor graph picks and routes to an accessible edge.
-    const to=g.officeInteractions&&!petalFloorSegmentClear(where,where)?petalClosestFloor(where):where;
+    const floor=g.officeNavigation?.floorObstacles;
+    const to=g.officeInteractions&&!petalFloorSegmentClear(where,where,floor)?petalClosestFloor(where,floor):where;
     host.owner.walkToNormalized(to[0]/size[0],to[1]/size[1]);
    }
    host.update();

@@ -125,7 +125,7 @@ export function buildDeskDisplays(
         for(const dy of [-27,-22,-16,5,17,24]){
           const x=d.x+side*shift,y=d.y+dy;
           if(!safe([x-w/2-1,y-14,w+2,27]))continue;
-          if(petal&&useArtwork&&(!petalFloorSegmentClear([x-w/2,y+12],[x+w/2,y+12])||
+          if(petal&&useArtwork&&(!petalFloorSegmentClear([x-w/2,y+12],[x+w/2,y+12],theme.officeNavigation?.floorObstacles)||
               theme.officeNavigation?.workLanes.some(ly=>Math.abs(y+12-ly)<4)||
               Math.abs(x-(theme.officeNavigation?.spineX??-600))<w/2+7))continue;
           const spots=items.slice(0,count).map((id,i)=>({id,x:x+(i-(count-1)/2)*21,y,size:.72}));

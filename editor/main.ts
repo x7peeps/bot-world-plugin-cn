@@ -1,4 +1,9 @@
+import {photoMediaEditor} from '../shared/photo-media-editor.ts';
+import {publicPhotoMedia} from '../shared/photo-media.ts';
 import {RhythmPractice} from '../shared/rhythm-practice.ts';
+import {OfficePhotoVisitDirector,type OfficePhotoFrame} from '../shared/office-photo-visits.ts';
+import {officeThemeWithLayout,photoOfficeFloorPlan} from '../shared/office-floor-plan.ts';
+import {DEFAULT_PHOTO_LAYOUT,photoMovePlacement,safePhotoLayout} from '../shared/photo-layout-contract.ts';
 import {movieBillboardPositions,safeMovieBoardPlacements,snapMovieBoard,type MovieBoardId} from '../shared/movie-billboards.ts';
 import {versionBoardPoint} from '../shared/version-board.ts';
 import {exactVersionBoard} from '../shared/office-prop-placement.ts';
@@ -449,7 +454,8 @@ function publishVersionBoardPlacement(){
   if(!captureOwnerPublisher.active||!docSession||activeThemeId()!=='startup_office'||isDemoMode()||replay.isReplay)return;
   const point=exactVersionBoard(state.docData.versionBoardPlacement);
   const movieBoardPlacements=safeMovieBoardPlacements(state.docData.movieBoardPlacements,undefined,point??undefined);
-  void orca.plugin.request('botWorld.captureVersionBoard',{point,movieBoardPlacements}).catch(()=>false);
+  const photoLayout=safePhotoLayout(state.docData.photoLayout);
+  void orca.plugin.request('botWorld.captureVersionBoard',{point,movieBoardPlacements,photoLayout}).catch(()=>false);
 }
 function moveVersionBoard(point:readonly [number,number]|null):boolean{
   if(!docSession||docSession.readOnly||liveScene.dialog.open||isDemoMode()||replay.isReplay||
@@ -477,9 +483,21 @@ function moveMovieBoard(id:MovieBoardId,point:readonly [number,number]|null):boo
   publishVersionBoardPlacement();renderUi(true);
   return true;
 }
+function movePhotoCorner(point:readonly [number,number]|null):boolean{
+  if(!docSession||docSession.readOnly||liveScene.dialog.open||isDemoMode()||replay.isReplay||isPetMode()||isBroadcastMode()||
+    activeThemeId()!=='startup_office'||timelapse.active||theaterEngine.isActive()||activeCreatorAssets().customBackground||
+    officeMenu.life.party)return false;
+  const next=photoMovePlacement(state.docData.photoLayout,point);
+  if(!next||point&&(point[0]!==next.positions['photo-corner'][0]||point[1]!==next.positions['photo-corner'][1]))return false;
+  updateDocumentPrefs({photoLayout:point===null?null:next});
+  const theme=ownerPetalTheme();
+  ownerAvatar.configurePetalFloor(theme?.designSize,theme?.officeNavigation?.floorObstacles);
+  publishVersionBoardPlacement();renderUi(true);
+  return true;
+}
 const liveOwnerInput=liveOwnerControls({
   allowed:()=>!isDemoMode()&&!replay.isReplay&&!isPetMode()&&!theaterEngine.isActive(),
-  theme:()=>getThemeConfig(activeThemeId(),currentLocale()),
+  theme:()=>ownerPetalTheme()??getThemeConfig(activeThemeId(),currentLocale()),
   snapshot:()=>currentDisplayedSnapshot(),owner:ownerAvatar,motion:liveMotion,
   update:()=>{syncOwnerRoamLoop();sampleLiveOwner(true);},
   openSofa:()=>officeMap.openSofa(),sofaBusy:()=>ownerSofaPreference.saving,
@@ -534,7 +552,7 @@ const liveHelperAliases=new AnonymousOfficeHelpers();
 const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),scene:projectOfficeForLive(state.payload.snapshot,{
   theme:activeThemeId(),atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
   showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,
-  festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:livePayload.tokenBoard,versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,movieBoardPlacements:state.docData.movieBoardPlacements,showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,deliveryPreview:state.payload.deliveryPreview,
+  festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:livePayload.tokenBoard,versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,movieBoardPlacements:state.docData.movieBoardPlacements,photoLayout:state.docData.photoLayout,photoVisitors:photoVisitFrame,showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoMedia:!activeRedactMode()&&state.payload.photoMedia?publicPhotoMedia(state.payload.photoMedia,photoVisitFrame?.productIndex):undefined,deliveryPreview:state.payload.deliveryPreview,
 },liveHelperAliases)}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:{...liveOwnerInput,moveTokenBoard:moveTeamTokenBoard}});
 function syncReactionOperator(){
   captureMenu.reactions?.setLiveView(liveScene.dialog.open);
@@ -549,8 +567,41 @@ function paintOperatorReaction(cue:OperatorReaction|null,pulse:OwnerReactionPuls
   liveScene.setOperatorReaction(liveScene.dialog.open?cue:null,liveScene.dialog.open?pulse:null);
   liveScene.setOperatorAdvisor(liveScene.dialog.open?advisor:null);
 }
+const photoVisits=new OfficePhotoVisitDirector(),photoArrivals=new Set<number>();
+let photoVisitFrame:OfficePhotoFrame|null=null,photoVisitNext=0,photoVisitPublishing=false,photoVisitPublished=false;
+function samplePhotoCorner(){
+  const now=Date.now();if(now<photoVisitNext)return;
+  const snapshot=state.payload.snapshot,roster=liveOfficeCoworkerIds(snapshot);
+  const plan=photoOfficeFloorPlan(state.docData.photoLayout??DEFAULT_PHOTO_LAYOUT);
+  const gallery=plan?.photo.footprint;
+  const ownerClose=gallery&&ownerAvatar.roaming&&ownerAvatar.x*1376>=gallery[0]-36&&ownerAvatar.x*1376<=gallery[2]+36&&
+    ownerAvatar.y*768>=gallery[1]-22&&ownerAvatar.y*768<=gallery[3]+40;
+  const enabled=!!docSession&&!docSession.readOnly&&!!plan&&(!document.hidden&&document.hasFocus()||captureOwnerPublisher.active)&&
+    state.payload.photoMedia?.mode!=='off'&&activeThemeId()==='startup_office'&&activeViewMode()==='office'&&!isDemoMode()&&!replay.isReplay&&!timelapse.active&&
+    !theaterEngine.isActive()&&!activeCreatorAssets().customBackground&&!companionFestivePaused&&!activeRedactMode();
+  if(!enabled||!plan){photoVisits.stop();photoVisitFrame=null;}
+  else{
+    const asleep=liveMotion.longSleepingBots,activity=new Set(liveMotion.officeVisits.map(v=>v.botId));
+    const actors=roster.flatMap((id,i)=>{
+      const desk=liveMotion.layout.botDesks.get(id);if(!desk?.screen)return [];
+      const pose=liveMotion.actorPose('bot:'+id,[desk.x,desk.y]);
+      return [{id,slot:i+1,foot:[desk.x,desk.y] as const,sleeping:asleep.has(id),
+        reserved:!!ownerClose||!!officeMenu.life.party||activity.has(id)||liveMotion.deskMoves.frame(id)!==null||Math.hypot(pose.footX-desk.x,pose.footY-desk.y)>8}];
+    });
+    photoVisitFrame=photoVisits.tick({snapshot,actors,now,plan,arrived:[...photoArrivals],enabled:true});
+  }
+  photoArrivals.clear();
+  photoVisitNext=now+(photoVisitFrame?250:1000);
+  renderer.setOfficePhotoVisitors(photoVisitFrame,roster);
+  if(!captureOwnerPublisher.active){photoVisitPublished=false;return;}
+  if(photoVisitPublishing||!photoVisitFrame&&!photoVisitPublished)return;
+  const sent=photoVisitFrame;photoVisitPublishing=true;
+  void orca.plugin.request('botWorld.capturePhotoVisits',{frame:sent,roster})
+    .then(ok=>{if(ok)photoVisitPublished=!!sent;}).catch(()=>{}).finally(()=>{photoVisitPublishing=false;});
+}
 const liveOwnerObserver=setInterval(()=>{
   if(!document.hidden&&(liveScene.dialog.open||captureOwnerPublisher.active))sampleLiveOwner();
+  samplePhotoCorner();
 },160);
 const liveConsole=new OfficeLiveConsole(document.body,new LiveRoomControl(),{
   companion:async()=>{
@@ -1060,6 +1111,8 @@ const renderer = new StageRenderer(canvasEl, {
   onMoveTokenBoard:moveTeamTokenBoard,
   onMoveVersionBoard:moveVersionBoard,
   onMoveMovieBoard:moveMovieBoard,
+  onMovePhotoCorner:movePhotoCorner,
+  onPhotoArrival:slot=>{if(photoArrivals.size<3)photoArrivals.add(slot);},
   deliveryIds:()=>deliverables.ids,
   onDeliveryAnchors:(anchors)=>deliverables.anchors(anchors),
 
@@ -1103,7 +1156,7 @@ const renderer = new StageRenderer(canvasEl, {
       officeMap.openSofa();return;
     }
     if(!ownerAvatar.roaming)return;
-    ownerAvatar.configurePetalFloor(geometry?.designSize);
+    ownerAvatar.configurePetalFloor(geometry?.designSize,geometry?.officeNavigation?.floorObstacles);
     if(!geometry||!props||!handlePetalFacilityTap(ownerAvatar,liveMotion,currentDisplayedSnapshot(),props,
       nx*geometry.designSize[0],ny*geometry.designSize[1]))ownerAvatar.walkToNormalized(nx,ny);
     syncOwnerRoamLoop();
@@ -1824,7 +1877,8 @@ function updateOwnerRoamHud(
 function ownerPetalTheme() {
   const id=activeThemeId();
   return id==='startup_office'&&!replay.isReplay&&!timelapse.active&&!theaterEngine.isActive()&&
-    !activeCreatorAssets().customBackground?getThemeConfig(id,currentLocale()):undefined;
+    !activeCreatorAssets().customBackground?officeThemeWithLayout(getThemeConfig(id,currentLocale()),
+      photoOfficeFloorPlan(state.docData.photoLayout??DEFAULT_PHOTO_LAYOUT)):undefined;
 }
 
 function ownerSofaDesk(){
@@ -1840,7 +1894,7 @@ function alignOwnerSofa(){
   }
   if(activeViewMode()!=='office')return;
   if(ownerSofaPreference.active&&!ownerAvatar.longSofa){
-    ownerAvatar.configurePetalFloor(theme.designSize);
+    ownerAvatar.configurePetalFloor(theme.designSize,theme.officeNavigation?.floorObstacles);
     ownerAvatar.restoreLongSofa(ownerSofaFoot(theme.officeInteractions),ownerSofaDesk());
   }else if(!ownerSofaPreference.active&&ownerAvatar.longSofa)ownerAvatar.leaveLongSofa(ownerSofaDesk());
 }
@@ -1848,7 +1902,7 @@ function alignOwnerSofa(){
 async function chooseOwnerSofa(wantsRest:boolean):Promise<boolean>{
   const theme=ownerPetalTheme();
   if(!theme?.officeInteractions||activeViewMode()!=='office'||isDemoMode()||ownerSofaPreference.saving)return false;
-  ownerAvatar.configurePetalFloor(theme.designSize);
+  ownerAvatar.configurePetalFloor(theme.designSize,theme.officeNavigation?.floorObstacles);
   const desk=ownerSofaDesk();
   if(wantsRest){
     if(ownerAvatar.longSofa)return true;
@@ -1886,7 +1940,7 @@ async function triggerOwnerProximityInteraction(action: OwnerInteractionAction):
 }
 
 function syncOwnerRoamLoop(): void {
-  ownerAvatar.configurePetalFloor(ownerPetalTheme()?.designSize);
+  {const theme=ownerPetalTheme();ownerAvatar.configurePetalFloor(theme?.designSize,theme?.officeNavigation?.floorObstacles);}
   if (ownerAvatar.needsRoamFrame && !isPetMode() && visibilityWatcher.isVisible()) {
     if (ownerRoamRafId === null) {
       lastOwnerRoamMs = performance.now();
@@ -1902,7 +1956,7 @@ function syncOwnerRoamLoop(): void {
         }
         const dtSecs = Math.max(0, Math.min(0.25, (nowMs - lastOwnerRoamMs) / 1000));
         lastOwnerRoamMs = nowMs;
-        ownerAvatar.configurePetalFloor(ownerPetalTheme()?.designSize);
+        {const theme=ownerPetalTheme();ownerAvatar.configurePetalFloor(theme?.designSize,theme?.officeNavigation?.floorObstacles);}
         const moved = ownerAvatar.step(dtSecs);
         sampleLiveOwner();
         if (moved) {
@@ -1946,7 +2000,7 @@ function syncOwnerRoamLoop(): void {
               ? (demoDeskKeepsakes=awardDeskKeepsakes(demoDeskKeepsakes,snap.bots)) : state.payload.deskKeepsakes,
             holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
             officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
-            tokenBoard:livePayload.tokenBoard,versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,versionBoardEditable:!!docSession&&!docSession.readOnly,movieBoardPlacements:state.docData.movieBoardPlacements,showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,deliveryPreview:state.payload.deliveryPreview,
+            tokenBoard:livePayload.tokenBoard,versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,movieBoardPlacements:state.docData.movieBoardPlacements,photoLayout:state.docData.photoLayout,versionBoardEditable:!!docSession&&!docSession.readOnly,showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoMedia:activeRedactMode()?undefined:state.payload.photoMedia,deliveryPreview:state.payload.deliveryPreview,
             ownerAvatar: {
               roaming: ownerAvatar.roaming,
               x: ownerAvatar.x,
@@ -2009,7 +2063,7 @@ async function toggleRoamMode(): Promise<void> {
     activeThemeId(),
     locale
   );
-  ownerAvatar.configurePetalFloor(ownerPetalTheme()?.designSize);
+  {const theme=ownerPetalTheme();ownerAvatar.configurePetalFloor(theme?.designSize,theme?.officeNavigation?.floorObstacles);}
   officeMenu.life.reset(liveMotion);
   ownerAvatar.toggleRoaming(bossDeskNorm);
   ownerAvatar.clearKeys();
@@ -2123,7 +2177,8 @@ function updateDocumentPrefs(patch: Partial<BotWorldDocumentData>): void {
     zones: patch.zones ?? [...(state.docData.zones ?? [])],
     showZones: patch.showZones !== undefined ? patch.showZones : (state.docData.showZones !== false),
     versionBoardPlacement:patch.versionBoardPlacement!==undefined?patch.versionBoardPlacement:state.docData.versionBoardPlacement,
-    movieBoardPlacements:patch.movieBoardPlacements!==undefined?patch.movieBoardPlacements:state.docData.movieBoardPlacements,movieBoardPlacements:state.docData.movieBoardPlacements,
+    movieBoardPlacements:patch.movieBoardPlacements!==undefined?patch.movieBoardPlacements:state.docData.movieBoardPlacements,
+    photoLayout:patch.photoLayout!==undefined?patch.photoLayout:state.docData.photoLayout,
   };
   state.docData = next;
   if (docSession && !docSession.readOnly) {
@@ -2718,6 +2773,7 @@ function renderCreatorStudio(): void {
     redactMode,
     locale,
     moviePosterEditor:open&&!redactMode&&!isDemoMode()?moviePosterEditor(locale,state.payload.approvedMoviePosters,cmd=>orca.plugin.request('botWorld.moviePosterEdit',cmd)):null,
+    photoMediaEditor:open&&!redactMode&&!isDemoMode()&&!liveScene.dialog.open?photoMediaEditor(locale,state.payload.photoMedia,cmd=>orca.plugin.request('botWorld.photoMediaEdit',cmd)):null,
     statusMessage: state.creatorStatusMessage,
     statusIsError: state.creatorStatusIsError,
     onUploadAvatar: (botId, file) => void handleUploadCustomAvatar(botId, file).catch(() => {}),
@@ -3181,7 +3237,7 @@ function renderStageFrame(
       showBotLevels:state.payload.showBotLevels,
       holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
       officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
-      tokenBoard:livePayload.tokenBoard,versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,versionBoardEditable:!!docSession&&!docSession.readOnly,movieBoardPlacements:state.docData.movieBoardPlacements,showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,deliveryPreview:state.payload.deliveryPreview,
+      tokenBoard:livePayload.tokenBoard,versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,movieBoardPlacements:state.docData.movieBoardPlacements,photoLayout:state.docData.photoLayout,versionBoardEditable:!!docSession&&!docSession.readOnly,showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoMedia:activeRedactMode()?undefined:state.payload.photoMedia,deliveryPreview:state.payload.deliveryPreview,
       ownerAvatar: {
         roaming: ownerAvatar.roaming,
         x: ownerAvatar.x,
@@ -4278,6 +4334,8 @@ async function boot(): Promise<void> {
     state.docData = docSession.value;
     docSession.onReplace((nextDoc) => {
       state.docData = nextDoc;
+      const theme=ownerPetalTheme();
+      ownerAvatar.configurePetalFloor(theme?.designSize,theme?.officeNavigation?.floorObstacles);
       publishVersionBoardPlacement();
       renderUi(true);
     });
@@ -4566,7 +4624,7 @@ const ownerIdleRoam=bindOwnerIdleRoam(window,{
   tryWalk:()=>{
     const theme=ownerPetalTheme();
     if(!theme)return false;
-    ownerAvatar.configurePetalFloor(theme.designSize);
+    ownerAvatar.configurePetalFloor(theme.designSize,theme.officeNavigation?.floorObstacles);
     const from=ownerAvatar.autoFoot;
     if(!from)return false;
     const route=ownerIdleRoute(from,Math.random(),idleRoamObstacles());
@@ -4651,7 +4709,7 @@ function cleanup(): void {
   docSession?.dispose();
   petRenderer.dispose();
   holidayMenu.destroy();
-  clearInterval(liveOwnerObserver);
+  clearInterval(liveOwnerObserver);photoVisits.stop();photoArrivals.clear();
   captureOwnerPublisher.setActive(false);
   officeMenu.destroy();
   deliverables.sync(null);

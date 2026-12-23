@@ -42,8 +42,8 @@ export function movieRasterDimensions(bytes:Uint8Array,mime:string):readonly [nu
   }
   return moviePosterContain(width,height)?[width,height]:null;
 }
-/** The browser decodes the explicitly selected file, then stores only bounded RGB565 pixels. */
-export async function importLocalMoviePoster(file:Blob):Promise<string|null>{
+/** Decode only a bounded, local, explicitly chosen still, releasing its URL before returning. */
+export async function withLocalStillImage<T>(file:Blob,use:(img:HTMLImageElement)=>T|null):Promise<T|null>{
   if(!validMimes.has(file.type)||file.size<24||file.size>MAX_RAW||typeof document==='undefined')return null;
   try{
     const header=await file.arrayBuffer();
@@ -53,13 +53,18 @@ export async function importLocalMoviePoster(file:Blob):Promise<string|null>{
       const img=await new Promise<HTMLImageElement>((resolve,reject)=>{
         const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('Invalid local image'));img.src=source;
       });
-      const w=img.naturalWidth,h=img.naturalHeight,rect=moviePosterContain(w,h);if(!rect)return null;
-      const canvas=document.createElement('canvas');canvas.width=MOVIE_POSTER_W;canvas.height=MOVIE_POSTER_H;
-      const ctx=canvas.getContext('2d');if(!ctx)return null;
-      ctx.fillStyle='#211d2c';ctx.fillRect(0,0,canvas.width,canvas.height);
-      ctx.imageSmoothingEnabled=true;
-      ctx.drawImage(img,0,0,w,h,...rect);
-      return encodeMoviePosterPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data);
+      return moviePosterContain(img.naturalWidth,img.naturalHeight)?use(img):null;
     }finally{URL.revokeObjectURL(source);}
   }catch{return null;}
+}
+/** Store only bounded RGB565 pixels, not the chosen file. */
+export async function importLocalMoviePoster(file:Blob):Promise<string|null>{
+  return withLocalStillImage(file,img=>{
+    const w=img.naturalWidth,h=img.naturalHeight,rect=moviePosterContain(w,h);if(!rect)return null;
+    const canvas=document.createElement('canvas');canvas.width=MOVIE_POSTER_W;canvas.height=MOVIE_POSTER_H;
+    const ctx=canvas.getContext('2d');if(!ctx)return null;
+    ctx.fillStyle='#211d2c';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.imageSmoothingEnabled=true;ctx.drawImage(img,0,0,w,h,...rect);
+    return encodeMoviePosterPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data);
+  });
 }

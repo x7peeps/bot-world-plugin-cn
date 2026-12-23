@@ -2,7 +2,7 @@ import {RECORD_VISIT_POSITION} from './record-player.ts';
 import { walkFacing, type WalkFacing } from './walk-facing.ts';
 import { facilitySeats,isSharedFitness } from './facility-seats.ts';
 import type { OfficeInteractions, OfficeNavigation, OfficePoint, OfficeScreen } from './assets-catalog.ts';
-import { officeInteractionRoute, petalWalkRoute } from './map-navigation.ts';
+import { officeInteractionRoute, petalWalkRoute,type PetalFloorObstacles } from './map-navigation.ts';
 import type { BotState, WorldSnapshot } from '../src/types.ts';
 import type { PetalFacility } from './petal-recreation.ts';
 
@@ -121,6 +121,7 @@ function pathPosition(path: readonly OfficePoint[], distance: number): { positio
 /** Purely decorative, bounded and memory-only. No status, notifications or events are written. */
 export class OfficeBreaks {
   private readonly running = new Map<string, RunningBreak>();
+  private floor:PetalFloorObstacles|undefined;
   private readonly settling = new Map<string, number>();
   private untilNext = INITIAL_DELAY;
   private nextKind = 0;
@@ -131,6 +132,25 @@ export class OfficeBreaks {
   private reservedByOwner?: PetalFacility;
   private sharedSofaWithOwner=false;
   private ownerSlot?:number;
+
+  private walkRoute(a:OfficePoint,b:OfficePoint){return petalWalkRoute(a,b,this.floor);}
+
+  useFloor(floor?:PetalFloorObstacles):void{
+    if(this.floor===floor)return;
+    this.floor=floor;
+    for(const [id,a] of this.running){
+      const at=this.frame(a).position;
+      const destination=a.phase==='inbound'?a.desk:a.path.at(-1)??a.desk;
+      const home=this.walkRoute(destination,a.desk);
+      if(!home){this.settleFor(id);continue;}
+      if(a.phase==='action'){a.returnPath=home;continue;}
+      const next=this.walkRoute(at,destination);
+      if(!next){this.settleFor(id);continue;}
+      a.path=a.phase==='inbound'?[...next].reverse():next;
+      a.distance=pathLength(next);a.inboundOffset=0;a.time=0;
+      if(a.phase==='outbound')a.returnPath=home;
+    }
+  }
 
   reset(): void {
     this.running.clear();
@@ -167,14 +187,14 @@ export class OfficeBreaks {
     if(visit.longSleep&&visit.kind==='nap'){
       visit.desk=seat.foot;visit.screen=seat.screen;
       if(visit.phase==='action'){visit.path=[seat.foot];visit.distance=0;return true;}
-      const path=petalWalkRoute(this.frame(visit).position,seat.foot);
+      const path=this.walkRoute(this.frame(visit).position,seat.foot);
       if(!path)return false;
       visit.path=path;visit.distance=pathLength(path);visit.time=0;return true;
     }
     if(deskActivity(visit.kind)&&!visit.waking)return false;
     const inbound = visit.phase==='inbound';
     const origin = inbound ? this.frame(visit).position : visit.path.at(-1)!;
-    const route = petalWalkRoute(origin,seat.foot);
+    const route = this.walkRoute(origin,seat.foot);
     if (!route) return false;
     visit.desk = seat.foot;
     visit.screen = seat.screen;
@@ -218,7 +238,7 @@ export class OfficeBreaks {
 
   private wakeSleeper(a:RunningBreak){
     const origin=this.frame(a).position;
-    const route=petalWalkRoute(origin,a.desk);
+    const route=this.walkRoute(origin,a.desk);
     if(!route||route.length<2)return false;
     a.path=[...route].reverse();a.distance=pathLength(route);a.inboundOffset=0;
     a.phase='inbound';a.time=0;a.longSleep=false;a.waking=true;
@@ -249,9 +269,9 @@ export class OfficeBreaks {
       }
       let kind:'sofa'|'nap'=slot<0?'nap':'sofa';
       let target=slot<0?seat.foot:couch[slot];
-      let path=petalWalkRoute(origin,target);
-      if(!path||!petalWalkRoute(target,seat.foot)){
-        kind='nap';slot=-1;target=seat.foot;path=petalWalkRoute(origin,target);
+      let path=this.walkRoute(origin,target);
+      if(!path||!this.walkRoute(target,seat.foot)){
+        kind='nap';slot=-1;target=seat.foot;path=this.walkRoute(origin,target);
       }
       if(!path)continue;
       const distance=pathLength(path);
@@ -278,7 +298,7 @@ export class OfficeBreaks {
     }
     if (slot < 0) return false;
     const foot = facilitySeats(kind,decor)[slot];
-    const returnPath = petalWalkRoute(foot, seat.foot);
+    const returnPath = this.walkRoute(foot, seat.foot);
     if (!returnPath) return false;
     this.running.set(seat.id, {
       botId: seat.id, kind, slot, nextBike, speed: WALK_SPEED-slot*12,
@@ -292,8 +312,8 @@ export class OfficeBreaks {
     const slot=this.freeSlot('cycle',g,a.botId);
     if(slot<0)return false;
     const bike=facilitySeats('cycle',g)[slot];
-    const route = petalWalkRoute(a.path.at(-1)!,bike);
-    const home = petalWalkRoute(bike,a.desk);
+    const route = this.walkRoute(a.path.at(-1)!,bike);
+    const home = this.walkRoute(bike,a.desk);
     if (!route || !home) return false;
     a.nextBike = false;
     a.kind = 'cycle';
@@ -355,9 +375,9 @@ export class OfficeBreaks {
       : kind==='records'?{...interactions.spots.sofa,foot:RECORD_VISIT_POSITION}
       : {...interactions.spots[kind],foot:facilitySeats(kind,interactions)[slot]};
     const origin = this.visualFor(seat.id)?.position ?? seat.foot;
-    const path=spot?(nav.storageDivider?petalWalkRoute(origin,spot.foot):officeInteractionRoute(nav,seat.foot,spot)):[seat.foot];
+    const path=spot?(nav.storageDivider?this.walkRoute(origin,spot.foot):officeInteractionRoute(nav,seat.foot,spot)):[seat.foot];
     if(!path)return false;
-    const returnPath = origin !== seat.foot && spot ? petalWalkRoute(spot.foot,seat.foot) : undefined;
+    const returnPath = origin !== seat.foot && spot ? this.walkRoute(spot.foot,seat.foot) : undefined;
     if (returnPath === null) return false;
     const distance = pathLength(path);
     this.running.set(seat.id,{botId:seat.id,kind,slot,automatic,departureDelay,speed:WALK_SPEED-slot*12,phase:distance>EPS?'outbound':'action',time:0,path,returnPath,distance,desk:seat.foot,screen:seat.screen});

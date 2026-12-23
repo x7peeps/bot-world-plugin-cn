@@ -1,11 +1,11 @@
 import type {OfficePoint} from './assets-catalog.ts';
-import {petalFloorSegmentClear,petalWalkRoute} from './map-navigation.ts';
+import {petalFloorSegmentClear,petalWalkRoute,type PetalFloorObstacles} from './map-navigation.ts';
 import type {MotionDirector} from './motion.ts';
 
 export const OWNER_IDLE_ROAM_MS=600_000;
 const BLOCKED_RETRY_MS=20_000, WALK_GAP_MS=50_000, CHECK_PATH_MS=110;
 type Rect=readonly [number,number,number,number];
-export type OwnerIdleObstacles=Readonly<{persons:readonly OfficePoint[];tokenBoard?:OfficePoint}>;
+export type OwnerIdleObstacles=Readonly<{persons:readonly OfficePoint[];tokenBoard?:OfficePoint;floor?:PetalFloorObstacles}>;
 
 // Small stopping bays around the owner's desk and inner aisles: no desk,
 // doorway, facility seat, record player or lower-right caption reservation.
@@ -21,7 +21,7 @@ const PROTECTED:readonly Rect[]=[
 const nearest=(a:number,x:number,y:number)=>Math.max(Math.min(x,y),Math.min(Math.max(x,y),a));
 
 export function ownerIdleSegmentClear(a:OfficePoint,b:OfficePoint,obstacles:OwnerIdleObstacles):boolean{
-  if(!petalFloorSegmentClear(a,b))return false;
+  if(!petalFloorSegmentClear(a,b,obstacles.floor))return false;
   const crosses=([l,t,r,d]:Rect)=>Math.max(a[0],b[0])>=l&&Math.min(a[0],b[0])<=r&&
     Math.max(a[1],b[1])>=t&&Math.min(a[1],b[1])<=d;
   if(PROTECTED.some(crosses))return false;
@@ -45,7 +45,7 @@ export function ownerIdleObstacles(motion:MotionDirector,tokenBoard?:OfficePoint
     if(persons.length>=96)break;
     if(a.alpha>.18)persons.push([a.x,a.y]);
   }
-  return {persons,tokenBoard};
+  return {persons,tokenBoard,floor:motion.layout.officeNavigation?.floorObstacles};
 }
 
 /** At most three attempts, and only when a new walk is due. */
@@ -57,7 +57,7 @@ export function ownerIdleRoute(from:OfficePoint,seed:number,obstacles:OwnerIdleO
   });
   const start=Math.floor(sample*nearby.length);
   for(let i=0;i<Math.min(3,nearby.length);i++){
-    const route=petalWalkRoute(from,nearby[(start+i)%nearby.length]);
+    const route=petalWalkRoute(from,nearby[(start+i)%nearby.length],obstacles.floor);
     if(route&&route.length>1&&route.every((p,j)=>!j||ownerIdleSegmentClear(route[j-1],p,obstacles)))return route;
   }
   return null;

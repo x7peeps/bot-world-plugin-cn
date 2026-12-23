@@ -183,6 +183,8 @@ function makeRecordingContext() {
     },
     strokeText: () => {},
     measureText: (txt: string) => ({ width: txt.length * 6 }),
+    createImageData: (w:number,h:number)=>({data:new Uint8ClampedArray(w*h*4)}),
+    putImageData:()=>{},
     createLinearGradient: () => ({ addColorStop: () => {} }),
     createRadialGradient: () => ({ addColorStop: () => {} }),
   };
@@ -1129,14 +1131,14 @@ test('a version board grip drags and resets only in the normal editor, never whi
 
 test('the cumulative board shows numbered language groups without catalog text',()=>withStage(stage=>{
  const snapshot=makeSnapshot(1);
- const changes=['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice'] as const;
- const versionBoard={runningVersion:'1.7.14',publishedVersion:'1.7.8',changes};
+ const changes=['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner'] as const;
+ const versionBoard={runningVersion:'1.7.15',publishedVersion:'1.7.8',changes};
  for(const locale of ['zh-CN','en','ko'] as const){
    stage.texts.length=0;
    stage.render(snapshot,{locale,versionBoard});
    for(const line of versionBoardSummary(versionBoard,locale))assert.ok(stage.texts.some(t=>t.text===line),line);
    for(const number of ['1.','2.','3.','4.'])assert.ok(stage.texts.some(t=>t.text===number),number);
-   assert.ok(stage.texts.some(t=>t.text===VERSION_BOARD_COPY[locale].title.replace('{version}','1.7.14')));
+   assert.ok(stage.texts.some(t=>t.text===VERSION_BOARD_COPY[locale].title.replace('{version}','1.7.15')));
    assert.ok(!stage.texts.some(t=>/Running 1\.7|运行版 1\.7|실행 버전 1\.7|1\.7\.8|目录|Catalog|카탈로그/.test(t.text)));
  }
 }));
@@ -1221,4 +1223,107 @@ test('two approved rasters retain their slot, follow the drag preview and saved 
   assert.deepEqual(positions,[['movie.owner',[280,728]]],'a hidden slot is not a grab target');
   assert.ok(during(stage).every(x=>x===77));
  },false,{onMoveMovieBoard:put});
+});
+
+test('the real ordinary office moves the photograph exhibit and restores only the committed floor; Live Mode is read-only',()=> {
+ const results:(readonly [number,number]|null)[]=[];
+ const move=(point:readonly [number,number]|null)=>{results.push(point);return true;};
+ const snapshot=makeSnapshot(5);
+ const moved={version:1 as const,theme:'startup_office',revision:1,positions:{'photo-corner':[655,390] as const}};
+ withStage(stage=>{
+   stage.render(snapshot,{showMovieBillboards:false});
+   stage.emit('pointerdown',1,670,487);stage.emit('pointermove',1,670,407);stage.emit('pointerup',1,670,407);
+   assert.deepEqual(results,[[655,390]]);
+ },false,{onMovePhotoCorner:move});
+ withStage(stage=>{
+   stage.render(snapshot,{photoLayout:moved,showMovieBillboards:false});
+   stage.emit('pointerdown',1,842,544);stage.emit('pointerup',1,842,544);
+   assert.deepEqual(results,[[655,390],null]);
+ },false,{onMovePhotoCorner:move});
+ withStage(stage=>{
+   stage.render(snapshot,{photoLayout:moved,publishRecordPlayer:true});
+   stage.emit('pointerdown',1,670,407);stage.emit('pointermove',1,670,471);stage.emit('pointerup',1,670,471);
+   assert.equal(results.length,2);
+ },false,{onMovePhotoCorner:move,liveOnlyControls:true});
+});
+
+test('a moved photo exhibit also blocks subsequent drags of the smaller office boards',()=>{
+ const recorded:unknown[]=[];
+ const snapshot=makeSnapshot(5),photoLayout={version:1 as const,theme:'startup_office',revision:1,positions:{'photo-corner':[655,390] as const}};
+ const versionBoard={runningVersion:'1.7.7',changes:['versionBoard'] as const};
+ withStage(stage=>{
+   stage.render(snapshot,{photoLayout,versionBoard,showMovieBillboards:false});
+   stage.emit('pointerdown',1,470,679);stage.emit('pointermove',1,692,421);stage.emit('pointerup',1,692,421);
+   assert.deepEqual(recorded,[]);
+ },false,{onMoveVersionBoard:p=>{recorded.push(p);return true;}});
+ withStage(stage=>{
+   stage.render(snapshot,{photoLayout});
+   stage.emit('pointerdown',1,55,663);stage.emit('pointermove',1,722,403);stage.emit('pointerup',1,722,403);
+   assert.deepEqual(recorded,[]);
+ },false,{onMoveMovieBoard:(_id,p)=>{recorded.push(p);return true;}});
+});
+
+test('actual editor paint acknowledges a real-layout seat before the baked local demo card; capture never acknowledges',async()=>{
+ const {DEFAULT_PHOTO_LAYOUT}=await import('../shared/photo-layout-contract.ts');
+ const {photoOfficeFloorPlan}=await import('../shared/office-floor-plan.ts');
+ const {PHOTO_LOCAL_CARD}=await import('../shared/photo-local-card.ts');
+ const plan=photoOfficeFloorPlan(DEFAULT_PHOTO_LAYOUT)!;
+ const snapshot=makeSnapshot(1);
+ const path=plan.visitorRoute([632,435],0)!;
+ const now=Date.now(),frame={at:now,anchor:[655,470] as const,traces:[{slot:1,seat:0 as const,start:now-9000,path,phase:'out' as const}]};
+ const seen:number[]=[];
+ withStage(stage=>{
+   stage.render(snapshot);
+   stage.renderer.setOfficePhotoVisitors(frame,[snapshot.botOrder[0]]);
+   assert.deepEqual(seen,[1]);
+   assert.ok(!stage.texts.some(t=>t.text===PHOTO_LOCAL_CARD.en.label));
+   stage.renderer.setOfficePhotoVisitors({...frame,cardSlot:1},[snapshot.botOrder[0]]);
+   assert.ok(stage.texts.some(t=>t.text===PHOTO_LOCAL_CARD.en.label));
+ },false,{onPhotoArrival:slot=>seen.push(slot)});
+ withStage(stage=>{
+   stage.render(snapshot,{photoVisitors:{...frame,cardSlot:1},publishRecordPlayer:true});
+   assert.deepEqual(seen,[1]);
+   assert.ok(stage.texts.some(t=>t.text===PHOTO_LOCAL_CARD.en.label));
+ },false,{onPhotoArrival:slot=>seen.push(slot),liveOnlyControls:true});
+});
+
+test('a manual facility placement still wins over an existing photo reservation',()=>withStage(stage=>{
+ const snapshot=makeSnapshot(1),id=snapshot.botOrder[0],motion=stage.render(snapshot);
+ motion.reservePhotoVisitors([id]);
+ assert.equal(motion.dropOfficeBot(snapshot,id,'tea'),true);
+ assert.ok(motion.officeVisits.some(v=>v.botId===id&&v.kind==='tea'));
+}));
+
+
+test('an approved photo and product render only on their actual stage, after an idle visitor reaches the registered seat',async()=>{
+ const {DEFAULT_PHOTO_LAYOUT}=await import('../shared/photo-layout-contract.ts');
+ const {photoOfficeFloorPlan}=await import('../shared/office-floor-plan.ts');
+ const {PHOTO_PIXELS_BASE64,readPhotoMedia,publicPhotoMedia}=await import('../shared/photo-media.ts');
+ const {PHOTO_MEDIA_COPY,PHOTO_LOCAL_CARD}=await import('../shared/i18n-photo-scene.ts');
+ const plan=photoOfficeFloorPlan(DEFAULT_PHOTO_LAYOUT)!;const now=Date.now();
+ const path=plan.visitorRoute([632,435],0)!;
+ const product={approved:true,pixels:'B'.repeat(PHOTO_PIXELS_BASE64),title:'Wooden filter stand',intro:'An original tabletop exhibit.'};
+ const media=readPhotoMedia({version:1,mode:'custom',gallery:{approved:true,pixels:'C'.repeat(PHOTO_PIXELS_BASE64)},products:[product]});
+ const snapshot=makeSnapshot(1,true),id=snapshot.botOrder[0];
+ const frame={at:now,anchor:[655,470] as const,traces:[{slot:1,seat:0 as const,start:now-9000,path,phase:'out' as const}]};
+ withStage(stage=>{
+   stage.render(snapshot,{photoMedia:media});
+   stage.renderer.setOfficePhotoVisitors(frame,[id]);
+   assert.ok(!stage.texts.some(t=>t.text===product.title),'arrival without stage confirmation never shows an approved product');
+   stage.renderer.setOfficePhotoVisitors({...frame,cardSlot:1,productIndex:0},[id]);
+   assert.ok(stage.texts.some(t=>t.text===product.title));
+   assert.ok(stage.texts.some(t=>t.text===PHOTO_MEDIA_COPY.en.card));
+   assert.ok(!stage.texts.some(t=>t.text===PHOTO_LOCAL_CARD.en.label));
+   assert.ok(stage.draws.some(d=>!d.src&&d.w===27&&d.h===18),'locally approved image is rendered inside the small product card');
+ },false,{onPhotoArrival:()=>{}});
+ const options={photoVisitors:{...frame,cardSlot:1,productIndex:0},publicPhotoMedia:publicPhotoMedia(media,0),publishRecordPlayer:true};
+ withStage(stage=>{
+   stage.render(snapshot,options);
+   assert.ok(stage.texts.some(t=>t.text===product.title),'the same approved card is present in the projected live painter');
+ },true,{liveOnlyControls:true});
+ withStage(stage=>{
+   snapshot.bots[id].status={kind:'Working',tool:null};
+   stage.render(snapshot,options);
+   assert.ok(!stage.texts.some(t=>t.text===product.title),'switching to real work hides the product immediately');
+ },false,{liveOnlyControls:true});
 });

@@ -4,7 +4,9 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.7.14](https://img.shields.io/badge/version-1.7.14-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.15](https://img.shields.io/badge/version-1.7.15-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.15**: Move the photo corner in an editable Startup Office. One to three idle coworkers can visit; a card appears on arrival. Creator Studio can import an approved picture and three local exhibits, or disable automatic visits. [Photo corner](docs/photo-visits.md) · [Release notes](docs/releases/1.7.15.md).
 
 **1.7.14**: Open **Steady Hold · Rhythm Studio** from the ordinary-office toolbar. There are five levels, visual cues, optional original local sounds, and a private practice board. Automated bot demos are separate. The dedicated capture player is unchanged. [Play guide](docs/rhythm-practice.md) · [Release notes](docs/releases/1.7.14.md).
 

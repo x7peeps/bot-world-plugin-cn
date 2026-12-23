@@ -783,7 +783,8 @@ export class MotionDirector {
       : '';
     const room = `${theme.id}|${theme.designSize.join('x')}|`;
     const fp = `${room}${snapshot.botOrder.join(',')}|${Object.keys(snapshot.bots).length}|${workerKeys}|${customFp}`;
-    if (this.layoutFingerprint !== fp) {
+    const floorChanged=this.layout.officeNavigation?.floorObstacles!==theme.officeNavigation?.floorObstacles;
+    if (this.layoutFingerprint !== fp||floorChanged) {
       const next = StageLayout.fromSnapshot(snapshot, theme, customDeskPositions);
       if (!this.layoutFingerprint.startsWith(room)) {
         this.officeBreaks.reset();
@@ -805,6 +806,7 @@ export class MotionDirector {
         }
       }
       this.layout = next;
+      this.officeBreaks.useFloor(next.officeNavigation?.floorObstacles);
       this.layoutFingerprint = fp;
     }
   }
@@ -1132,7 +1134,7 @@ export class MotionDirector {
         if (this.activeWalks.length >= MAX_CONCURRENT_WALKERS - 1) return [];
         const seats: OfficeBreakSeat[] = [];
         for (const [id, desk] of this.layout.botDesks) {
-          if (studioDrag?.id !== id && !this.deskMoves.frame(id) && this.canTakeOfficeBreak(snapshot, id,busyItems)) seats.push({ id, foot: [desk.x, desk.y], screen: desk.screen });
+          if (studioDrag?.id !== id && !this.photoVisitorIds.has(id) && !this.deskMoves.frame(id) && this.canTakeOfficeBreak(snapshot, id,busyItems)) seats.push({ id, foot: [desk.x, desk.y], screen: desk.screen });
         }
         return seats;
       });
@@ -1147,6 +1149,11 @@ export class MotionDirector {
   }
 
   /** Render updates also call this, so Working, replay and timelapse win before the next frame. */
+  private readonly photoVisitorIds=new Set<string>();
+  reservePhotoVisitors(ids:readonly string[]){
+    this.photoVisitorIds.clear();for(const id of ids.slice(0,3))if(isSafeKey(id))this.photoVisitorIds.add(id);
+  }
+
   syncOfficeBreak(snapshot: WorldSnapshot, allow: boolean, busyItems=allow?officeWorkItemOwners(snapshot):undefined): void {
     if (!allow) this.encounters.cancel();
     if (this.bubbles.some(b=>b.encounter && (!allow || !b.anchorActorKey || !idleForOfficeBreak(snapshot.bots[b.anchorActorKey.slice(4)],snapshot,busyItems)))) {
@@ -1155,7 +1162,7 @@ export class MotionDirector {
     this.prioritizeDeskWork = allow && Boolean(this.layout.officeNavigation?.storageDivider);
     if (this.prioritizeDeskWork) {
       // Keep real message effects; cancel only the decorative trip for that actor.
-      const canWalk = (key:string)=>!key.startsWith('bot:') || idleForOfficeBreak(snapshot.bots[key.slice(4)],snapshot,busyItems);
+      const canWalk = (key:string)=>!key.startsWith('bot:') || !this.photoVisitorIds.has(key.slice(4))&&idleForOfficeBreak(snapshot.bots[key.slice(4)],snapshot,busyItems);
       if (this.activeWalks.some(w=>!canWalk(w.actorKey))) this.activeWalks=this.activeWalks.filter(w=>canWalk(w.actorKey));
       for (const key of this.actorQueues.keys()) if (!canWalk(key)) this.actorQueues.delete(key);
       this.actorQueueOrder=this.actorQueueOrder.filter(key=>this.actorQueues.has(key));
@@ -1171,6 +1178,7 @@ export class MotionDirector {
   }
 
   private canTakeOfficeBreak(snapshot: WorldSnapshot, id: string, busyItems?:ReadonlySet<string>, allowSleeper=false): boolean {
+
     const actorKey = `bot:${id}`;
     return (allowSleeper||!this.dueForSleep.has(id)) && Object.hasOwn(snapshot.bots, id) && !this.breakExclusions.has(id) && idleForOfficeBreak(snapshot.bots[id], snapshot,busyItems) &&
       !this.actorQueues.has(actorKey) && !this.activeWalks.some((w) => w.actorKey === actorKey);

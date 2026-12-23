@@ -1,3 +1,4 @@
+import {safePhotoLayout} from '../shared/photo-layout-contract.ts';
 import {MOVIE_BOARD_IDS,safeMovieBoardPlacements} from '../shared/movie-billboards.ts';
 import {exactVersionBoard} from '../shared/office-prop-placement.ts';
 import {
@@ -170,6 +171,9 @@ export function mergeBotWorldDocuments(
     return [id,back?.[0]===local?.[0]&&back?.[1]===local?.[1]?otherMovies?.[id]:local];
   }));
   const movieBoardPlacements=safeMovieBoardPlacements(mergedMovies,undefined,versionBoardPlacement??undefined);
+  const basePhoto=safePhotoLayout(base.photoLayout),localPhoto=safePhotoLayout(mine.photoLayout);
+  const otherPhoto=safePhotoLayout(outside.photoLayout);
+  const photoLayout=JSON.stringify(basePhoto)===JSON.stringify(localPhoto)?otherPhoto:localPhoto;
   return {
     version: 1,
     themeId,
@@ -181,6 +185,7 @@ export function mergeBotWorldDocuments(
     customDeskPositions: toPlainSafeRecord(mergedPositions),
     ...(versionBoardPlacement?{versionBoardPlacement}:{}),
     ...(movieBoardPlacements?{movieBoardPlacements}:{}),
+    ...(photoLayout?{photoLayout}:{}),
     zones,
     showZones,
   };
@@ -201,6 +206,7 @@ export function decodeBotWorldContent(content: { kind: 'text'; text: string } | 
 export function encodeBotWorldContent(data: BotWorldDocumentData): { kind: 'text'; text: string } {
   const versionBoardPlacement=exactVersionBoard(data.versionBoardPlacement);
   const movieBoardPlacements=safeMovieBoardPlacements(data.movieBoardPlacements,undefined,versionBoardPlacement??undefined);
+  const photoLayout=safePhotoLayout(data.photoLayout);
   const safeDoc: BotWorldDocumentData = {
     version: 1,
     themeId: isValidThemeId(data.themeId) ? data.themeId : 'startup_office',
@@ -212,6 +218,7 @@ export function encodeBotWorldContent(data: BotWorldDocumentData): { kind: 'text
     customDeskPositions: sanitizeCustomDeskPositions(data.customDeskPositions),
     ...(versionBoardPlacement?{versionBoardPlacement}:{}),
     ...(movieBoardPlacements?{movieBoardPlacements}:{}),
+    ...(photoLayout?{photoLayout}:{}),
     zones: sanitizeTeamZones(data.zones),
     showZones: typeof data.showZones === 'boolean' ? data.showZones : true,
   };

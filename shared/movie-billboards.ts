@@ -31,11 +31,11 @@ export function safeMovieBoardPlacements(raw:unknown,token?:OfficePoint,version?
   }
   return Object.keys(out).length?out:null;
 }
-export function snapMovieBoard(id:MovieBoardId,[x,y]:OfficePoint,token?:OfficePoint,version?:OfficePoint,pair:readonly OfficePoint[]=[]):OfficePoint|null{
+export function snapMovieBoard(id:MovieBoardId,[x,y]:OfficePoint,token?:OfficePoint,version?:OfficePoint,pair:readonly OfficePoint[]=[],extra:readonly OfficePropRect[]=[]):OfficePoint|null{
   if(!Number.isFinite(x)||!Number.isFinite(y))return null;
   const point:OfficePoint=[Math.round(x/VERSION_BOARD_GRID)*VERSION_BOARD_GRID,Math.round(y/VERSION_BOARD_GRID)*VERSION_BOARD_GRID];
   const other=pair[1-MOVIE_BOARD_IDS.indexOf(id)];
-  return exactMovieBoard(id,point,[...fixedBounds(token,version),...(other?[movieBillboardBody(other)]:[])]);
+  return exactMovieBoard(id,point,[...fixedBounds(token,version),...(other?[movieBillboardBody(other)]:[]),...extra]);
 }
 
 /** Committed roles always render in owner/cinema order. Unavailable stock

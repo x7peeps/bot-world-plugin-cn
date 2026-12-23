@@ -481,6 +481,7 @@ export function renderCreatorStudioModal(
     onResetAll: () => void;
     onClose: () => void;
     moviePosterEditor?:HTMLElement|null;
+    photoMediaEditor?:HTMLElement|null;
   }
 ): void {
   clearChildren(container);
@@ -752,6 +753,7 @@ export function renderCreatorStudioModal(
     el('div', { className: 'bw-creator-tabs' }, avatarsTabBtn, bgTabBtn),
     bodyNode,
     options.moviePosterEditor??null,
+    options.photoMediaEditor??null,
     options.statusMessage
       ? el(
           'div',

@@ -1,4 +1,5 @@
 import {captureDimensions,DEFAULT_CAPTURE_RESOLUTION,type CaptureResolution} from './capture-resolution.ts';
+import {photoOfficeFloorPlan} from './office-floor-plan.ts';
 import type {AdvisorPublicVisual} from './advisor-gesture-policy.ts';
 import {paintLiveOfficeButton} from './live-office-button.ts';
 import {captureOwnerPresentation,type LiveOwnerPose} from './live-owner-pose.ts';
@@ -48,17 +49,17 @@ export class LiveScenePainter{
     this.scene={scene:clean,locale};
     this.observedHoliday=currentHoliday(new Date());
     this.motion.setLocale(locale);
-    const {avatar,desk}=captureOwnerPresentation(clean.theme,locale,clean.owner,clean.ownerSofaRest,this.motion.elapsedSecs);
+    const {avatar,desk}=captureOwnerPresentation(clean.theme,locale,clean.owner,clean.ownerSofaRest,this.motion.elapsedSecs,photoOfficeFloorPlan(clean.photoLayout)?.floor);
     const preview=clean.deliveryPreview?{...clean.deliveryPreview,publicCue:true,botId:'live-'+(clean.deliveryPreview.slot+1)}:null;
     this.stage.update({themeId:clean.theme,atmosphereMode:clean.atmosphere,weatherMode:clean.weather,
-      snapshot,botLevels,showBotLevels:clean.showBotLevels,advisor:clean.advisor,ownerAvatar:avatar,projectedOwnerDesk:desk,tokenBoard:clean.tokenBoard,versionBoard:clean.versionBoard,versionBoardPlacement:clean.versionBoardPlacement,movieBoardPlacements:clean.movieBoardPlacements,showMovieBillboards:clean.showMovieBillboards,approvedMoviePosters:clean.approvedMoviePosters,deliveryPreview:preview,expandDeliveryReports:true,localReaction:clean.reaction,localReactionPulse:clean.reactionPulse,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
+      snapshot,botLevels,showBotLevels:clean.showBotLevels,advisor:clean.advisor,ownerAvatar:avatar,projectedOwnerDesk:desk,tokenBoard:clean.tokenBoard,versionBoard:clean.versionBoard,versionBoardPlacement:clean.versionBoardPlacement,movieBoardPlacements:clean.movieBoardPlacements,photoLayout:clean.photoLayout,photoVisitors:clean.photoVisitors,publicPhotoMedia:clean.photoMedia,showMovieBillboards:clean.showMovieBillboards,approvedMoviePosters:clean.approvedMoviePosters,deliveryPreview:preview,expandDeliveryReports:true,localReaction:clean.reaction,localReactionPulse:clean.reactionPulse,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
       holiday:this.observedHoliday,christmasPaused:clean.festivePaused,christmasPreview:christmasPreviewSelected(),showZones:false,showCollabNetwork:false,bossRaidSuppressed:true});
   }
   setOwnerPose(owner:LiveOwnerPose|null){
     const envelope=this.scene;if(!envelope)return;
     const clean=safeOfficeScene({...envelope.scene,owner});
     if(JSON.stringify(clean.owner??null)===JSON.stringify(envelope.scene.owner??null))return;
-    const {avatar,desk}=captureOwnerPresentation(clean.theme,envelope.locale,clean.owner,clean.ownerSofaRest,this.motion.elapsedSecs);
+    const {avatar,desk}=captureOwnerPresentation(clean.theme,envelope.locale,clean.owner,clean.ownerSofaRest,this.motion.elapsedSecs,photoOfficeFloorPlan(clean.photoLayout)?.floor);
     this.scene={...envelope,scene:clean};
     this.stage.setLiveOwnerPose(avatar,desk);
   }

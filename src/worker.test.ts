@@ -247,7 +247,7 @@ describe('BotWorld worker lifecycle & panel requests', () => {
       await controller.init({disableAutoLoop:true});
     },deactivate:()=>controller?.dispose()},{host});
     try{
-      const board={runningVersion:'1.7.14',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice']};
+      const board={runningVersion:'1.7.15',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner']};
       assert.deepEqual((await w.request('botWorld.getState')).versionBoard,board);
       assert.deepEqual((await w.request('botWorld.liveOfficeScene')).scene.versionBoard,board);
       assert.equal((await w.request('botWorld.getState')).showMovieBillboards,true);
@@ -1168,5 +1168,35 @@ test('the first capture requires explicit creation or migration even from a stil
   assert.equal((await req('captureOutputStop',undefined)).phase,'stopped');
   assert.equal((await req('captureOutputStart',{rehearsal:false})).url,link);
   assert.deepEqual(starts.at(-1),{owner:'owner',rehearsal:false});
+ }finally{await worker.deactivate();}
+});
+
+
+test('local exhibit media writes require a trusted private panel, survive restart, and never expose the other product slots',async()=>{
+ const host=mockHost({settings:{defaultTheme:'startup_office',redactMode:false}}),{client}=createMockClient();
+ const handlers=new Map<string,Function>();let controller!:BotWorldWorkerController;
+ const launch=()=>mountWorker({default:async orca=>{
+   const panels={...orca.panels,handle:(name:string,fn:Function)=>{handlers.set(name,fn);return orca.panels.handle(name as never,fn as never);}};
+   controller=new BotWorldWorkerController({...orca,panels} as typeof orca,client);await controller.init({disableAutoLoop:true});
+ },deactivate:()=>controller.dispose()},{host});
+ const ctx=(contributionId:string,surface='editor')=>({panel:{id:'photo-owner',contributionId,surface},signal:new AbortController().signal});
+ const edit=()=>handlers.get('botWorld.photoMediaEdit')!, projection=()=>handlers.get('botWorld.liveOfficeScene')!().scene;
+ const {PHOTO_PIXELS_BASE64}=await import('../shared/photo-media.ts');
+ const gallery={approved:true,pixels:'a'.repeat(PHOTO_PIXELS_BASE64)},product={...gallery,title:'Test exhibit',intro:'Locally approved example.'};
+ let worker=await launch();
+ try{
+   assert.equal(await edit()({op:'gallery',image:gallery},ctx('bot-world-live-output','panel')),false);
+   assert.equal(await edit()({op:'gallery',image:{...gallery,path:'/private/new-photo'}},ctx('bot-world-stage')),false);
+   assert.equal(await edit()({op:'gallery',image:gallery},ctx('bot-world-stage')),true);
+   assert.equal(await edit()({op:'product',slot:2,value:product},ctx('bot-world-stage')),true);
+   assert.equal(await edit()({op:'mode',mode:'custom'},ctx('bot-world-stage')),true);
+   assert.ok(!JSON.stringify(projection()).includes('Test exhibit'),'no idle exhibit card before a coworker arrival');
+   await worker.deactivate();worker=await launch();
+   const stored=(await worker.request('botWorld.getState')).photoMedia;
+   assert.equal(stored.mode,'custom');assert.deepEqual(stored.gallery,gallery);
+   assert.deepEqual(stored.products,[null,null,product]);
+   assert.equal(await edit()({op:'mode',mode:'off'},ctx('bot-world-stage')),true);
+   assert.equal(await edit()({op:'gallery',image:null},ctx('bot-world-stage')),true);
+   assert.equal((await worker.request('botWorld.getState')).photoMedia.gallery,null);
  }finally{await worker.deactivate();}
 });

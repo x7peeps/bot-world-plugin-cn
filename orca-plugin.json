@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.14",
-  "description": "像素办公室展示 Orca 同事、工位和活动。1.7.14 增加五关本机节拍游戏，练习档案不进直播画面。 / A pixel office for Orca. 1.7.14 adds a five-level local rhythm game with a private practice board. / Orca 동료의 픽셀 사무실입니다. 1.7.14에서는 비공개 로컬 연습 순위와 다섯 개 레벨의 리듬 게임을 추가했습니다.",
+  "version": "1.7.15",
+  "description": "像素办公室展示 Orca 同事与工位。1.7.15 新增可移动的摄影展区、空闲同事到访与获准的本地展品图卡。 / Pixel office for Orca. 1.7.15 adds a movable photo corner and approved local exhibits for idle visitors. / Orca 픽셀 사무실. 1.7.15는 이동 가능한 사진 전시대와 승인된 로컬 전시품을 추가했습니다.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",

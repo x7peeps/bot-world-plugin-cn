@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.15 — 摄影展区与本地展品 · Photo corner and local exhibits · 사진 전시와 로컬 전시품
+
+- 中文：原柜体处新增摄影展台。在可编辑办公室可移动和复位，普通、直播与采集共用经验证的布局和走位；只有空闲同事实际到位时才展示图卡。创作工坊可导入一张授权照片、三件本地展品，或关闭自动到访。文字不超过 49 字，不推送任何平台商品。
+- English: Adds a movable photo corner, up to three eligible idle coworkers and arriving-visitor exhibit cards. Creator Studio accepts one approved photograph and three local exhibit entries. No camera, recording, external catalog, product listing, or platform action.
+- 한국어: 이동 가능한 사진 전시대에 동료 최대 세 명이 쉴 때 방문합니다. 승인된 사진 한 장과 전시품 세 개를 창작 스튜디오에서 설정할 수 있습니다. 카메라, 녹화, 플랫폼 상품 등록은 사용하지 않습니다.
+
 ## 1.7.14 — 稳稳夹住 · Rhythm Studio · 리듬 스튜디오
 
 - 中文：普通办公室新增五关本机节拍练习。鼠标、触控、Space 或 J 都可按住／松开；失焦自动暂停，手动继续。真人档案和明确标记的 Bot 自动演示分榜。默认静音，不进入独立采集，也不改链接或语音授权。

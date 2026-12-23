@@ -7,21 +7,22 @@ export function officeWalkRoute(nav: OfficeNavigation, from: OfficePoint, to: Of
   if (nav.storageDivider) {
     // Visit offsets, stacked workers and stored custom desks can land *inside* a table.
     // Keep the authored aisle when safe, otherwise route on the measured floor graph.
-    const start = petalClosestFloor(from), end = petalClosestFloor(to);
+    const floor = nav.floorObstacles;
+    const start = petalClosestFloor(from,floor), end = petalClosestFloor(to,floor);
     const route = dividedOfficeRoute(nav, nav.storageDivider, start, end);
-    if (route.every((p, i) => i === 0 || petalFloorSegmentClear(route[i - 1], p))) return route;
+    if (route.every((p, i) => i === 0 || petalFloorSegmentClear(route[i - 1], p,floor))) return route;
     // A planter or a cabinet can block just one segment. Keep the intended
     // main aisle and route around that object instead of discarding the whole route.
     const detour:Point[]=[start];
     let connected=true;
     for(const p of route.slice(1)){
       const previous=detour[detour.length-1];
-      if(petalFloorSegmentClear(previous,p)){detour.push(p);continue;}
-      const leg=petalWalkRoute(previous,p);
+      if(petalFloorSegmentClear(previous,p,floor)){detour.push(p);continue;}
+      const leg=petalWalkRoute(previous,p,floor);
       if(!leg){connected=false;break;}
       detour.push(...leg.slice(1));
     }
-    return connected ? detour : petalWalkRoute(start, end) ?? [start];
+    return connected ? detour : petalWalkRoute(start, end,floor) ?? [start];
   }
   const approach = ([x, y]: OfficePoint): Point => {
     if (x >= nav.spineX) return [x, y];
@@ -88,7 +89,7 @@ export function officeInteractionRoute(
 ): Point[] {
   if (spot.laneY === undefined) return officeWalkRoute(nav, from, spot.foot);
   const route = officeWalkRoute(nav, from, [spot.foot[0], spot.laneY]);
-  if (nav.storageDivider && !petalFloorSegmentClear(route[route.length - 1], spot.foot)) {
+  if (nav.storageDivider && !petalFloorSegmentClear(route[route.length - 1], spot.foot,nav.floorObstacles)) {
     return officeWalkRoute(nav, from, spot.foot);
   }
   return [...route, [...spot.foot]];
@@ -106,10 +107,12 @@ export const PETAL_FLOOR_OBSTACLES = [
 ] as const;
 export type PetalExitLane = 'north' | 'middle' | 'south';
 
-export function petalFloorSegmentClear(a: OfficePoint,b: OfficePoint): boolean {
+export type PetalFloorObstacles = readonly (readonly [number,number,number,number])[];
+
+export function petalFloorSegmentClear(a: OfficePoint,b: OfficePoint,obstacles:PetalFloorObstacles=PETAL_FLOOR_OBSTACLES): boolean {
   if (a[0]!==b[0] && a[1]!==b[1]) return false;
   if ([a,b].some(([x,y])=>!Number.isFinite(x)||!Number.isFinite(y)||x<35||x>1335||y<108||y>744)) return false;
-  return PETAL_FLOOR_OBSTACLES.every(([l,t,r,d]) => a[0]===b[0]
+  return obstacles.every(([l,t,r,d]) => a[0]===b[0]
     ? !(a[0]>=l && a[0]<=r && Math.max(a[1],b[1])>=t && Math.min(a[1],b[1])<=d)
     : !(a[1]>=t && a[1]<=d && Math.max(a[0],b[0])>=l && Math.min(a[0],b[0])<=r));
 }
@@ -129,7 +132,7 @@ export function petalExitRoute(nav: OfficeNavigation, from: OfficePoint, door: O
   const candidates: Array<{lane:PetalExitLane | 'local';points:Point[]}>=[];
   const push=(lane:PetalExitLane | 'local', raw:Point[])=>{
     const points=raw.filter((p,i)=>!i||p[0]!==raw[i-1][0]||p[1]!==raw[i-1][1]);
-    if(points.every((p,i)=>!i || petalFloorSegmentClear(points[i-1],p))) candidates.push({lane,points});
+    if(points.every((p,i)=>!i || petalFloorSegmentClear(points[i-1],p,nav.floorObstacles))) candidates.push({lane,points});
   };
   for (const rail of PETAL_EXITS) {
     const outer=rail.outer;
@@ -158,23 +161,27 @@ export function petalExitRoute(nav: OfficeNavigation, from: OfficePoint, door: O
       }
     }
   }
-  return candidates.length ? candidates[(seed>>>0)%candidates.length] : null;
+  if (candidates.length) return candidates[(seed>>>0)%candidates.length];
+  // A moveable object can invalidate authored exit lanes. Keep a safe egress
+  // through the same floor geometry rather than reusing a now-blocked lane.
+  const detour=nav.floorObstacles?petalWalkRoute(from,door,nav.floorObstacles):null;
+  return detour?{lane:'local',points:detour}:null;
 }
 
 
 /** Actual floor graph for recreational access and owner click-to-walk; no paths across furniture. */
-export function petalWalkRoute(from: OfficePoint, to: OfficePoint): Point[] | null {
-  if (!petalFloorSegmentClear(from,from) || !petalFloorSegmentClear(to,to)) return null;
+export function petalWalkRoute(from: OfficePoint, to: OfficePoint,obstacles:PetalFloorObstacles=PETAL_FLOOR_OBSTACLES): Point[] | null {
+  if (!petalFloorSegmentClear(from,from,obstacles) || !petalFloorSegmentClear(to,to,obstacles)) return null;
   // Frequent short trips (including following the owner) rarely require a graph search.
   if (from[0] === to[0] && from[1] === to[1]) return [[...from]];
-  if (petalFloorSegmentClear(from, to)) return [[...from], [...to]];
+  if (petalFloorSegmentClear(from, to,obstacles)) return [[...from], [...to]];
   for (const elbow of [[to[0],from[1]], [from[0],to[1]]] as Point[]) {
-    if (petalFloorSegmentClear(from, elbow) && petalFloorSegmentClear(elbow, to)) {
+    if (petalFloorSegmentClear(from, elbow,obstacles) && petalFloorSegmentClear(elbow, to,obstacles)) {
       return [[...from], elbow, [...to]];
     }
   }
-  const xs=[...new Set([from[0],to[0],...PETAL_FLOOR_OBSTACLES.flatMap(([l,,r])=>[l-3,r+3])])].sort((a,b)=>a-b);
-  const ys=[...new Set([from[1],to[1],...PETAL_FLOOR_OBSTACLES.flatMap(([,t,,d])=>[t-3,d+3])])].sort((a,b)=>a-b);
+  const xs=[...new Set([from[0],to[0],...obstacles.flatMap(([l,,r])=>[l-3,r+3])])].sort((a,b)=>a-b);
+  const ys=[...new Set([from[1],to[1],...obstacles.flatMap(([,t,,d])=>[t-3,d+3])])].sort((a,b)=>a-b);
   const w=xs.length;
   const origin=ys.indexOf(from[1])*w+xs.indexOf(from[0]), finish=ys.indexOf(to[1])*w+xs.indexOf(to[0]);
   const coords=(n:number):Point=>[xs[n%w],ys[Math.floor(n/w)]];
@@ -203,19 +210,21 @@ export function petalWalkRoute(from: OfficePoint, to: OfficePoint): Point[] | nu
     for(const n of [col>0?next-1:-1,col+1<w?next+1:-1,row>0?next-w:-1,row+1<ys.length?next+w:-1]) {
       if(n<0||closed[n]) continue;
       const q=coords(n), d=score[next]+taxi(p,q);
-      if(d>=score[n]||!petalFloorSegmentClear(p,q))continue;
+      if(d>=score[n]||!petalFloorSegmentClear(p,q,obstacles))continue;
       score[n]=d;back[n]=next;open.add(n);
     }
   }
   return null;
 }
 
-export function petalClosestFloor(raw: OfficePoint): Point {
-  if (!raw.every(Number.isFinite)) return [909,320];
+export function petalClosestFloor(raw: OfficePoint,obstacles:PetalFloorObstacles=PETAL_FLOOR_OBSTACLES): Point {
+  if (!raw.every(Number.isFinite)) raw=[909,320];
   const p:Point=[Math.max(35,Math.min(1335,raw[0])),Math.max(108,Math.min(744,raw[1]))];
-  if(petalFloorSegmentClear(p,p))return p;
-  const candidates:Point[]=PETAL_FLOOR_OBSTACLES.flatMap(([l,t,r,b])=>
+  if(petalFloorSegmentClear(p,p,obstacles))return p;
+  const candidates:Point[]=obstacles.flatMap(([l,t,r,b])=>
     [[l-3,p[1]],[r+3,p[1]],[p[0],t-3],[p[0],b+3]] as Point[]);
-  return candidates.filter(q=>petalFloorSegmentClear(q,q)).sort((a,b)=>
-    Math.hypot(a[0]-p[0],a[1]-p[1])-Math.hypot(b[0]-p[0],b[1]-p[1]))[0]??[909,320];
+  const nearest=candidates.filter(q=>petalFloorSegmentClear(q,q,obstacles)).sort((a,b)=>
+    Math.hypot(a[0]-p[0],a[1]-p[1])-Math.hypot(b[0]-p[0],b[1]-p[1]))[0];
+  const exits:Point[]=[[909,320],[35,108],[1335,744]];
+  return nearest??exits.find(q=>petalFloorSegmentClear(q,q,obstacles))??p;
 }

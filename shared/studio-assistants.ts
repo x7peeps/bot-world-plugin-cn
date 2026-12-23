@@ -1,3 +1,4 @@
+import type {PetalFloorObstacles} from './map-navigation.ts';
 import { walkFacing, type WalkFacing } from './walk-facing.ts';
 import { STAGE_HELPERS_PER_BOT, WORKER_UNVERIFIED_STAGE_LEASE_MS, workerStagePresence, type WorkerState, type WorldEvent, type WorldSnapshot } from '../src/types.ts';
 import { OFFICE_ADJACENT_HELPER_SCALE, OFFICE_MONITOR_SEAT_SCALE } from './assets-catalog.ts';
@@ -106,7 +107,7 @@ const frac=(n:number)=>n-Math.floor(n);
 
 /** Waiting only: sample actual 2D sectors around the chair rather than first-fit in x columns. */
 function scatteredQueueFoot(id:string,parent:string,desk:Point,preferred:number,hasPartner:boolean,
-  placed:readonly QueueFoot[],masks:readonly Bounds[],bodies:readonly Bounds[],lanes:readonly number[],spines:readonly number[],
+  placed:readonly QueueFoot[],masks:readonly Bounds[],bodies:readonly Bounds[],lanes:readonly number[],spines:readonly number[],floor?:PetalFloorObstacles,
 ):Point|undefined {
   const [x,y]=desk, key=id+':'+parent;
   const angleSeed=unit(hash('angle:'+key)), radialSeed=unit(hash('radius:'+key));
@@ -117,7 +118,7 @@ function scatteredQueueFoot(id:string,parent:string,desk:Point,preferred:number,
   const left=onSide(-1),right=onSide(1);
   const sides=[[preferred,preferred<0?left:right],[-preferred,preferred<0?right:left]] as const;
   const clear=(pt:Point)=>{
-    if(!petalFloorSegmentClear(pt,pt)||lanes.some(l=>Math.abs(pt[1]-l)<2.5)||
+    if(!petalFloorSegmentClear(pt,pt,floor)||lanes.some(l=>Math.abs(pt[1]-l)<2.5)||
       spines.some(x=>Math.abs(pt[0]-x)<4))return false;
     const ink=studioQueueInkBounds(pt);
     return !masks.some(m=>overlaps(ink,m))&&!bodies.some(b=>overlaps(ink,b));
@@ -239,7 +240,7 @@ export class StudioAssistants {
   private move(t: Track, layout: StageLayout, target: Point, phase: StudioAssistantPhase, local = false): void {
     const start: Point = [t.actor.x, t.actor.y];
     const points: Point[] = local && layout.officeNavigation?.storageDivider
-      ? petalWalkRoute(start, target) ?? [start]
+      ? petalWalkRoute(start, target,layout.officeNavigation.floorObstacles) ?? [start]
       : !layout.officeNavigation || local
       ? (start[0] !== target[0] && start[1] !== target[1] ? [start, [start[0], target[1]], target] : [start, target])
       : officeWalkRoute(layout.officeNavigation, start, target);
@@ -294,7 +295,7 @@ export class StudioAssistants {
         const q:Point=[from[0]+side*offset,from[1]];
         const towardSibling=neighbors.some(({actor:a})=>Math.abs(a.y-from[1])<5.5 &&
           (a.x-from[0])*side>0&&(a.x-q[0])*side<10);
-        if(towardSibling||!petalFloorSegmentClear(from,q))continue;
+        if(towardSibling||!petalFloorSegmentClear(from,q,nav.floorObstacles))continue;
         const next=petalExitRoute(nav,q,door,choice);
         if(next){route={...next,points:[from,...next.points]};break;}
       }
@@ -303,7 +304,7 @@ export class StudioAssistants {
     if (!route && nav) {
       // A manually dragged custom desk may be inside furniture. Step out of the nearest edge
       // from that exact point, then use the same checked floor graph for the rest.
-      const mask=PETAL_FLOOR_OBSTACLES.find(([l,u,r,d])=>from[0]>=l&&from[0]<=r&&from[1]>=u&&from[1]<=d);
+      const mask=(nav.floorObstacles??PETAL_FLOOR_OBSTACLES).find(([l,u,r,d])=>from[0]>=l&&from[0]<=r&&from[1]>=u&&from[1]<=d);
       if (mask) {
         const [l,u,r,d]=mask;
         const edges:Point[]=[[l-2,from[1]],[r+2,from[1]],[from[0],u-2],[from[0],d+2]];
@@ -399,6 +400,16 @@ export class StudioAssistants {
     const keys=JSON.stringify(workers.map(w=>[w.dispatchId,w.runId,w.parentBotId,w.parentBotName,
       w.provider,w.activity,w.workerState,w.dispatchStatus,w.terminalState,w.liveness,studioAssistantIntent(w,candidateAt)]));
     if (!initializing && this.syncedLayout === layout && this.syncedKeys === keys && !startIds.size) return;
+    const floor=layout.officeNavigation?.floorObstacles;
+    if(this.syncedLayout?.officeNavigation?.floorObstacles!==floor){
+      for(const t of this.tracks.values()){
+        const origin:Point=[t.actor.x,t.actor.y];
+        const route=[origin,...t.path.map(leg=>leg.to)];
+        if(route.every((p,i)=>!i||petalFloorSegmentClear(route[i-1],p,floor)))continue;
+        if(t.exit){t.exit=false;this.exit(t,layout);}
+        else if(!t.entryPending)this.move(t,layout,petalClosestFloor(t.target,floor),t.actor.phase,true);
+      }
+    }
     this.syncedLayout = layout;
     this.syncedKeys = keys;
     const desired = new Set<string>();
@@ -481,7 +492,7 @@ export class StudioAssistants {
             const available=[...local,...around];
             target = available.find(pt => {
               const box = seatBounds(pt, HELPER_SIZE + 2);
-              return petalFloorSegmentClear(pt,pt) && ![...occupied,...queueMasks].some(ob => overlaps(box,ob));
+              return petalFloorSegmentClear(pt,pt,floor) && ![...occupied,...queueMasks].some(ob => overlaps(box,ob));
             }) ?? [desk.x+desk.workerOffset[0], desk.y + Math.min(22,working*4)];
             occupied.push(seatBounds(target,HELPER_SIZE + 2));
             queueBodies.push(seatBounds(target,HELPER_SIZE));
@@ -490,14 +501,14 @@ export class StudioAssistants {
           const hasPartner=primaryHelpers.has(pid);
           const preferred=hasPartner?-sign:hash('side:'+w.dispatchId+':'+pid)%2?1:-1;
           const spot=scatteredQueueFoot(w.dispatchId,pid,[desk.x,desk.y],preferred,hasPartner,queuedFeet,queueMasks,queueBodies,
-            navigation?.workLanes??[],spineX);
+            navigation?.workLanes??[],spineX,floor);
           if(!spot){desired.delete(w.dispatchId);continue;}
           target=spot;
           queuedFeet.push({parent:pid,point:target});
 
         }
         target = [Math.max(24, Math.min(layout.designSize[0]-24,target[0])), Math.max(60, Math.min(layout.designSize[1]-15,target[1]))];
-        if (navigation?.storageDivider) target = petalClosestFloor(target);
+        if (navigation?.storageDivider) target = petalClosestFloor(target,floor);
         this.place(w,pid,intent,target,facing,layout,initializing,startIds);
       }
     }
@@ -511,7 +522,7 @@ export class StudioAssistants {
       const candidates=[old,...UNASSIGNED_ASSISTANT_BAYS.map((_p,i)=>i)].filter(i=>i>=0&&!waitingBays.has(i));
       const bay=candidates.find(i=>{
         const p=UNASSIGNED_ASSISTANT_BAYS[i],box=studioQueueInkBounds(p);
-        return petalFloorSegmentClear(p,p)&&
+        return petalFloorSegmentClear(p,p,floor)&&
           ![...queueBodies,...queueMasks].some(mask=>overlaps(box,mask));
       });
       if(bay===undefined)continue;
@@ -640,7 +651,7 @@ export class StudioAssistants {
         // and preserve the assigned seat, so release can route back from the current foot.
         if (!t.following || (a.age??0) >= (t.repathAt??0)) {
           const home = t.target;
-          this.move(t, layout, layout.officeNavigation?.storageDivider ? petalClosestFloor(goal) : goal, 'moving', true);
+          this.move(t, layout, layout.officeNavigation?.storageDivider ? petalClosestFloor(goal,layout.officeNavigation.floorObstacles) : goal, 'moving', true);
           t.target = home;
           t.following = true;
           t.repathAt = (a.age??0) + .08;
@@ -771,7 +782,7 @@ export class StudioAssistants {
         const p:Point=alongX?[a.x,a.y+nextSign*sidestep]:[a.x+nextSign*sidestep,a.y];
         const q:Point=alongX?[leg.to[0],p[1]]:[p[0],leg.to[1]];
         const points:Point[]=[start,p,q,nextLeg.to];
-        if(!points.every((v,i)=>i===0||petalFloorSegmentClear(points[i-1],v))) continue;
+        if(!points.every((v,i)=>i===0||petalFloorSegmentClear(points[i-1],v,this.syncedLayout?.officeNavigation?.floorObstacles))) continue;
         if(solids.some(o=>near(start,p,o)||near(p,q,o))) continue;
         t.path.splice(0,2,...this.legs(points));
         t.blocked=0;
@@ -788,7 +799,7 @@ export class StudioAssistants {
           const q:Point=alongX?[a.x+sign*span,p[1]]:[p[0],a.y+sign*span];
           const rejoin:Point=alongX?[q[0],a.y]:[a.x,q[1]];
           const points:Point[]=[start,pivot,p,q,rejoin,leg.to];
-          if(!points.every((v,i)=>i===0||petalFloorSegmentClear(points[i-1],v))) continue;
+          if(!points.every((v,i)=>i===0||petalFloorSegmentClear(points[i-1],v,this.syncedLayout?.officeNavigation?.floorObstacles))) continue;
           if(solids.some(o=>points.slice(1,-1).some((v,i)=>near(points[i],v,o)))) continue;
           t.path.splice(0,1,...this.legs(points));
           t.blocked=0;

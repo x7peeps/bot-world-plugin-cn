@@ -152,6 +152,7 @@ async function poll(){
       if(previous?.qqMusic)delay=QQ_MUSIC_INTERVAL;
       if(previous?.scene.owner)delay=previous.scene.owner.kind==='roam'&&previous.scene.owner.moving?LIVE_OWNER_ACTIVE_POLL_MS:LIVE_OWNER_IDLE_POLL_MS;
       if(previous?.scene.deliveryPreviewReady)delay=Math.min(delay,1000);
+      if(previous?.scene.photoVisitors)delay=Math.min(delay,900);
       if((previous?.scene.reaction||previous?.scene.reactionPulse))delay=Math.min(delay,650);
       if(previous?.visual?.candidate)delay=Math.min(delay,300);
       health.hidden=true;boot.hidden=true;main.dataset.transport='ready';return;
@@ -174,6 +175,7 @@ async function poll(){
     if(state.qqMusic)delay=QQ_MUSIC_INTERVAL;
     if(state.scene.owner)delay=state.scene.owner.kind==='roam'&&state.scene.owner.moving?LIVE_OWNER_ACTIVE_POLL_MS:LIVE_OWNER_IDLE_POLL_MS;
     if(state.scene.deliveryPreviewReady)delay=Math.min(delay,1000);
+    if(state.scene.photoVisitors)delay=Math.min(delay,900);
     if((state.scene.reaction||state.scene.reactionPulse))delay=Math.min(delay,650);
     if(state.visual?.candidate)delay=Math.min(delay,300);
   }catch{

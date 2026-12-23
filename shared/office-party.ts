@@ -1,3 +1,4 @@
+import type {PetalFloorObstacles} from './map-navigation.ts';
 import { walkFacing, type WalkFacing } from './walk-facing.ts';
 import type { BotState, WorldSnapshot } from '../src/types.ts';
 import type { OfficePoint } from './assets-catalog.ts';
@@ -16,6 +17,7 @@ export type PartyFrame = {
   leaderId?:string;
 };
 type Request = {
+  floorObstacles?:PetalFloorObstacles;
   kind:PartyKind;
   bots:readonly BotState[];
   snapshot?:WorldSnapshot;
@@ -75,18 +77,18 @@ function audience(index:number, count:number):OfficePoint {
 }
 
 type Route = { points:OfficePoint[]; ms:number };
-function route(start:OfficePoint,end:OfficePoint,briefing:boolean):Route|null {
+function route(start:OfficePoint,end:OfficePoint,briefing:boolean,obstacles?:PetalFloorObstacles):Route|null {
   // The general floor graph also permits a walk behind the owner's desk.
   // For board trips stay south of the wall, including on early dismissal.
-  const floor=(p:OfficePoint)=>petalClosestFloor(briefing && p[0]<=560 && p[1]<168?[p[0],174]:p);
+  const floor=(p:OfficePoint)=>petalClosestFloor(briefing && p[0]<=560 && p[1]<168?[p[0],174]:p,obstacles);
   const a=floor(start), b=floor(end);
   // From the far side of the room, enter via the north aisle so the
   // general router cannot take a shortcut behind the shelving.
   const gate:OfficePoint=[586,180];
   const needsGate=briefing && (a[1]<168 || b[1]<168);
-  const first=petalWalkRoute(a,needsGate?gate:b);
+  const first=petalWalkRoute(a,needsGate?gate:b,obstacles);
   if(!first)return null;
-  const second=needsGate?petalWalkRoute(gate,b):[];
+  const second=needsGate?petalWalkRoute(gate,b,obstacles):[];
   if(!second)return null;
   const points=needsGate?[...first,...second.slice(1)]:first;
   if (!points.length) return null;
@@ -119,7 +121,7 @@ type Member = { id?:string; out:Route; back:Route; home:OfficePoint; delay:numbe
 
 /** Presentation only. Callers supply the actual speaker/recipient and handle confirmation separately. */
 export function createParty(input:Request):OfficeParty|null {
-  const {kind, bots, snapshot, origins, homes, nowMs, owner, targetId} = input;
+  const {kind, bots, snapshot, origins, homes, nowMs, owner, targetId,floorObstacles} = input;
   const briefing=kind==='dispatch'||kind==='security';
   const leaderId=briefing?input.leaderId:undefined;
   const blocked=snapshot?officeWorkItemOwners(snapshot):undefined;
@@ -139,11 +141,11 @@ export function createParty(input:Request):OfficeParty|null {
     const home=id===undefined?owner:homes?.get(id)??start;
     if(briefing && (destination[1]<BRIEF_CENTER[1] || destination[1]>BRIEF_CENTER[1]+BRIEF_DEPTH ||
       Math.abs(destination[0]-BRIEF_CENTER[0])>BRIEF_RADIUS ||
-      !petalFloorSegmentClear(destination,destination)))return false;
-    const out=route(start,destination,briefing);
+      !petalFloorSegmentClear(destination,destination,floorObstacles)))return false;
+    const out=route(start,destination,briefing,floorObstacles);
     if(!out)return false;
     const back=home[0]===start[0] && home[1]===start[1]?
-      {points:out.points.slice().reverse(),ms:out.ms}:route(destination,home,briefing);
+      {points:out.points.slice().reverse(),ms:out.ms}:route(destination,home,briefing,floorObstacles);
     if(!back)return false;
     members.push({id,out,back,home,face,delay});
     return true;
@@ -171,7 +173,7 @@ export function createParty(input:Request):OfficeParty|null {
         // Interrupt from each participant's actual foot position, even mid-corridor.
         for(const m of members){
           const p=pose(m.out,t-nowMs-m.delay,m.face);
-          const back=route([p.footX,p.footY],m.home,briefing);
+          const back=route([p.footX,p.footY],m.home,briefing,floorObstacles);
           if(back)m.back=back;
           m.delay=0;
         }

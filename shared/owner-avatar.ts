@@ -5,7 +5,7 @@ import { type WorldSnapshot, isSafeKey } from '../src/types.ts';
 import type { Facing } from './motion.ts';
 import type { OfficePoint } from './assets-catalog.ts';
 import type { OfficeBreakVisual } from './office-breaks.ts';
-import { petalClosestFloor, petalFloorSegmentClear, petalWalkRoute } from './map-navigation.ts';
+import { petalClosestFloor, petalFloorSegmentClear, petalWalkRoute,type PetalFloorObstacles } from './map-navigation.ts';
 import { PETAL_OWNER_TIME, type PetalFacility } from './petal-recreation.ts';
 
 export const OWNER_MIN_X = 0.06;
@@ -70,9 +70,11 @@ export class OwnerAvatarController {
   ripple: OwnerRipple | null = null;
 
   private floor: OfficePoint | undefined;
+  private floorObstacles:PetalFloorObstacles|undefined;
   private waypoints: Array<[number,number]> = [];
   private automatic = false;
   private automaticStand = false;
+  get currentFloorObstacles(){return this.floorObstacles;}
   get autoWalking(){return this.automatic;}
   // An autonomous stroll from the desk can stop outside the desk without
   // turning a previously idle operator into a permanently ticking manual walker.
@@ -93,7 +95,7 @@ export class OwnerAvatarController {
     const from=this.autoFoot;
     if(!from||!this.floor||route.length<2||route.length>32||
       route[0][0]!==from[0]||route[0][1]!==from[1]||
-      !route.every((p,i)=>!i||petalFloorSegmentClear(route[i-1],p)))return false;
+      !route.every((p,i)=>!i||petalFloorSegmentClear(route[i-1],p,this.floorObstacles)))return false;
     const [w,h]=this.floor;
     if(!this.roaming)this.automaticStand=true;
     this.roaming=true;this.x=from[0]/w;this.y=from[1]/h;
@@ -123,8 +125,24 @@ export class OwnerAvatarController {
       progress:Math.min(1,a.age/PETAL_OWNER_TIME[a.kind]),position:a.foot,heading:this.facing};
   }
 
-  configurePetalFloor(size?:OfficePoint): void {
-    if (this.floor?.[0]===size?.[0] && this.floor?.[1]===size?.[1]) return;
+  configurePetalFloor(size?:OfficePoint,obstacles?:PetalFloorObstacles): void {
+    const sameRoom=this.floor?.[0]===size?.[0]&&this.floor?.[1]===size?.[1];
+    if(sameRoom&&this.floorObstacles===obstacles)return;
+    this.floorObstacles=size?obstacles:undefined;
+    if(sameRoom&&size){
+      this.cancelAutoWalk();
+      if(!this.roaming||this.sofaResting)return;
+      const [w,h]=size,at=petalClosestFloor([this.x*w,this.y*h],obstacles);
+      this.x=at[0]/w;this.y=at[1]/h;
+      if(this.targetX===null||this.targetY===null)return;
+      const end=this.waypoints.at(-1)??[this.targetX,this.targetY];
+      const target=petalClosestFloor([end[0]*w,end[1]*h],obstacles);
+      const next=petalWalkRoute(at,target,obstacles);
+      this.waypoints=next?.slice(1).map(([x,y])=>[x/w,y/h])??[];
+      const first=this.waypoints.shift();this.targetX=first?.[0]??null;this.targetY=first?.[1]??null;
+      if(!first)this.isMoving=false;
+      return;
+    }
     this.cancelAutoWalk();
     this.floor=size;
     this.waypoints=[];
@@ -132,7 +150,7 @@ export class OwnerAvatarController {
     this.targetX=null;
     this.targetY=null;
     if(size&&this.roaming){
-      const [x,y]=petalClosestFloor([this.x*size[0],this.y*size[1]]);
+      const [x,y]=petalClosestFloor([this.x*size[0],this.y*size[1]],this.floorObstacles);
       this.x=x/size[0];this.y=y/size[1];
     }
   }
@@ -158,7 +176,7 @@ export class OwnerAvatarController {
     this.setRoaming(true,bossDeskNorm);
     this.releaseLeisure();this.clearKeys();this.waypoints=[];this.targetX=this.targetY=null;
     this.sofaReturn=clampOwnerCoord(bossDeskNorm[0],bossDeskNorm[1]+.04);
-    const [x,y]=petalClosestFloor(foot);
+    const [x,y]=petalClosestFloor(foot,this.floorObstacles);
     this.x=x/this.floor[0];this.y=y/this.floor[1];this.isMoving=false;this.ripple=null;this.facing='Left';
     this.leisure={kind:'sofa',foot,slot:OWNER_SOFA_SLOT,age:0,ownerLong:true};
   }
@@ -254,8 +272,8 @@ export class OwnerAvatarController {
     if(this.floor) {
       const [w,h]=this.floor;
       const from:OfficePoint=[this.x*w,this.y*h];
-      const to=petalClosestFloor([nx*w,ny*h]);
-      const route=petalWalkRoute(from,to);
+      const to=petalClosestFloor([nx*w,ny*h],this.floorObstacles);
+      const route=petalWalkRoute(from,to,this.floorObstacles);
       if(!route)return false;
       this.waypoints=route.slice(1).map(([x,y])=>[x/w,y/h]);
       [cx,cy]=to.map((v,i)=>v/this.floor![i]) as [number,number];
@@ -303,8 +321,8 @@ export class OwnerAvatarController {
       if(this.floor){
         const [w,h]=this.floor;
         const a:OfficePoint=[this.x*w,this.y*h], q:OfficePoint=[nx*w,ny*h];
-        if(petalFloorSegmentClear(a,[q[0],a[1]]))this.x=nx;
-        if(petalFloorSegmentClear([this.x*w,a[1]],[this.x*w,q[1]]))this.y=ny;
+        if(petalFloorSegmentClear(a,[q[0],a[1]],this.floorObstacles))this.x=nx;
+        if(petalFloorSegmentClear([this.x*w,a[1]],[this.x*w,q[1]],this.floorObstacles))this.y=ny;
       } else { this.x=nx;this.y=ny; }
       this.walkPhase += dt * 13;
       this.isMoving = true;

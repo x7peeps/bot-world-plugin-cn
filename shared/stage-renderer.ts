@@ -1,3 +1,9 @@
+import {publicPhotoMedia,type PhotoMediaStore,type PhotoMediaView} from './photo-media.ts';
+import {photoVisitPose,safeOfficePhotoFrame,type OfficePhotoFrame} from './office-photo-visits.ts';
+import {paintPhotoLocalCard} from './photo-local-card.ts';
+import {DEFAULT_PHOTO_LAYOUT,photoMovePlacement} from './photo-layout-contract.ts';
+import {paintPhotoExhibit,paintPhotoGrip,photoGripPart,PHOTO_PLACEMENT_COPY,type PhotoExhibitStyle} from './photo-exhibit.ts';
+import {officeThemeWithLayout,photoOfficeFloorPlan,type PhotoOfficeFloorPlan} from './office-floor-plan.ts';
 import {readAdvisorPublicVisual,type AdvisorPublicVisual} from './advisor-gesture-policy.ts';
 import {publicBotRoleLabel,rosterPublicBotRole} from './i18n-public-bot-roles.ts';
 import {advisorBadgePlacement,advisorPose,paintAdvisorGesture} from './advisor-gesture-paint.ts';
@@ -7,7 +13,7 @@ import {ownerGestureNod,paintLocalReaction,paintOwnerReactionBeat} from './local
 import {safeLocalReaction,safeOperatorReaction,safeOwnerReactionPulse,safePublishedRoomAnswer,type LocalReaction,type OperatorReaction,type OwnerReactionPulse,type PublishedRoomAnswer} from './local-reaction-policy.ts';
 import {tokenBoardDisplay,snapTokenBoard,type TokenBoardDisplay} from './token-board.ts';
 import {paintTokenBoard,tokenBoardPart} from './token-board-paint.ts';
-import {officePropClear,releaseBoardPart,snapVersionBoard,STATIC_OFFICE_PROPS} from './office-prop-placement.ts';
+import {officePropBody,officePropClear,releaseBoardPart,snapVersionBoard,STATIC_OFFICE_PROPS} from './office-prop-placement.ts';
 import {VERSION_BOARD_COPY} from './i18n-version-board.ts';
 import {readVersionBoardDisplay,versionBoardBody,versionBoardPoint,type VersionBoardDisplay} from './version-board.ts';
 import {MOVIE_BOARD_IDS,movieBillboardBody,movieBillboardPositions,movieBoardPart,paintMovieBoardGrip,snapMovieBoard,type MovieBoardId,type MovieBoardPlacements} from './movie-billboards.ts';
@@ -338,6 +344,10 @@ export type StageRenderInput = {
   versionBoard?:VersionBoardDisplay|null;
   versionBoardPlacement?:readonly [number,number]|null;
   movieBoardPlacements?:MovieBoardPlacements|null;
+  photoLayout?:unknown;
+  photoVisitors?:OfficePhotoFrame|null;
+  photoMedia?:PhotoMediaStore;
+  publicPhotoMedia?:PhotoMediaView;
   versionBoardEditable?:boolean;
   showMovieBillboards?:boolean;
   approvedMoviePosters?:PublicMoviePosters|null;
@@ -413,6 +423,14 @@ export class StageRenderer {
   private readonly onHoverBot?: (botId: string | null) => void;
   private readonly onMoveBot?: (botId: string, pos: DeskCoordinate, clearOverride?: boolean, swap?: DeskPlacement['swap']) => void;
   private readonly onCameraChange?: () => void;
+  private photoFloor:PhotoOfficeFloorPlan|null=null;
+  private readonly photoArrival?: (slot:number)=>void;
+  private photoVisitors:OfficePhotoFrame|null=null;
+  private photoRoster:readonly string[]=[];
+  private readonly photoAcknowledged=new Set<string>();
+  private readonly photoMove?: (point:readonly [number,number]|null)=>boolean|Promise<boolean>;
+  private photoSaving=false;
+  private photoPreviewKey='';
   private readonly movieBoardMove?: (id:MovieBoardId,point:readonly [number,number]|null)=>boolean|Promise<boolean>;
   private movieSaving=false;
   private readonly versionBoardMove?: (point:readonly [number,number]|null)=>boolean|Promise<boolean>;
@@ -421,7 +439,7 @@ export class StageRenderer {
   private readonly tokenBoardMove?: (point:readonly [number,number]|null)=>boolean|Promise<boolean>;
   private readonly liveFloorClick?: (x:number,y:number)=>void;
   private readonly liveOnlyControls:boolean;
-  private boardDrag:{pointerId:number;kind:'token'|'version'|MovieBoardId;part:'grab'|'reset';startX:number;startY:number;dx:number;dy:number;
+  private boardDrag:{pointerId:number;kind:'token'|'version'|'photo-corner'|MovieBoardId;part:'grab'|'reset';startX:number;startY:number;dx:number;dy:number;
     raw:readonly [number,number];snap:readonly [number,number]|null;moving:boolean}|null=null;
   private boardPending:readonly [number,number]|null=null;
   private readonly onDoubleClickFloor?: (normX: number, normY: number) => void;
@@ -497,6 +515,8 @@ export class StageRenderer {
     canvas: HTMLCanvasElement,
     options: {
       onRecordPlayer?:()=>void;
+      onPhotoArrival?:(slot:number)=>void;
+      onMovePhotoCorner?:(point:readonly [number,number]|null)=>boolean|Promise<boolean>;
       onMoveMovieBoard?:(id:MovieBoardId,point:readonly [number,number]|null)=>boolean|Promise<boolean>;
       onMoveVersionBoard?:(point:readonly [number,number]|null)=>boolean|Promise<boolean>;
       onMoveTokenBoard?:(point:readonly [number,number]|null)=>boolean|Promise<boolean>;
@@ -534,6 +554,8 @@ export class StageRenderer {
     this.tokenBoardMove=options.onMoveTokenBoard;
     this.versionBoardMove=options.onMoveVersionBoard;
     this.movieBoardMove=options.onMoveMovieBoard;
+    this.photoMove=options.onMovePhotoCorner;
+    this.photoArrival=options.onPhotoArrival;
     this.liveFloorClick=options.onLiveFloorClick;
     this.liveOnlyControls=options.liveOnlyControls===true;
     this.onSelectBot = options.onSelectBot;
@@ -802,6 +824,12 @@ export class StageRenderer {
     }
     if(previous?.themeId!==input.themeId||!input.ownerAvatar?.isMoving)this.projectedOwnerWalk=null;
     this.lastInput = input;
+    this.photoFloor=this.allowsStudioDeskProps(input)?photoOfficeFloorPlan(input.photoLayout??DEFAULT_PHOTO_LAYOUT):null;
+    if(this.captureOutput||this.liveOnlyControls){
+      this.photoVisitors=this.photoFloor?safeOfficePhotoFrame(input.photoVisitors,this.photoFloor,Date.now()):null;
+      this.photoRoster=this.photoVisitors?input.snapshot.botOrder.slice(0,20):[];
+      input.motion.reservePhotoVisitors(this.photoVisitors?.traces.map(t=>this.photoRoster[t.slot-1]).filter((id):id is string=>!!id)??[]);
+    }
     if (this.allowsStudioDeskProps(input)) input.officeLife?.syncWork(input.snapshot,input.motion);
     if (previous && previous.motion !== input.motion) {
       previous.motion.deskMoves.reset();
@@ -812,7 +840,7 @@ export class StageRenderer {
         (this.dragCandidate && (!input.snapshot.bots[this.dragCandidate.botId] ||
           input.officeLife?.frame?.bots.has(this.dragCandidate.botId))))) this.abortGesture();
     const locale = input.locale ?? 'en';
-    const theme = getThemeConfig(input.themeId, locale);
+    const theme = officeThemeWithLayout(getThemeConfig(input.themeId, locale),this.photoFloor);
     const displayTs = this.resolveDisplayTimestampMs(input);
     const phase = resolveAtmospherePhase(input.atmosphereMode ?? 'auto', displayTs);
     const weatherKind = resolveWeatherKind(input.weatherMode ?? 'auto', phase, input.themeId);
@@ -824,7 +852,7 @@ export class StageRenderer {
     input.motion.syncLayout(input.snapshot, theme, input.customDeskPositions);
     input.motion.studioAssistants.sync(input.snapshot, input.motion.layout, this.allowsStudioDeskProps(input));
     input.motion.deskMoves.reconcile(input.motion.layout.botDesks, input.customDeskPositions,
-      this.desktopDisplays(input,theme), this.allowsDesktopMotion(input), this.deskDropIntent, petal);
+      this.desktopDisplays(input,theme), this.allowsDesktopMotion(input), this.deskDropIntent, petal,this.photoFloor?.floor);
     const ownerSofa=petal&&input.ownerAvatar?.ownerLongSofa===true;
     input.motion.reserveStudioFacility(petal?(ownerSofa?'sofa':input.officeLife?.party?.kind==='game'?'arcade':input.ownerAvatar?.facility):undefined,
       petal?input.ownerAvatar?.facilitySlot:undefined,ownerSofa);
@@ -932,7 +960,19 @@ export class StageRenderer {
     return { phase, weatherKind };
   }
 
+  setOfficePhotoVisitors(frame:OfficePhotoFrame|null,roster:readonly string[]){
+    if(this.captureOutput||this.liveOnlyControls||!frame&&!this.photoVisitors)return;
+    const now=Date.now();
+    this.photoVisitors=frame&&this.photoFloor?safeOfficePhotoFrame(frame,this.photoFloor,now):null;
+    this.photoRoster=this.photoVisitors?roster.slice(0,20):[];
+    if(!this.photoVisitors)this.photoAcknowledged.clear();
+    const ids=this.photoVisitors?.traces.map(t=>this.photoRoster[t.slot-1]).filter((id):id is string=>!!id)??[];
+    this.lastInput?.motion.reservePhotoVisitors(ids);
+    if(this.lastInput&&this.active&&this.pageVisible){this.renderNow();this.ensureAnimationLoopIfNeeded();}
+  }
+
   private hasActiveOrWorkingAnimation(input: StageRenderInput): boolean {
+    if(this.photoVisitors&&this.photoVisitors.at+1800>Date.now())return true;
     if (input.motion.hasActiveAnimations()) return true;
     for (const bot of Object.values(input.snapshot.bots)) {
       if (
@@ -1112,7 +1152,7 @@ export class StageRenderer {
     }
 
     const input = this.lastInput;
-    const theme = getThemeConfig(input.themeId, input.locale ?? 'en');
+    const theme = officeThemeWithLayout(getThemeConfig(input.themeId, input.locale ?? 'en'),this.photoFloor);
     const { weatherKind } = this.resolveWeatherForInput(input);
     const petal = this.allowsStudioDeskProps(input);
     const isPlayingReplay = Boolean(input.replay?.isReplay && input.replay.isPlaying);
@@ -1203,7 +1243,7 @@ export class StageRenderer {
 
   private findHitBotId(clientX: number, clientY: number): string | null {
     const rect = this.canvas.getBoundingClientRect();
-    return actorAt(this.hitBoxes,clientX-rect.left,clientY-rect.top)?.botId ?? null;
+    return actorAt(this.hitBoxes,clientX-rect.left,clientY-rect.top,this.photoFloor?.masks)?.botId ?? null;
   }
 
   private screenClientToNormalized(clientX: number, clientY: number): [number, number] | null {
@@ -1235,7 +1275,7 @@ export class StageRenderer {
   private snapPendingVersion(p:readonly [number,number]){
     const token=this.currentBoard()?.point,version=this.currentVersionPoint();
     const reserved=this.lastInput?.showMovieBillboards===false?[]:movieBillboardPositions(token,version??undefined,this.lastInput?.movieBoardPlacements).map(movieBillboardBody);
-    return snapVersionBoard(p,token,reserved);
+    return snapVersionBoard(p,token,[...reserved,...(this.photoFloor?[this.photoFloor.photo.depth]:[])]);
   }
   private allowMovieDrag(){
     return !!this.movieBoardMove&&!this.liveOnlyControls&&!this.captureOutput&&!this.lastInput?.publishRecordPlayer&&
@@ -1260,10 +1300,28 @@ export class StageRenderer {
   }
   private snapPendingToken(p:readonly [number,number]){
     const next=snapTokenBoard(p);
-    if(!next||!this.allowVersionDrag()&&!this.allowMovieDrag())return next;
+    if(!next)return next;
     const version=this.currentVersionPoint(),movies=this.currentMoviePoints();
-    const other=[...(version?[versionBoardBody(version)]:[]),...movies.map(movieBillboardBody)];
+    const other=[...(version?[versionBoardBody(version)]:[]),...movies.map(movieBillboardBody),
+      ...(this.photoFloor?[this.photoFloor.photo.depth]:[])];
     return officePropClear(STATIC_OFFICE_PROPS.tokenBoard,next,other)?next:null;
+  }
+  private allowPhotoDrag(){
+    return !!this.photoMove&&!!this.photoFloor&&!this.liveOnlyControls&&!this.captureOutput&&!this.lastInput?.publishRecordPlayer&&
+      this.lastInput?.versionBoardEditable!==false&&!this.lastInput?.officeLife?.party&&!this.photoSaving;
+  }
+  private photoAnchor(){return this.photoFloor?.placement.positions['photo-corner'];}
+  private photoProposal(p:readonly [number,number]|null){
+    const token=this.currentBoard()?.point,version=this.currentVersionPoint();
+    const blockers=[...(token?[officePropBody(STATIC_OFFICE_PROPS.tokenBoard,token)]:[]),
+      ...(version?[versionBoardBody(version)]:[]),...this.currentMoviePoints().map(movieBillboardBody)];
+    const feet:OfficePoint[]=[];
+    const input=this.lastInput,avatar=input?.ownerAvatar;
+    if(avatar?.roaming)feet.push([avatar.x*1376,avatar.y*768]);
+    for(const hit of this.hitBoxes){if(hit.body)feet.push([hit.body.x,hit.body.y]);}
+    for(const o of input?.motion.studioAssistants.actors()??[])feet.push([o.x,o.y]);
+    for(const d of input?.motion.layout.botDesks.values()??[])feet.push([d.x,d.y]);
+    return photoMovePlacement(this.photoFloor?.placement,p,blockers,feet);
   }
   private boardPoint(ev:MouseEvent):readonly [number,number]|null{
     const norm=this.screenClientToNormalized(ev.clientX,ev.clientY),v=this.lastViewport;
@@ -1275,8 +1333,15 @@ export class StageRenderer {
     d.moving||=Math.hypot(ev.clientX-d.startX,ev.clientY-d.startY)>4;
     if(d.moving&&d.part==='grab'){
       d.raw=[point[0]+d.dx,point[1]+d.dy];
-      d.snap=d.kind==='version'?this.snapPendingVersion(d.raw):d.kind==='token'?this.snapPendingToken(d.raw):
-        snapMovieBoard(d.kind,d.raw,this.currentBoard()?.point,this.currentVersionPoint()??undefined,this.currentMoviePoints());
+      if(d.kind==='photo-corner'){
+        const at=this.photoAnchor();if(!at)return;
+        const key=Math.round((d.raw[0]-at[0])/8)+':'+Math.round((d.raw[1]-at[1])/8);
+        if(this.photoPreviewKey!==key){
+          this.photoPreviewKey=key;d.snap=this.photoProposal(d.raw)?.positions['photo-corner']??null;
+        }
+      }else d.snap=d.kind==='version'?this.snapPendingVersion(d.raw):d.kind==='token'?this.snapPendingToken(d.raw):
+        snapMovieBoard(d.kind,d.raw,this.currentBoard()?.point,this.currentVersionPoint()??undefined,this.currentMoviePoints(),
+          this.photoFloor?[this.photoFloor.photo.depth]:[]);
       this.renderNow();
     }
   }
@@ -1284,9 +1349,9 @@ export class StageRenderer {
     const d=this.boardDrag;if(!d||d.pointerId!==ev.pointerId)return false;
     this.moveBoardGesture(ev);
     const board=d.kind==='version'?this.currentVersionPoint():d.kind==='token'?this.currentBoard()?.point:
-      this.currentMoviePoints()[MOVIE_BOARD_IDS.indexOf(d.kind)];
+      d.kind==='photo-corner'?this.photoAnchor():this.currentMoviePoints()[MOVIE_BOARD_IDS.indexOf(d.kind)];
     const point=this.boardPoint(ev);
-    const part=board&&point?(d.kind==='version'?releaseBoardPart(board,point):d.kind==='token'?tokenBoardPart(board,point):movieBoardPart(board,point)):null;
+    const part=board&&point?(d.kind==='version'?releaseBoardPart(board,point):d.kind==='token'?tokenBoardPart(board,point):d.kind==='photo-corner'?photoGripPart(board,point):movieBoardPart(board,point)):null;
     const reset=d.part==='reset'&&!d.moving&&part==='reset';
     const moved=d.part==='grab'&&d.moving&&d.snap!==null;
     this.boardDrag=null;this.suppressNextClick=true;this.releaseCapture(d.pointerId);
@@ -1304,7 +1369,12 @@ export class StageRenderer {
           if(this.boardPending===selected){this.boardPending=null;this.renderNow();}
         });
       }
-      if(d.kind!=='token'&&d.kind!=='version'&&this.allowMovieDrag()&&this.movieVisible(d.kind)){
+      if(d.kind==='photo-corner'&&this.allowPhotoDrag()&&this.photoProposal(selected)){
+        this.photoSaving=true;
+        const done=()=>{this.photoSaving=false;this.renderNow();};
+        try{void Promise.resolve(this.photoMove?.(selected)).catch(()=>false).finally(done);}catch{done();}
+      }
+      if(d.kind!=='token'&&d.kind!=='version'&&d.kind!=='photo-corner'&&this.allowMovieDrag()&&this.movieVisible(d.kind)){
         this.movieSaving=true;
         const done=()=>{this.movieSaving=false;this.renderNow();};
         try{void Promise.resolve(this.movieBoardMove?.(d.kind,selected)).catch(()=>false).finally(done);}
@@ -1380,11 +1450,15 @@ export class StageRenderer {
     if(ev.isTrusted&&!this.boardDrag&&!this.boardPending){
       const p=this.boardPoint(ev),version=this.allowVersionDrag()?this.currentVersionPoint():null;
       const vPart=version&&p?releaseBoardPart(version,p):null;
-      const movie=!vPart&&p?this.movieHandle(p):null;
+      const photo=!vPart&&this.allowPhotoDrag()?this.photoAnchor():undefined;
+      const pPart=photo&&p?photoGripPart(photo,p):null;
+      const movie=!vPart&&!pPart&&p?this.movieHandle(p):null;
       const token=this.tokenBoardMove?this.currentBoard()?.point:null;
-      const tPart=!vPart&&!movie&&token&&p?tokenBoardPart(token,p):null;
-      const kind=vPart?'version':movie?.id??'token',board=vPart?version:movie?.center??token,part=vPart??movie?.part??tPart;
+      const tPart=!vPart&&!pPart&&!movie&&token&&p?tokenBoardPart(token,p):null;
+      const kind=vPart?'version':pPart?'photo-corner':movie?.id??'token';
+      const board=vPart?version:pPart?photo:movie?.center??token,part=vPart??pPart??movie?.part??tPart;
       if(board&&p&&part){
+        this.photoPreviewKey='';
         this.boardDrag={pointerId:ev.pointerId,kind,part,startX:ev.clientX,startY:ev.clientY,
           dx:board[0]-p[0],dy:board[1]-p[1],raw:board,snap:board,moving:false};
         this.canvas.style.cursor=part==='grab'?'grabbing':'pointer';
@@ -1453,6 +1527,13 @@ export class StageRenderer {
 
   private readonly handlePointerMove = (ev: PointerEvent): void => {
     if(this.boardDrag){this.moveBoardGesture(ev);return;}
+    const photoPoint=this.boardPoint(ev),anchor=this.allowPhotoDrag()?this.photoAnchor():undefined;
+    const photoPart=photoPoint&&anchor?photoGripPart(anchor,photoPoint):null;
+    if(photoPart){
+      this.canvas.style.cursor=photoPart==='reset'?'pointer':'grab';
+      this.canvas.title=PHOTO_PLACEMENT_COPY[this.lastInput?.locale??'en'][photoPart];return;
+    }
+    if(this.photoMove)this.canvas.removeAttribute('title');
     const floor=this.boardPoint(ev),movie=floor?this.movieHandle(floor):null;
     if(movie){
       this.canvas.style.cursor=movie.part==='reset'?'pointer':'grab';
@@ -1684,7 +1765,7 @@ export class StageRenderer {
     bgW: number,
     bgH: number,
     bgImg: HTMLImageElement | null,
-    isCustomBg: boolean
+    isCustomBg: boolean,photoExhibit?:PhotoExhibitStyle
   ): void {
     ctx.fillStyle = '#1c1917';
     ctx.fillRect(0, 0, cssW, cssH);
@@ -1705,6 +1786,11 @@ export class StageRenderer {
         ctx.restore();
       } else {
         ctx.drawImage(bgImg, vt.originX, vt.originY, bgW, bgH);
+        if(photoExhibit){
+          ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
+          paintPhotoExhibit(ctx,bgImg,photoExhibit);
+          ctx.restore();
+        }
       }
     } else {
       ctx.fillStyle = '#292524';
@@ -1720,7 +1806,7 @@ export class StageRenderer {
       const [w,h]=getThemeConfig(input.themeId,'en').designSize;
       const next=[avatar.x*w,avatar.y*h] as const;
       const a=this.projectedOwnerWalk,now=performance.now();
-      const from=a?sampleLiveOwnerWalk(a.from,a.to,(now-a.since)/210,input.themeId==='startup_office'):
+      const from=a?sampleLiveOwnerWalk(a.from,a.to,(now-a.since)/210,input.themeId==='startup_office',this.photoFloor?.floor):
         [previous.x*w,previous.y*h] as const;
       this.projectedOwnerWalk={from,to:next,since:now};
     }else this.projectedOwnerWalk=null;
@@ -1853,8 +1939,11 @@ export class StageRenderer {
     }
     this.watchBackdrop(!!bgImg);
     if(!bgImg&&this.recovery.recovering){ctx.restore();return false;}
+    const galleryArt=(input.photoMedia??input.publicPhotoMedia)?.gallery??undefined;
+    const photoExhibit=petalScene&&!customBgUrl?{locale,night:petalNight,anchor:this.photoAnchor(),artwork:galleryArt}:undefined;
+    const photoKey=photoExhibit?[locale,petalNight,photoExhibit.anchor?.[0],photoExhibit.anchor?.[1],galleryArt?.pixels].join(':'):'none';
     const bgImgDim = bgImg ? `${bgImg.naturalWidth}x${bgImg.naturalHeight}` : 'none';
-    const bgKey = `${this.canvas.width}x${this.canvas.height}:${dpr}:${input.themeId}:${chosenImg ? chosenBg : 'fallback'}:${customBgUrl ?? ''}:${bgImgDim}:${vt.originX.toFixed(2)},${vt.originY.toFixed(2)},${vt.scale.toFixed(4)}`;
+    const bgKey = `${this.canvas.width}x${this.canvas.height}:${dpr}:${input.themeId}:${chosenImg ? chosenBg : 'fallback'}:${customBgUrl ?? ''}:${bgImgDim}:${photoKey}:${vt.originX.toFixed(2)},${vt.originY.toFixed(2)},${vt.scale.toFixed(4)}`;
     const bgCtx = this.getBgCache(this.canvas.width, this.canvas.height);
     if (bgCtx && this.bgCacheCanvas) {
       if (this.bgCacheKey !== bgKey) {
@@ -1869,7 +1958,7 @@ export class StageRenderer {
           bgW,
           bgH,
           bgImg,
-          Boolean(customBgImg)
+          Boolean(customBgImg),photoExhibit
         );
         bgCtx.restore();
         this.bgCacheKey = bgKey;
@@ -1879,7 +1968,7 @@ export class StageRenderer {
       ctx.drawImage(this.bgCacheCanvas, 0, 0);
       ctx.restore();
     } else {
-      this.paintBackgroundDirect(ctx, cssW, cssH, vt, bgW, bgH, bgImg, Boolean(customBgImg));
+      this.paintBackgroundDirect(ctx, cssW, cssH, vt, bgW, bgH, bgImg, Boolean(customBgImg),photoExhibit);
     }
 
     this.petalWeatherVisible=false;
@@ -2151,6 +2240,12 @@ export class StageRenderer {
       }
     };
 
+    const photoNow=Date.now(),gallery=petalScene&&this.photoFloor&&this.photoVisitors&&this.photoVisitors.at+1800>photoNow&&
+      !social&&!input.officeLife?.party?this.photoVisitors:null;
+    if(!gallery&&this.photoVisitors&&this.photoVisitors.at+1800<=photoNow){this.photoVisitors=null;motion.reservePhotoVisitors([]);}
+    const galleryPoses=new Map(gallery?.traces.map(t=>[this.photoRoster[t.slot-1],t])??[]);
+    const actualVisits=gallery?new Set(officeVisits.map(v=>v.botId)):null;
+    let visiblePhotoCard=false;
     orderedBots.forEach((bot, idx) => {
       const desk = layout.botDesks.get(bot.id);
       if (!desk) return;
@@ -2164,6 +2259,18 @@ export class StageRenderer {
       const guest=social?.phase==='return' && participant && !participant.moving &&
         Math.hypot(participant.footX-desk.x,participant.footY-desk.y)<.1 ? undefined : participant;
       const studioMove = !guest && deskDisplays.has(bot.id) && !isDraggingBot ? motion.deskMoves.frame(bot.id) : null;
+      const galleryTrack=galleryPoses.get(bot.id),routed=galleryTrack&&!guest&&!isDraggingBot&&!studioMove&&!actualVisits?.has(bot.id)&&
+        (galleryTrack.phase==='return'||idleForOfficeBreak(bot,input.snapshot))?photoVisitPose(galleryTrack,photoNow):null;
+      const photoPose=routed&&(!reducedPetal||!routed.moving)?routed:null;
+      if(photoPose&&galleryTrack?.phase==='out'&&!photoPose.moving&&photoNow>=galleryTrack.start&&this.photoFloor&&
+          Math.hypot(photoPose.point[0]-this.photoFloor.photo.seats[galleryTrack.seat][0],photoPose.point[1]-this.photoFloor.photo.seats[galleryTrack.seat][1])<.5){
+        const ack=galleryTrack.slot+':'+galleryTrack.start;
+        if(!this.liveOnlyControls&&!this.captureOutput&&this.photoArrival&&!this.photoAcknowledged.has(ack)){
+          if(this.photoAcknowledged.size>=12)this.photoAcknowledged.clear();
+          this.photoAcknowledged.add(ack);this.photoArrival(galleryTrack.slot);
+        }
+        if(gallery?.cardSlot===galleryTrack.slot)visiblePhotoCard=true;
+      }
       const pose = isDraggingBot
         ? {
             ...rawPose,
@@ -2174,10 +2281,11 @@ export class StageRenderer {
           }
         : guest ? {...guest,isWalking:true,carryProp:null,yBobPx:guest.moving&&!reducedPetal?-Math.abs(Math.sin(elapsedSecs*16))*3:0}
         : studioMove ? { ...rawPose, facing:studioMove.phase==='place'?rawPose.facing:studioMove.facing, footX: studioMove.position.x, footY: studioMove.position.y, isWalking: studioMove.phase!=='place' }
+        : photoPose ? {...rawPose,footX:photoPose.point[0],footY:photoPose.point[1],facing:photoPose.facing,isWalking:photoPose.moving,yBobPx:0,carryProp:null}
         : rawPose;
       const charId = resolveCharacterIdWithPrefs(botAppearances, bot.id, bot.name);
       const spec = CHARACTER_SPECS[charId];
-      const visit = !isDraggingBot && !guest ? officeVisits.find(v=>v.botId===bot.id) : null;
+      const visit = !photoPose && !isDraggingBot && !guest ? officeVisits.find(v=>v.botId===bot.id) : null;
       if (visit && visit.phase==='action' && visit.kind===talkingAt &&
           (talkingAt==='tea' || talkingAt==='books' || talkingAt==='sofa')) {
         const peers=officeVisits.filter(v=>v.kind===talkingAt && v.phase==='action' && v.botId!==bot.id);
@@ -2193,7 +2301,7 @@ export class StageRenderer {
       if (desk.screen && (isDraggingBot || pose.isWalking || guest ||
           (visit && isOfficeVisitAway(visit)) ||
           Math.hypot(pose.footX-desk.x, pose.footY-desk.y)>2)) awaySeats.add(bot.id);
-      const monitorSeat = Boolean(desk.screen && !input.customBackground && !pose.isWalking && !isDraggingBot);
+      const monitorSeat = Boolean(desk.screen && !photoPose && !input.customBackground && !pose.isWalking && !isDraggingBot);
 
       let yBobPx = 0;
       let xShakePx = 0;
@@ -2596,7 +2704,7 @@ export class StageRenderer {
     }
     if (host || input.ownerAvatar?.roaming) {
       const walking=input.publishRecordPlayer&&!reducedPetal&&input.ownerAvatar?.isMoving?this.projectedOwnerWalk:null;
-      const point=walking?sampleLiveOwnerWalk(walking.from,walking.to,(performance.now()-walking.since)/210,petalScene):null;
+      const point=walking?sampleLiveOwnerWalk(walking.from,walking.to,(performance.now()-walking.since)/210,petalScene,this.photoFloor?.floor):null;
       const ownerFootX = host?.footX ?? point?.[0] ?? input.ownerAvatar!.x * theme.designSize[0];
       const ownerFootY = host?.footY ?? point?.[1] ?? input.ownerAvatar!.y * theme.designSize[1];
       const bob = host ? (host.moving&&!reducedPetal?-Math.abs(Math.sin(elapsedSecs*16))*4*vt.scale:0) : input.ownerAvatar!.isMoving&&!reducedPetal
@@ -2729,7 +2837,7 @@ export class StageRenderer {
     if(moviePoints.length){
       ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
       const movieDrag=this.boardDrag?.moving&&this.boardDrag.part==='grab'&&
-        this.boardDrag.kind!=='version'&&this.boardDrag.kind!=='token'?this.boardDrag:null;
+        this.boardDrag.kind!=='version'&&this.boardDrag.kind!=='token'&&this.boardDrag.kind!=='photo-corner'?this.boardDrag:null;
       const guide=movieDrag?.snap??movieDrag?.raw;
       const inside=guide&&guide[0]>=28&&guide[0]<=1348&&guide[1]>=78&&guide[1]<=764;
       const drawn=movieDrag&&inside?moviePoints.map((p,i)=>MOVIE_BOARD_IDS[i]===movieDrag.kind?guide:p):moviePoints;
@@ -2758,6 +2866,22 @@ export class StageRenderer {
         atmospherePhase,locale,Date.now(),elapsedSecs,reducedPetal,!!this.tokenBoardMove&&!this.captureOutput);
       ctx.restore();
     }
+    const photoAnchor=this.photoAnchor();
+    if(photoAnchor&&this.allowPhotoDrag()){
+      const photoDrag=this.boardDrag?.kind==='photo-corner'&&this.boardDrag.moving?this.boardDrag:null;
+      const guide=photoDrag?.snap??photoDrag?.raw;
+      ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
+      paintPhotoGrip(ctx,photoAnchor);
+      if(guide&&guide[0]>20&&guide[0]<1340&&guide[1]>72&&guide[1]<744)paintPhotoGrip(ctx,guide,photoDrag?.snap?'valid':'invalid');
+      ctx.restore();
+    }
+    if(visiblePhotoCard&&this.photoFloor?.photo.card){
+      ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
+      const media=input.photoMedia?publicPhotoMedia(input.photoMedia,gallery?.productIndex):input.publicPhotoMedia;
+      if(!media||media.mode==='demo'||media.mode==='custom'&&media.product)
+        paintPhotoLocalCard(ctx,this.photoFloor.photo.card,locale,media?.product);
+      ctx.restore();
+    }
     drawDisplayShelves();
     drawOrnaments(false);
     this.studioAssistantHoverBoxes=crewInk;
@@ -2776,7 +2900,7 @@ export class StageRenderer {
       const sy = fy - shadowH * 0.45;
 
       ctx.save();
-      if (petalScene && !actor.isDragging) clipPetalFurniture(ctx,vt,actor.footX,actor.footY,cssW,cssH);
+      if (petalScene && !actor.isDragging) clipPetalFurniture(ctx,vt,actor.footX,actor.footY,cssW,cssH,this.photoFloor?.masks);
       if (actor.alpha !== undefined) ctx.globalAlpha *= actor.alpha;
       if (actor.dimmed) ctx.globalAlpha *= 0.24;
 

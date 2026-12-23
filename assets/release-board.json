@@ -1,5 +1,5 @@
 {
-  "packagedFor": "1.7.14",
+  "packagedFor": "1.7.15",
   "changes": [
     "advisorGestures",
     "versionBoard",
@@ -14,6 +14,7 @@
     "captureResolution",
     "stableCaptureLink",
     "movieImageOnly",
-    "rhythmPractice"
+    "rhythmPractice",
+    "photoCorner"
   ]
 }

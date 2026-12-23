@@ -1,7 +1,7 @@
 import { walkFacing, type WalkFacing } from './walk-facing.ts';
 import type { DeskCoordinate } from '../src/types.ts';
 
-import { petalWalkRoute } from './map-navigation.ts';
+import { petalWalkRoute,type PetalFloorObstacles } from './map-navigation.ts';
 
 type Point = Readonly<DeskCoordinate>;
 type Transition = { from: Point; to: Point; time: number; duration: number; placedOnly: boolean; route?:[number,number][]; length:number };
@@ -14,6 +14,7 @@ const ease = (n: number) => { const p=clamp(n); return p*p*(3-2*p); };
 export class DeskMoveDirector {
   private prior = new Map<string, { pos: Point; custom: boolean }>();
   private active = new Map<string, Transition>();
+  private floor:PetalFloorObstacles|undefined;
 
   reset(): void { this.active.clear(); this.prior.clear(); }
   cancelFor(id: string): void { this.active.delete(id); }
@@ -26,9 +27,19 @@ export class DeskMoveDirector {
 
   reconcile(
     positions: ReadonlyMap<string, Point>, custom: Readonly<Record<string, Point>> | undefined,
-    items: Readonly<Record<string,unknown>> | ReadonlyMap<string,unknown> | undefined, enabled: boolean, drop?: DeskDrop, petal = false,
+    items: Readonly<Record<string,unknown>> | ReadonlyMap<string,unknown> | undefined, enabled: boolean, drop?: DeskDrop, petal = false,floor?:PetalFloorObstacles,
   ): void {
     if (!enabled || !items) { this.reset(); return; }
+    if(this.floor!==floor){
+      for(const [id,move] of this.active){
+        const at=this.frame(id)?.position??move.from;
+        const path=petalWalkRoute([at.x,at.y],[move.to.x,move.to.y],floor);
+        if(!path){this.active.delete(id);continue;}
+        const length=path.reduce((sum,p,i)=>i?sum+Math.hypot(p[0]-path[i-1][0],p[1]-path[i-1][1]):sum,0);
+        this.active.set(id,{...move,from:at,route:path,length,time:0});
+      }
+      this.floor=floor;
+    }
     const next = new Map<string, { pos: Point; custom: boolean }>();
     for (const [id, pos] of positions) {
       if (!(items instanceof Map ? items.has(id) : Object.hasOwn(items,id))) continue;
@@ -38,7 +49,7 @@ export class DeskMoveDirector {
       if (!previous || same(previous.pos,pos) || (!customized && !previous.custom)) continue;
       const dropped = drop?.id === id && same(drop.at,pos);
       const from = dropped ? pos : this.frame(id)?.position ?? previous.pos;
-      const route = petal && !dropped ? petalWalkRoute([from.x,from.y],[pos.x,pos.y]) : undefined;
+      const route = petal && !dropped ? petalWalkRoute([from.x,from.y],[pos.x,pos.y],floor) : undefined;
       if (route === null) { this.active.delete(id); continue; }
       const length = route ? route.reduce((sum,[x,y],i) => i ? sum + Math.hypot(x-route[i-1][0],y-route[i-1][1]) : 0, 0)
         : Math.hypot(pos.x-from.x,pos.y-from.y);

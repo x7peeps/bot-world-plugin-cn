@@ -3,7 +3,7 @@ import { clampDeskCoordinate,isSafeKey,type DeskCoordinate } from '../src/types.
 import type { OfficeBreakVisual } from './office-breaks.ts';
 import { deskPosition,type ThemeConfig } from './assets-catalog.ts';
 
-import { petalFloorSegmentClear, PETAL_FLOOR_OBSTACLES } from './map-navigation.ts';
+import { petalFloorSegmentClear, PETAL_FLOOR_OBSTACLES,type PetalFloorObstacles } from './map-navigation.ts';
 import { petalFacilityAt, PETAL_FACILITIES, type PetalFacility } from './petal-recreation.ts';
 
 type Point=Readonly<DeskCoordinate>;
@@ -19,11 +19,11 @@ export function petalFacilityDrop(theme:ThemeConfig, raw:Point):PetalFacility|nu
 }
 
 /** Persistable coordinates occupy less space than the walkable floor. Project inside both. */
-function freeFloor(raw:Point):DeskCoordinate {
+function freeFloor(raw:Point,floor:PetalFloorObstacles=PETAL_FLOOR_OBSTACLES):DeskCoordinate {
   const p = clampDeskCoordinate(raw);
-  const safe = ({x,y}:Point) => petalFloorSegmentClear([x,y],[x,y]);
+  const safe = ({x,y}:Point) => petalFloorSegmentClear([x,y],[x,y],floor);
   if (safe(p)) return p;
-  const candidates = PETAL_FLOOR_OBSTACLES.flatMap(([l,t,r,b]) =>
+  const candidates = floor.flatMap(([l,t,r,b]) =>
     [{x:l-6,y:p.y},{x:r+6,y:p.y},{x:p.x,y:t-6},{x:p.x,y:b+6}]);
   const distance = ({x,y}:Point) => Math.hypot(x-p.x,y-p.y);
   return candidates.map(clampDeskCoordinate).filter(safe).sort((a,b)=>distance(a)-distance(b))[0] ?? {x:909,y:320};
@@ -64,12 +64,12 @@ export function bindPetalDesks(theme:ThemeConfig,ids:readonly string[],
       if(seats[home]) {found.set(id,{position:seats[home],seat:seats[home]});reserved.add(home);}
       else {
         const [x,y]=deskPosition(theme,home);
-        found.set(id,{position:freeFloor({x,y})});
+        found.set(id,{position:freeFloor({x,y},theme.officeNavigation?.floorObstacles)});
       }
       continue;
     }
     const near=pickSeat(seats,override);
-    if(!near)found.set(id,{position:freeFloor(override)});
+    if(!near)found.set(id,{position:freeFloor(override,theme.officeNavigation?.floorObstacles)});
     else if(near.slot===home){found.set(id,{position:near,seat:near});reserved.add(home);}
     else alternatives.push({id,home,seat:near});
   }
@@ -88,7 +88,7 @@ export function bindPetalDesks(theme:ThemeConfig,ids:readonly string[],
       // physical screen; put this one in its non-authored overflow seat instead.
       const synthetic=Math.max(home,seats.length)+alternatives.findIndex(r=>r.id===id);
       const [x,y]=deskPosition(theme,synthetic);
-      found.set(id,{position:freeFloor({x,y})});
+      found.set(id,{position:freeFloor({x,y},theme.officeNavigation?.floorObstacles)});
     }
   }
   return found;
@@ -101,7 +101,7 @@ export type DeskPlacement={at:DeskCoordinate;clearOverride:boolean;swap?:SeatExc
 export function resolvePetalDrop(theme:ThemeConfig,desks:ReadonlyMap<string,{slot:number;homeSlot?:number;screen?:unknown}>,
     botId:string,raw:Point,returnToSeat=false,pointer?:Point,visits:readonly OfficeBreakVisual[]=[]):DeskPlacement|null {
   const seats=petalAuthoredSeats(theme);
-  const at=seats.length ? freeFloor(raw) : clampDeskCoordinate(raw);
+  const at=seats.length ? freeFloor(raw,theme.officeNavigation?.floorObstacles) : clampDeskCoordinate(raw);
   const current=desks.get(botId);
   const occupied=new Map<number,string>();
   for (const [id,d] of desks) if (id!==botId && d.screen) occupied.set(d.slot,id);

@@ -67,6 +67,7 @@ export type OfficeNavigation = {
   spineX: number;
   upperLaneY: number;
   storageDivider?: { innerSpineX: number; lowerLaneY: number };
+  floorObstacles?: readonly (readonly [number,number,number,number])[];
   workLanes: readonly number[];
   activity: readonly OfficePoint[];
   living: readonly OfficePoint[];

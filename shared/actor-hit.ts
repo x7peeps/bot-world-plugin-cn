@@ -1,5 +1,5 @@
 import type { ViewportTransform } from './camera.ts';
-import { behindPetalFurniture } from './petal-depth.ts';
+import { behindPetalFurniture,type PetalDepthMask } from './petal-depth.ts';
 
 export type ActorHit = {
   botId: string;
@@ -33,7 +33,7 @@ function opaque(source:CanvasImageSource,u:number,v:number):boolean {
     : Math.hypot(u-.5,v-.5) <= .41;
 }
 
-export function actorAt(boxes:readonly ActorHit[],x:number,y:number):ActorHit|null {
+export function actorAt(boxes:readonly ActorHit[],x:number,y:number,depth?:readonly PetalDepthMask[]):ActorHit|null {
   let label:ActorHit|null = null;
   let nearest:ActorHit|null = null;
   let distance = Infinity;
@@ -43,7 +43,7 @@ export function actorAt(boxes:readonly ActorHit[],x:number,y:number):ActorHit|nu
     const body=box.body;
     if (!body) { label ??= box; continue; }
     const {viewport:vt,pivot,turn,fit,squash}=body;
-    if (vt && behindPetalFurniture(body.x,body.y,(x-vt.originX)/vt.scale,(y-vt.originY)/vt.scale)) continue;
+    if (vt && behindPetalFurniture(body.x,body.y,(x-vt.originX)/vt.scale,(y-vt.originY)/vt.scale,depth)) continue;
     const dx=(x-l)/w-.5, dy=(y-t)/h-pivot;
     const u=.5+(Math.cos(turn)*dx+Math.sin(turn)*dy)*(body.flip?-1:1)/fit;
     const v=pivot+(Math.cos(turn)*dy-Math.sin(turn)*dx)/(fit*squash);

@@ -1,3 +1,6 @@
+import type {PhotoMediaStore} from '../shared/photo-media.ts';
+import {safePhotoLayout} from '../shared/photo-layout-contract.ts';
+import type {OfficeLayout} from '../shared/office-layout.ts';
 import { BOT_STATUS_STRINGS } from './i18n-bot-status.ts';
 import {safeMovieBoardPlacements,type MovieBoardPlacements} from '../shared/movie-billboards.ts';
 import {exactVersionBoard} from '../shared/office-prop-placement.ts';
@@ -599,6 +602,7 @@ export type BotWorldDocumentData = {
   customDeskPositions?: Record<string, DeskCoordinate>;
   versionBoardPlacement?: readonly [number,number]|null;
   movieBoardPlacements?:MovieBoardPlacements|null;
+  photoLayout?:OfficeLayout|null;
   zones?: TeamZone[];
   showZones?: boolean;
 };
@@ -708,6 +712,7 @@ export function validateBotWorldDocument(
     const customDeskPositions = sanitizeCustomDeskPositions(rec.customDeskPositions);
     const versionBoardPlacement=exactVersionBoard(rec.versionBoardPlacement);
     const movieBoardPlacements=safeMovieBoardPlacements(rec.movieBoardPlacements,undefined,versionBoardPlacement??undefined);
+    const photoLayout=safePhotoLayout(rec.photoLayout);
     const zones = rec.zones !== undefined ? sanitizeTeamZones(rec.zones) : fallbackZones;
     const showZones = typeof rec.showZones === 'boolean' ? rec.showZones : fallbackShowZones;
 
@@ -723,6 +728,7 @@ export function validateBotWorldDocument(
         customDeskPositions,
         ...(versionBoardPlacement?{versionBoardPlacement}:{}),
         ...(movieBoardPlacements?{movieBoardPlacements}:{}),
+        ...(photoLayout?{photoLayout}:{}),
         zones,
         showZones,
       },
@@ -1194,6 +1200,7 @@ export type BotWorldStatePayload = {
   versionBoard?: import('../shared/version-board.ts').VersionBoardDisplay|null;
   showMovieBillboards?:boolean;
   approvedMoviePosters?:import('../shared/movie-poster-store.ts').MoviePosterDisplay|null;
+  photoMedia?: PhotoMediaStore;
   deliveryPreview?: import('../shared/delivery-preview.ts').DeliveryPreview|null;
   allowQuickSend?: boolean;
   desktopNotifications?: boolean;

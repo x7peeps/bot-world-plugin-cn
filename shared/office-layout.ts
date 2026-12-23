@@ -1,0 +1,162 @@
+/** Geometry, not DOM. Used at edit/save boundaries; never calls a service or
+ * decides per animation frame. Coordinates are office design pixels. */
+export type LayoutPoint=readonly [number,number];
+export type LayoutRect=readonly [number,number,number,number];
+type FixedReason='architecture'|'threshold'|'assigned-desk'|'baked-background';
+export type OfficeObject=Readonly<{
+  id:string;type:string;anchor:LayoutPoint;
+  footprint:LayoutRect;depth:LayoutRect;render?:LayoutPoint;
+  seats?:readonly LayoutPoint[];access?:readonly LayoutPoint[];card?:LayoutPoint;
+  /** New registrations are draggable unless an explicit fixed reason is provided. */
+  fixedReason?:FixedReason;
+}>;
+export type OfficeLayoutRegistry=Readonly<{
+  theme:string;grid:number;clearance:number;floor:LayoutRect;
+  fixedFloor:readonly LayoutRect[];placementKeepouts?:readonly LayoutRect[];routeRoot:LayoutPoint;mustReach:readonly LayoutPoint[];
+  objects:Readonly<Record<string,OfficeObject>>;
+}>;
+export type OfficeLayout=Readonly<{
+  version:1;theme:string;revision:number;positions:Readonly<Record<string,LayoutPoint>>;
+}>;
+type Reason='stale'|'invalid'|'fixed'|'bounds'|'overlap'|'route';
+type Result={ok:true;layout:OfficeLayout;reason?:undefined}|{ok:false;reason:Reason;layout?:undefined};
+type Geometry={footprint:LayoutRect;depth:LayoutRect;render:LayoutPoint;seats:LayoutPoint[];access:LayoutPoint[];card?:LayoutPoint};
+const record=(v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
+const point=(v:unknown):v is LayoutPoint=>Array.isArray(v)&&v.length===2&&v.every(n=>typeof n==='number'&&Number.isFinite(n));
+const add=([x,y]:LayoutPoint,[a,b]:LayoutPoint):LayoutPoint=>[x+a,y+b];
+const box=([x,y]:LayoutPoint,[l,t,r,b]:LayoutRect):LayoutRect=>[l+x,t+y,r+x,b+y];
+const clampMin=(p:LayoutPoint,q:LayoutPoint):LayoutPoint=>[Math.min(p[0],q[0]),Math.min(p[1],q[1])];
+const clampMax=(p:LayoutPoint,q:LayoutPoint):LayoutPoint=>[Math.max(p[0],q[0]),Math.max(p[1],q[1])];
+const overlaps=(a:LayoutRect,b:LayoutRect)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
+const inBox=(r:LayoutRect,[x,y]:LayoutPoint)=>x>=r[0]&&y>=r[1]&&x<=r[2]&&y<=r[3];
+const contains=(a:LayoutRect,b:LayoutRect)=>inBox(a,[b[0],b[1]])&&inBox(a,[b[2],b[3]]);
+const same=([x,y]:LayoutPoint,[a,b]:LayoutPoint)=>x===a&&y===b;
+const gridValue=(x:number,g:number)=>Math.round(x/g)*g;
+const revision=(x:unknown):x is number=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0&&x<Number.MAX_SAFE_INTEGER;
+const widen=([l,t,r,b]:LayoutRect,n:number):LayoutRect=>[l-n,t-n,r+n,b+n];
+const MAX_POSITIONS=80,MAX_CELLS=72_000;
+
+export function isOfficeObjectMovable(o:OfficeObject){return !o.fixedReason;}
+export function officeObjectGeometry(def:OfficeObject,anchor:LayoutPoint):Geometry{
+  return {footprint:box(anchor,def.footprint),depth:box(anchor,def.depth),
+    render:add(anchor,def.render??[0,0]),seats:(def.seats??[]).map(p=>add(anchor,p)),access:(def.access??[]).map(p=>add(anchor,p)),
+    ...(def.card?{card:add(anchor,def.card)}:{})};
+}
+
+export function defaultOfficeLayout(registry:OfficeLayoutRegistry):OfficeLayout{
+  const positions=Object.fromEntries(Object.entries(registry.objects).map(([id,{anchor}])=>[id,[...anchor] as const]));
+  return {version:1,theme:registry.theme,revision:0,positions};
+}
+
+function connectedRoutes(registry:OfficeLayoutRegistry,occupied:readonly LayoutRect[],ends:readonly LayoutPoint[]):boolean{
+  const g=registry.grid,margin=registry.clearance;
+  if(!Number.isInteger(g)||g<4||g>32||!Number.isFinite(margin)||margin<3||margin>48)return false;
+  const inner=widen(registry.floor,-margin),obstacles=occupied.map(x=>widen(x,margin));
+  const clear=(p:LayoutPoint)=>inBox(inner,p)&&!obstacles.some(r=>inBox(r,p));
+  const orthogonal=(p:LayoutPoint,q:LayoutPoint)=>{
+    if((p[0]!==q[0]&&p[1]!==q[1])||!inBox(inner,p)||!inBox(inner,q))return false;
+    const [l,t]=clampMin(p,q),[r,b]=clampMax(p,q);
+    return !obstacles.some(o=>l<=o[2]&&r>=o[0]&&t<=o[3]&&b>=o[1]);
+  };
+  const x0=Math.ceil(inner[0]/g)*g,y0=Math.ceil(inner[1]/g)*g;
+  const cols=Math.floor((inner[2]-x0)/g)+1,rows=Math.floor((inner[3]-y0)/g)+1;
+  if(cols<1||rows<1||!Number.isFinite(cols*rows)||cols*rows>MAX_CELLS)return false;
+  const p=(n:number):LayoutPoint=>[x0+n%cols*g,y0+Math.floor(n/cols)*g];
+  const floorIndex=([x,y]:LayoutPoint)=>{
+    const cx=(x-x0)/g,cy=(y-y0)/g;
+    return cx>=0&&cy>=0&&cx<cols&&cy<rows?cy*cols+cx:-1;
+  };
+  const adjacent=(target:LayoutPoint):number[]=>{
+    if(!clear(target))return [];
+    const xs=[Math.floor(target[0]/g)*g,Math.ceil(target[0]/g)*g];
+    const ys=[Math.floor(target[1]/g)*g,Math.ceil(target[1]/g)*g];
+    const valid=new Set<number>();
+    for(const x of xs)for(const y of ys){
+      const q:LayoutPoint=[x,y],i=floorIndex(q),a:LayoutPoint=[x,target[1]],b:LayoutPoint=[target[0],y];
+      if(i>=0&&(orthogonal(target,a)&&orthogonal(a,q)||orthogonal(target,b)&&orthogonal(b,q)))valid.add(i);
+    }
+    return [...valid];
+  };
+  const visited=new Uint8Array(cols*rows),queue=new Int32Array(cols*rows);
+  let head=0,tail=0;
+  const addCell=(i:number)=>{if(i>=0&&!visited[i]){visited[i]=1;queue[tail++]=i;}};
+  adjacent(registry.routeRoot).forEach(addCell);
+  if(!tail)return false;
+  while(head<tail){
+    const i=queue[head++],c=i%cols,r=Math.floor(i/cols),q=p(i);
+    for(const n of [c>0?i-1:-1,c+1<cols?i+1:-1,r>0?i-cols:-1,r+1<rows?i+cols:-1])
+      if(n>=0&&!visited[n]&&orthogonal(q,p(n)))addCell(n);
+  }
+  return ends.every(end=>adjacent(end).some(i=>visited[i]===1));
+}
+
+function invalidPosition(registry:OfficeLayoutRegistry,positions:OfficeLayout['positions']):Reason|null{
+  const objects=Object.entries(registry.objects);
+  if(objects.length>MAX_POSITIONS||registry.fixedFloor.length>MAX_POSITIONS)return 'invalid';
+  const boxes=[...registry.fixedFloor],seats:LayoutPoint[]=[],ends=[...registry.mustReach];
+  for(const [id,def] of objects){
+    const at=positions[id];
+    if(!point(at)||def.id!==id)return 'invalid';
+    if(!isOfficeObjectMovable(def)&&!same(at,def.anchor))return 'fixed';
+    const geo=officeObjectGeometry(def,at);
+    if(!contains(registry.floor,geo.footprint))return 'bounds';
+    if(boxes.some(r=>overlaps(r,geo.footprint))||registry.placementKeepouts?.some(r=>overlaps(r,geo.footprint)))return 'overlap';
+    if(geo.seats.some(p=>!inBox(registry.floor,p))||geo.access.some(p=>!inBox(registry.floor,p)))return 'bounds';
+    boxes.push(geo.footprint);seats.push(...geo.seats);ends.push(...geo.access);
+  }
+  if(seats.some(p=>boxes.some(r=>inBox(r,p))))return 'overlap';
+  return connectedRoutes(registry,boxes,ends)?null:'route';
+}
+
+export function readOfficeLayout(registry:OfficeLayoutRegistry,raw:unknown):OfficeLayout|null{
+  const row=record(raw),positions=record(row?.positions);
+  if(row?.version!==1||row.theme!==registry.theme||!revision(row.revision)||!positions||
+    Object.keys(positions).length!==Object.keys(registry.objects).length)return null;
+  const parsed:Record<string,LayoutPoint>=Object.create(null);
+  for(const [id,def] of Object.entries(registry.objects)){
+    const p=positions[id];
+    if(!Object.hasOwn(positions,id)||!point(p))return null;
+    if((p[0]-def.anchor[0])%registry.grid!==0||(p[1]-def.anchor[1])%registry.grid!==0)return null;
+    parsed[id]=[p[0],p[1]];
+  }
+  return invalidPosition(registry,parsed)?null:{version:1,theme:registry.theme,revision:row.revision,positions:parsed};
+}
+
+const fail=(reason:Reason):Result=>({ok:false,reason});
+export function applyOfficeMove(registry:OfficeLayoutRegistry,current:OfficeLayout,
+    expectedRevision:number,ids:readonly string[],delta:LayoutPoint):Result{
+  if(expectedRevision!==current.revision)return fail('stale');
+  if(!revision(current.revision+1)||current.version!==1||current.theme!==registry.theme||
+    !point(delta)||!Array.isArray(ids)||!ids.length||ids.length>MAX_POSITIONS||new Set(ids).size!==ids.length||
+    !Number.isInteger(registry.grid)||registry.grid<4||registry.grid>32)return fail('invalid');
+  const positions:Record<string,LayoutPoint>={...current.positions};
+  const moved:LayoutPoint=[gridValue(delta[0],registry.grid),gridValue(delta[1],registry.grid)];
+  for(const id of ids){
+    if(!Object.hasOwn(registry.objects,id)||!Object.hasOwn(positions,id)||!point(positions[id]))return fail('invalid');
+    const def=registry.objects[id];
+    if(!isOfficeObjectMovable(def))return fail('fixed');
+    positions[id]=add(positions[id],moved);
+  }
+  const error=invalidPosition(registry,positions);
+  return error?fail(error):{ok:true,layout:{version:1,theme:registry.theme,revision:current.revision+1,positions}};
+}
+
+export function undoOfficeLayout(registry:OfficeLayoutRegistry,current:OfficeLayout,expectedRevision:number,prior:unknown):Result{
+  if(expectedRevision!==current.revision)return fail('stale');
+  const safe=readOfficeLayout(registry,prior);
+  if(!safe||!revision(current.revision+1)||current.theme!==registry.theme||safe.revision>=current.revision)return fail('invalid');
+  return {ok:true,layout:{...safe,revision:current.revision+1}};
+}
+
+export function resetOfficeLayout(registry:OfficeLayoutRegistry,current:OfficeLayout,expectedRevision:number):Result{
+  if(expectedRevision!==current.revision)return fail('stale');
+  if(!revision(current.revision+1)||current.theme!==registry.theme)return fail('invalid');
+  const layout=defaultOfficeLayout(registry),error=invalidPosition(registry,layout.positions);
+  return error?fail(error):{ok:true,layout:{...layout,revision:current.revision+1}};
+}
+
+/** Viewer gets validated anonymous object anchors only. No registry
+ * heuristics, editor state, original file name or workspace identifiers. */
+export function officeLayoutProjection(registry:OfficeLayoutRegistry,raw:unknown):OfficeLayout|null{
+  return readOfficeLayout(registry,raw);
+}

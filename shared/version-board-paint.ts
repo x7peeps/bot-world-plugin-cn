@@ -6,7 +6,7 @@ import type {UiLocale} from '../src/types.ts';
 type Phase='day'|'sunset'|'night';
 const summaryGroups=[
   ['advisorGestures','coworkerRoleNames','ownerIdleRoam'],
-  ['versionBoard','movieBillboards','movieLightboxControls','movieImageOnly'],
+  ['versionBoard','movieBillboards','movieLightboxControls','movieImageOnly','photoCorner'],
   ['deliveryPreview','toolbarHints','broadcastReports','rhythmPractice'],
   ['ownerVoiceDefault','captureResolution','stableCaptureLink'],
 ] as const satisfies readonly (readonly VersionBoardDisplay['changes'][number][])[];
