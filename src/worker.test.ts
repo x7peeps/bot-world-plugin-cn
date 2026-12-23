@@ -247,7 +247,7 @@ describe('BotWorld worker lifecycle & panel requests', () => {
       await controller.init({disableAutoLoop:true});
     },deactivate:()=>controller?.dispose()},{host});
     try{
-      const board={runningVersion:'1.7.7',changes:['broadcastReports']};
+      const board={runningVersion:'1.7.8',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames']};
       assert.deepEqual((await w.request('botWorld.getState')).versionBoard,board);
       assert.deepEqual((await w.request('botWorld.liveOfficeScene')).scene.versionBoard,board);
       assert.equal((await w.request('botWorld.getState')).showMovieBillboards,true);

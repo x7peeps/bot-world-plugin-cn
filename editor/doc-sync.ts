@@ -1,3 +1,4 @@
+import {exactVersionBoard} from '../shared/office-prop-placement.ts';
 import {
   type AtmosphereMode,
   type BotWorldDocumentData,
@@ -155,6 +156,11 @@ export function mergeBotWorldDocuments(
   const outShowZones = typeof outside?.showZones === 'boolean' ? outside.showZones : baseShowZones;
   const showZones = mineShowZones !== baseShowZones ? mineShowZones : outShowZones;
 
+  const oldPlacement=exactVersionBoard(base.versionBoardPlacement);
+  const localPlacement=exactVersionBoard(mine.versionBoardPlacement);
+  const remotePlacement=exactVersionBoard(outside.versionBoardPlacement);
+  const same=oldPlacement?.[0]===localPlacement?.[0]&&oldPlacement?.[1]===localPlacement?.[1];
+  const versionBoardPlacement=same?remotePlacement:localPlacement;
   return {
     version: 1,
     themeId,
@@ -164,6 +170,7 @@ export function mergeBotWorldDocuments(
     selectedBotId,
     botAppearances: toPlainSafeRecord(mergedAppearances),
     customDeskPositions: toPlainSafeRecord(mergedPositions),
+    ...(versionBoardPlacement?{versionBoardPlacement}:{}),
     zones,
     showZones,
   };
@@ -182,6 +189,7 @@ export function decodeBotWorldContent(content: { kind: 'text'; text: string } | 
 }
 
 export function encodeBotWorldContent(data: BotWorldDocumentData): { kind: 'text'; text: string } {
+  const versionBoardPlacement=exactVersionBoard(data.versionBoardPlacement);
   const safeDoc: BotWorldDocumentData = {
     version: 1,
     themeId: isValidThemeId(data.themeId) ? data.themeId : 'startup_office',
@@ -191,6 +199,7 @@ export function encodeBotWorldContent(data: BotWorldDocumentData): { kind: 'text
     selectedBotId: sanitizeSelectedBotId(data.selectedBotId),
     botAppearances: normalizeAppearances(data.botAppearances),
     customDeskPositions: sanitizeCustomDeskPositions(data.customDeskPositions),
+    ...(versionBoardPlacement?{versionBoardPlacement}:{}),
     zones: sanitizeTeamZones(data.zones),
     showZones: typeof data.showZones === 'boolean' ? data.showZones : true,
   };

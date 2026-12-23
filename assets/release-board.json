@@ -1,4 +1,13 @@
 {
-  "packagedFor": "1.7.7",
-  "changes": ["broadcastReports"]
+  "packagedFor": "1.7.8",
+  "changes": [
+    "advisorGestures",
+    "versionBoard",
+    "ownerIdleRoam",
+    "movieBillboards",
+    "deliveryPreview",
+    "toolbarHints",
+    "broadcastReports",
+    "coworkerRoleNames"
+  ]
 }

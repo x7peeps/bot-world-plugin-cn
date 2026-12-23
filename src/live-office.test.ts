@@ -17,9 +17,9 @@ test('capture projection changes identities and drops user names, commands, task
   assert.deepEqual(p,{theme:'corporate_office',atmosphere:'night',weather:'rain',connected:true,coworkers:[{status:'NeedsOwner',character:'ddochi'}]});
   const stage=liveSceneSnapshot(p);
   assert.deepEqual(stage.snapshot.botOrder,['live-1']);
-  assert.equal(stage.snapshot.bots['live-1'].name,'Coworker 1');
-  assert.equal(liveSceneSnapshot(p,'zh-CN').snapshot.bots['live-1'].name,'同事 1');
-  assert.equal(liveSceneSnapshot(p,'ko').snapshot.bots['live-1'].name,'동료 1');
+  assert.equal(stage.snapshot.bots['live-1'].name,'');
+  assert.equal(liveSceneSnapshot(p,'zh-CN').snapshot.bots['live-1'].name,'');
+  assert.equal(liveSceneSnapshot(p,'ko').snapshot.bots['live-1'].name,'');
   assert.ok(!Object.hasOwn(p.coworkers[0],'name'));
   assert.deepEqual(stage.snapshot.bots['live-1'].status,{kind:'NeedsOwner',count:1,prompt:null,optionsCount:0});
   assert.equal(stage.snapshot.bots['live-1'].currentTool,null);
@@ -31,6 +31,38 @@ test('capture projection changes identities and drops user names, commands, task
   assert.equal(attempted.weather,'auto');
   assert.equal(attempted.coworkers[0].character,null);
   assert.equal(liveSceneSnapshot({...p,connected:false}).snapshot.botOrder.length,0);
+});
+
+test('recognized roster roles get useful localized labels but arbitrary names and specialties never leave the private roster',async()=>{
+  const world=createEmptySnapshot();world.runtime.connected=true;
+  const roles=['小助理','赚钱参谋','音乐制作人','文案编写大师','奇思开发官','信息收集专家','日常运维管家','直播助手','电商运营官','影视制作官','图片处理艺术总监','信息安全专家','A股投资官','笔记维护管家','求职提升教练','企业负责人'];
+  const unknown=['私人姓名','赚钱参谋 /private/secret','赚钱参谋\u202e','12345678'];
+  const expected=['小助理','赚钱参谋','音乐制作','文案大师','奇思','信息收集','运维管家','直播助手','电商运营','影视制作','图片总监','安全专家','投资官','笔记管家','求职教练','企业负责人'];
+  [...roles,...unknown].forEach((name,i)=>{
+    const id='private-roster-'+i;world.botOrder.push(id);world.bots[id]={id,name,specialty:'PRIVATE SPECIALTY',status:{kind:'Idle'}} as BotState;
+  });
+  const p=projectOfficeForLive(world,{theme:'startup_office',atmosphere:'night',weather:'clear',appearances:{}});
+  assert.ok(p.coworkers.every(row=>!Object.hasOwn(row,'name')&&!Object.hasOwn(row,'specialty')));
+  const wire=JSON.stringify(p);assert.ok(!/私人姓名|private|PRIVATE|赚钱参谋|12345678/.test(wire));
+  const {safeCaptureState}=await import('../shared/live-output-state.ts');
+  const capture=safeCaptureState({scene:p},n).scene;
+  const names=(scene:typeof p,locale:'zh-CN'|'en'|'ko')=>Object.values(liveSceneSnapshot(scene,locale).snapshot.bots).map(bot=>bot.name);
+  assert.deepEqual(names(p,'zh-CN'),[...expected,...unknown.map(()=> '')]);
+  for(const locale of ['zh-CN','en','ko'] as const){
+    const labels=names(capture,locale);assert.deepEqual(labels,names(p,locale));
+    assert.equal(new Set(labels.slice(0,roles.length)).size,roles.length);
+    assert.ok(labels.slice(0,roles.length).every(name=>name&&!/\d/.test(name)));
+    assert.ok(labels.slice(roles.length).every(name=>name===''));
+  }
+  // A safe occupation supplied by the roster's actual specialty field may identify
+  // a bot when its own name is private. Neither raw value crosses the boundary.
+  const privateBot=world.bots[world.botOrder.at(-1)!];privateBot.name='';privateBot.specialty='音乐制作人';
+  const withRole=projectOfficeForLive(world,{theme:'startup_office',atmosphere:'night',weather:'clear',appearances:{}});
+  assert.equal(names(withRole,'zh-CN').at(-1),'音乐制作');
+  assert.ok(!JSON.stringify(withRole).includes('音乐制作人'));
+  const invalid=safeOfficeScene({connected:true,coworkers:[{status:'Idle',name:'PRIVATE',role:'PRIVATE'},{status:'Idle',role:'__proto__'}]});
+  assert.equal(liveSceneSnapshot(invalid).snapshot.bots['live-1'].name,'');
+  assert.ok(!Object.hasOwn(invalid.coworkers[0],'role'));
 });
 
 test('untrusted feedback is plain display data with size, timestamp and protocol limits',()=>{

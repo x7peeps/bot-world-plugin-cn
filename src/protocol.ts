@@ -51,6 +51,7 @@ declare module 'orca' {
     'botWorld.companionPreview': {input?:undefined;output:CompanionPreview|null};
     'botWorld.companionTestAction':{input:CompanionTestCommand;output:CompanionTestResponse};
     'botWorld.localRoomReaction': {input:LocalReactionCommand;output:{status:LocalReactionStatus;reaction:OperatorReaction|null;pulse?:OwnerReactionPulse;review?:RoomAnswerReview|null;publicReviewEnabled?:boolean;published?:boolean;armBlock?:LocalReactionArmBlock;advisorAssigned?:boolean;advisor?:AdvisorPublicVisual}|null};
+    'botWorld.captureVersionBoard':{input:{point:readonly [number,number]|null};output:boolean};
     'botWorld.captureOwnerPose':{input:{theme:ThemeId;pose:LiveOwnerPose|null};output:boolean};
     'botWorld.captureOutputStatus': {input?:undefined;output:CaptureOutputStatus};
     'botWorld.captureOutputStart': {input:{rehearsal:boolean};output:CaptureStartResult};

@@ -205,7 +205,7 @@ type StageHarness = {
   nextFrame: (now: number) => void;
 };
 
-function withStage<T>(run: (stage: StageHarness) => T, reducedMotion=false): T {
+function withStage<T>(run: (stage: StageHarness) => T, reducedMotion=false, options:Partial<ConstructorParameters<typeof StageRenderer>[1]>={}): T {
   const g = globalThis as unknown as Record<string, unknown>;
   const keys = [
     'window',
@@ -227,6 +227,7 @@ function withStage<T>(run: (stage: StageHarness) => T, reducedMotion=false): T {
     width: 0,
     height: 0,
     style: { cursor: 'default' },
+    removeAttribute:()=>{},
     getContext: () => ctx,
     getBoundingClientRect: () => ({
       ...size,
@@ -256,11 +257,11 @@ function withStage<T>(run: (stage: StageHarness) => T, reducedMotion=false): T {
   g.cancelAnimationFrame = () => { nextFrame = undefined; };
 
   const selected: string[] = [];
-  const renderer = new StageRenderer(canvas, { onSelectBot: (id) => selected.push(id) });
+  const renderer = new StageRenderer(canvas, { onSelectBot: (id) => selected.push(id),...options });
   const stage: StageHarness = {
     renderer,size,captured,
     emit:(event,pointerId=1,x=0,y=0)=>handlers.get(event)?.({
-      pointerId,clientX:x+size.left,clientY:y+size.top,button:0,isPrimary:true,
+      pointerId,clientX:x+size.left,clientY:y+size.top,button:0,isPrimary:true,isTrusted:true,
     }),
     draws,
     texts,
@@ -975,6 +976,7 @@ describe('compact office map level tags',()=>{
   test('live/capture paint the same projected levels, and dense name groups stay in the canvas',()=>withStage(stage=>{
     const snap=makeSnapshot(20,true);
     snap.bots.b0.name='VERY PRIVATE LONG NAME THAT IS NEVER A CAPTURE LABEL';
+    snap.bots.b1.name='音乐制作人';
     const source=projectOfficeForLive(snap,{theme:'startup_office',atmosphere:'night',weather:'clear',appearances:{},
       rpgProfiles:{b0:{xp:750},b1:{xp:500}}});
     const {snapshot,appearances,botLevels}=liveSceneSnapshot(source);
@@ -985,10 +987,28 @@ describe('compact office map level tags',()=>{
     assert.equal(new Set(tags.map(t=>t.x.toFixed(1)+':'+t.y.toFixed(1))).size,20);
     assert.ok(tags.every(t=>t.x>10&&t.x<950&&t.y>5&&t.y<535));
     assert.ok(tags.some(t=>t.text==='Lv.7')&&tags.some(t=>t.text==='Lv.6'));
-    assert.ok(stage.texts.some(t=>t.text==='Coworker 1'));
+    assert.ok(stage.texts.some(t=>t.text==='Music'));
+    assert.ok(stage.texts.every(t=>!/^Coworker [0-9]+$/.test(t.text)));
     assert.ok(stage.texts.every(t=>!t.text.includes('PRIVATE')));
   }));
 });
+
+test('safe role labels appear identically in the ordinary and both projected office draw paths across locales',()=>withStage(stage=>{
+  const original=makeSnapshot(3,true);
+  original.bots.b0.name='小助理';original.bots.b1.name='音乐制作人';original.bots.b2.name='PRIVATE_PERSON_FIXTURE';
+  const projected=projectOfficeForLive(original,{theme:'startup_office',atmosphere:'night',weather:'clear',appearances:{}});
+  const cases=[['zh-CN','小助理','音乐制作'],['en','Assistant','Music'],['ko','보조','음악 제작']] as const;
+  for(const [locale,assistant,music] of cases){
+    stage.texts.length=0;stage.render(original,{locale});
+    assert.ok(stage.texts.some(t=>t.text===assistant),locale+' ordinary assistant');
+    assert.ok(stage.texts.some(t=>t.text===music),locale+' ordinary music');
+    const {snapshot,appearances,botLevels}=liveSceneSnapshot(projected,locale);
+    stage.texts.length=0;stage.render(snapshot,{locale,redactMode:true,botAppearances:appearances,botLevels});
+    assert.ok(stage.texts.some(t=>t.text===assistant),locale+' projected assistant');
+    assert.ok(stage.texts.some(t=>t.text===music),locale+' projected music');
+    assert.ok(stage.texts.every(t=>!t.text.includes('PRIVATE')&&!/^(?:Coworker|동료|同事) \d+$/.test(t.text)));
+  }
+}));
 
 test('an approved advisor draws a short pixel cue at the existing desk, never on a working coworker',()=>withStage(stage=>{
  const s=makeSnapshot(1);const now=Date.now();s.initialSyncComplete=true;s.capturedAt=now;s.bots.b0.lastActivityAt=now;
@@ -1008,7 +1028,7 @@ test('the ordinary and projected offices draw the same version board, including 
       const opts={versionBoard,locale,atmosphereMode};
       stage.texts.length=0;
       stage.render(original,opts);
-      const boardLabels=[words.header,words.title,words.unknown,words.running.replace('{version}','1.7.4'),words.changes.versionBoard];
+      const boardLabels=[words.header,words.title.replace('{version}','1.7.4'),words.unknown,words.changes.versionBoard];
       assert.deepEqual(stage.texts.filter(t=>boardLabels.includes(t.text)).map(t=>t.text).sort(),boardLabels.sort());
       const scene=projectOfficeForLive(original,{theme:'startup_office',atmosphere:atmosphereMode,weather:'clear',appearances:{},versionBoard});
       const {snapshot,appearances}=liveSceneSnapshot(scene);
@@ -1037,7 +1057,7 @@ test('original cinema labels are drawn by the office and anonymous painter; hide
       assert.ok(labels.every(label=>stage.texts.some(t=>t.text===label)));
       stage.texts.length=0;stage.render(snapshot,{locale,atmosphereMode,versionBoard,showMovieBillboards:false});
       assert.ok(labels.every(label=>!stage.texts.some(t=>t.text===label)));
-      assert.ok(stage.texts.some(t=>t.text===VERSION_BOARD_COPY[locale].title));
+      assert.ok(stage.texts.some(t=>t.text===VERSION_BOARD_COPY[locale].title.replace('{version}','1.7.5')));
       stage.texts.length=0;stage.render(original,{themeId:'cozy_cafe',locale,atmosphereMode,versionBoard});
       assert.ok(labels.every(label=>!stage.texts.some(t=>t.text===label)));
     }
@@ -1078,3 +1098,42 @@ test('the office keeps the report head cue; the live renderer expands approved t
   stage.render(original,{deliveryPreview:cue,locale:'en',expandDeliveryReports:true});
   assert.ok(!stage.texts.some(t=>t.text===report.title));
 },true));
+
+test('a version board grip drags and resets only in the normal editor, never while live',()=>{
+ const committed:(readonly [number,number]|null)[]=[];
+ const change=(p:readonly [number,number]|null)=>{committed.push(p);return true;};
+ const snapshot=makeSnapshot(6),versionBoard={runningVersion:'1.7.7',changes:['versionBoard'] as const};
+ withStage(stage=>{
+   stage.render(snapshot,{versionBoard,showMovieBillboards:false});
+   stage.emit('pointerdown',1,470,679);stage.emit('pointermove',1,300,677);stage.emit('pointerup',1,300,677);
+   assert.deepEqual(committed,[[344,728]]);
+ },false,{onMoveVersionBoard:change});
+ withStage(stage=>{
+   stage.render(snapshot,{versionBoard,versionBoardPlacement:[344,728],showMovieBillboards:false});
+   stage.emit('pointerdown',1,389,728);stage.emit('pointerup',1,389,728);
+   assert.deepEqual(committed,[[344,728],null]);
+ },false,{onMoveVersionBoard:change});
+ withStage(stage=>{
+   stage.render(snapshot,{versionBoard,versionBoardPlacement:[344,728],showMovieBillboards:false});
+   stage.emit('pointerdown',1,300,677);stage.emit('pointermove',1,460,306);stage.emit('pointerup',1,460,306);
+   assert.deepEqual(committed,[[344,728],null]);
+ },false,{onMoveVersionBoard:change});
+ withStage(stage=>{
+   stage.render(snapshot,{versionBoard,showMovieBillboards:false,publishRecordPlayer:true});
+   stage.emit('pointerdown',1,470,679);stage.emit('pointermove',1,300,677);stage.emit('pointerup',1,300,677);
+   assert.deepEqual(committed,[[344,728],null]);
+ },false,{onMoveVersionBoard:change,liveOnlyControls:true});
+});
+
+test('the cumulative board shows three readable groups in each language',()=>withStage(stage=>{
+ const snapshot=makeSnapshot(1);
+ const changes=['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports'] as const;
+ for(const locale of ['zh-CN','en','ko'] as const){
+   stage.texts.length=0;
+   stage.render(snapshot,{locale,versionBoard:{runningVersion:'1.7.7',publishedVersion:'1.7.8',changes}});
+   assert.ok(VERSION_BOARD_COPY[locale].history.every(entry=>stage.texts.some(t=>t.text===entry)));
+   assert.ok(stage.texts.some(t=>t.text===VERSION_BOARD_COPY[locale].title.replace('{version}','1.7.7')));
+   assert.ok(!stage.texts.some(t=>/Running 1\.7|运行版 1\.7|실행 버전 1\.7/.test(t.text)));
+   assert.ok(stage.texts.some(t=>t.text===VERSION_BOARD_COPY[locale].last.replace('{version}','1.7.8')));
+ }
+}));

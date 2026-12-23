@@ -4,7 +4,9 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.7.7](https://img.shields.io/badge/version-1.7.7-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.8](https://img.shields.io/badge/version-1.7.8-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.8**: Move and reset the release board in an editable office document. Capture shows the saved position and approved AI role names, never numbered fallback labels or arbitrary private names. [1.7.8](docs/releases/1.7.8.md).
 
 **1.7.7**: An explicitly approved report from the local registry can briefly expand as a public summary during Live Mode. Private reports and their contents are not read or exposed. [1.7.7](docs/releases/1.7.7.md).
 
@@ -193,7 +195,7 @@ See [Full Shortcuts, Settings & Security Reference](./docs/REFERENCE.md) for all
 
 ## Security & Privacy Summary
 
-- **Local capture**: Only after you choose Start does the plugin listen on IPv4 loopback `127.0.0.1:18767` for the 1920×1080 office-only source. A random 24-byte Bearer capability is checked with `timingSafeEqual`, alongside strict Host, Origin, content-security, and read-only route checks. Keep the private capture link to yourself. The page contains no desktop, camera, microphone, task text, real names or private console. Stop revokes the source and protects the picture.
+- **Local capture**: Only after you choose Start does the plugin listen on IPv4 loopback `127.0.0.1:18767` for the 1920×1080 office-only source. A random 24-byte Bearer capability is checked with `timingSafeEqual`, alongside strict Host, Origin, content-security, and read-only route checks. Keep the private capture link to yourself. The page contains no desktop, camera, microphone, task text, raw names or private console. Recognized bot occupations show compact localized role names, never arbitrary private roster names or numbered substitutes. Stop revokes the source and protects the picture.
 - **Local deliverables**: Read-only, roster-bound discovery under `$ORCA_USER_DATA_PATH/bots` and `~/.orca/bots`, and only within `deliveries`, `deliverables`, `学习交付区`, `输出`, and `artifacts`. Redact Mode disables access. The viewer uses file identity rechecks, `O_NOFOLLOW` and `realpath`, file/size limits, and a secret-filename denylist. It does not browse arbitrary folders.
 - **Optional local bridges, off by default**: Explicit settings permit only the configured `http://127.0.0.1:PORT` service. The companion uses a user-provided credential in Orca’s plugin-only encrypted `secrets:own` store; no OS keyring means no connection. QQ Music uses a read-only `/nowplaying` endpoint, never scans files or controls playback, and pauses or stale data clear displayed words. The plugin does not read other bots’ secrets, discover ports, follow redirects, or call external networks for these integrations. [Setup and exact modes](docs/local-live-integrations.md).
 

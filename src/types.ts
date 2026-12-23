@@ -1,4 +1,5 @@
 import { BOT_STATUS_STRINGS } from './i18n-bot-status.ts';
+import {exactVersionBoard} from '../shared/office-prop-placement.ts';
 import type { DeskKeepsake } from './desk-keepsakes.ts';
 export type UiLocale = 'en' | 'ko' | 'zh-CN';
 export type LanguageSetting = 'auto' | 'en' | 'ko' | 'zh-CN';
@@ -595,6 +596,7 @@ export type BotWorldDocumentData = {
   selectedBotId: string | null;
   botAppearances: Record<string, CharacterId>;
   customDeskPositions?: Record<string, DeskCoordinate>;
+  versionBoardPlacement?: readonly [number,number]|null;
   zones?: TeamZone[];
   showZones?: boolean;
 };
@@ -702,6 +704,7 @@ export function validateBotWorldDocument(
     }
 
     const customDeskPositions = sanitizeCustomDeskPositions(rec.customDeskPositions);
+    const versionBoardPlacement=exactVersionBoard(rec.versionBoardPlacement);
     const zones = rec.zones !== undefined ? sanitizeTeamZones(rec.zones) : fallbackZones;
     const showZones = typeof rec.showZones === 'boolean' ? rec.showZones : fallbackShowZones;
 
@@ -715,6 +718,7 @@ export function validateBotWorldDocument(
         selectedBotId,
         botAppearances: toPlainSafeRecord(appearancesMap),
         customDeskPositions,
+        ...(versionBoardPlacement?{versionBoardPlacement}:{}),
         zones,
         showZones,
       },

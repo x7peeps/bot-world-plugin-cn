@@ -1,3 +1,4 @@
+import {exactVersionBoard} from './office-prop-placement.ts';
 import {previewObject,readPreviewVisual,type DeliveryPreview,type PublicDeliveryPreview} from './delivery-preview.ts';
 import {readVersionBoardDisplay,type VersionBoardDisplay} from './version-board.ts';
 import {readAdvisorPublicVisual,type AdvisorPublicVisual} from './advisor-gesture-policy.ts';
@@ -7,14 +8,15 @@ import {safeLocalReaction,safeOwnerReactionPulse,type LocalReaction,type OwnerRe
 import {tokenBoardDisplay,type TokenBoardDisplay} from './token-board.ts';
 import {safeLiveOwnerPose,type LiveOwnerPose} from './live-owner-pose.ts';
 import {isSafeLiveReply,LIVE_REPLY_MAX} from './live-reply-policy.ts';
-import {approvedLivePreset,LIVE_COPY} from './i18n-live-office.ts';
+import {approvedLivePreset} from './i18n-live-office.ts';
+import {publicBotRoleLabel,readPublicBotRole,rosterPublicBotRole,type PublicBotRole} from './i18n-public-bot-roles.ts';
 export {REPLY_LINES} from './i18n-live-office.ts';
 import {
   createEmptySnapshot,isValidThemeId,isValidAtmosphereMode,isValidWeatherMode,isValidCharacterId,STAGE_HELPERS_PER_BOT,
   type AtmosphereMode,type BotActivityStatus,type CharacterId,type ThemeId,type UiLocale,type WeatherMode,type WorldSnapshot,
 } from '../src/types.ts';
 
-/** The only data the capture document accepts. No real IDs, names, texts or custom assets. */
+/** The only data the capture document accepts. No real IDs, raw names, task texts or custom assets. Only closed role labels. */
 export type LiveOfficeScene = {
   readonly theme:ThemeId;
   readonly atmosphere:AtmosphereMode;
@@ -25,6 +27,7 @@ export type LiveOfficeScene = {
   readonly owner?:LiveOwnerPose;
   readonly tokenBoard?:TokenBoardDisplay;
   readonly versionBoard?:VersionBoardDisplay;
+  readonly versionBoardPlacement?:readonly [number,number];
   readonly showMovieBillboards?:false;
   readonly deliveryPreview?:PublicDeliveryPreview;
   readonly deliveryPreviewReady?:true;
@@ -33,8 +36,8 @@ export type LiveOfficeScene = {
   readonly advisor?:AdvisorPublicVisual;
   readonly helpers?:readonly AnonymousOfficeHelper[];
   readonly showBotLevels?:false;
-  /** Bounded level only, with 1 implied when absent; never a name, title, XP or task count. */
-  readonly coworkers:readonly {status:BotActivityStatus['kind'];character:CharacterId|null;level?:number}[];
+  /** Bounded level and an optional closed occupational role; never raw names, titles, XP or task counts. */
+  readonly coworkers:readonly {status:BotActivityStatus['kind'];character:CharacterId|null;level?:number;role?:PublicBotRole}[];
 };
 const statuses=new Set<BotActivityStatus['kind']>(['Idle','Working','Paused','NeedsOwner','WaitingAnswer','Blocked','Error']);
 export const LIVE_MAX_COWORKERS=20;
@@ -46,6 +49,7 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
   const reactionPulse=theme==='startup_office'&&row?.connected===true?safeOwnerReactionPulse(row.reactionPulse,now):null;
   const tokenBoard=theme==='startup_office'?tokenBoardDisplay(row?.tokenBoard,now,captureWire):null;
   const versionBoard=theme==='startup_office'?readVersionBoardDisplay(row?.versionBoard):null;
+  const versionBoardPlacement=versionBoard?exactVersionBoard(row?.versionBoardPlacement,tokenBoard?.point):null;
   const connected=row?.connected===true;
   const showBotLevels=row?.showBotLevels!==false;
   const rawCoworkers=Array.isArray(row?.coworkers)?row.coworkers.slice(0,LIVE_MAX_COWORKERS):[];
@@ -55,9 +59,9 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
     const c=record(value),status=c?.status;
     if(!c||typeof status!=='string'||!statuses.has(status as BotActivityStatus['kind']))continue;
     visibleIndexes.set(i,coworkers.length);
-    const level=showBotLevels?safeMapLevel(c.level):1;
+    const level=showBotLevels?safeMapLevel(c.level):1,role=readPublicBotRole(c.role);
     coworkers.push({status:status as BotActivityStatus['kind'],character:isValidCharacterId(c.character)?c.character:null,
-      ...(level>1?{level}:{})});
+      ...(level>1?{level}:{}),...(role?{role}:{})});
   }
   if(reaction?.speaker!==undefined){
     const speaker=visibleIndexes.get(reaction.speaker);
@@ -95,7 +99,7 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
     ...(owner?{owner}:{}),...(deliveryPreview?{deliveryPreview}:{}),
     ...(connected&&theme==='startup_office'&&row?.deliveryPreviewReady===true?{deliveryPreviewReady:true as const}:{}),
     ...(row?.showMovieBillboards===false?{showMovieBillboards:false as const}:{}),
-    ...(tokenBoard?{tokenBoard}:{}),...(versionBoard?{versionBoard}:{}),...(reaction?{reaction}:{}),...(reactionPulse?{reactionPulse}:{}),...(advisor?{advisor}:{}),
+    ...(tokenBoard?{tokenBoard}:{}),...(versionBoard?{versionBoard}:{}),...(versionBoardPlacement?{versionBoardPlacement}:{}),...(reaction?{reaction}:{}),...(reactionPulse?{reactionPulse}:{}),...(advisor?{advisor}:{}),
     coworkers,...(helpers.length?{helpers}:{}),
   };
 }
@@ -103,7 +107,7 @@ export function liveOfficeCoworkerIds(snapshot:WorldSnapshot):string[]{
   return snapshot.runtime.connected?snapshot.botOrder.filter(id=>Object.hasOwn(snapshot.bots,id)).slice(0,LIVE_MAX_COWORKERS):[];
 }
 export function projectOfficeForLive(
-  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;versionBoard?:VersionBoardDisplay|null;showMovieBillboards?:boolean;deliveryPreview?:DeliveryPreview|null;deliveryPreviewReady?:boolean;reaction?:LocalReaction|null;reactionPulse?:OwnerReactionPulse|null;showBotLevels?:boolean;rpgProfiles?:MapLevelInputs;advisor?:AdvisorPublicVisual|null},
+  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;versionBoard?:VersionBoardDisplay|null;versionBoardPlacement?:readonly [number,number]|null;showMovieBillboards?:boolean;deliveryPreview?:DeliveryPreview|null;deliveryPreviewReady?:boolean;reaction?:LocalReaction|null;reactionPulse?:OwnerReactionPulse|null;showBotLevels?:boolean;rpgProfiles?:MapLevelInputs;advisor?:AdvisorPublicVisual|null},
   helperAliases=new AnonymousOfficeHelpers(),now=Date.now(),
 ):LiveOfficeScene{
   const ids=liveOfficeCoworkerIds(snapshot);
@@ -111,8 +115,11 @@ export function projectOfficeForLive(
   const publicSlot=deliveryPreview?.publicCue?ids.indexOf(deliveryPreview.botId):-1;
   const visualDelivery=publicSlot>=0?readPreviewVisual(deliveryPreview,now):null;
   return safeOfficeScene({...visualPreferences,...(visualDelivery?{deliveryPreview:{...visualDelivery,slot:publicSlot}}:{}),connected:snapshot.runtime.connected,helpers:helperAliases.project(snapshot,ids,now),
-    coworkers:ids.map(id=>({status:snapshot.bots[id].status.kind,character:Object.hasOwn(preferences.appearances,id)?preferences.appearances[id]:null,
-      ...(preferences.showBotLevels!==false?{level:mapLevelForBot(rpgProfiles,id)}:{})})),
+    coworkers:ids.map(id=>{
+      const bot=snapshot.bots[id],role=rosterPublicBotRole(bot.name,bot.specialty);
+      return {status:bot.status.kind,character:Object.hasOwn(preferences.appearances,id)?preferences.appearances[id]:null,
+        ...(preferences.showBotLevels!==false?{level:mapLevelForBot(rpgProfiles,id)}:{}),...(role?{role}:{})};
+    }),
   },now);
 }
 function statusWithoutDetails(kind:BotActivityStatus['kind']):BotActivityStatus{
@@ -133,8 +140,8 @@ export function liveSceneSnapshot(scene:LiveOfficeScene,locale:UiLocale='en'){
     const id='live-'+(i+1);
     snapshot.botOrder.push(id);
     snapshot.bots[id]={
-      // Source order is public, but user-assigned bot names, specialties and IDs are not.
-      id,name:`${LIVE_COPY[locale].coworker} ${i+1}`,agent:'',specialty:'',paused:bot.status==='Paused',status:statusWithoutDetails(bot.status),
+      // Only a vetted occupational role is visible; the synthetic id is internal.
+      id,name:publicBotRoleLabel(bot.role,locale),agent:'',specialty:'',paused:bot.status==='Paused',status:statusWithoutDetails(bot.status),
       currentTaskTitle:null,currentTool:null,lastActivityAt:null,homeChatId:null,needsYouCount:0,activeWorkerCount:0,
     };
     if(bot.character)appearances[id]=bot.character;

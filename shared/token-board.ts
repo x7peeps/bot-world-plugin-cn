@@ -1,8 +1,7 @@
 import {TOKEN_BOARD_COPY} from './i18n-token-board.ts';
 import type {OfficePoint} from './assets-catalog.ts';
 import type {UiLocale} from '../src/types.ts';
-import {PETAL_FLOOR_OBSTACLES,petalFloorSegmentClear} from './map-navigation.ts';
-import {CHRISTMAS_GIFT_SPOTS,CHRISTMAS_TREE} from './studio-christmas.ts';
+import {officePropBody,officePropClear,officePropFoot,STATIC_OFFICE_PROPS} from './office-prop-placement.ts';
 
 export const TOKEN_BOARD_WIDTH=87;
 export const TOKEN_BOARD_HEIGHT=56;
@@ -16,31 +15,9 @@ const BAY_LAYOUT:readonly OfficePoint[]=[
  TOKEN_BOARD_DEFAULT,[514,730],[400,728],[285,728],[169,726],[76,724],
  [887,735],[270,161],[393,164],[499,164],
 ];
-const protectedFloor:readonly Rect[]=[
- [32,178,1337,200],             // shared northern crosswalk beneath windows
- [611,196,651,699],            // north-south inner spine
- [897,179,937,703],            // outer spine
- [637,661,943,687],            // common south junction and assistant routes
- [1255,593,1338,728],          // doorway and welcome strip
- [943,671,1034,744],           // record player and space to place/work around it
- [1037,618,1246,742],          // sofa, owner and both visitor seats
- [920,187,1301,357],           // shared fitness approach & equipment
- [636,227,852,389],            // library side and shelving approach
- [704,605,839,722],            // Christmas tree/warm lights and full parcel footprint
- [968,738,1329,767],           // visual reservation for the approved caption HUD
-];
-const overlap=(a:Rect,b:Rect)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
-export function boardBody([x,y]:OfficePoint):Rect{return [x-TOKEN_BOARD_WIDTH/2,y-TOKEN_BOARD_HEIGHT,x+TOKEN_BOARD_WIDTH/2,y+5];}
-export function boardFoot([x,y]:OfficePoint):Rect{return [x-27,y-8,x+27,y+5];}
-export function tokenBoardClear(point:OfficePoint):boolean{
- const [x,y]=point;
- if(!Number.isFinite(x)||!Number.isFinite(y)||x<77||x>1290||y<155||y>738)return false;
- const box=boardBody(point),contact=boardFoot(point);
- if(!petalFloorSegmentClear([contact[0],y],[contact[2],y])||!petalFloorSegmentClear([contact[0],contact[1]],[contact[2],contact[1]]))return false;
- if(PETAL_FLOOR_OBSTACLES.some(o=>overlap(box,o))||protectedFloor.some(o=>overlap(contact,o)))return false;
- if(overlap(box,[CHRISTMAS_TREE.x-42,CHRISTMAS_TREE.y-82,CHRISTMAS_TREE.x+47,CHRISTMAS_TREE.y+26]))return false;
- return CHRISTMAS_GIFT_SPOTS.every(p=>!overlap(box,[p.x-14,p.y-15,p.x+14,p.y+10]));
-}
+export const boardBody=(point:OfficePoint):Rect=>officePropBody(STATIC_OFFICE_PROPS.tokenBoard,point);
+export const boardFoot=(point:OfficePoint):Rect=>officePropFoot(STATIC_OFFICE_PROPS.tokenBoard,point);
+export function tokenBoardClear(point:OfficePoint):boolean{return officePropClear(STATIC_OFFICE_PROPS.tokenBoard,point);}
 export const TOKEN_BOARD_BAYS:readonly OfficePoint[]=BAY_LAYOUT.filter(tokenBoardClear);
 const object=(v:unknown):Record<string,unknown>|null=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
 export function snapTokenBoard([x,y]:OfficePoint):OfficePoint|null{

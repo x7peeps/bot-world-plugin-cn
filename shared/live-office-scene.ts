@@ -50,7 +50,7 @@ export class LiveScenePainter{
     const {avatar,desk}=captureOwnerPresentation(clean.theme,locale,clean.owner,clean.ownerSofaRest,this.motion.elapsedSecs);
     const preview=clean.deliveryPreview?{...clean.deliveryPreview,publicCue:true,botId:'live-'+(clean.deliveryPreview.slot+1)}:null;
     this.stage.update({themeId:clean.theme,atmosphereMode:clean.atmosphere,weatherMode:clean.weather,
-      snapshot,botLevels,showBotLevels:clean.showBotLevels,advisor:clean.advisor,ownerAvatar:avatar,projectedOwnerDesk:desk,tokenBoard:clean.tokenBoard,versionBoard:clean.versionBoard,showMovieBillboards:clean.showMovieBillboards,deliveryPreview:preview,expandDeliveryReports:true,localReaction:clean.reaction,localReactionPulse:clean.reactionPulse,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
+      snapshot,botLevels,showBotLevels:clean.showBotLevels,advisor:clean.advisor,ownerAvatar:avatar,projectedOwnerDesk:desk,tokenBoard:clean.tokenBoard,versionBoard:clean.versionBoard,versionBoardPlacement:clean.versionBoardPlacement,showMovieBillboards:clean.showMovieBillboards,deliveryPreview:preview,expandDeliveryReports:true,localReaction:clean.reaction,localReactionPulse:clean.reactionPulse,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
       holiday:this.observedHoliday,christmasPaused:clean.festivePaused,christmasPreview:christmasPreviewSelected(),showZones:false,showCollabNetwork:false,bossRaidSuppressed:true});
   }
   setOwnerPose(owner:LiveOwnerPose|null){

@@ -4,7 +4,9 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.7.7](https://img.shields.io/badge/version-1.7.7-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.8](https://img.shields.io/badge/version-1.7.8-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.8**：可编辑办公室内支持拖动、复位版本牌，直播只同步位置；画面显示获准的 AI 岗位短名，未知岗位留空，不显示编号或原始私有名称。[1.7.8](docs/releases/1.7.8.md)。
 
 **1.7.7**：可信本地登记桥提供且明确获准公开的报告，可在直播画面短暂展开匿名摘要。不读取或公开私人报告。[1.7.7](docs/releases/1.7.7.md)。
 
@@ -195,7 +197,7 @@
 
 ## 安全与隐私摘要
 
-- **独立采集**：只有你手动启动时，插件才在 IPv4 本机回环 `127.0.0.1:18767` 提供 1920×1080 办公室画面。用 24 字节随机 Bearer 凭据、恒时比较及严格 Host、Origin 和 CSP 校验；请勿共享私有采集链接。独立画面不含桌面、摄像头、麦克风、真实名字、任务或私有控台。停止立即撤销。
+- **独立采集**：只有你手动启动时，插件才在 IPv4 本机回环 `127.0.0.1:18767` 提供 1920×1080 办公室画面。用 24 字节随机 Bearer 凭据、恒时比较及严格 Host、Origin 和 CSP 校验；请勿共享私有采集链接。独立画面不含桌面、摄像头、麦克风、私人原名、任务或私有控台。仅识别出明确岗位的 Bot 显示三语短岗位名，不公开任意姓名，也不显示编号代替名牌。停止立即撤销。
 - **产物预览**：仅对核验名单内的本机同事，在 `$ORCA_USER_DATA_PATH/bots` 和 `~/.orca/bots` 下的 `deliveries`、`deliverables`、`学习交付区`、`输出`、`artifacts` 只读访问。隐藏模式禁用；用 `O_NOFOLLOW`、`realpath`、文件身份复验、大小限制与秘密文件名拒绝列表约束。
 - **可选本机桥接默认关闭**：直播伴随服务用你显式配置的环回地址和 Orca 插件专属加密 `secrets:own` 存储，没系统钥匙串就不连接；QQ 音乐只读显式指定的环回 `/nowplaying`，不扫描文件、不控制播放。关闭时零桥接请求，不找其它 Bot 的凭据，不追踪重定向、不访问外网。见[配置和界限](docs/local-live-integrations.md)。
 

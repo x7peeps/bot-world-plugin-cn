@@ -1,4 +1,5 @@
 import {readAdvisorPublicVisual,type AdvisorPublicVisual} from './advisor-gesture-policy.ts';
+import {publicBotRoleLabel,rosterPublicBotRole} from './i18n-public-bot-roles.ts';
 import {advisorBadgePlacement,advisorPose,paintAdvisorGesture} from './advisor-gesture-paint.ts';
 import {QqRecordStatusHint} from './qq-record-status-hint.ts';
 import {OfficeFrameClock,OFFICE_TAB_FALLBACK_MS,CAPTURE_FALLBACK_MS,shouldKeepOfficeRendering} from './office-frame-clock.ts';
@@ -6,6 +7,8 @@ import {ownerGestureNod,paintLocalReaction,paintOwnerReactionBeat} from './local
 import {safeLocalReaction,safeOperatorReaction,safeOwnerReactionPulse,safePublishedRoomAnswer,type LocalReaction,type OperatorReaction,type OwnerReactionPulse,type PublishedRoomAnswer} from './local-reaction-policy.ts';
 import {tokenBoardDisplay,snapTokenBoard,type TokenBoardDisplay} from './token-board.ts';
 import {paintTokenBoard,tokenBoardPart} from './token-board-paint.ts';
+import {releaseBoardPart,snapVersionBoard} from './office-prop-placement.ts';
+import {VERSION_BOARD_COPY} from './i18n-version-board.ts';
 import {readVersionBoardDisplay,versionBoardBody,versionBoardPoint,type VersionBoardDisplay} from './version-board.ts';
 import {movieBillboardBody,movieBillboardPositions} from './movie-billboards.ts';
 import {paintMovieBillboards} from './movie-billboards-paint.ts';
@@ -331,6 +334,8 @@ export type StageRenderInput = {
   projectedOwnerDesk?:OwnerDeskAction;
   tokenBoard?:TokenBoardDisplay|null;
   versionBoard?:VersionBoardDisplay|null;
+  versionBoardPlacement?:readonly [number,number]|null;
+  versionBoardEditable?:boolean;
   showMovieBillboards?:boolean;
   deliveryPreview?:DeliveryPreview|null;
   expandDeliveryReports?:boolean;
@@ -404,10 +409,13 @@ export class StageRenderer {
   private readonly onHoverBot?: (botId: string | null) => void;
   private readonly onMoveBot?: (botId: string, pos: DeskCoordinate, clearOverride?: boolean, swap?: DeskPlacement['swap']) => void;
   private readonly onCameraChange?: () => void;
+  private readonly versionBoardMove?: (point:readonly [number,number]|null)=>boolean|Promise<boolean>;
+  private versionPending:readonly [number,number]|null=null;
+  private versionSaving=false;
   private readonly tokenBoardMove?: (point:readonly [number,number]|null)=>boolean|Promise<boolean>;
   private readonly liveFloorClick?: (x:number,y:number)=>void;
   private readonly liveOnlyControls:boolean;
-  private boardDrag:{pointerId:number;part:'grab'|'reset';startX:number;startY:number;dx:number;dy:number;
+  private boardDrag:{pointerId:number;kind:'token'|'version';part:'grab'|'reset';startX:number;startY:number;dx:number;dy:number;
     raw:readonly [number,number];snap:readonly [number,number]|null;moving:boolean}|null=null;
   private boardPending:readonly [number,number]|null=null;
   private readonly onDoubleClickFloor?: (normX: number, normY: number) => void;
@@ -483,6 +491,7 @@ export class StageRenderer {
     canvas: HTMLCanvasElement,
     options: {
       onRecordPlayer?:()=>void;
+      onMoveVersionBoard?:(point:readonly [number,number]|null)=>boolean|Promise<boolean>;
       onMoveTokenBoard?:(point:readonly [number,number]|null)=>boolean|Promise<boolean>;
       onLiveFloorClick?:(x:number,y:number)=>void;
       liveOnlyControls?:boolean;
@@ -516,6 +525,7 @@ export class StageRenderer {
     canvas.addEventListener('contextlost',this.handleContextLoss);
     canvas.addEventListener('contextrestored',this.handleContextRestore);
     this.tokenBoardMove=options.onMoveTokenBoard;
+    this.versionBoardMove=options.onMoveVersionBoard;
     this.liveFloorClick=options.onLiveFloorClick;
     this.liveOnlyControls=options.liveOnlyControls===true;
     this.onSelectBot = options.onSelectBot;
@@ -1206,6 +1216,19 @@ export class StageRenderer {
     return input?.themeId==='startup_office'&&!input?.customBackground&&!input?.replay?.isReplay&&
       !input?.timelapseActive&&!input?.gitTheater?.isActive()?tokenBoardDisplay(input.tokenBoard,Date.now(),!!this.captureOutput):null;
   }
+  private currentVersionPoint(){
+    const input=this.lastInput;
+    return input&&this.allowsStudioDeskProps(input)&&readVersionBoardDisplay(input.versionBoard)
+      ?versionBoardPoint(this.currentBoard()?.point,this.versionPending??input.versionBoardPlacement):null;
+  }
+  private allowVersionDrag(){
+    return !!this.versionBoardMove&&!this.liveOnlyControls&&!this.captureOutput&&!this.lastInput?.publishRecordPlayer&&this.lastInput?.versionBoardEditable!==false&&!this.versionSaving;
+  }
+  private snapPendingVersion(p:readonly [number,number]){
+    const token=this.currentBoard()?.point,version=this.currentVersionPoint();
+    const reserved=this.lastInput?.showMovieBillboards===false?[]:movieBillboardPositions(token,version??undefined).map(movieBillboardBody);
+    return snapVersionBoard(p,token,reserved);
+  }
   private boardPoint(ev:MouseEvent):readonly [number,number]|null{
     const norm=this.screenClientToNormalized(ev.clientX,ev.clientY),v=this.lastViewport;
     return norm&&v?[norm[0]*v.designW,norm[1]*v.designH]:null;
@@ -1215,23 +1238,31 @@ export class StageRenderer {
     if(!d||d.pointerId!==ev.pointerId||!point)return;
     d.moving||=Math.hypot(ev.clientX-d.startX,ev.clientY-d.startY)>4;
     if(d.moving&&d.part==='grab'){
-      d.raw=[point[0]+d.dx,point[1]+d.dy];d.snap=snapTokenBoard(d.raw);this.renderNow();
+      d.raw=[point[0]+d.dx,point[1]+d.dy];d.snap=d.kind==='version'?this.snapPendingVersion(d.raw):snapTokenBoard(d.raw);this.renderNow();
     }
   }
   private finishBoardGesture(ev:PointerEvent){
     const d=this.boardDrag;if(!d||d.pointerId!==ev.pointerId)return false;
     this.moveBoardGesture(ev);
-    const board=this.currentBoard(),point=this.boardPoint(ev);
-    const reset=!!board&&d.part==='reset'&&!d.moving&&!!point&&tokenBoardPart(board.point,point)==='reset';
+    const board=d.kind==='version'?this.currentVersionPoint():this.currentBoard()?.point,point=this.boardPoint(ev);
+    const part=board&&point?(d.kind==='version'?releaseBoardPart(board,point):tokenBoardPart(board,point)):null;
+    const reset=d.part==='reset'&&!d.moving&&part==='reset';
     const moved=d.part==='grab'&&d.moving&&d.snap!==null;
     this.boardDrag=null;this.suppressNextClick=true;this.releaseCapture(d.pointerId);
     this.canvas.style.cursor='default';
-    if(this.tokenBoardMove&&board&&(reset||moved)){
+    if(board&&(reset||moved)){
       const selected=reset?null:d.snap;
-      this.boardPending=selected;
-      void Promise.resolve(this.tokenBoardMove(selected)).catch(()=>false).finally(()=>{
-        if(this.boardPending===selected){this.boardPending=null;this.renderNow();}
-      });
+      if(d.kind==='version'&&this.allowVersionDrag()){
+        this.versionPending=selected;this.versionSaving=true;
+        const done=()=>{this.versionPending=null;this.versionSaving=false;this.renderNow();};
+        try{void Promise.resolve(this.versionBoardMove?.(selected)).catch(()=>false).finally(done);}
+        catch{done();}
+      }else if(d.kind==='token'&&this.tokenBoardMove){
+        this.boardPending=selected;
+        void Promise.resolve(this.tokenBoardMove(selected)).catch(()=>false).finally(()=>{
+          if(this.boardPending===selected){this.boardPending=null;this.renderNow();}
+        });
+      }
     }
     this.renderNow();return true;
   }
@@ -1299,11 +1330,15 @@ export class StageRenderer {
         !this.active || !this.pageVisible || ev.isPrimary === false) return;
     this.suppressNextClick = false;
     this.pressedBot = undefined;
-    if(ev.isTrusted&&this.tokenBoardMove&&!this.boardDrag&&!this.boardPending){
-      const board=this.currentBoard(),p=this.boardPoint(ev),part=board&&p?tokenBoardPart(board.point,p):null;
+    if(ev.isTrusted&&!this.boardDrag&&!this.boardPending){
+      const p=this.boardPoint(ev),version=this.allowVersionDrag()?this.currentVersionPoint():null;
+      const vPart=version&&p?releaseBoardPart(version,p):null;
+      const token=this.tokenBoardMove?this.currentBoard()?.point:null;
+      const tPart=!vPart&&token&&p?tokenBoardPart(token,p):null;
+      const kind=vPart?'version':'token',board=vPart?version:token,part=vPart??tPart;
       if(board&&p&&part){
-        this.boardDrag={pointerId:ev.pointerId,part,startX:ev.clientX,startY:ev.clientY,
-          dx:board.point[0]-p[0],dy:board.point[1]-p[1],raw:board.point,snap:board.point,moving:false};
+        this.boardDrag={pointerId:ev.pointerId,kind,part,startX:ev.clientX,startY:ev.clientY,
+          dx:board[0]-p[0],dy:board[1]-p[1],raw:board,snap:board,moving:false};
         this.canvas.style.cursor=part==='grab'?'grabbing':'pointer';
         try{this.canvas.setPointerCapture?.(ev.pointerId);}catch{}
         return;
@@ -1370,6 +1405,21 @@ export class StageRenderer {
 
   private readonly handlePointerMove = (ev: PointerEvent): void => {
     if(this.boardDrag){this.moveBoardGesture(ev);return;}
+    if(this.allowVersionDrag()){
+      const version=this.currentVersionPoint(),point=this.boardPoint(ev);
+      const part=version&&point?releaseBoardPart(version,point):null;
+      const copy=VERSION_BOARD_COPY[this.lastInput?.locale??'en'];
+      if(part){
+        this.canvas.style.cursor=part==='reset'?'pointer':'grab';
+        this.canvas.title=copy[part==='grab'?'move':'reset'];return;
+      }
+      const board=readVersionBoardDisplay(this.lastInput?.versionBoard),body=version?versionBoardBody(version):null;
+      if(board&&point&&body&&point[0]>=body[0]&&point[0]<=body[2]&&point[1]>=body[1]&&point[1]<=body[3]){
+        this.canvas.style.cursor='default';
+        this.canvas.title=[copy.title.replace('{version}',board.runningVersion),...board.changes.map(change=>copy.changes[change])].join(' · ');return;
+      }
+      this.canvas.removeAttribute('title');
+    }
     if(this.tokenBoardMove){
       const board=this.currentBoard(),p=this.boardPoint(ev),part=board&&p?tokenBoardPart(board.point,p):null;
       if(part){
@@ -2245,7 +2295,7 @@ export class StageRenderer {
         sb[1] = top;
       }
       if(advisory)advisorBody=sb;
-      const cleanName = scrubAll(bot.name);
+      const cleanName = publicBotRoleLabel(rosterPublicBotRole(bot.name,bot.specialty),locale) || scrubAll(bot.name);
       const taskTitle = redactMode
         ? botStatusLabel(bot.status, locale)
         : bot.currentTaskTitle !== null
@@ -2618,7 +2668,8 @@ export class StageRenderer {
       !input.timelapseActive&&!input.gitTheater?.isActive();
     const versionBoard=officePropsAllowed?readVersionBoardDisplay(input.versionBoard):null;
     const tokenPoint=this.boardPending??displayBoard?.point;
-    const versionPoint=versionBoard?versionBoardPoint(tokenPoint):null;
+    const versionDrag=this.boardDrag?.kind==='version'&&this.boardDrag.moving&&this.boardDrag.part==='grab'?this.boardDrag:null;
+    const versionPoint=versionBoard?versionBoardPoint(tokenPoint,this.versionPending??input.versionBoardPlacement):null;
     const moviePoints=officePropsAllowed&&input.showMovieBillboards!==false?movieBillboardPositions(tokenPoint,versionPoint??undefined):[];
     if(moviePoints.length){
       ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
@@ -2627,12 +2678,15 @@ export class StageRenderer {
     }
     if(versionBoard&&versionPoint){
       ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
-      paintVersionBoard(ctx,versionPoint,versionBoard,atmospherePhase,locale);
+      const guide=versionDrag?(versionDrag.snap??versionDrag.raw):null;
+      const inFrame=guide&&guide[0]>=57&&guide[0]<=1319&&guide[1]>=65&&guide[1]<=763;
+      if(!guide||inFrame)paintVersionBoard(ctx,inFrame?guide:versionPoint,versionBoard,atmospherePhase,locale,
+        this.allowVersionDrag(),versionDrag?(versionDrag.snap?'valid':'invalid'):undefined);
       ctx.restore();
     }
     if(displayBoard){
       ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
-      const drag=this.boardDrag?.moving&&this.boardDrag.part==='grab'?this.boardDrag:null;
+      const drag=this.boardDrag?.kind==='token'&&this.boardDrag.moving&&this.boardDrag.part==='grab'?this.boardDrag:null;
       const raw=drag?.snap??drag?.raw;
       const inFrame=raw&&raw[0]>42&&raw[0]<theme.designSize[0]-42&&raw[1]>60&&raw[1]<theme.designSize[1]-5;
       if(drag&&inFrame)paintTokenBoard(ctx,{...displayBoard,point:raw},atmospherePhase,locale,Date.now(),elapsedSecs,reducedPetal,true,drag.snap?'valid':'invalid');

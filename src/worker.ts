@@ -1,4 +1,5 @@
 import {DeliveryPreviewBridge} from './delivery-preview-bridge.ts';
+import {exactVersionBoard} from '../shared/office-prop-placement.ts';
 import {loadVersionBoardPackage} from './version-board-package.ts';
 import type {VersionBoardDisplay} from '../shared/version-board.ts';
 import {AdvisorLiveController} from './advisor-live-controller.ts';
@@ -819,6 +820,7 @@ export class BotWorldWorkerController {
     language: 'auto',
   };
   private versionBoard:VersionBoardDisplay|null=null;
+  private captureVersionBoardPoint:readonly [number,number]|null=null;
   private visibleVersionBoard(){return this.lastSettings.showVersionBoard?this.versionBoard:null;}
   private prevSnapshot: WorldSnapshot = createEmptySnapshot();
   private workerSeqCounter = 0;
@@ -1939,7 +1941,7 @@ export class BotWorldWorkerController {
       theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
       showBotLevels:this.lastSettings.showBotLevels,rpgProfiles:this.rpgStore.profiles,
       festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
-      owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard:this.currentTokenBoard(),versionBoard:this.visibleVersionBoard(),showMovieBillboards:this.lastSettings.showMovieBillboards,deliveryPreview:this.deliveryPreviews.read(),deliveryPreviewReady:this.deliveryPreviews.enabled&&!this.prefs.redactMode&&!this.companionTakeover,reaction,
+      owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard:this.currentTokenBoard(),versionBoard:this.visibleVersionBoard(),versionBoardPlacement:this.captureVersionBoardPoint,showMovieBillboards:this.lastSettings.showMovieBillboards,deliveryPreview:this.deliveryPreviews.read(),deliveryPreviewReady:this.deliveryPreviews.enabled&&!this.prefs.redactMode&&!this.companionTakeover,reaction,
       reactionPulse:allowed&&!manual?this.localReactions.ownerPulse():null,
       advisor:this.liveAdvisor.read(this.advisorContext()),
     },this.captureHelperAliases,this.nowMs())};
@@ -2117,6 +2119,17 @@ export class BotWorldWorkerController {
           ...(owns?{review:this.localReactions.review(owner),publicReviewEnabled:this.localReactions.publicReviewEnabled}:{}),
           ...(cmd.op==='publishAnswer'?{published}:{})};
       }),
+      this.orca.panels.handle('botWorld.captureVersionBoard',(input,ctx)=>{
+        // Only the owning .botworld editor can mirror its committed coordinates.
+        // The capture player is never a writer, and workspace/document IDs stay out.
+        if(!canControlCapture(ctx?.panel)||ctx.panel.surface!=='editor'||ctx.signal?.aborted||
+          ctx.panel.id!==this.capturePanelId||this.captureOutput?.status().phase!=='ready'||
+          this.prefs.activeTheme!=='startup_office'||!input||Object.keys(input).length!==1||!Object.hasOwn(input,'point'))return false;
+        const point=input.point===null?null:exactVersionBoard(input.point);
+        if(input.point!==null&&!point)return false;
+        this.captureVersionBoardPoint=point;
+        return true;
+      }),
       this.orca.panels.handle('botWorld.captureOwnerPose',(input,ctx)=>{
         // An existing capability holder can mirror its own visuals. No viewer/HTTP
         // route, identity, party participant or task text is accepted.
@@ -2141,7 +2154,7 @@ export class BotWorldWorkerController {
           return {...current,canManage:ctx.panel.id===this.capturePanelId}; // Never reveal the capability to another panel.
         if(current?.phase==='closing')return {...current,error:'closing'};
         if(!this.captureOutput||current?.phase==='stopped'){
-          this.capturePanelId=ctx.panel.id;this.liveAdvisor.reset();this.voiceCaptureEpoch=randomUUID();this.captureRehearsal=input.rehearsal;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();
+          this.capturePanelId=ctx.panel.id;this.captureVersionBoardPoint=null;this.liveAdvisor.reset();this.voiceCaptureEpoch=randomUUID();this.captureRehearsal=input.rehearsal;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();
           this.captureCue=null;
         }
         const output=(this.captureOutput??=new LiveOutputServer(fileURLToPath(new URL('../',import.meta.url)),()=>({
@@ -2178,7 +2191,7 @@ export class BotWorldWorkerController {
         const current=this.captureOutput?.status();
         if(this.capturePanelId!==null&&ctx.panel.id!==this.capturePanelId)
           return {...(current??closedCapture()),canManage:false};
-        this.captureGeneration++;this.liveAdvisor.reset();this.captureCue=null;this.capturePanelId=null;this.voiceCaptureEpoch=null;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();this.captureRehearsal=false;
+        this.captureGeneration++;this.liveAdvisor.reset();this.captureCue=null;this.capturePanelId=null;this.captureVersionBoardPoint=null;this.voiceCaptureEpoch=null;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();this.captureRehearsal=false;
         return await this.captureOutput?.stop()??closedCapture();
       }),
       this.orca.panels.handle('botWorld.captureRehearsalCue',(input,ctx)=>{
@@ -3085,7 +3098,7 @@ export class BotWorldWorkerController {
   dispose(): void {
     this.disposed = true;
     this.deliverables.clear();
-    this.integrations.dispose();this.tokenUsage.dispose();this.deliveryPreviews.dispose();this.localReactions.dispose();this.roomOwnerVoice.dispose();this.autoOwnerVoice.dispose();this.captureOutput?.dispose();this.captureOutput=null;this.captureCue=null;this.capturePanelId=null;this.captureOwner.clear();
+    this.integrations.dispose();this.tokenUsage.dispose();this.deliveryPreviews.dispose();this.localReactions.dispose();this.roomOwnerVoice.dispose();this.autoOwnerVoice.dispose();this.captureOutput?.dispose();this.captureOutput=null;this.captureCue=null;this.capturePanelId=null;this.captureVersionBoardPoint=null;this.captureOwner.clear();
     this.localDeliverableRoster=null;
     if (this.pollTimer) {
       clearTimeout(this.pollTimer);

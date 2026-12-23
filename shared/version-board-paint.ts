@@ -1,15 +1,15 @@
 import {VERSION_BOARD_COPY} from './i18n-version-board.ts';
-import type {VersionBoardDisplay} from './version-board.ts';
+import {CUMULATIVE_VERSION_BOARD_CHANGES,type VersionBoardDisplay} from './version-board.ts';
 import type {OfficePoint} from './assets-catalog.ts';
 import type {UiLocale} from '../src/types.ts';
 
 type Phase='day'|'sunset'|'night';
-/** One stationary prop; no frame timers, animation, layout mutations or interaction markers. */
-export function paintVersionBoard(ctx:CanvasRenderingContext2D,point:OfficePoint,board:VersionBoardDisplay,phase:Phase,locale:UiLocale){
+/** One prop: private editing paints no controls onto the capture plane. */
+export function paintVersionBoard(ctx:CanvasRenderingContext2D,point:OfficePoint,board:VersionBoardDisplay,phase:Phase,locale:UiLocale,editable=false,guide?:'valid'|'invalid'){
   const copy=VERSION_BOARD_COPY[locale],night=phase==='night';
   const area=(fill:string,x:number,y:number,w:number,h:number)=>{ctx.fillStyle=fill;ctx.fillRect(x,y,w,h);};
-  const line=(label:string,y:number,color:string,size:number,weight=600)=>{
-    ctx.fillStyle=color;ctx.font=weight+' '+size+'px system-ui,sans-serif';ctx.fillText(label,0,y,102);
+  const line=(label:string,y:number,color:string,size:number,weight=600,x=0,width=102)=>{
+    ctx.fillStyle=color;ctx.font=weight+' '+size+'px system-ui,sans-serif';ctx.fillText(label,x,y,width);
   };
   ctx.save();ctx.translate(...point);
   ctx.fillStyle=night?'#15102094':'#30192645';
@@ -24,11 +24,22 @@ export function paintVersionBoard(ctx:CanvasRenderingContext2D,point:OfficePoint
   for(const x of [-49,47])area('#c7a67d',x,-57,2,2);
   ctx.textAlign='center';ctx.textBaseline='middle';
   line(copy.header,-55,'#ead2a8',5.8,700);
-  line(copy.title,-47,'#fff6e5',8.5,800);
-  line(copy.running.replace('{version}',board.runningVersion),-36,'#fff4d3',7.5,700);
+  line(copy.title.replace('{version}',board.runningVersion),-46,'#fff6e5',8.5,800,0,102);
   const receipt=board.publishedVersion;
   const catalog=receipt?(receipt===board.runningVersion?copy.confirmed:copy.last).replace('{version}',receipt):copy.unknown;
-  line(catalog,-28,receipt?'#cfdbad':'#e4c49b',6.5);
-  board.changes.forEach((change,i)=>line(copy.changes[change],-22+i*4.5,'#d9c7e0',5.3));
+  const fullHistory=CUMULATIVE_VERSION_BOARD_CHANGES.every(change=>board.changes.includes(change));
+  const changes=fullHistory?[...copy.history,...(board.changes.includes('coworkerRoleNames')?[copy.changes.coworkerRoleNames]:[])]:
+    board.changes.slice(0,4).map(change=>copy.changes[change]);
+  changes.forEach((change,i)=>line(change,-33+i*5.3,'#d9c7e0',5.8));
+  line(catalog,-12,receipt?'#cfdbad':'#e4c49b',5.5);
+  if(editable){
+    for(const x of [-47,-43])for(const y of [-56,-52,-48])area('#e9cc9f',x,y,2,2);
+    area('#54413a',34,-8,20,12);
+    area('#dbb58b',39,-5,9,2);area('#dbb58b',39,-5,2,7);area('#dbb58b',41,0,7,2);
+  }
+  if(guide){
+    ctx.strokeStyle=guide==='valid'?'#acd68d':'#ef8f85';
+    ctx.lineWidth=2;ctx.strokeRect(-57,-63,114,68);
+  }
   ctx.restore();
 }

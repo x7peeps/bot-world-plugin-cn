@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.7.7`)
+# Bot World Technical Reference (`v1.7.8`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history. Anonymous welcomes from the read-only room bridge require the operator’s explicit current-session confirmation in the owning Live Mode window; the separate capture may show a fixed, anonymous welcome after confirmation, and the operator can turn it off. The similarly scoped fixed-action switch controls stock gestures, never private chat or voice. The optional, default-off owner voice synthesis client has its own explicit loopback address and encrypted credential; see [the independent voice contract](room-owner-voice-contract.md). Automatic voice additionally requires the explicitly enabled v2 endpoint and a current-session choice of allowed categories; default is off.
 
@@ -113,7 +113,7 @@ The Startup Office owner may choose a short, silent route through central floor 
 
 Bot status polling is read-only. Quick Send is separate and can be disabled. Settings, local plugin storage and your explicitly enabled preview actions remain separate from polling.
 
-- **1080p capture**: after manual Start, the capture server binds only to IPv4 `127.0.0.1:18767`. It checks a random 24-byte Bearer capability with `timingSafeEqual` and restricts Host, Origin, Content Security Policy (CSP), routes and GET/HEAD methods. The office-only projection cannot reveal private controls, task text, real names or media. Stop invalidates the link and protects the picture.
+- **1080p capture**: after manual Start, the capture server binds only to IPv4 `127.0.0.1:18767`. It checks a random 24-byte Bearer capability with `timingSafeEqual` and restricts Host, Origin, Content Security Policy (CSP), routes and GET/HEAD methods. The office-only projection cannot reveal private controls, task text, raw names or private media. Recognized roster occupations use a closed, localized role label (e.g. Assistant, Music, Advisor) in the ordinary office and both live views. Unknown or sensitive names remain private and the public name label is blank; no numbered substitute is displayed. Only a role key and bounded level join the existing public actor fields; private IDs, arbitrary name/specialty strings, paths, tasks, chats, credentials and XP are excluded. Stop invalidates the link and protects the picture.
 - **Local deliverables**: read-only inspection is restricted to verified bot identities under `$ORCA_USER_DATA_PATH/bots` and `~/.orca/bots`, and only `deliveries`, `deliverables`, `学习交付区`, `输出`, and `artifacts`. Redact Mode disables it. Symlinks, traversal, unsupported or sensitive filenames, mismatched owners and changed identity are excluded; opens use `O_NOFOLLOW`, realpath, identity checks, size and chunk limits. No arbitrary path comes from the viewer.
 - **Optional companion and QQ**: both off by default, with empty addresses. No credentials from bot directories, no filesystem bridge discovery and no network call without explicit settings. The companion uses Orca encrypted plugin-owned `secrets:own` and rejects unavailable OS storage; QQ reads only the configured loopback `/nowplaying` JSON endpoint and has no audio controls. Neither follows redirects or connects externally. See [configuration](./local-live-integrations.md).
 
@@ -209,6 +209,7 @@ orca plugin test . --json
 
 ## Release History (`v0.1.0` → `v1.6.8`)
 
+- **`v1.7.8`**: [Release board and role labels](releases/1.7.8.md). Document-scoped map placement sends only validated coordinates to the dedicated capture; coworker display uses a closed semantic role list.
 - **`v1.7.7`**: [Live report briefs](releases/1.7.7.md). The same opt-in delivery registry may supply a separately approved, bounded public report excerpt. No source document is read; unsafe or missing excerpts preserve the type cue.
 - **`v1.7.6`**: [Registered delivery cards](releases/1.7.6.md). The separately opted-in IPv4 loopback registry can deliver vetted metadata and a tiny palette raster; it never reads delivery files or shares a private artifact. [Protocol and limits](delivery-preview-registry.md).
 - **`v1.7.5`**: [Cinema lightboxes](releases/1.7.5.md). Two original static props inside the Startup office; one public visibility bit, no content, URLs or edit controls in the projection.

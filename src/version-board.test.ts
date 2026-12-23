@@ -13,7 +13,7 @@ const receipt={source:'catalog-confirmed',releaseId:'release-17',version:'1.7.4'
 const exact={runningVersion:'1.7.4',changes:['versionBoard']};
 
 test('the actual plugin manifest and packaged notes load without inventing a release receipt',async()=>{
-  assert.deepEqual(await loadVersionBoardPackage(),{runningVersion:'1.7.7',changes:['broadcastReports']});
+  assert.deepEqual(await loadVersionBoardPackage(),{runningVersion:'1.7.8',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames']});
   assert.deepEqual(versionBoardFromPackage(running,undefined),{runningVersion:'1.7.4',changes:[]});
   assert.deepEqual(versionBoardFromPackage(running,{...bundled,packagedFor:'1.7.3',receipt}),{runningVersion:'1.7.4',changes:[]});
   assert.equal(versionBoardFromPackage(undefined,bundled),null);
@@ -22,8 +22,9 @@ test('the actual plugin manifest and packaged notes load without inventing a rel
 test('only the verified explicit packaged receipt supplies published state, never version parity on its own',()=>{
   assert.deepEqual(versionBoardFromPackage(running,{...bundled,receipt}),{...exact,publishedVersion:'1.7.4'});
   assert.deepEqual(versionBoardFromPackage(running,{...bundled,receipt:{...receipt,version:'1.6.10'}}),{...exact,publishedVersion:'1.6.10'});
+  assert.deepEqual(versionBoardFromPackage(running,{...bundled,receipt:{...receipt,version:'1.7.5'}}),{...exact,publishedVersion:'1.7.5'});
   for(const forged of [
-    {...receipt,source:'git-tag'}, {...receipt,version:'1.7.5'}, {...receipt,releaseId:'../private/file'},
+    {...receipt,source:'git-tag'}, {...receipt,releaseId:'../private/file'},
     {version:'1.7.4'}, {source:'catalog-confirmed',releaseId:'release-17',version:'1.07.4'}
   ])assert.deepEqual(versionBoardFromPackage(running,{...bundled,receipt:forged}),exact);
   for(const bad of ['1.7.4\nprivate','1.7.4\n','01.7.4','1.7.4-alpha','https://example.invalid/1.7.4','123456789.1.1',null]){
@@ -60,4 +61,56 @@ test('both authored bays clear furniture and never overlap any committed Token b
   for(const token of TOKEN_BOARD_BAYS){
     assert.ok(!overlap(versionBoardBody(versionBoardPoint(token)),boardBody(token)),String(token));
   }
+});
+
+test('the packaged board keeps all seven cumulative features and adds the verified public role labels',async()=>{
+ const listed=(await loadVersionBoardPackage())?.changes;
+ assert.equal(listed?.length,8);
+ assert.ok(listed?.includes('coworkerRoleNames'));
+ assert.ok(listed?.includes('toolbarHints')&&listed.includes('broadcastReports')&&listed.includes('advisorGestures'));
+});
+
+test('the movable board snaps to open ground rather than a fixed bay, and cannot overlap other fixtures',async()=>{
+ const {exactVersionBoard,snapVersionBoard,releaseBoardPart}=await import('../shared/office-prop-placement.ts');
+ const free=[344,728] as const;
+ assert.deepEqual(snapVersionBoard([346,729]),free);
+ assert.equal(exactVersionBoard([346,729]),null);
+ assert.equal(snapVersionBoard([514,288]),null,'assigned desks remain fixed');
+ assert.equal(snapVersionBoard([1280,696]),null,'door remains clear');
+ assert.equal(snapVersionBoard([8,736]),null,'wall remains fixed');
+ assert.equal(snapVersionBoard([644,728],[649,730]),null,'Token board is not displaced');
+ assert.equal(snapVersionBoard([344,728],undefined,[[320,650,368,732]]),null,'existing movie frame is not displaced by the gesture');
+ assert.equal(releaseBoardPart(free,[344-44,728-52]),'grab');
+ assert.equal(releaseBoardPart(free,[344+45,728]),'reset');
+ assert.equal(releaseBoardPart(free,[344,728-40]),null);
+});
+
+test('a validated document placement round-trips and projects only its shared coordinates',async()=>{
+ const {decodeBotWorldContent,encodeBotWorldContent,mergeBotWorldDocuments}=await import('../editor/doc-sync.ts');
+ const {DEFAULT_BOTWORLD_DOCUMENT}=await import('./types.ts');
+ const initial={...DEFAULT_BOTWORLD_DOCUMENT};
+ const moved={...initial,versionBoardPlacement:[344,728] as const};
+ const wire=encodeBotWorldContent(moved);
+ assert.deepEqual(decodeBotWorldContent(wire).versionBoardPlacement,[344,728]);
+ assert.equal(decodeBotWorldContent({kind:'text',text:JSON.stringify({...moved,versionBoardPlacement:[650,550]})}).versionBoardPlacement,undefined);
+ assert.deepEqual(mergeBotWorldDocuments(initial,initial,moved).versionBoardPlacement,[344,728]);
+ assert.equal(mergeBotWorldDocuments(moved,moved,{...moved,versionBoardPlacement:null}).versionBoardPlacement,undefined);
+ const snapshot=createEmptySnapshot(),now=Date.now();
+ const projection=projectOfficeForLive(snapshot,{theme:'startup_office',atmosphere:'auto',weather:'auto',appearances:{},versionBoard:bundledAsDisplay(),versionBoardPlacement:moved.versionBoardPlacement},undefined,now);
+ function bundledAsDisplay(){return {runningVersion:'1.7.7',changes:['versionBoard'] as const};}
+ assert.deepEqual(projection.versionBoardPlacement,[344,728]);
+ assert.equal(safeOfficeScene({...projection,versionBoardPlacement:{x:344,y:728,path:'/private/test'}}).versionBoardPlacement,undefined);
+ assert.equal(safeOfficeScene({...projection,theme:'cozy_cafe'}).versionBoardPlacement,undefined);
+ assert.equal(safeOfficeScene({...projection,versionBoard:undefined}).versionBoardPlacement,undefined);
+});
+
+test('capture version-board updates require the owning editor and public capture cannot write them',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=(path:string)=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ const worker=source('src/worker.ts').split("handle('botWorld.captureVersionBoard'")[1].split("handle('botWorld.captureOwnerPose'")[0];
+ assert.match(worker,/ctx\.panel\.surface!=='editor'/);
+ assert.match(worker,/ctx\.panel\.id!==this\.capturePanelId/);
+ assert.match(worker,/status\(\)\.phase!=='ready'/);
+ assert.match(worker,/Object\.keys\(input\)\.length!==1/);
+ assert.doesNotMatch(source('live-output/capture-entry.ts'),/captureVersionBoard|onMoveVersionBoard/);
 });

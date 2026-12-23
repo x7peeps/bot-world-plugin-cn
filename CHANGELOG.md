@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.8 — 版本牌与岗位名 · Release board and role labels · 버전 안내판과 직무 이름
+
+- 初创办公室版本牌可在可编辑的办公室文件中拖动、回弹、复位并保存位置。直播与采集只显示最终位置和累计摘要，不含编辑控件。
+- Recognized AI roles use approved short names. Unknown roles stay blank instead of showing coworker numbers; levels do not change.
+- 편집 가능한 사무실에서는 버전 안내판을 움직일 수 있습니다. 캡처는 편집 기능 없이 저장 위치와 승인된 AI 직무 이름만 표시합니다.
+
 ## 1.7.7 — 直播报告接力 · Live report briefs · 라이브 보고서 브리핑
 
 - 直播只自动展开明确获准公开的新登记报告摘要，一次一张，位置让开字幕、头顶名牌或气泡。
