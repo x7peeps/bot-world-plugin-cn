@@ -241,3 +241,7 @@ orca plugin test . --json
 - **`v0.1.2`**: Generalized role-aware avatar matching and 15+ bot overflow seating grid.
 - **`v0.1.1`**: Bilingual English / 한국어 UI (`L` and `language` setting).
 - **`v0.1.0`**: Initial public release with Sidebar Panel, `.botworld` Office Board, Redact Mode (`R`), and 24h timeline replay.
+
+### Automatic live sessions and window visibility
+
+A real owner click in the foreground enables automatic reactions in the current live operator window; another optional foreground click grants selected voice categories. Focus may subsequently move to a different app while that same operator window remains visible. Pause, capture stop/change, loss of Orca or the verified room, takeover, a host-hidden or closed view, and expiry all end the session. It does not restart itself or replay history. The webview's visibility and unload signals are used without extra permissions; if an Orca build treats an occluded or minimized view as hidden, this safety stop still applies. Separate capture has no controls, voice or credentials. See [1.7.0](releases/1.7.0.md).

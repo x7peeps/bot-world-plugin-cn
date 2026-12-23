@@ -123,7 +123,8 @@ export class AutoOwnerVoiceControls{
  }
  get running(){return this.active||this.pending;}
  invalidate(){this.stop();}
- private visibleOperator(){return this.eligible&&!document.hidden&&document.hasFocus();}
+ // Focus belongs to new consent, not an existing visible live session.
+ private visibleOperator(){return this.eligible&&!document.hidden;}
  private async refresh(){
   if(this.checking||!this.visibleOperator())return;
   this.checking=true;const generation=this.generation;
@@ -136,7 +137,7 @@ export class AutoOwnerVoiceControls{
  }
  private async allow(event:MouseEvent){
   const scope=this.options.filter(o=>o.input.checked).map(o=>o.kind);
-  if(!event.isTrusted||!scope.length||!this.shown||!this.visibleOperator()||!this.configured||this.pending||this.active)return;
+  if(!event.isTrusted||!document.hasFocus()||!scope.length||!this.shown||!this.visibleOperator()||!this.configured||this.pending||this.active)return;
   const controlId=globalThis.crypto?.randomUUID?.();
   if(!controlId){this.unavailable=true;this.paint();return;}
   this.beforeStart();this.controlId=controlId;

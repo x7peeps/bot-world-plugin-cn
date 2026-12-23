@@ -4,7 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.6.10](https://img.shields.io/badge/version-1.6.10-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.0](https://img.shields.io/badge/version-1.7.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.0**: 명시적으로 허용한 뒤에는 같은 조작 창이 보이고 방송 소스가 유효한 동안 다른 앱으로 전환해도 자동 반응과 선택적 음성이 계속됩니다. 창을 숨기거나 일시 정지하거나 소스를 잃으면 중지되며 이전 이벤트는 재생하지 않습니다. [1.7.0](docs/releases/1.7.0.md).
 
 **1.6.10**: 제어 창에서 이번 방송을 직접 확인하면 새 시청자에게 15초에 한 번만 손인사와 정해진 환영 문구를 표시합니다. 이름, 인원수와 음성은 없으며 확인한 방송에서는 캡처에 기본으로 표시되며 끌 수 있습니다. 채팅 브리지 없이도 정해진 동작을 직접 표시할 수 있습니다. [1.6.10](docs/releases/1.6.10.md).
 

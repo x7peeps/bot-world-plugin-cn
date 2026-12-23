@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.6.10",
+  "version": "1.7.0",
   "description": "像素办公室展示 Orca 同事、工作屏、活动与节日。1.6.10 新增可选的匿名进房欢迎，保留点赞、礼物感谢、短答与私有对话。不会自动发公屏或播语音。支持中文、英语、韩语。 / A pixel office for Orca. Version 1.6.10 adds optional anonymous welcomes alongside likes, gift thanks, short captions and private conversation. No automatic posts or speech. / Orca 동료의 픽셀 사무실입니다. 1.6.10에서 선택형 익명 입장 인사를 추가했습니다. 좋아요, 선물 감사, 짧은 자막, 비공개 대화를 유지하며 채팅과 음성을 자동 전송하지 않습니다.",
   "license": "MIT",
   "author": {

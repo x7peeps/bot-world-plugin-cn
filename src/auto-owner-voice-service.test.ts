@@ -161,10 +161,11 @@ test('the operator player returns the handle and never plays late, malformed or 
  assert.equal(seen.at(-1),'autoDone');
 });
 
-test('one trusted consent click unlocks without sound; focus loss revokes automatic playback',async()=>{
+test('only trusted focused consent unlocks; visible focus transitions keep the same automatic lease, but hide revokes it',async()=>{
  const original=Object.getOwnPropertyDescriptor(globalThis,'document');
  class El{hidden=false;disabled=false;textContent='';checked=false;append(..._v:unknown[]){} setAttribute(..._v:unknown[]){} addEventListener(..._v:unknown[]){}}
- Object.defineProperty(globalThis,'document',{configurable:true,value:{hidden:false,hasFocus:()=>true,createElement:()=>new El()}});
+ let focused=true,hidden=false;
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{get hidden(){return hidden;},hasFocus:()=>focused,createElement:()=>new El()}});
  const calls:string[]=[],audibleCalls:string[]=[];
  const controls=new AutoOwnerVoiceControls(async cmd=>{
   calls.push(cmd.op);
@@ -172,19 +173,60 @@ test('one trusted consent click unlocks without sound; focus loss revokes automa
   if(cmd.op==='autoStart'||cmd.op==='autoPing')return {status:'active'};
   return {status:'silent'};
  },{async arm(){audibleCalls.push('unlock');return true;},async play(){audibleCalls.push('play');return true;},close(){audibleCalls.push('close');}});
- const internal=controls as unknown as {allow:(e:{isTrusted:boolean})=>Promise<void>;options:Array<{input:El}>};
+ const internal=controls as unknown as {allow:(e:{isTrusted:boolean})=>Promise<void>;pulse:()=>Promise<void>;timer:ReturnType<typeof setTimeout>;options:Array<{input:El}>};
+ const pulse=async()=>{clearTimeout(internal.timer);await internal.pulse();await done();};
  try{
   controls.context('zh-CN',false,false);assert.deepEqual(calls,[]);
   controls.context('zh-CN',true,true);await done();
   assert.deepEqual(calls,['status']);
   internal.options[0].input.checked=true;
   await internal.allow({isTrusted:false});assert.deepEqual(calls,['status']);
-  await internal.allow({isTrusted:true});await done();
+  focused=false;await internal.allow({isTrusted:true});assert.deepEqual(calls,['status']);
+  focused=true;await internal.allow({isTrusted:true});await done();
   assert.ok(calls.includes('autoStart'));assert.ok(calls.includes('autoPing'));
   assert.deepEqual(audibleCalls,['unlock']);
-  controls.context('zh-CN',false,false);assert.equal(calls.at(-1),'autoStop');assert.equal(audibleCalls.at(-1),'close');
+  focused=false;controls.context('zh-CN',true,false);await pulse();
+  assert.equal(controls.running,true);assert.deepEqual(audibleCalls,['unlock']);assert.ok(calls.filter(c=>c==='autoPing').length===2);
+  focused=true;controls.context('zh-CN',true,true);await pulse();
+  assert.equal(controls.running,true);assert.equal(calls.filter(c=>c==='autoStart').length,1);
+  hidden=true;controls.context('zh-CN',false,false);
+  assert.equal(calls.at(-1),'autoStop');assert.equal(audibleCalls.at(-1),'close');
+  assert.equal(controls.running,false);
+  hidden=false;controls.context('zh-CN',true,true);await done();
+  assert.equal(controls.running,false);assert.equal(calls.filter(c=>c==='autoStart').length,1);
  }finally{
   controls.invalidate();if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');
+ }
+});
+
+test('the authorized queue keeps an in-flight WAV on visible blur and consumes it once without unlocking again',async()=>{
+ const original=Object.getOwnPropertyDescriptor(globalThis,'document');
+ class El{hidden=false;disabled=false;textContent='';checked=false;append(..._v:unknown[]){} setAttribute(..._v:unknown[]){} addEventListener(..._v:unknown[]){}}
+ let focused=true;
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{hidden:false,hasFocus:()=>focused,createElement:()=>new El()}});
+ const calls:string[]=[],players:string[]=[],bytes=waveBytes(1000);
+ let deliver:()=>void=()=>{};
+ const c=new AutoOwnerVoiceControls(async cmd=>{
+  calls.push(cmd.op);
+  if(cmd.op==='status')return {status:'autoStatus',eligible:true,configured:true,active:false};
+  if(cmd.op==='autoStart'||cmd.op==='autoPing')return {status:'active'};
+  if(cmd.op==='autoNext')return new Promise(resolve=>{deliver=()=>resolve({status:'wave',handle:epoch,size:bytes.length});});
+  if(cmd.op==='autoPart')return {status:'part',offset:0,data:Buffer.from(bytes).toString('base64'),done:true};
+  return {status:'silent'};
+ },{async arm(){players.push('unlock');return true;},async play(){players.push('mock-render');return true;},close(){players.push('close');}});
+ const ui=c as unknown as {allow:(e:{isTrusted:boolean})=>Promise<void>;options:Array<{input:El}>};
+ try{
+  c.context('zh-CN',true,true);await done();
+  ui.options[0].input.checked=true;await ui.allow({isTrusted:true});await done();
+  assert.ok(calls.includes('autoNext'));
+  focused=false;c.context('zh-CN',true,false);deliver();await done();
+  assert.equal(c.running,true);
+  assert.deepEqual(players,['unlock','mock-render']);
+  assert.equal(calls.filter(x=>x==='autoDone').length,1);
+  assert.equal(calls.filter(x=>x==='autoStart').length,1);
+ }finally{
+  deliver();c.invalidate();
+  if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');
  }
 });
 

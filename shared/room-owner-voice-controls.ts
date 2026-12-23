@@ -121,6 +121,7 @@ export class OwnerVoiceControls{
  setAutomaticContext(eligible:boolean){
   this.autoEligible=eligible;this.automatic?.context(this.locale,eligible,this.visible());
  }
+ dropManualConsent(){this.stop();}
  invalidate(){this.stop();this.automatic?.invalidate();}
  private visible(){return this.shown&&this.root.open&&!document.hidden&&document.hasFocus();}
  private allowed(){return this.visible()&&this.enabled&&this.configured&&!this.automatic?.running;}

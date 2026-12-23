@@ -178,12 +178,14 @@ test('canvas speech bubbles wrap the entire approved line and mark rehearsal; no
  assert.deepEqual(seen,[LOCAL_REACTION_LINES['zh-CN'].like,LOCAL_REACTION_LINES['zh-CN'].gift,...lines,PREVIEW_LOCAL_ANSWER['zh-CN'],'测试 · 非真实观众']);
 });
 
-test('ordinary and private live windows share the explicit operation, with blur and mode switches dropping the cue; existing private tools remain isolated',()=>{
+test('ordinary and private live windows distinguish visible blur from real hide; existing private tools remain isolated',()=>{
  const file=(n:string)=>readFileSync(new URL('../'+n,import.meta.url),'utf8');
  for(const f of ['panel/main.ts','editor/main.ts']){
   const src=file(f);
   assert.match(src,/renderUi\([^)]*\): void \{\s*syncReactionOperator\(\)/);
-  assert.match(src,/handleWindowBlur[^\n]*\n\s*captureMenu.reactions\?\.setOperator\(false\)/);
+  assert.match(src,/handleWindowBlur[^\n]*\n\s*captureMenu.reactions\?\.handleOperatorBlur\(\)/);
+  assert.match(src,/!document\.hidden&&\(document\.hasFocus\(\)\|\|captureMenu\.reactions\?\.keepOnBlur===true\)/);
+  assert.match(src,/captureMenu\.dispose\(\)/);
   assert.match(src,/renderer.setOperatorReaction\(liveScene.dialog.open\?null:cue,liveScene\.dialog\.open\?null:pulse\)/);
   assert.match(src,/liveScene.setOperatorReaction\(liveScene.dialog.open\?cue:null,liveScene\.dialog\.open\?pulse:null\)/);
   assert.match(src,/paintOperatorReaction,\(\)=>quickSendBar.root/);
@@ -274,7 +276,7 @@ test('operator UI explains a rejected confirmation and requires two fresh clicks
   open=false;hidden=false;disabled=false;textContent='';dataset={};
   append(..._elements:unknown[]){} setAttribute(..._args:unknown[]){} addEventListener(..._args:unknown[]){}
  }
- Object.defineProperty(globalThis,'document',{configurable:true,value:{hidden:false,createElement:()=>new El()}});
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{hidden:false,hasFocus:()=>true,createElement:()=>new El()}});
  const calls:unknown[]=[];
  const off={configured:true,armed:false,mode:'off' as const};
  let ready=false;
@@ -345,7 +347,7 @@ test('manual owner gestures are private marked visuals even without a bridge, co
  const {safeCaptureState}=await import('../shared/live-output-state.ts');
  const original=Object.getOwnPropertyDescriptor(globalThis,'document');
  class El{open=false;hidden=false;disabled=false;textContent='';dataset={};append(..._args:unknown[]){}setAttribute(..._args:unknown[]){}addEventListener(..._args:unknown[]){}}
- Object.defineProperty(globalThis,'document',{configurable:true,value:{hidden:false,createElement:()=>new El()}});
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{hidden:false,hasFocus:()=>true,createElement:()=>new El()}});
  let requests=0;const seen:unknown[]=[];
  const controls=new LocalReactionControls(async()=>{requests++;return null;},(cue,pulse)=>seen.push({cue,pulse}));
  const ui=controls as unknown as {manualPreview:(k:typeof OWNER_PREVIEW_GESTURES[number],e:{isTrusted:boolean})=>void};
@@ -593,6 +595,76 @@ test('the live owner can grant auto visuals once; leaving the live operating vie
   assert.deepEqual(commands,[{op:'autoArm',confirmLive:true},{op:'pause'}]);
  }finally{
   controls.setOperator(false);if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');
+ }
+});
+
+test('trusted auto visual lease stays with the visible operator across blur, but hidden and preview cannot keep or acquire it',async()=>{
+ const {LocalReactionControls}=await import('../shared/local-reaction-controls.ts');
+ const original=Object.getOwnPropertyDescriptor(globalThis,'document');
+ class El{open=false;hidden=false;disabled=false;textContent='';dataset={};
+  append(..._v:unknown[]){} setAttribute(..._v:unknown[]){} addEventListener(..._v:unknown[]){}
+ }
+ let hidden=false,focused=true;
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{get hidden(){return hidden;},hasFocus:()=>focused,createElement:()=>new El()}});
+ const commands:string[]=[],paints:unknown[]=[];
+ const live={configured:true,armed:true,mode:'live' as const,automatic:true};
+ const cue={kind:'gift',scope:'live',startsAt:Date.now(),endsAt:Date.now()+5000} as const;
+ const c=new LocalReactionControls(async cmd=>{
+  commands.push(cmd.op);
+  return cmd.op==='autoArm'||cmd.op==='autoLease'?{status:live,reaction:cue}:
+   {status:{configured:true,armed:false,mode:'off'},reaction:null};
+ },paint=>paints.push(paint));
+ const ui=c as unknown as {action:(k:string,event:{isTrusted:boolean})=>Promise<void>};
+ try{
+  c.setOperator(true);c.setMenu('zh-CN',true);c.setFixedReady(true);c.setLiveView(true);
+  focused=false;await ui.action('autoArm',{isTrusted:true});assert.deepEqual(commands,[],'blur cannot grant approval');
+  focused=true;await ui.action('autoArm',{isTrusted:true});assert.equal(c.keepOnBlur,true);
+  focused=false;c.handleOperatorBlur();
+  assert.equal(c.keepOnBlur,true);assert.deepEqual(commands,['autoArm']);
+  assert.equal((await c.read())?.kind,'gift');assert.equal((paints.at(-1) as typeof cue).kind,'gift');
+  assert.deepEqual(commands,['autoArm','autoLease']);
+  focused=true;await c.read();assert.equal(commands.at(-1),'autoLease','focus recovery does not re-arm or reset');
+  hidden=true;c.setOperator(false);
+  assert.equal(c.keepOnBlur,false);assert.equal((await c.read()),null);assert.equal(paints.at(-1),null);
+  assert.deepEqual(commands,['autoArm','autoLease','autoLease','pause']);
+  hidden=false;c.setOperator(true);assert.equal(await c.read(),null);assert.equal(commands.length,4,'visibility recovery does not replay or authorize');
+ }finally{
+  c.setOperator(false);if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');
+ }
+});
+
+test('an in-flight visible authorization is not reissued on blur, and explicit pause clears before its receipt',async()=>{
+ const {LocalReactionControls}=await import('../shared/local-reaction-controls.ts');
+ const original=Object.getOwnPropertyDescriptor(globalThis,'document');
+ class El{open=false;hidden=false;disabled=false;textContent='';dataset={};
+  append(..._v:unknown[]){} setAttribute(..._v:unknown[]){} addEventListener(..._v:unknown[]){}
+ }
+ let focused=true,finishGrant:()=>void=()=>{},finishPause:()=>void=()=>{};
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{hidden:false,hasFocus:()=>focused,createElement:()=>new El()}});
+ const commands:string[]=[],paints:unknown[]=[];
+ const at=Date.now(),c=new LocalReactionControls(cmd=>{
+  commands.push(cmd.op);
+  if(cmd.op==='autoArm')return new Promise(resolve=>{finishGrant=()=>resolve({
+   status:{configured:true,armed:true,mode:'live',automatic:true},
+   reaction:{kind:'gift',scope:'live',startsAt:at,endsAt:at+5000},
+  });});
+  if(cmd.op==='pause')return new Promise(resolve=>{finishPause=()=>resolve(null);});
+  return Promise.resolve(null);
+ },cue=>paints.push(cue));
+ const ui=c as unknown as {action:(k:string,event:{isTrusted:boolean})=>Promise<void>};
+ try{
+  c.setOperator(true);c.setMenu('zh-CN',true);c.setFixedReady(true);c.setLiveView(true);
+  const grant=ui.action('autoArm',{isTrusted:true});
+  focused=false;c.handleOperatorBlur();
+  assert.equal(c.keepOnBlur,true);assert.deepEqual(commands,['autoArm']);
+  finishGrant();await grant;assert.equal(c.keepOnBlur,true);assert.ok(paints.at(-1));
+  focused=true;const pause=ui.action('pause',{isTrusted:true});
+  assert.equal(c.keepOnBlur,false);assert.equal(paints.at(-1),null);
+  assert.deepEqual(commands,['autoArm','pause']);
+  finishPause();await pause;assert.equal(await c.read(),null);
+ }finally{
+  finishGrant();finishPause();c.setOperator(false);
+  if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');
  }
 });
 

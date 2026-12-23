@@ -904,13 +904,19 @@ test('automatic voice writes stay with the current authorized live capture owner
   assert.equal((await handler({...start,text:'unapproved'},ctx('owner'))).status,'silent');
   automatic=false;assert.equal((await handler(start,ctx('owner'))).status,'silent');automatic=true;
   phase='stopped';assert.equal((await handler(start,ctx('owner'))).status,'silent');phase='ready';
+  const session=(controller as unknown as {session:{snapshot:WorldSnapshot;markRuntimeUnavailable:(e:Error)=>void}}).session;
+  assert.equal((await handler(start,ctx('owner'))).status,'silent','Orca has not synced its runtime');
   assert.deepEqual(started,[]);
+  session.snapshot.runtime.connected=true;session.snapshot.initialSyncComplete=true;
   assert.equal((await handler(start,ctx('owner'))).status,'active');
   assert.deepEqual(started,[['owner',epoch,['welcome']]]);
   const payload=await handler({op:'autoNext',controlId},ctx('owner'));
   assert.equal(payload.status,'fake-test-result');assert.equal(payload.line.kind,'welcome');
   assert.ok(['欢迎来到直播间！','Welcome to the stream!','라이브 방송에 오신 걸 환영해요!'].includes(payload.line.text));
-  automatic=false;
+  session.markRuntimeUnavailable(new Error('Synthetic Orca connection loss'));
+  assert.equal((await handler({op:'autoPing',controlId},ctx('owner'))).status,'silent');
+  assert.equal(granted,false);
+  session.snapshot.runtime.connected=true;session.snapshot.initialSyncComplete=true;
   assert.equal((await handler({op:'autoPing',controlId},ctx('owner'))).status,'silent');
   assert.equal(granted,false);assert.ok(stops>0);
  }finally{await worker.deactivate();}

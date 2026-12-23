@@ -4,7 +4,9 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.6.10](https://img.shields.io/badge/version-1.6.10-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.0](https://img.shields.io/badge/version-1.7.0-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.0**: After explicit authorization, automatic live reactions and optional voice keep running when you switch apps, provided the same operator window remains visible and the live source stays verified. Hiding the window, pausing or losing the live source stops the session; old events are not replayed. [1.7.0](docs/releases/1.7.0.md).
 
 **1.6.10**: New viewers can be greeted with a quiet, anonymous wave and a fixed welcome, at most once every 15 seconds. The read-only bridge and one explicit authorization in the owning Live Mode window are required. Confirmed room welcomes and other fixed cues appear in capture by default; both can be switched off. The operator can also click a fixed action without a chat bridge. [1.6.10](docs/releases/1.6.10.md).
 

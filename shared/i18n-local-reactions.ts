@@ -25,9 +25,9 @@ export const LOCAL_REACTION_MENU_COPY:Readonly<Record<UiLocale,MenuCopy>>={
 };
 
 export const AUTO_ROOM_COPY={
- 'zh-CN':{enable:'我已开播，开启本场自动互动',pause:'暂停本场自动互动',active:'会自动展示安全回复和动作；不会自动播语音或发弹幕。',waiting:'正在核对只读直播状态；旧事件不会补播。',stop:'直播信号或操作窗中断，自动互动已停止。'},
- en:{enable:'I’m live; enable automatic reactions for this session',pause:'Pause automatic reactions',active:'Safe replies and gestures can appear automatically. No automatic voice or posts.',waiting:'Checking the read-only live status. Old events will not be replayed.',stop:'The live signal or operator view was interrupted. Automatic reactions stopped.'},
- ko:{enable:'방송 중입니다. 이번 방송의 자동 반응 켜기',pause:'이번 방송의 자동 반응 중지',active:'안전한 답변과 동작만 자동 표시합니다. 음성이나 채팅은 자동 전송하지 않습니다.',waiting:'읽기 전용 방송 상태 확인 중입니다. 이전 이벤트는 재생하지 않습니다.',stop:'방송 신호나 조작 창이 끊겨 자동 반응을 중지했습니다.'}
+ 'zh-CN':{enable:'我已开播，开启本场自动互动',continuity:'可切到其他应用；只要本操作窗仍可见，本场互动就会继续。隐藏窗口或暂停会停止。',pause:'暂停本场自动互动',active:'会自动展示安全回复和动作，不会发弹幕。语音需另行授权。',waiting:'正在核对只读直播状态；旧事件不会补播。',stop:'直播信号或操作窗中断，自动互动已停止。'},
+ en:{enable:'I’m live; enable automatic reactions for this session',continuity:'You can switch apps. Reactions continue while this window stays visible. Hide it or pause to stop.',pause:'Pause automatic reactions',active:'Safe replies and gestures appear automatically without chat posts. Voice requires separate permission.',waiting:'Checking the read-only live status. Old events will not be replayed.',stop:'The live signal or operator view was interrupted. Automatic reactions stopped.'},
+ ko:{enable:'방송 중입니다. 이번 방송의 자동 반응 켜기',continuity:'다른 앱으로 전환해도 이 창이 보이면 반응이 계속됩니다. 창을 숨기거나 일시 정지하면 멈춥니다.',pause:'이번 방송의 자동 반응 중지',active:'안전한 답변과 동작을 자동 표시하되 채팅은 보내지 않습니다. 음성은 별도 허용이 필요합니다.',waiting:'읽기 전용 방송 상태 확인 중입니다. 이전 이벤트는 재생하지 않습니다.',stop:'방송 신호나 조작 창이 끊겨 자동 반응을 중지했습니다.'}
 } as const;
 export const PUBLIC_FIXED_COPY={
  'zh-CN':{title:'采集画面动作（固定短句）',enter:'欢迎',thanks:'谢谢',heart:'比心',nod:'点头',wave:'挥手',office:'让同事说一句',show:'显示在直播画面',shown:'已上屏，只显示动作和固定台词。',blocked:'当前无法上屏：请确认公开互动设置、采集状态或等待当前动作结束。'},

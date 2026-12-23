@@ -1875,12 +1875,13 @@ export class BotWorldWorkerController {
     if(this.captureRehearsal)return 'rehearsal';
     return null;
   }
-  private liveReactionAllowed(phase=this.captureOutput?.status().phase){
-    return !this.disposed&&this.reactionRoomBlock(phase)===null;
+  private liveReactionAllowed(phase=this.captureOutput?.status().phase,automatic=false){
+    return !this.disposed&&this.reactionRoomBlock(phase)===null&&
+      (!automatic||this.session.snapshot.runtime.connected&&this.session.snapshot.initialSyncComplete);
   }
   private currentReaction(){
     const phase=this.captureOutput?.status().phase;
-    const allowed=this.liveReactionAllowed(phase),status=this.localReactions.status();
+    const status=this.localReactions.status(),allowed=this.liveReactionAllowed(phase,status.automatic===true);
     if(!allowed&&status.armed)this.localReactions.stop();
     if(this.autoOwnerVoice.busy&&(!allowed||!status.automatic||status.mode!=='live'||!this.localReactions.publicFixedEnabled)){
       this.autoOwnerVoice.stop();this.localReactions.clearAutomaticVoice();
@@ -1999,7 +2000,7 @@ export class BotWorldWorkerController {
         const allowed=()=>{
           const status=this.localReactions.status();
           return !this.disposed&&!signal.aborted&&!!epoch&&epoch===this.voiceCaptureEpoch&&owner===this.capturePanelId&&
-            this.liveReactionAllowed()&&this.localReactions.publicFixedEnabled&&status.automatic===true&&status.mode==='live';
+            this.liveReactionAllowed(undefined,true)&&this.localReactions.publicFixedEnabled&&status.automatic===true&&status.mode==='live';
         };
         if(cmd.op==='status')return {status:'autoStatus' as const,configured:voice.configured,eligible:allowed(),active:allowed()&&voice.active(owner,epoch)};
         const controlId=cmd.controlId;
@@ -2048,10 +2049,12 @@ export class BotWorldWorkerController {
           if(owns&&status.armed)this.localReactions.stop();
           return denied(armBlock);
         }
-        if(cmd.op==='autoArm'&&!this.localReactions.startAuto(owner,cmd.confirmLive&&allowed&&this.session.snapshot.runtime.connected&&this.session.snapshot.initialSyncComplete))return null;
+        if(cmd.op==='autoArm'&&!this.localReactions.startAuto(owner,cmd.confirmLive&&allowed&&this.liveReactionAllowed(phase,true)))return null;
         if(cmd.op==='arm'&&!this.localReactions.arm(owner,cmd.confirmLive&&allowed))return null;
         if(cmd.op==='lease'&&!this.localReactions.lease(owner,allowed&&!status.automatic))return null;
-        if(cmd.op==='autoLease'&&(!status.automatic||!this.localReactions.lease(owner,allowed)))return null;
+        if(cmd.op==='autoLease'&&(!status.automatic||!this.localReactions.lease(owner,allowed&&this.liveReactionAllowed(phase,true)))){
+          this.currentReaction();return null;
+        }
         if(cmd.op==='pause'){
           if(!this.localReactions.pause(owner))return null;
           this.roomOwnerVoice.cancel(owner);this.autoOwnerVoice.stop(owner);

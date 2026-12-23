@@ -2,6 +2,10 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.0 — 直播切窗不断 · Visible-window live continuity · 보이는 창의 방송 유지
+
+- 主人明确授权本场后，操作窗仍可见时切到别的应用不撤销自动互动或语音；仍须确认原采集归属和真实直播状态。隐藏、退出、暂停、接管、断流或租约失效立即回退；恢复不补播旧消息。 / A visible operator window can lose focus without revoking expressly authorized reactions or voice. Hiding, leaving, pausing, takeover, lost live signal or expiry still stops the session, with no replay. / 명시적으로 허용한 뒤 조작 창이 보이면 다른 앱으로 전환해도 반응과 음성이 유지됩니다. 창 숨김, 종료, 일시 정지, 제어권 변경, 신호 끊김 또는 기간 만료 시 중지되며 이전 이벤트는 재생하지 않습니다.
+
 ## 1.6.10 — 匿名进房欢迎 · Anonymous room welcomes · 익명 입장 인사
 
 - 匿名进房事件合并为主人挥手和固定欢迎语，15 秒内最多一次；不报昵称或人数，不发弹幕、不出声。确认开启本场互动后默认显示于独立采集，可关闭。 / Anonymous arrivals trigger a fixed welcome and wave at most once every 15 seconds, with no names, counts, posts or voice; they can appear in the separate capture after the room is confirmed, and can be turned off. / 익명 입장을 합쳐 15초에 한 번만 고정 환영 문구와 손인사를 표시합니다. 이름, 인원수, 채팅 전송과 음성은 없으며 방송 확인 후 별도 캡처에 표시되며 끌 수 있습니다.
