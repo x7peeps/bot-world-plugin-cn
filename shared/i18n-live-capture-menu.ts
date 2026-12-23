@@ -33,3 +33,9 @@ export const PRIVATE_BOT_CONVERSATION_COPY={
  en:{recent:'Recent requests and replies',empty:'No synced messages for this bot.',from:'From bot',to:'To bot',open:'Open full chat in Orca',hint:'Operator window only. Do not open private chat if you are capturing this whole window.'},
  ko:{recent:'최근 요청 및 답변',empty:'동기화된 봇 메시지가 없습니다.',from:'봇이 보냄',to:'봇에게 보냄',open:'Orca에서 전체 대화 열기',hint:'조작 창에만 표시됩니다. 이 창 전체를 캡처 중이면 비공개 대화를 열지 마세요.'},
 } as const;
+
+export const CAPTURE_RESOLUTION_COPY={
+ 'zh-CN':{title:'新采集链接分辨率',note:'复制新链接后，在直播伴侣网页源中设置同样的宽高。不会自动改变已经绑定的直播源。窗口只等比缩小，不放大；1440p 负载更高，实际帧率视设备而定。',failed:'分辨率未能保存，请重试。'},
+ en:{title:'New capture link resolution',note:'After copying the new link, set your streaming browser source to the same width and height. The currently bound source is not changed automatically. Smaller viewports scale down only. 1440p is heavier; actual FPS depends on the device.',failed:'Resolution could not be saved. Try again.'},
+ ko:{title:'새 캡처 링크 해상도',note:'새 링크를 복사한 뒤 방송 앱의 브라우저 소스를 같은 너비와 높이로 설정하세요. 이미 연결된 소스는 자동 변경되지 않습니다. 작은 뷰포트에서는 비율을 유지하며 축소만 합니다. 1440p는 부하가 높으며 실제 FPS는 기기에 따라 달라집니다.',failed:'해상도를 저장하지 못했습니다. 다시 시도하세요.'},
+} as const;

@@ -1,3 +1,4 @@
+import {captureDimensions,captureFit,captureSearch,parseCaptureSearch,DEFAULT_CAPTURE_RESOLUTION} from '../shared/capture-resolution.ts';
 import {CAPTURE_POLL_MAX_MS} from '../shared/office-frame-clock.ts';
 import {LIVE_OWNER_ACTIVE_POLL_MS,LIVE_OWNER_IDLE_POLL_MS} from '../shared/live-owner-pose.ts';
 import {OFFICE_RECOVERY_COPY} from '../shared/i18n-office-recovery.ts';
@@ -6,7 +7,7 @@ import {CaptureVisualBuffer} from './capture-visual-buffer.ts';
 import {VISUAL_ACK_URL} from '../shared/live-visual-contract.ts';
 import {LiveScenePainter} from '../shared/live-office-scene.ts';
 import {
-  CAPTURE_TOKEN_PATTERN,CAPTURE_STATE_MAX_BYTES,CAPTURE_WIDTH,CAPTURE_HEIGHT,RetryCadence,safeCaptureState,publicHud,idleOfflineScene,quietTokenRank,
+  CAPTURE_TOKEN_PATTERN,CAPTURE_STATE_MAX_BYTES,RetryCadence,safeCaptureState,publicHud,idleOfflineScene,quietTokenRank,
   type CaptureState,
 } from '../shared/live-output-state.ts';
 
@@ -20,6 +21,10 @@ const answer=main.querySelector<HTMLElement>('#hud-answer')!;
 const preview=main.querySelector<HTMLElement>('#rehearsal')!;
 const retries=new RetryCadence();
 
+const resolution=parseCaptureSearch(location.search)??DEFAULT_CAPTURE_RESOLUTION;
+const output=captureDimensions(resolution);
+main.style.setProperty('--capture-width',output.width+'px');main.style.setProperty('--capture-height',output.height+'px');
+main.style.setProperty('--capture-unit',(output.width/1920)+'px');
 const cacheKey='bw24:source-capability';
 let key='';
 try{
@@ -27,10 +32,10 @@ try{
   if(offered&&CAPTURE_TOKEN_PATTERN.test(offered))sessionStorage.setItem(cacheKey,offered);
   key=offered&&CAPTURE_TOKEN_PATTERN.test(offered)?offered:sessionStorage.getItem(cacheKey)??'';
 }catch{}
-if(location.hash)history.replaceState(null,'','/capture/');
+if(location.hash)history.replaceState(null,'','/capture/'+(location.search?captureSearch(resolution):''));
 if(!CAPTURE_TOKEN_PATTERN.test(key))key='';
 
-const painter=new LiveScenePainter(canvas,true);
+const painter=new LiveScenePainter(canvas,true,false,undefined,resolution);
 const visuals=new CaptureVisualBuffer(material=>painter.setCaptureVisual(material),async report=>{
   if(!key||closed)return false;
   const r=await fetch(VISUAL_ACK_URL,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
@@ -43,8 +48,7 @@ let timer:ReturnType<typeof setTimeout>|null=null,hudTimer:ReturnType<typeof set
 let active:AbortController|null=null;
 function currentLocale(){return previous?.locale??'zh-CN';}
 function fit(){
-  const s=Math.min(innerWidth/CAPTURE_WIDTH,innerHeight/CAPTURE_HEIGHT)||1;
-  main.style.setProperty('--capture-scale',String(Math.max(.1,Math.min(3,s))));
+  main.style.setProperty('--capture-scale',String(captureFit(innerWidth,innerHeight,resolution)));
 }
 function paint(state:CaptureState){
   const {owner,deliveryPreview,...rest}=state.scene;

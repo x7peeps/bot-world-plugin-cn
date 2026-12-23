@@ -1,3 +1,4 @@
+import {parseCaptureSearch,type CaptureResolution} from '../shared/capture-resolution.ts';
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {createServer,type IncomingMessage,type Server,type ServerResponse} from 'node:http';
 import {prepareCaptureAssets,type CaptureAssets} from './live-output-assets.ts';
@@ -14,7 +15,7 @@ const encode=new TextEncoder();
 type VisualOwner=Readonly<{owner:string;rehearsal:boolean}>;
 type Stats={stateHits:number;notModified:number;refused:number;staticHits:number;errors:number};
 type Activity={readonly at:number;readonly kind:'open'|'closing'|'denied'|'projection-failed'};
-export type CaptureOutputStatus={phase:'stopped'|'ready'|'closing';width:1920;height:1080;seenAt:number|null;startedAt:number|null;canManage?:boolean};
+export type CaptureOutputStatus={phase:'stopped'|'ready'|'closing';width:1920;height:1080;seenAt:number|null;startedAt:number|null;canManage?:boolean;preferredResolution?:CaptureResolution};
 export type CaptureStartResult=CaptureOutputStatus&{url?:string;error?:'occupied'|'unavailable'|'closing'};
 
 function authMatches(header:unknown,key:string){
@@ -69,6 +70,8 @@ export class LiveOutputServer{
     this.opening=job;
     try{return await job;}finally{if(this.opening===job)this.opening=null;}
   }
+  /** The worker, not an HTTP request, must authenticate the private owning panel before calling. */
+  currentOwnerLink():string|null{return this.activeKey?this.withUrl().url??null:null;}
   private withUrl():CaptureStartResult{
     return {...this.status(),url:'http://'+LOOPBACK+':'+this.currentPort+'/capture/#key='+this.activeKey};
   }
@@ -166,7 +169,9 @@ export class LiveOutputServer{
     this.end(res,204);
   }
   private async handle(req:IncomingMessage,res:ServerResponse){
-    const host=LOOPBACK+':'+this.currentPort,path=req.url;
+    const host=LOOPBACK+':'+this.currentPort,requestPath=req.url;
+    // A validated resolution query is only a different view of the same static capture page.
+    const path=requestPath?.startsWith('/capture/?')&&parseCaptureSearch(requestPath.slice('/capture/'.length))?'/capture/':requestPath;
     if(req.socket.remoteAddress!==LOOPBACK||req.headers.host!==host||
        (req.headers.origin&&req.headers.origin!=='http://'+host)){
       this.deny(res,403);return;

@@ -169,6 +169,6 @@ test('the real toolbar reports all pictured tool names, keys and toggle states i
 test('the capture still mounts only a read-only painter, not the operator control/tooltip portal',()=>{
   const output=readFileSync(new URL('../live-output/capture-entry.ts',import.meta.url),'utf8');
   const html=readFileSync(new URL('../live-output/index.html',import.meta.url),'utf8');
-  assert.match(output,/new LiveScenePainter\(canvas,true\)/);
-  assert.doesNotMatch(output+html,/attachTooltips|QuietLiveToolbar|data-bw-tip|bw-live-toolbar/);
+  assert.match(output,/new LiveScenePainter\(canvas,true,false,undefined,resolution\)/);
+  assert.doesNotMatch(output+html,/attachTooltips|QuietLiveToolbar|data-bw-tip|bw-live-toolbar|CaptureResolutionPicker/);
 });

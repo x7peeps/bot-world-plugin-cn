@@ -476,6 +476,8 @@ const captureMenu=new LiveCaptureMenu({
     return status;
   },
   visual:input=>orca.plugin.request('botWorld.captureVisual',input),
+  setResolution:resolution=>orca.plugin.request('botWorld.setCaptureResolution',{resolution}),
+  ownerLink:()=>orca.plugin.request('botWorld.captureOutputLink'),
   start:async rehearsal=>{
     const result=await orca.plugin.request('botWorld.captureOutputStart',{rehearsal});
     captureOwnerPublisher.setActive(result.phase==='ready'&&(!!result.url||result.canManage===true));sampleLiveOwner(true);publishVersionBoardPlacement();

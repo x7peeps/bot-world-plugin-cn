@@ -1,3 +1,4 @@
+import {CAPTURE_RESOLUTION_STORE,DEFAULT_CAPTURE_RESOLUTION,readCaptureResolution,type CaptureResolution} from '../shared/capture-resolution.ts';
 import {MOVIE_POSTER_STORE,readMoviePosterStore,moviePosterDisplay,readMoviePosterCommand,applyMoviePosterCommand} from '../shared/movie-poster-store.ts';
 import {DeliveryPreviewBridge} from './delivery-preview-bridge.ts';
 import {safeMovieBoardPlacements,type MovieBoardPlacements} from '../shared/movie-billboards.ts';
@@ -764,6 +765,8 @@ export class BotWorldWorkerController {
   private captureCue:CaptureCue|null=null;
   private captureGeneration=0;
   private captureStarting=false;
+  private preferredCaptureResolution:CaptureResolution=DEFAULT_CAPTURE_RESOLUTION;
+  private captureResolutionQueue:Promise<unknown>=Promise.resolve();
   private localDeliverableRoster:{scope:DeliverableAccess;until:number}|null=null;
   private localRosterInFlight:Promise<void>|null=null;
 
@@ -925,6 +928,8 @@ export class BotWorldWorkerController {
     catch{this.tokenPoint=TOKEN_BOARD_DEFAULT;}
     try{this.moviePosters=readMoviePosterStore(await this.orca.storage.get(MOVIE_POSTER_STORE));}
     catch{this.moviePosters=readMoviePosterStore(null);}
+    try{this.preferredCaptureResolution=readCaptureResolution(await this.orca.storage.get(CAPTURE_RESOLUTION_STORE))??DEFAULT_CAPTURE_RESOLUTION;}
+    catch{this.preferredCaptureResolution=DEFAULT_CAPTURE_RESOLUTION;}
     const storedTimeline = await this.orca.storage.get(STORAGE_TIMELINE_KEY);
     const initNowMs = Date.now();
     this.timeline = TimelineBuffer.hydrate(storedTimeline, initNowMs);
@@ -2235,7 +2240,24 @@ export class BotWorldWorkerController {
       this.orca.panels.handle('botWorld.captureOutputStatus',(_input,ctx)=>{
         if(!canControlCapture(ctx?.panel))throw makeHostError('invalid_params','Private control panel only');
         const s=this.captureOutput?.status()??closedCapture();
-        return s.phase==='ready'?{...s,canManage:ctx.panel.id===this.capturePanelId}:s;
+        return {...s,preferredResolution:this.preferredCaptureResolution,...(s.phase==='ready'?{canManage:ctx.panel.id===this.capturePanelId}:{})};
+      }),
+      this.orca.panels.handle('botWorld.setCaptureResolution',(input,ctx)=>{
+        const preset=input&&Object.keys(input).length===1?readCaptureResolution(input.resolution):null;
+        if(!preset||!canControlCapture(ctx?.panel)||ctx.signal?.aborted||this.disposed||
+          this.capturePanelId!==null&&ctx.panel.id!==this.capturePanelId)return false;
+        const write=this.captureResolutionQueue.then(async()=>{
+          if(this.disposed||ctx.signal?.aborted||this.capturePanelId!==null&&ctx.panel.id!==this.capturePanelId)return false;
+          try{await this.orca.storage.set(CAPTURE_RESOLUTION_STORE,preset);}catch{return false;}
+          this.preferredCaptureResolution=preset;return true;
+        });
+        this.captureResolutionQueue=write.then(()=>{},()=>{});return write;
+      }),
+      this.orca.panels.handle('botWorld.captureOutputLink',(_input,ctx)=>{
+        // Only an explicit owner-panel copy action can obtain the still-valid private link.
+        if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted||!this.capturePanelId||ctx.panel.id!==this.capturePanelId||
+          this.captureOutput?.status().phase!=='ready')return null;
+        return this.captureOutput.currentOwnerLink();
       }),
       this.orca.panels.handle('botWorld.captureOutputStart',async(input,ctx)=>{
         if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted||
@@ -2260,7 +2282,7 @@ export class BotWorldWorkerController {
           const result=await output.start({owner:ctx.panel.id,rehearsal:input.rehearsal});
           if(generation!==this.captureGeneration)return output.status();
           if(ctx.signal?.aborted){await output.stop();return output.status();}
-          return result;
+          return {...result,preferredResolution:this.preferredCaptureResolution};
         }finally{this.captureStarting=false;}
       }),
       this.orca.panels.handle('botWorld.captureVisual',(input,ctx)=>{
@@ -2286,7 +2308,7 @@ export class BotWorldWorkerController {
         if(this.capturePanelId!==null&&ctx.panel.id!==this.capturePanelId)
           return {...(current??closedCapture()),canManage:false};
         this.captureGeneration++;this.liveAdvisor.reset();this.captureCue=null;this.capturePanelId=null;this.captureVersionBoardPoint=null;this.captureMovieBoardPlacements=null;this.voiceCaptureEpoch=null;this.defaultVoiceResume=null;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();this.captureRehearsal=false;
-        return await this.captureOutput?.stop()??closedCapture();
+        return {...(await this.captureOutput?.stop()??closedCapture()),preferredResolution:this.preferredCaptureResolution};
       }),
       this.orca.panels.handle('botWorld.captureRehearsalCue',(input,ctx)=>{
         if(!canControlCapture(ctx?.panel)||ctx.panel.id!==this.capturePanelId||!this.captureRehearsal||

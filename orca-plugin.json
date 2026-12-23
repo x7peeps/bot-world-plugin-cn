@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.10",
-  "description": "像素办公室展示 Orca 同事、工位和活动。1.7.10 可明确保存主人自动语音的默认授权，并保留本场暂停。 / A pixel office for Orca. 1.7.10 remembers explicit owner voice consent and per-broadcast pauses. / Orca 동료의 픽셀 사무실입니다. 1.7.10에서는 명시적인 음성 승인과 방송별 일시 중지를 기억합니다.",
+  "version": "1.7.11",
+  "description": "像素办公室展示 Orca 同事、工位和活动。1.7.11 可为新的只读采集链接选择四档分辨率，不自动更改正在使用的源。 / A pixel office for Orca. 1.7.11 adds four resolution presets for new read-only capture links without changing the active source. / Orca 동료의 픽셀 사무실입니다. 1.7.11에서는 활성 소스를 변경하지 않고 새 읽기 전용 캡처 링크의 해상도를 고를 수 있습니다.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",

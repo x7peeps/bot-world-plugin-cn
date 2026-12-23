@@ -121,3 +121,22 @@ test('a regular non-rehearsal source never receives visual controls, including w
     Authorization:auth,Origin:url.origin,'Content-Type':'application/json'},body:'x'.repeat(461)})).status,400);
  }finally{s.dispose();}
 });
+
+test('only whitelisted capture-page resolution queries are served; old link and authorization remain intact',async()=>{
+ const s=new LiveOutputServer(root,()=>demo,{port:0});
+ try{
+  const started=await s.start();assert.equal(started.phase,'ready');const url=new URL(started.url!);
+  const token=new URLSearchParams(url.hash.slice(1)).get('key')!,base=url.origin,headers={Authorization:'Bearer '+token};
+  const old=await fetch(base+'/capture/');assert.equal(old.status,200);
+  for(const [w,h] of [[1280,720],[1600,900],[1920,1080],[2560,1440]]){
+    const page=await fetch(base+'/capture/?w='+w+'&h='+h);assert.equal(page.status,200,String(w));assert.doesNotMatch(await page.text(),new RegExp(token));
+  }
+  for(const path of ['/capture/?w=3840&h=2160','/capture/?w=1920&h=720','/capture/?w=1920&w=2560&h=1080','/capture/?w=1920&h=1080&key=bad','/capture/?w=01920&h=1080','/capture/?w=1e9&h=1080','/capture-state?w=2560&h=1440','/live-output/capture-entry.ts?w=2560&h=1440']){
+    assert.equal((await fetch(base+path,{headers})).status,404,path);
+  }
+  assert.equal((await fetch(base+'/capture-state')).status,401);
+  assert.equal((await fetch(base+'/capture-state',{headers})).status,200);
+  assert.equal((await s.start()).url,started.url,'asking for a different link never resets the running server');
+  assert.ok(!JSON.stringify(s.status()).includes(token));
+ }finally{s.dispose();}
+});

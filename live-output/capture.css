@@ -3,16 +3,18 @@
 [hidden]{display:none!important;}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;}
 body{display:grid;place-items:center;}
-#capture{width:1920px;height:1080px;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--capture-scale,1));background:#070b0e;overflow:hidden;pointer-events:none;user-select:none;}
-canvas{width:1920px;height:1080px;display:block;}
-#hud{position:absolute;bottom:32px;right:36px;max-width:580px;min-width:225px;padding:12px 23px 14px;line-height:1.4;border-radius:16px;background:rgba(18,32,30,.91);border:1px solid #6eae93;color:#f3f5e5;font:400 22px/1.45 system-ui,sans-serif;}
+/* The bitmap is rendered at the selected output pixels. Only shrink the whole 16:9 page to fit a smaller viewport. */
+#capture{--capture-width:1920px;--capture-height:1080px;--capture-unit:1px;width:var(--capture-width);height:var(--capture-height);position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--capture-scale,1));background:#070b0e;overflow:hidden;pointer-events:none;user-select:none;}
+canvas{width:var(--capture-width);height:var(--capture-height);display:block;}
+/* HUD lengths are specified relative to 1080p: 1440p gets more actual text pixels, not a zoomed 1080p layer. */
+#hud{position:absolute;bottom:calc(32 * var(--capture-unit));right:calc(36 * var(--capture-unit));max-width:calc(580 * var(--capture-unit));min-width:calc(225 * var(--capture-unit));padding:calc(12 * var(--capture-unit)) calc(23 * var(--capture-unit)) calc(14 * var(--capture-unit));line-height:1.4;border-radius:calc(16 * var(--capture-unit));background:rgba(18,32,30,.91);border:1px solid #6eae93;color:#f3f5e5;font:400 calc(22 * var(--capture-unit))/1.45 system-ui,sans-serif;}
 #hud p{margin:0;overflow-wrap:anywhere;unicode-bidi:plaintext;}
-#hud-question{font-weight:700;color:#9fe0ca;margin-bottom:4px!important;}
-#rehearsal{position:absolute;top:23px;right:25px;background:#251a13;color:#ffdeb5;border:1px solid #96664c;border-radius:6px;font:600 18px system-ui;padding:5px 10px;}
+#hud-question{font-weight:700;color:#9fe0ca;margin-bottom:calc(4 * var(--capture-unit))!important;}
+#rehearsal{position:absolute;top:calc(23 * var(--capture-unit));right:calc(25 * var(--capture-unit));background:#251a13;color:#ffdeb5;border:1px solid #96664c;border-radius:calc(6 * var(--capture-unit));font:600 calc(18 * var(--capture-unit)) system-ui;padding:calc(5 * var(--capture-unit)) calc(10 * var(--capture-unit));}
 
 canvas[data-office-fallback]{visibility:hidden;}
-.bw-office-recovery{position:absolute;inset:0;display:grid;place-content:center;padding:26px;text-align:center;color:#fff4de;background:linear-gradient(120deg,#34454250,#2e3b39b0),url('/assets/themes/startup_office/bg.jpg') center/contain no-repeat,#50635e;pointer-events:none;}
-.bw-office-recovery p{margin:0;padding:12px 18px;border-radius:9px;background:#1b2927f4;font:600 22px system-ui,sans-serif;}
+.bw-office-recovery{position:absolute;inset:0;display:grid;place-content:center;padding:calc(26 * var(--capture-unit));text-align:center;color:#fff4de;background:linear-gradient(120deg,#34454250,#2e3b39b0),url('/assets/themes/startup_office/bg.jpg') center/contain no-repeat,#50635e;pointer-events:none;}
+.bw-office-recovery p{margin:0;padding:calc(12 * var(--capture-unit)) calc(18 * var(--capture-unit));border-radius:calc(9 * var(--capture-unit));background:#1b2927f4;font:600 calc(22 * var(--capture-unit)) system-ui,sans-serif;}
 #rehearsal,#hud{z-index:2;}
 #boot-scene{position:absolute;inset:0;background:url('/assets/themes/startup_office/bg.jpg') center/contain no-repeat,#50635e;}
-#capture-status{position:absolute;left:26px;bottom:22px;z-index:2;margin:0;padding:6px 10px;border-radius:7px;color:#fff4de;background:#283b37ee;font:600 17px/1.3 system-ui,sans-serif;}
+#capture-status{position:absolute;left:calc(26 * var(--capture-unit));bottom:calc(22 * var(--capture-unit));z-index:2;margin:0;padding:calc(6 * var(--capture-unit)) calc(10 * var(--capture-unit));border-radius:calc(7 * var(--capture-unit));color:#fff4de;background:#283b37ee;font:600 calc(17 * var(--capture-unit))/1.3 system-ui,sans-serif;}

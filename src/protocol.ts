@@ -1,3 +1,4 @@
+import type {CaptureResolution} from '../shared/capture-resolution.ts';
 import type {MovieBoardPlacements} from '../shared/movie-billboards.ts';
 import type {AdvisorPublicVisual} from '../shared/advisor-gesture-policy.ts';
 import type {LocalReactionArmBlock,LocalReactionCommand,LocalReactionStatus} from './local-reaction-channel.ts';
@@ -55,6 +56,8 @@ declare module 'orca' {
     'botWorld.captureVersionBoard':{input:{point:readonly [number,number]|null;movieBoardPlacements?:MovieBoardPlacements|null};output:boolean};
     'botWorld.captureOwnerPose':{input:{theme:ThemeId;pose:LiveOwnerPose|null};output:boolean};
     'botWorld.captureOutputStatus': {input?:undefined;output:CaptureOutputStatus};
+    'botWorld.setCaptureResolution': {input:{resolution:CaptureResolution};output:boolean};
+    'botWorld.captureOutputLink': {input?:undefined;output:string|null};
     'botWorld.captureOutputStart': {input:{rehearsal:boolean};output:CaptureStartResult};
     'botWorld.captureVisual': {input:CaptureVisualCommand;output:VisualStatus|null};
     'botWorld.captureOutputStop': {input?:undefined;output:CaptureOutputStatus};

@@ -6,6 +6,7 @@ import {safeOfficeScene,type LiveOfficeScene,type ReplyKind} from './live-office
 import {safeVisualState,type CaptureVisualState} from './live-visual-contract.ts';
 import type {UiLocale} from '../src/types.ts';
 
+export {CAPTURE_TOKEN_PATTERN} from './capture-resolution.ts';
 export const CAPTURE_WIDTH=1920;
 export const CAPTURE_HEIGHT=1080;
 export const CAPTURE_STEP_MS=50;
@@ -17,7 +18,6 @@ export type CaptureCue={readonly kind:ReplyKind;readonly expiresAt:number;readon
 export type CaptureState={readonly version:1;readonly locale:UiLocale;readonly scene:LiveOfficeScene;
   readonly publicAnswer?:PublishedRoomAnswer;readonly feed:CaptureLink;readonly cue:CaptureCue|null;readonly rehearsal:boolean;readonly visual?:CaptureVisualState;readonly qqMusic?:QqMusicCaptureDisplay};
 const isObj=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
-export const CAPTURE_TOKEN_PATTERN=/^[a-f0-9]{48}$/;
 export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false,captureWire=false):CaptureState{
   const v=isObj(raw)?raw:{},c=isObj(v.cue)?v.cue:null;
   const locale= v.locale==='en'||v.locale==='ko'?v.locale:'zh-CN';

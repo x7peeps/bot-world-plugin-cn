@@ -1,3 +1,4 @@
+import {captureDimensions,DEFAULT_CAPTURE_RESOLUTION,type CaptureResolution} from './capture-resolution.ts';
 import type {AdvisorPublicVisual} from './advisor-gesture-policy.ts';
 import {paintLiveOfficeButton} from './live-office-button.ts';
 import {captureOwnerPresentation,type LiveOwnerPose} from './live-owner-pose.ts';
@@ -6,7 +7,7 @@ import type {OperatorReaction,OwnerReactionPulse,PublishedRoomAnswer} from './lo
 import type {PrivateBotSpeech} from './private-bot-conversation.ts';
 import type {QqMusicDisplay} from './qq-music.ts';
 import type {CaptureVisualLayer} from './live-visual-contract.ts';
-import {CAPTURE_WIDTH,CAPTURE_HEIGHT,CAPTURE_STEP_MS} from './live-output-state.ts';
+import {CAPTURE_STEP_MS} from './live-output-state.ts';
 import {currentHoliday,christmasPreviewSelected} from './holiday-menu.ts';
 import type {HolidayId} from './holiday-calendar.ts';
 import {LIVE_COPY} from './i18n-live-office.ts';
@@ -33,10 +34,10 @@ export class LiveScenePainter{
   private observedHoliday:HolidayId|null=null;
   private readonly timer:ReturnType<typeof setInterval>;
   private active=true;
-  constructor(readonly canvas:HTMLCanvasElement,private readonly dedicatedOutput=false,privateRecovery=false,operator?:LiveOperator){
+  constructor(readonly canvas:HTMLCanvasElement,private readonly dedicatedOutput=false,privateRecovery=false,operator?:LiveOperator,resolution:CaptureResolution=DEFAULT_CAPTURE_RESOLUTION){
     this.stage=new StageRenderer(canvas,{onSelectBot:()=>{},readOnlyDisplay:!privateRecovery,liveOnlyControls:privateRecovery,keepAnimatingWhenHidden:privateRecovery,qqStatusHelp:privateRecovery,
       ...(operator&&privateRecovery&&!dedicatedOutput?{onMoveTokenBoard:operator.moveTokenBoard,onLiveFloorClick:operator.floor}:{}),
-      captureOutput:dedicatedOutput?{width:CAPTURE_WIDTH,height:CAPTURE_HEIGHT,frameMs:CAPTURE_STEP_MS}:undefined});
+      captureOutput:dedicatedOutput?{...captureDimensions(resolution),frameMs:CAPTURE_STEP_MS}:undefined});
     this.timer=setInterval(()=>{
       // A quiet scene can receive 304 indefinitely, including across midnight.
       if(this.active&&this.scene&&this.observedHoliday!==currentHoliday(new Date()))this.render(this.scene.scene,this.scene.locale);

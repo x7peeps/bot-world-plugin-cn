@@ -37,3 +37,7 @@ open -n -a "Google Chrome" --args --user-data-dir="$profile" --new-window \
 ## 可选本机服务与隐私
 
 直播伴随服务和 QQ 音乐桥接默认关闭，停用时不访问该服务。见[可选本机联动](local-live-integrations.md)。只有手动进入、核验且确认后才能测试短回复；不会在平台发言，不开启直播、不录屏、不播放音轨。匿名办公室采集无需任何伴随服务或 QQ。
+
+### Browser source output resolution
+Open the private Capture menu and choose the preferred output size (720p = 1280×720, 900p = 1600×900, 1080p = 1920×1080, or 1440p = 2560×1440). The preference is remembered. Choose **Copy capture link** and paste the new link into the streaming application's browser source; configure that source's width and height to match. Changing the preference does not alter, restart, or resize the currently attached source. The old link without resolution parameters remains 1080p. Treat copied links as local private capabilities, not shareable URLs.
+The renderer allocates the selected pixel dimensions exactly, without multiplying by device pixel ratio. The same scene is centered, preserving its aspect ratio, and only scales down to fit a smaller viewport. A larger viewport will show margins, not an upscaled image. Existing capture drawing cadence (50 ms minimum frame interval, approximately 20 fps) remains unchanged; 1440p uses about 78% more canvas pixels than 1080p, so use 1080p/900p if the computer is busy. 4K is not offered. Real live-stream frame rate and encoder quality remain host-dependent.

@@ -1,3 +1,6 @@
+import {captureResolutionLink,DEFAULT_CAPTURE_RESOLUTION,readCaptureResolution,type CaptureResolution} from './capture-resolution.ts';
+import {CaptureResolutionPicker} from './capture-resolution-picker.ts';
+import {CAPTURE_RESOLUTION_COPY} from './i18n-live-capture-menu.ts';
 import type {AdvisorPublicVisual} from './advisor-gesture-policy.ts';
 import {LocalReactionControls,type LocalReactionClient} from './local-reaction-controls.ts';
 import type {OperatorReaction,OwnerReactionPulse} from './local-reaction-policy.ts';
@@ -45,6 +48,10 @@ export class LiveCaptureMenu{
   private opened=false;
   private epoch=0;
   private statusTimer:ReturnType<typeof setTimeout>|null=null;
+  private resolution:CaptureResolution=DEFAULT_CAPTURE_RESOLUTION;
+  private resolutionSaving=false;
+  private resolutionFailed=false;
+  private readonly picker=new CaptureResolutionPicker(id=>void this.chooseResolution(id));
   private message:'copied'|'manual'|'busy'|'failed'|'closing'|'occupied'|null=null;
   constructor(private readonly client:CaptureControlsApi,private readonly privateRoom:(locale:UiLocale,trigger:HTMLElement)=>void,
     private readonly visibleChange?:(open:boolean)=>void,
@@ -61,7 +68,7 @@ export class LiveCaptureMenu{
     this.manualLink.type='text';this.manualLink.readOnly=true;this.manualLink.autocomplete='off';
     this.manualLink.spellcheck=false;this.manualLink.hidden=true;
     this.actions.forEach((action,i)=>this.buttons[i].addEventListener('click',ev=>void this.action(action,ev)));
-    this.root.append(this.state,this.black,...this.buttons,this.privateHint,this.hint,this.feedback,this.manualLink);
+    this.root.append(this.state,this.black,this.picker.root,...this.buttons,this.privateHint,this.hint,this.feedback,this.manualLink);
     if(this.reactions)this.root.append(this.reactions.fixedBar,this.reactions.root);
     this.conversation.className='bw-live-conversation-tool';this.conversation.hidden=true;
     this.conversation.append(this.conversationLabel);
@@ -132,12 +139,19 @@ export class LiveCaptureMenu{
   private clearStatus(){
     if(this.statusTimer!==null)clearTimeout(this.statusTimer);this.statusTimer=null;
   }
+  private syncResolution(status:CaptureOutputStatus){if(!this.resolutionSaving){const next=readCaptureResolution(status.preferredResolution);if(next&&next!==this.resolution){this.resolution=next;this.previewText=false;if(this.message==='copied'||this.message==='manual')this.message=null;}}}
+  private async chooseResolution(id:CaptureResolution){
+    if(!this.client.setResolution||!this.opened||document.hidden||this.working||this.resolutionSaving||this.status?.canManage===false)return;
+    const gen=this.epoch;this.resolutionSaving=true;this.resolutionFailed=false;this.paint();
+    try{if(await this.client.setResolution(id)){this.resolution=id;this.previewText=false;if(this.message==='copied'||this.message==='manual')this.message=null;}else this.resolutionFailed=true;}catch{this.resolutionFailed=true;}
+    finally{this.resolutionSaving=false;if(this.opened&&gen===this.epoch)this.paint();}
+  }
   private async refresh(){
     this.clearStatus();const gen=this.epoch;
     try{
       const status=await this.client.status();
       if(!this.opened||gen!==this.epoch||this.working)return;
-      this.status=status;
+      this.status=status;this.syncResolution(status);
       if(status.phase!=='ready'||status.canManage===false){this.link=null;this.rehearsal=false;}
     }catch{if(this.opened&&gen===this.epoch&&!this.working){this.status=null;this.link=null;}}
     finally{
@@ -158,7 +172,7 @@ export class LiveCaptureMenu{
     const gen=this.epoch;this.working=true;this.message='busy';this.paint();
     try{
       const ans=action==='stop'?await this.client.stop():await this.client.start(action==='test');
-      this.status=ans;
+      this.status=ans;this.syncResolution(ans);
       if(action==='stop'){this.link=null;this.rehearsal=false;this.visualTools?.hide();}
       else{
         this.link=LiveCaptureControls.privateLink((ans as CaptureStartResult).url);
@@ -171,11 +185,18 @@ export class LiveCaptureMenu{
     finally{this.working=false;this.reactions?.captureChanged();if(this.opened){this.paint();this.reactions?.refreshAvailability();void this.refresh();}}
   }
   private async copy(){
-    if(this.status?.phase!=='ready'||!this.link||this.status.canManage===false)return;
-    const link=this.link,gen=this.epoch;
-    try{if(!navigator.clipboard?.writeText)throw Error();await navigator.clipboard.writeText(link);if(gen===this.epoch)this.message='copied';}
-    catch{if(gen===this.epoch&&this.link===link){this.previewText=true;this.message='manual';}}
-    if(gen===this.epoch){this.paint();if(this.previewText){this.manualLink.focus();this.manualLink.select();}}
+    if(this.status?.phase!=='ready'||(!this.link&&!this.client.ownerLink)||this.status.canManage===false||this.resolutionSaving)return;
+    const gen=this.epoch,preset=this.resolution;
+    if(this.client.ownerLink){
+      const fresh=LiveCaptureControls.privateLink(await this.client.ownerLink().catch(()=>null));
+      if(gen!==this.epoch||preset!==this.resolution||!this.opened||document.hidden)return;
+      if(!fresh){this.message='failed';this.paint();return;}
+      this.link=fresh;
+    }
+    const link=captureResolutionLink(this.link,preset);if(!link)return;
+    try{if(!navigator.clipboard?.writeText)throw Error();await navigator.clipboard.writeText(link);if(gen===this.epoch&&preset===this.resolution)this.message='copied';}
+    catch{if(gen===this.epoch&&preset===this.resolution){this.previewText=true;this.message='manual';}}
+    if(gen===this.epoch&&preset===this.resolution){this.paint();if(this.previewText){this.manualLink.focus();this.manualLink.select();}}
   }
   private paint(){
     const c=LIVE_CAPTURE_MENU_COPY[this.locale],phase=this.status?.phase;
@@ -183,19 +204,20 @@ export class LiveCaptureMenu{
     this.root.setAttribute('aria-label',c.title);this.reactions?.setMenu(this.locale,this.opened);
     this.reactions?.setFixedReady(phase==='ready'&&this.status?.canManage===true&&!this.rehearsal);
     this.state.textContent=phase==='ready'?c.running:c.stopped;
+    this.picker.paint(this.locale,this.resolution,this.working||this.resolutionSaving||phase==='closing'||this.status?.canManage===false||!this.client.setResolution);
     this.black.textContent=phase==='ready'&&this.rehearsal?c.test:c.black;
     this.black.hidden=phase==='ready'&&!this.rehearsal;
     this.privateHint.textContent=c.onlyYou;this.hint.textContent=c.note;
-    const msg=this.message?c[this.message]:phase==='closing'?c.closing:this.status===null?c.offline:'';
+    const msg=this.resolutionFailed?CAPTURE_RESOLUTION_COPY[this.locale].failed:this.message?c[this.message]:phase==='closing'?c.closing:this.status===null?c.offline:'';
     this.feedback.textContent=msg;this.feedback.hidden=!msg;
     const disabled=[phase==='ready'||phase==='closing',phase!=='ready'||this.status?.canManage===false,
-      phase!=='ready'||!this.link||this.status?.canManage===false,phase==='ready'||phase==='closing',false];
+      phase!=='ready'||(!this.link&&!this.client.ownerLink)||this.status?.canManage===false||this.resolutionSaving,phase==='ready'||phase==='closing',false];
     for(let i=0;i<this.actions.length;i++){
       this.buttons[i].textContent=c[this.actions[i]];
       this.buttons[i].disabled=this.working||disabled[i];
     }
     this.manualLink.setAttribute('aria-label',c.manual);
     this.manualLink.hidden=!(this.previewText&&this.link&&phase==='ready');
-    this.manualLink.value=this.manualLink.hidden?'':this.link??'';
+    this.manualLink.value=this.manualLink.hidden?'':captureResolutionLink(this.link,this.resolution)??'';
   }
 }

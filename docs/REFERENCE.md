@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.7.10`)
+# Bot World Technical Reference (`v1.7.11`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history. Anonymous welcomes from the read-only room bridge require the operator’s explicit current-session confirmation in the owning Live Mode window; the separate capture may show a fixed, anonymous welcome after confirmation, and the operator can turn it off. The similarly scoped fixed-action switch controls stock gestures, never private chat or voice. The optional, default-off owner voice synthesis client has its own explicit loopback address and encrypted credential; see [the independent voice contract](room-owner-voice-contract.md). Automatic voice is off until the operator explicitly configures the v2 endpoint and saves a durable choice of allowed categories. A saved choice automatically restores the scoped live authorization in eligible owner windows, including after refresh; a room pause stays in effect until the bridge freshly confirms departure from live (idle). No real voice or external actions occur when unconfigured.
 
@@ -209,6 +209,7 @@ orca plugin test . --json
 
 ## Release History (`v0.1.0` → `v1.6.8`)
 
+- **`v1.7.11`**: [Capture link resolution](releases/1.7.11.md). An authenticated read-only link has one bounded 16:9 raster size; the existing token and active source are not replaced by changing the private preference.
 - **`v1.7.10`**: [Saved owner voice consent](releases/1.7.10.md). The private worker can save a consent preference for the exact pair of configured loopback endpoints, not a credential or service lease.
 - **`v1.7.9`**: [Local movie lightbox images](movie-billboard-local-images.md) and [placement](movie-board-placement.md). RGB565 thumbnails consume a bounded local projection; capture receives no original files, image metadata, controls or source path.
 - **`v1.7.8`**: [Release board and role labels](releases/1.7.8.md). Document-scoped map placement sends only validated coordinates to the dedicated capture; coworker display uses a closed semantic role list.

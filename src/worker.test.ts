@@ -247,7 +247,7 @@ describe('BotWorld worker lifecycle & panel requests', () => {
       await controller.init({disableAutoLoop:true});
     },deactivate:()=>controller?.dispose()},{host});
     try{
-      const board={runningVersion:'1.7.10',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault']};
+      const board={runningVersion:'1.7.11',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution']};
       assert.deepEqual((await w.request('botWorld.getState')).versionBoard,board);
       assert.deepEqual((await w.request('botWorld.liveOfficeScene')).scene.versionBoard,board);
       assert.equal((await w.request('botWorld.getState')).showMovieBillboards,true);
@@ -1029,5 +1029,43 @@ test('a persisted private voice choice restores only its exact scope in a fresh 
   assert.equal((await handler({op:'forgetDefault'},ctx('owner'))).status,'saved');
   assert.equal((await handler(resume,ctx('owner'))).status,'silent');
   assert.equal(granted,false);
+ }finally{await worker.deactivate();}
+});
+
+test('capture resolution persists privately and changes only the next copied link, never the running capture',async()=>{
+ const host=mockHost(),{client}=createMockClient();
+ const handlers=new Map<string,Function>();let controller!:BotWorldWorkerController;
+ const launch=()=>mountWorker({default:async orca=>{
+  const panels={...orca.panels,handle:(name:string,fn:Function)=>{handlers.set(name,fn);return orca.panels.handle(name as never,fn as never);}};
+  controller=new BotWorldWorkerController({...orca,panels} as typeof orca,client);
+  await controller.init({disableAutoLoop:true});
+ },deactivate:()=>controller.dispose()},{host});
+ const ctx=(id:string,contributionId='bot-world-stage',surface='editor')=>({panel:{id,contributionId,surface},signal:new AbortController().signal});
+ const owner=ctx('owner'),other=ctx('other'),readonly=ctx('public','bot-world-live-output','panel');
+ const key='b'.repeat(48),link='http://127.0.0.1:18767/capture/#key='+key;
+ let worker=await launch();
+ try{
+  const state=()=>handlers.get('botWorld.captureOutputStatus')!(undefined,owner);
+  const set=(id:unknown,c=owner)=>handlers.get('botWorld.setCaptureResolution')!({resolution:id},c);
+  const copy=(c=owner)=>handlers.get('botWorld.captureOutputLink')!(undefined,c);
+  assert.equal(state().preferredResolution,'1080p');
+  assert.equal(copy(),null);
+  assert.equal(await set('2160p'),false);
+  assert.equal(await set('1440p',readonly),false);
+  const internal=controller as unknown as {capturePanelId:string|null;captureOutput:unknown};
+  internal.capturePanelId='owner';
+  internal.captureOutput={status:()=>({width:1920,height:1080,phase:'ready',startedAt:1,seenAt:null}),currentOwnerLink:()=>link,dispose:()=>{},stop:async()=>{}};
+  assert.equal(await set('720p',other),false);
+  assert.equal(await set('1440p'),true);
+  assert.equal(state().preferredResolution,'1440p');
+  assert.equal(state().width,1920,'active source itself has not been resized');
+  assert.ok(!JSON.stringify(state()).includes(key));
+  assert.equal(copy(),link);
+  assert.equal(copy(other),null);
+  assert.equal(copy(readonly),null);
+  internal.captureOutput=null;internal.capturePanelId=null;
+  await worker.deactivate();worker=await launch();
+  assert.equal(state().preferredResolution,'1440p');
+  assert.equal(copy(),null);
  }finally{await worker.deactivate();}
 });

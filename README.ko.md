@@ -4,7 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.7.10](https://img.shields.io/badge/version-1.7.10-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.11](https://img.shields.io/badge/version-1.7.11-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.11**: 새 읽기 전용 캡처 링크에 720p, 900p, 1080p 또는 1440p를 선택하고 방송 도구에서 같은 크기를 설정할 수 있습니다. 기존 소스는 변경되지 않습니다. [1.7.11](docs/releases/1.7.11.md).
 
 **1.7.10**: 소유자가 자동 음성 범주를 명시적으로 저장할 수 있습니다. 같은 설정과 실제 방송이 확인된 경우에만 재개하며, 이번 방송 중지는 새로고침 후에도 유지됩니다. [1.7.10](docs/releases/1.7.10.md).
 

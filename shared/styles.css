@@ -2989,3 +2989,8 @@ canvas[data-office-fallback]{visibility:hidden;}
 .bw-owner-voice-controls label{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
 .bw-owner-voice-controls input[type=checkbox]{width:auto}
 .bw-owner-voice-controls input[type=password]{min-height:32px}
+
+.bw-capture-resolution-picker{margin:4px 0;}
+.bw-capture-resolution-picker label{display:grid;gap:4px;margin:0 0 3px;}
+.bw-capture-resolution-picker select{width:100%;min-width:0;padding:5px 7px;background:#142724;color:#effff5;border:1px solid #477568;border-radius:5px;}
+.bw-capture-resolution-picker small{display:block;font-size:11px;color:#c5dacf;line-height:1.4;}

@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.11 — 采集分辨率 · Capture link resolution · 캡처 링크 해상도
+
+- 新采集链接支持四档 16:9 分辨率：720p、900p、1080p、1440p。旧链接仍用 1080p，修改偏好不动当前直播源。
+- The chosen resolution sets the actual canvas pixel size independently of DPR. The display fits without cropping; capture stays read-only.
+- 새 링크에 선택한 해상도가 실제 픽셀 크기에 반영됩니다. 기존 링크와 방송 중인 소스는 변경되지 않습니다.
+
 ## 1.7.10 — 主人语音授权 · Saved owner voice consent · 소유자 음성 승인
 
 - 首次明确保存私有默认授权后，在同一配置的新确认直播中恢复指定语音类目。配置改动或断流不能代替新的授权。
