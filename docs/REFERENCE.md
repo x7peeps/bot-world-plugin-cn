@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.6.8`)
+# Bot World Technical Reference (`v1.6.9`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history.
 
@@ -207,6 +207,7 @@ orca plugin test . --json
 
 ## Release History (`v0.1.0` → `v1.6.8`)
 
+- **`v1.6.9`**: The private operator menu explains activation prerequisites without transferring control or starting capture.
 - **`v1.6.8`**: [Likes, gifts and reviewed captions](releases/1.6.8.md). Public captions are default-off and separate from private answers and manual voice.
 - **`v1.6.7`**: [Regular office motion and idle visits](releases/1.6.7.md). The animation clock keeps time across draws; synchronized work status, not a display title, determines idle eligibility.
 - **`v1.6.6`**: [Private QQ Music setup, offline and playback states](releases/1.6.6.md). Optional bridges remain off and separately configured.
