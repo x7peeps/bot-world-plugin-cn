@@ -8,7 +8,7 @@ import {LiveCaptureMenu} from '../shared/live-capture-menu.ts';
 import {QqMusicPanelPoll} from '../shared/qq-music.ts';
 import {OfficeLiveConsole} from '../shared/live-office-console.ts';
 import {OfficeLiveSceneOverlay} from '../shared/live-office-scene.ts';
-import {LiveRoomControl,projectOfficeForLive} from '../shared/live-office-model.ts';
+import {LiveRoomControl,liveOfficeCoworkerIds,projectOfficeForLive} from '../shared/live-office-model.ts';
 import {DeliverablesView} from '../shared/deliverables-view.ts';
 import { HolidayMenu, currentHoliday, christmasPreviewSelected } from '../shared/holiday-menu.ts';
 import {OfficeMenu} from '../shared/office-menu.ts';
@@ -449,9 +449,14 @@ const captureMenu=new LiveCaptureMenu({
     return result;
   },
 },(locale,anchor)=>liveConsole.open(locale,anchor,false),open=>liveScene.setCaptureMenuOpen(open),
-input=>orca.plugin.request('botWorld.localRoomReaction',input),paintOperatorReaction,()=>quickSendBar.root);
+input=>orca.plugin.request('botWorld.localRoomReaction',input),paintOperatorReaction,()=>quickSendBar.root,{
+  input:()=>({snapshot:state.payload.snapshot,botId:quickSendBar.targetBotId,allowed:liveScene.dialog.open&&
+    !isDemoMode()&&!isPetMode()&&!isBroadcastMode()&&!replay.isReplay&&!timelapse.active&&!theaterEngine.isActive()&&!activeRedactMode()}),
+  speak:cue=>liveScene.setPrivateBotSpeech(cue),
+  open:(botId,chatId)=>void focusTerminal('orca_session_id:'+chatId,botId),
+});
 const liveHelperAliases=new AnonymousOfficeHelpers();
-const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),scene:projectOfficeForLive(state.payload.snapshot,{
+const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),scene:projectOfficeForLive(state.payload.snapshot,{
   theme:activeThemeId(),atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
   festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:livePayload.tokenBoard,
 },liveHelperAliases)}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),visible:()=>{captureMenu.reactions?.setOperator(false);queueMicrotask(syncReactionOperator);},operator:{...liveOwnerInput,moveTokenBoard:moveTeamTokenBoard}});
@@ -3031,6 +3036,7 @@ function renderStageFrame(
     locale,
     sending: quickSending,
   });
+  captureMenu.refreshConversation();
 
   if (!petActive) {
     const s = tStrings(locale);
@@ -3804,6 +3810,8 @@ async function focusTerminal(terminalId: string, botId?: string, workerId?: stri
     const res = await orca.plugin.request('botWorld.focusTerminal', { terminalId, botId, workerId });
     if (res.reason === 'worker_chat_opened') {
       showStageToast(s.workerChatOpenedToast(res.botName ?? ''));
+    } else if (res.ok && res.reason === 'chat_focused') {
+      return;
     } else if (!res.ok || !res.focused) {
       showStageToast(s.teleportFailedToast(res.reason));
     }

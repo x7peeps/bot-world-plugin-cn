@@ -358,6 +358,8 @@ export class QuickSendBar {
     this.input.value = '';
   }
 
+  get targetBotId():string|null{return this.targetSelect.value||null;}
+
   update(state: QuickSendBarState): void {
     const s = tStrings(state.locale);
     this.currentAllowQuickSend = state.allowQuickSend;

@@ -67,11 +67,14 @@ export function safeOfficeScene(value:unknown,now=Date.now()):LiveOfficeScene{
     coworkers,...(helpers.length?{helpers}:{}),
   };
 }
+export function liveOfficeCoworkerIds(snapshot:WorldSnapshot):string[]{
+  return snapshot.runtime.connected?snapshot.botOrder.filter(id=>Object.hasOwn(snapshot.bots,id)).slice(0,LIVE_MAX_COWORKERS):[];
+}
 export function projectOfficeForLive(
   snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;reaction?:LocalReaction|null},
   helperAliases=new AnonymousOfficeHelpers(),now=Date.now(),
 ):LiveOfficeScene{
-  const ids=snapshot.runtime.connected?snapshot.botOrder.filter(id=>Object.hasOwn(snapshot.bots,id)).slice(0,LIVE_MAX_COWORKERS):[];
+  const ids=liveOfficeCoworkerIds(snapshot);
   return safeOfficeScene({...preferences,connected:snapshot.runtime.connected,helpers:helperAliases.project(snapshot,ids,now),
     coworkers:ids.map(id=>({status:snapshot.bots[id].status.kind,character:Object.hasOwn(preferences.appearances,id)?preferences.appearances[id]:null})),
   },now);

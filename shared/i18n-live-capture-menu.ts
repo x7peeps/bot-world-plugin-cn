@@ -27,3 +27,9 @@ export const LIVE_CAPTURE_MENU_COPY={
     leave:'사무실로 돌아가기',privateTitle:'채팅 및 답장 제어판',botConversation:'봇 대화 (개인 조작 창)',
   },
 } as const;
+
+export const PRIVATE_BOT_CONVERSATION_COPY={
+ 'zh-CN':{recent:'最近的请求与回复',empty:'没有此 Bot 的已同步消息。',from:'Bot 发来',to:'发给 Bot',open:'打开 Orca 完整对话',hint:'仅在操作窗显示。若正在采集整个窗口，请不要展开私聊。'},
+ en:{recent:'Recent requests and replies',empty:'No synced messages for this bot.',from:'From bot',to:'To bot',open:'Open full chat in Orca',hint:'Operator window only. Do not open private chat if you are capturing this whole window.'},
+ ko:{recent:'최근 요청 및 답변',empty:'동기화된 봇 메시지가 없습니다.',from:'봇이 보냄',to:'봇에게 보냄',open:'Orca에서 전체 대화 열기',hint:'조작 창에만 표시됩니다. 이 창 전체를 캡처 중이면 비공개 대화를 열지 마세요.'},
+} as const;

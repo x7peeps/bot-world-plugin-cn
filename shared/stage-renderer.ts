@@ -358,6 +358,8 @@ type PanDragState = {
   moved: boolean;
 };
 
+export type OperatorStageSpeech=Readonly<{slot:number;text:string;until:number}>;
+
 export class StageRenderer {
   private readonly actorNames = new ActorNameMetrics();
   private readonly canvas: HTMLCanvasElement;
@@ -367,6 +369,8 @@ export class StageRenderer {
   private readonly qqStatusHelp:QqRecordStatusHint|null;
   private readonly operatorDisplay:boolean;
   private operatorReaction:OperatorReaction|null=null;
+  private privateBotSpeech:OperatorStageSpeech|null=null;
+  private privateSpeechTimer:ReturnType<typeof setTimeout>|null=null;
   private publicOwnerAnswer:PublishedRoomAnswer|null=null;
   private ctx: CanvasRenderingContext2D|null;
   private readonly recovery:OfficeRenderRecovery;
@@ -1590,6 +1594,16 @@ export class StageRenderer {
     if(this.lastInput&&this.active&&this.pageVisible){
       this.renderNow();this.ensureAnimationLoopIfNeeded();
     }
+  }
+  setPrivateBotSpeech(cue:OperatorStageSpeech|null){
+    if(!this.operatorDisplay||!this.liveOnlyControls||this.captureOutput||this.destroyed)return;
+    const now=Date.now(),next=cue&&Number.isSafeInteger(cue.slot)&&cue.slot>=0&&cue.slot<20&&cue.until>now&&cue.until<=now+4000?cue:null;
+    const old=this.privateBotSpeech;
+    if(next?.slot===old?.slot&&next?.text===old?.text&&next?.until===old?.until)return;
+    this.privateBotSpeech=next;
+    if(this.privateSpeechTimer!==null)clearTimeout(this.privateSpeechTimer);
+    this.privateSpeechTimer=next?setTimeout(()=>this.setPrivateBotSpeech(null),Math.max(1,next.until-now)):null;
+    if(this.lastInput&&this.active&&this.pageVisible)this.renderNow();
   }
   setPublishedOwnerAnswer(raw:unknown){
     if(!this.captureOutput||this.destroyed)return;
@@ -2886,6 +2900,13 @@ export class StageRenderer {
       Number(a.encounter===true)-Number(b.encounter===true) ||
       Number(b.kind==='Alert'||b.kind==='Boss')-Number(a.kind==='Alert'||a.kind==='Boss') ||
       a.id-b.id);
+    const cue=this.operatorDisplay&&this.liveOnlyControls&&!this.captureOutput&&this.windowVisible?this.privateBotSpeech:null;
+    if(cue&&cue.until>speechNow&&cue.text){
+      const left=Math.min(1,(cue.until-speechNow)/1000);
+      rankedBubbles.unshift({id:-2,anchorActorKey:'bot:live-'+(cue.slot+1),fallbackPos:[0,0],kind:'Normal',
+        ttl:left,maxTtl:1,normalText:cue.text,redactedText:cue.text});
+      if(rankedBubbles.length>MAX_BUBBLES)rankedBubbles.pop();
+    }
     if(rankedBubbles.length<MAX_BUBBLES){
       const speaking=new Set(rankedBubbles.map(b=>b.anchorActorKey));
       for(const o of botOverlays){
@@ -4581,6 +4602,8 @@ export class StageRenderer {
 
   dispose(): void {
     this.qqStatusHelp?.dispose();
+    if(this.privateSpeechTimer!==null)clearTimeout(this.privateSpeechTimer);
+    this.privateBotSpeech=null;this.privateSpeechTimer=null;
     this.destroyed = true;
     this.recovery.stop();
     this.watchBackdrop(true);

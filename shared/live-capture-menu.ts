@@ -3,6 +3,7 @@ import type {OperatorReaction} from './local-reaction-policy.ts';
 import {LIVE_CAPTURE_MENU_COPY} from './i18n-live-capture-menu.ts';
 import {LiveCaptureControls,type CaptureControlsApi} from './live-capture-controls.ts';
 import {CaptureVisualControls} from './live-visual-controls.ts';
+import {PrivateBotConversation,type PrivateBotConversationInput,type PrivateBotSpeech} from './private-bot-conversation.ts';
 import type {UiLocale} from '../src/types.ts';
 import type {CaptureOutputStatus,CaptureStartResult} from '../src/live-output-server.ts';
 
@@ -26,6 +27,7 @@ export class LiveCaptureMenu{
   private readonly privateHint=e('small');
   private readonly conversation=e('details');
   private readonly conversationLabel=e('summary');
+  private readonly privateConversation:PrivateBotConversation|null;
   private conversationHome:Comment|null=null;
   private movedConversation:HTMLElement|null=null;
 
@@ -43,9 +45,11 @@ export class LiveCaptureMenu{
   constructor(private readonly client:CaptureControlsApi,private readonly privateRoom:(locale:UiLocale,trigger:HTMLElement)=>void,
     private readonly visibleChange?:(open:boolean)=>void,
     reactionClient?:LocalReactionClient,reactionChanged?:(cue:OperatorReaction|null)=>void,
-    private readonly conversationTool?:()=>HTMLElement){
+    private readonly conversationTool?:()=>HTMLElement,
+    privateChat?:{input:()=>PrivateBotConversationInput;speak:(cue:PrivateBotSpeech|null)=>void;open:(botId:string,chatId:string)=>void}){
     this.visualTools=client.visual?new CaptureVisualControls(client.visual):null;
     this.reactions=reactionClient?new LocalReactionControls(reactionClient,reactionChanged??(()=>{})):null;
+    this.privateConversation=privateChat?new PrivateBotConversation(privateChat.input,privateChat.speak,privateChat.open):null;
     this.root.id=popoverID;this.root.className='bw-office-capture-menu';this.root.hidden=true;
     this.root.setAttribute('role','group');
     this.state.setAttribute('role','status');this.feedback.setAttribute('role','status');
@@ -60,6 +64,7 @@ export class LiveCaptureMenu{
     this.conversation.addEventListener('toggle',()=>{
       if(this.opened&&!this.conversation.hidden&&this.conversation.open)this.relocateConversation();
       else this.restoreConversation();
+      this.refreshConversation();
     });
     this.root.addEventListener('keydown',ev=>{
       if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();this.close(true);}
@@ -67,6 +72,7 @@ export class LiveCaptureMenu{
     document.addEventListener('pointerdown',this.outside,true);
     document.addEventListener('visibilitychange',this.visibility);
     window.addEventListener('resize',this.position);
+    window.addEventListener('blur',this.privateBlur);window.addEventListener('focus',this.refreshConversation);
   }
   get isOpen(){return this.opened;}
   toggle(locale:UiLocale,trigger:HTMLButtonElement){
@@ -83,21 +89,25 @@ export class LiveCaptureMenu{
     void this.refresh();
   }
   setLocale(locale:UiLocale){this.locale=locale;if(this.opened)this.paint();}
+  readonly refreshConversation=()=>this.privateConversation?.update(this.locale,this.opened&&this.conversation.open&&!this.conversation.hidden);
+  private readonly privateBlur=()=>this.privateConversation?.clear();
   close(focus=false){
     if(!this.opened)return;
-    this.opened=false;this.conversation.open=false;this.restoreConversation();this.epoch++;this.clearStatus();this.previewText=false;this.manualLink.value='';this.manualLink.hidden=true;
+    this.opened=false;this.conversation.open=false;this.privateConversation?.clear();this.restoreConversation();this.epoch++;this.clearStatus();this.previewText=false;this.manualLink.value='';this.manualLink.hidden=true;
     this.trigger?.setAttribute('aria-expanded','false');this.root.hidden=true;this.root.remove();
     this.reactions?.setMenu(this.locale,false);this.visibleChange?.(false);const anchor=this.trigger;this.trigger=null;
     if(focus&&anchor?.isConnected)anchor.focus({preventScroll:true});
   }
   dispose(){this.close();this.reactions?.setOperator(false);this.visualTools?.hide();document.removeEventListener('pointerdown',this.outside,true);
-    document.removeEventListener('visibilitychange',this.visibility);window.removeEventListener('resize',this.position);}
+    document.removeEventListener('visibilitychange',this.visibility);window.removeEventListener('resize',this.position);
+    window.removeEventListener('blur',this.privateBlur);window.removeEventListener('focus',this.refreshConversation);}
   private relocateConversation(){
     const control=this.conversationTool?.();
     if(!control?.parentNode||this.movedConversation)return;
     this.conversationHome=document.createComment('original-bot-conversation-slot');
     this.movedConversation=control;
     control.before(this.conversationHome);this.conversation.append(control);
+    if(this.privateConversation)this.conversation.append(this.privateConversation.root);
   }
   private restoreConversation(){
     if(this.conversationHome&&this.movedConversation)this.conversationHome.replaceWith(this.movedConversation);

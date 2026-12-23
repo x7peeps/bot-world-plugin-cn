@@ -2977,3 +2977,9 @@ canvas[data-office-fallback]{visibility:hidden;}
 .bw-room-answer-review[hidden]{display:none!important}
 .bw-room-answer-review{margin-top:6px;padding:6px;border-radius:6px;background:#6d867522;color:inherit}
 .bw-room-answer-review p{margin:4px 0;overflow-wrap:anywhere}
+
+.bw-private-bot-conversation{display:grid;gap:5px;margin-top:7px;min-width:0}
+.bw-private-bot-conversation[hidden]{display:none!important}
+.bw-private-bot-message-list{display:grid;gap:4px;list-style:none;max-height:160px;overflow:auto;overscroll-behavior:contain;margin:0;padding:0;min-width:0}
+.bw-private-bot-message-list li{padding:5px 7px;border-radius:5px;background:#24443a;overflow-wrap:anywhere;min-width:0}
+.bw-private-bot-message-list small{display:block;margin:0 0 2px;font-weight:650}

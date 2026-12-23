@@ -2,6 +2,7 @@ import {paintLiveOfficeButton} from './live-office-button.ts';
 import {captureOwnerPresentation,type LiveOwnerPose} from './live-owner-pose.ts';
 import {QuietLiveToolbar} from './quiet-live-toolbar.ts';
 import type {OperatorReaction,PublishedRoomAnswer} from './local-reaction-policy.ts';
+import type {PrivateBotSpeech} from './private-bot-conversation.ts';
 import type {QqMusicDisplay} from './qq-music.ts';
 import type {CaptureVisualLayer} from './live-visual-contract.ts';
 import {CAPTURE_WIDTH,CAPTURE_HEIGHT,CAPTURE_STEP_MS} from './live-output-state.ts';
@@ -10,11 +11,11 @@ import type {HolidayId} from './holiday-calendar.ts';
 import {LIVE_COPY} from './i18n-live-office.ts';
 import {liveSceneSnapshot,safeOfficeScene,type LiveOfficeScene} from './live-office-model.ts';
 import {MotionDirector} from './motion.ts';
-import {StageRenderer} from './stage-renderer.ts';
+import {StageRenderer,type OperatorStageSpeech} from './stage-renderer.ts';
 import type {UiLocale} from '../src/types.ts';
 
 const fresh=()=>safeOfficeScene(null);
-type SceneEnvelope={scene:LiveOfficeScene;locale:UiLocale;qqMusic?:QqMusicDisplay};
+type SceneEnvelope={scene:LiveOfficeScene;locale:UiLocale;qqMusic?:QqMusicDisplay;privateBotIds?:readonly string[]};
 type LiveOperator={
   moveTokenBoard?:(point:readonly [number,number]|null)=>boolean|Promise<boolean>;
   floor?:(nx:number,ny:number)=>void;
@@ -60,6 +61,7 @@ export class LiveScenePainter{
   }
   setQqMusic(music:unknown){this.stage.setQqMusic(music);}
   setOperatorReaction(cue:OperatorReaction|null){this.stage.setOperatorReaction(cue);}
+  setPrivateBotSpeech(cue:OperatorStageSpeech|null){this.stage.setPrivateBotSpeech(cue);}
   setPublishedOwnerAnswer(answer:PublishedRoomAnswer|null){this.stage.setPublishedOwnerAnswer(answer);}
   setCaptureVisual(layer:CaptureVisualLayer|null){return this.stage.setCaptureVisual(layer);}
   setActive(active:boolean){this.active=active;this.stage.setActive(active);}
@@ -78,6 +80,9 @@ export class OfficeLiveSceneOverlay{
   private reading=false;
   private anchor:HTMLElement|null=null;
   private locale:UiLocale='zh-CN';
+  // Never include real ids in the scene projection; this lookup lives only in the private dialog.
+  private privateBotIds:readonly string[]=[];
+  private privateSpeech:PrivateBotSpeech|null=null;
   private readonly visibility=()=>{
     if(!this.dialog.open)return;
     // This is the operator window, not the independent capture source.
@@ -143,14 +148,24 @@ export class OfficeLiveSceneOverlay{
       if(payload.locale==='en'||payload.locale==='ko'||payload.locale==='zh-CN')this.locale=payload.locale;
       this.repaintCopy();
       this.painter?.render(safeOfficeScene(payload.scene),this.locale);
+      this.privateBotIds=this.owner?.operator?payload.privateBotIds??[]:[];
+      this.paintPrivateBotSpeech();
       this.painter?.setQqMusic(payload.qqMusic);
     }catch{if(gen===this.generation&&this.dialog.open){
-      this.painter?.render(fresh(),this.locale);this.painter?.setQqMusic(null);
+      this.privateBotIds=[];this.paintPrivateBotSpeech();this.painter?.render(fresh(),this.locale);this.painter?.setQqMusic(null);
     }}
     finally{if(gen===this.generation)this.reading=false;}
   }
   setOwnerPose(owner:LiveOwnerPose|null){if(this.dialog.open)this.painter?.setOwnerPose(owner);}
   setOperatorReaction(cue:OperatorReaction|null){if(this.dialog.open)this.painter?.setOperatorReaction(cue);}
+  setPrivateBotSpeech(cue:PrivateBotSpeech|null){
+    if(!this.dialog.open||!this.owner?.operator)return;
+    this.privateSpeech=cue;this.paintPrivateBotSpeech();
+  }
+  private paintPrivateBotSpeech(){
+    const cue=this.privateSpeech,slot=cue?this.privateBotIds.indexOf(cue.botId):-1;
+    this.painter?.setPrivateBotSpeech(cue&&slot!==-1&&!document.hidden&&document.hasFocus()?{slot,text:cue.text,until:cue.until}:null);
+  }
   refresh(){void this.sync();}
   setCaptureMenuOpen(open:boolean){this.drawer?.setMenuOpen(open);}
   close(){
@@ -161,6 +176,7 @@ export class OfficeLiveSceneOverlay{
   }
   private cleanup(){
     this.owner?.visible?.(false);this.generation++;
+    this.privateBotIds=[];this.privateSpeech=null;
     if(this.loop)clearInterval(this.loop);this.loop=null;
     this.painter?.dispose();this.painter=null;
     this.owner?.operator?.releaseKeys?.();this.owner?.closeMenu();this.drawer?.unmount();
