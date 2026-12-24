@@ -1641,7 +1641,7 @@ export class StageRenderer {
     d.changed||=crossedLayoutDragThreshold(d.start,client);
     if(!d.changed)return;
     d.raw=[d.from[0]+point[0]-d.pointer[0],d.from[1]+point[1]-d.pointer[1]];
-    const cell=Math.round((d.raw[0]-d.from[0])/8)+':'+Math.round((d.raw[1]-d.from[1])/8);
+    const cell=Math.round(d.raw[0])+':'+Math.round(d.raw[1]);
     if(cell!==d.key){d.key=cell;d.target=this.arrangementPoint(d.id,d.raw);}
     this.renderNow();
   }
@@ -1679,7 +1679,7 @@ export class StageRenderer {
       d.raw=[point[0]+d.dx,point[1]+d.dy];
       if(d.kind==='photo-corner'){
         const at=this.photoAnchor();if(!at)return;
-        const key=Math.round((d.raw[0]-at[0])/8)+':'+Math.round((d.raw[1]-at[1])/8);
+        const key=Math.round(d.raw[0])+':'+Math.round(d.raw[1]);
         if(this.photoPreviewKey!==key){
           this.photoPreviewKey=key;d.snap=this.photoProposal(d.raw)?.positions['photo-corner']??null;
         }
@@ -2029,7 +2029,8 @@ export class StageRenderer {
     const edit=this.arrangementDrag;
     if(edit?.pointerId===ev.pointerId){
       const p=this.boardPoint(ev);
-      if(this.arranging()&&ev.isTrusted&&p)this.updateArrangementDrag(p,[ev.clientX,ev.clientY]);
+      if(this.arranging()&&ev.isTrusted&&p){edit.changed||=crossedLayoutDragThreshold(edit.start,[ev.clientX,ev.clientY]);
+        if(edit.changed)edit.raw=[edit.from[0]+p[0]-edit.pointer[0],edit.from[1]+p[1]-edit.pointer[1]];}
       this.arrangementDrag=null;this.canvas.style.cursor='default';this.releaseCapture(ev.pointerId);
       if(this.arranging()&&ev.isTrusted){
         if(edit.changed){

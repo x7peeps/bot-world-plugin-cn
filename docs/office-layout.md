@@ -24,3 +24,8 @@ This release covers the token display, release board, two movie lightboxes, phot
 
 ## 1.7.25 stockroom and direct placement
 In an ordinary editable startup office, drag placed objects directly (a short click still selects or uses the original interaction). The stockroom icon beside Creator Studio in the existing top toolbar opens the private compact drawer: drag a stock card straight onto the floor. Selected storable objects reveal one contextual recall action; click away or Esc to hide it. Undo/reset/backup and accessible keyboard placement remain in the drawer. A stored board retains its material and previous anchor. The modern inventory validates actual physical shapes, boundary and door access, not historical broad lane keepouts. A moved fixture frees its former position. Committed inventory feet also participate in navigation. The capture viewer and Live Mode never show these editing controls.
+
+## 1.7.26 selected office synchronization
+The saved editor document remains authoritative. Live Mode in that editor uses its exact layout and stock. A capture-owning editor publishes a validated complete layout after the host document flush, and the worker restores the last explicitly selected anonymous layout before its existing capture listener. Another workspace never replaces that selection merely by editing. To select another office, use the private Live Mode menu's explicit same-link office action. See [1.7.26](releases/1.7.26.md).
+
+Pointer drag and stock placement now save the exact nearest design pixel. Existing grid and historic coordinates remain valid. Only route search and suggested keyboard placement use the coarse grid. Actual physical limits and reachability remain enforced.

@@ -1,3 +1,5 @@
+import {LIVE_CAPTURE_MENU_COPY} from '../shared/i18n-live-capture-menu.ts';
+import {captureOfficeLayoutFromDocument,type CaptureOfficeLayout} from '../shared/capture-office-layout.ts';
 import {DEFAULT_DISPLAY_INVENTORY,isDisplayId,readDisplayInventory,type DisplayId,type DisplayInventory} from '../shared/display-inventory.ts';
 import {OwnerVisitControl,mapLiveVisit} from '../panel/owner-visit-control.ts';
 import {GuestControl} from '../panel/guest-control.ts';
@@ -538,13 +540,48 @@ const layoutEditor=new OfficeLayoutEditor({
 });
 // Use the original toolbar's native icon group, not a new button over the map.
 toolbarChrome.studioBtn.after(layoutEditor.trigger);
-function publishVersionBoardPlacement(){
-  if(!captureOwnerPublisher.active||!docSession||activeThemeId()!=='startup_office'||isDemoMode()||replay.isReplay)return;
-  const tokenPoint=exactTokenBoard(state.docData.tokenBoardPlacement);
-  const point=exactVersionBoard(state.docData.versionBoardPlacement,tokenPoint??undefined);
-  const movieBoardPlacements=safeMovieBoardPlacements(state.docData.movieBoardPlacements,tokenPoint??undefined,point??undefined);
-  const photoLayout=safePhotoLayout(state.docData.photoLayout);
-  void orca.plugin.request('botWorld.captureVersionBoard',{point,movieBoardPlacements,photoLayout,officeFixtures:state.docData.officeFixtures,displayInventory:state.docData.displayInventory,tokenPoint}).catch(()=>false);
+// One accepted editor document supplies the capture's complete visual layout.
+// Do not infer a workspace from global focus, or push an unrelated document.
+let layoutPublishing=false,layoutPublishPending=false,layoutPublishedSignature='',lastLayoutSyncNotice=0;
+function localCaptureOfficeLayout():CaptureOfficeLayout|null{
+  // The ordinary editor uses its document point, or the existing legacy
+  // Token-board point if that document never placed one. Freeze that actual
+  // point in the selected snapshot, rather than drifting with another panel.
+  return captureOfficeLayoutFromDocument({...state.docData,tokenBoardPlacement:state.docData.tokenBoardPlacement??localTokenBoard()?.point??null});
+}
+async function selectedCaptureOfficeLayout():Promise<CaptureOfficeLayout>{
+  const session=docSession;if(!session)throw Error('Office document not ready');
+  if(!session.readOnly)await session.flush();
+  if(session!==docSession)throw Error('Office document changed');
+  const layout=localCaptureOfficeLayout();if(!layout)throw Error('Invalid saved office layout');return layout;
+}
+function publishVersionBoardPlacement(force=false){
+  if(!captureOwnerPublisher.active||!docSession||isDemoMode()||replay.isReplay)return;
+  if(force)layoutPublishedSignature='';
+  layoutPublishPending=true;if(layoutPublishing)return;
+  layoutPublishing=true;
+  void (async()=>{
+    try{
+      while(layoutPublishPending&&captureOwnerPublisher.active&&docSession&&!isDemoMode()&&!replay.isReplay){
+        layoutPublishPending=false;
+        const before=state.docData,proposed=localCaptureOfficeLayout(),signature=JSON.stringify(proposed);
+        if(proposed&&signature===layoutPublishedSignature)continue;
+        try{
+          const layout=await selectedCaptureOfficeLayout();
+          // A newer coalesced edit may have arrived while Orca flushed.
+          if(before!==state.docData){layoutPublishPending=true;continue;}
+          if(!captureOwnerPublisher.active)break;
+          const ok=await orca.plugin.request('botWorld.captureVersionBoard',{layout});
+          if(!ok)throw Error('Capture owner declined layout');
+          layoutPublishedSignature=JSON.stringify(layout);sampleLiveOwner(true);
+        }catch{
+          if(captureOwnerPublisher.active&&Date.now()-lastLayoutSyncNotice>15000){
+            lastLayoutSyncNotice=Date.now();showStageToast(LIVE_CAPTURE_MENU_COPY[currentLocale()].layoutSyncFailed);
+          }
+        }
+      }
+    }finally{layoutPublishing=false;if(layoutPublishPending&&captureOwnerPublisher.active)publishVersionBoardPlacement();}
+  })();
 }
 function moveVersionBoard(point:readonly [number,number]|null):boolean{
   if(!docSession||docSession.readOnly||liveScene.dialog.open||isDemoMode()||replay.isReplay||
@@ -597,15 +634,16 @@ const liveOwnerInput=liveOwnerControls({
 const captureMenu=new LiveCaptureMenu({
   status:async()=>{
     const status=await orca.plugin.request('botWorld.captureOutputStatus');
-    captureOwnerPublisher.setActive(status.phase==='ready'&&status.canManage===true);sampleLiveOwner(true);publishVersionBoardPlacement();
+    const wasActive=captureOwnerPublisher.active;captureOwnerPublisher.setActive(status.phase==='ready'&&status.canManage===true);sampleLiveOwner(true);if(!wasActive&&captureOwnerPublisher.active)publishVersionBoardPlacement(true);
     return status;
   },
   visual:input=>orca.plugin.request('botWorld.captureVisual',input),
   setResolution:resolution=>orca.plugin.request('botWorld.setCaptureResolution',{resolution}),
   ownerLink:()=>orca.plugin.request('botWorld.captureOutputLink'),
-  adopt:async()=>{
-    const result=await orca.plugin.request('botWorld.captureOutputAdopt',{confirm:true});
-    captureOwnerPublisher.setActive(result.phase==='ready'&&result.canManage===true);sampleLiveOwner(true);publishVersionBoardPlacement();
+  adopt:async(replaceOffice=false)=>{
+    const layout=await selectedCaptureOfficeLayout();
+    const result=await orca.plugin.request('botWorld.captureOutputAdopt',{confirm:true,layout,...(replaceOffice?{replaceOffice:true as const}:{})});
+    captureOwnerPublisher.setActive(result.phase==='ready'&&result.canManage===true);sampleLiveOwner(true);publishVersionBoardPlacement(true);
     return result;
   },
   importLink:async url=>{
@@ -617,8 +655,9 @@ const captureMenu=new LiveCaptureMenu({
     if(result.phase!=='ready')captureOwnerPublisher.setActive(false);return result;
   },
   start:async (rehearsal,createNew)=>{
-    const result=await orca.plugin.request('botWorld.captureOutputStart',{rehearsal,...(createNew===true?{createNew:true as const}:{})});
-    captureOwnerPublisher.setActive(result.phase==='ready'&&(!!result.url||result.canManage===true));sampleLiveOwner(true);publishVersionBoardPlacement();
+    const layout=await selectedCaptureOfficeLayout();
+    const result=await orca.plugin.request('botWorld.captureOutputStart',{rehearsal,layout,...(createNew===true?{createNew:true as const}:{})});
+    captureOwnerPublisher.setActive(result.phase==='ready'&&(!!result.url||result.canManage===true));sampleLiveOwner(true);publishVersionBoardPlacement(true);
     return result;
   },
   stop:async()=>{
@@ -657,14 +696,14 @@ const showcaseControl=new ShowcaseControl(toolbarChrome.liveSceneBtn,()=>({
   locale:currentLocale(),visible:showcaseVisible(),enabled:state.payload.showDeliveryShowcase===true,
   hasCards:!!state.payload.deliveryShowcase?.length,
 }),enabled=>orca.plugin.request('botWorld.setDeliveryShowcase',{enabled}),captureMenu.optionalFeatureRoot);
-const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),scene:projectOfficeForLive(state.payload.snapshot,{
+const ownOfficeLiveScene=(liveGuests?:import('../shared/live-office-model.ts').LiveOfficeScene['liveGuests'])=>projectOfficeForLive(state.payload.snapshot,{
   theme:activeThemeId(),atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
   showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,
-  liveGuests:showcaseVisible()&&livePayload.showLiveGuests===true?
-    await orca.plugin.request('botWorld.liveOfficeScene').then(p=>p.scene.liveGuests).catch(()=>undefined):undefined,
+  liveGuests:liveGuests,
   liveTransfers:showcaseVisible()?state.payload.liveTransfers:undefined,
   festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:localTokenBoard(),versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,movieBoardPlacements:state.docData.movieBoardPlacements,photoLayout:state.docData.photoLayout,officeFixtures:state.docData.officeFixtures,displayInventory:state.docData.displayInventory,photoVisitors:photoVisitFrame,showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoStudio:state.payload.photoStudio,photoMedia:!activeRedactMode()&&state.payload.photoMedia?publicPhotoMedia(state.payload.photoMedia,photoVisitFrame?.productIndex):undefined,deliveryPreview:state.payload.deliveryPreview,deliveryShowcase:currentShowcase(),ownerVisit:mapLiveVisit(state.payload.snapshot,currentOwnerVisit()),
-},liveHelperAliases)}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);if(visible&&(arrangingRoom||layoutObject))setRoomArrange(false);queueMicrotask(()=>layoutEditor.sync(currentLocale()));queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});
+},liveHelperAliases);
+const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),scene:ownOfficeLiveScene(showcaseVisible()&&captureOwnerPublisher.active&&livePayload.showLiveGuests===true?await orca.plugin.request('botWorld.captureOutputStatus').then(status=>status.phase==='ready'&&status.canManage===true?orca.plugin.request('botWorld.liveOfficeScene').then(p=>p.scene.liveGuests):undefined).catch(()=>undefined):undefined)}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),initialScene:()=>ownOfficeLiveScene(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);if(visible&&(arrangingRoom||layoutObject))setRoomArrange(false);queueMicrotask(()=>layoutEditor.sync(currentLocale()));queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});
 const guestControl=new GuestControl(toolbarChrome.liveSceneBtn,()=>({
   locale:currentLocale(),visible:showcaseVisible(),
   enabled:livePayload.showLiveGuests===true,capacity:livePayload.liveGuestCapacity,
@@ -2310,6 +2349,7 @@ function updateDocumentPrefs(patch: Partial<BotWorldDocumentData>): void {
   state.docData = next;
   if (docSession && !docSession.readOnly) {
     docSession.change(next);
+    if(['themeId','atmosphereMode','weatherMode','versionBoardPlacement','movieBoardPlacements','photoLayout','officeFixtures','displayInventory','tokenBoardPlacement'].some(k=>Object.hasOwn(patch,k)))publishVersionBoardPlacement();
   }
 }
 
@@ -4468,7 +4508,7 @@ async function boot(): Promise<void> {
       state.docData = nextDoc;layoutHistory.length=0;
       const theme=ownerPetalTheme();
       ownerAvatar.configurePetalFloor(theme?.designSize,theme?.officeNavigation?.floorObstacles);
-      publishVersionBoardPlacement();
+      publishVersionBoardPlacement();liveScene.refresh();
       renderUi(true);
     });
 
@@ -4498,6 +4538,9 @@ async function boot(): Promise<void> {
       applyIncomingPayload(initial);
       stateApplied = true;
     }
+    void orca.plugin.request('botWorld.captureOutputStatus').then(status=>{
+      if(status.phase==='ready'&&status.canManage===true){captureOwnerPublisher.setActive(true);publishVersionBoardPlacement(true);}
+    }).catch(()=>{});
   } catch (err) {
     reportUiError('editor', 'boot', err);
   } finally {

@@ -48,7 +48,8 @@ test('owner visits use only in-memory commands in the two private toolbars',()=>
   assert.match(s,/new OwnerVisitControl\(toolbarChrome.liveSceneBtn/);
   assert.match(s,/livePayload.showOwnerVisits!==false/);
   assert.equal(s.match(/ownerVisit:currentOwnerVisit\(\)/g)?.length,2);
-  assert.equal(s.match(/ownerVisit:mapLiveVisit\(/g)?.length,1);
+  if(file==='editor/main.ts')assert.equal(s.match(/ownerVisit:mapLiveVisit\(/g)?.length,1);
+  else assert.match(s,/const live=await orca.plugin.request\('botWorld.liveOfficeScene'\)/,'live monitor uses the worker projection rather than reconstituting another office');
  }
  assert.doesNotMatch(read('orca-plugin.json')+read('live-scene/entry.ts')+read('live-output/capture-entry.ts'),/showOwnerVisits|OwnerVisitControl|setOwnerVisits/);
 });

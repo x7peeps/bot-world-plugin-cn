@@ -54,8 +54,14 @@ test('guest controls are operator-only, trilingual and not persistent',()=>{
   const source=read(file);
   assert.match(source,/new GuestControl\(toolbarChrome.liveSceneBtn/);
   assert.match(source,/confirmed:captureMenu.reactions\?\.isLiveArmed===true/);
-  assert.equal(source.match(/^\s*liveGuests:/gm)?.length,1);
-  assert.equal(source.match(/^\s*liveTransfers:/gm)?.length,1);
+  if(file==='panel/main.ts'){
+   assert.match(source,/const live=await orca.plugin.request\('botWorld.liveOfficeScene'\)/,'monitor reads the actual selected, worker-filtered live scene');
+   assert.match(source,/return \{\.\.\.live,scene:state.payload.captureOfficeLayout\?live.scene/);
+  }else{
+   assert.equal(source.match(/^\s*liveGuests:/gm)?.length,1);
+   assert.equal(source.match(/^\s*liveTransfers:/gm)?.length,1);
+   assert.match(source,/captureOwnerPublisher.active&&livePayload.showLiveGuests===true/);
+  }
  }
  assert.doesNotMatch(read('orca-plugin.json'),/showLiveGuests|liveGuestCapacity/);
  const description=JSON.parse(read('orca-plugin.json')).description;

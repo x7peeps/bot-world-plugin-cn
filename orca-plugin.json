@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.25",
-  "description": "1.7.25 顶部统一仓库与直播菜单、一步拖放、选中收回、摄影棚地毯及人物遮挡修复。本场可选展示公开昵称及弹幕。 / Unified toolbar stockroom and compact live menu; one-step drag, contextual recall, studio rug and actor occlusion repair. Optional public nicknames and chat this stream. / 통합 도구 모음과 간결한 라이브 메뉴, 보관품 바로 배치·회수, 촬영장 카펫과 인물 가림 수정. 이번 방송 공개 닉네임 및 채팅 선택 표시.",
+  "version": "1.7.26",
+  "description": "1.7.26 保存的办公室摆放与直播采集同步、恢复同一链接；不同办公室不会互相覆盖。本场可选展示公开昵称及弹幕。 / Keep saved office placement in Live Mode and read-only capture after recovery, with explicit office selection and the same link. Optional public nicknames and chat this stream. / 저장한 사무실 배치를 라이브와 읽기 전용 캡처에 유지하고 동일 링크로 복구합니다. 이번 방송 공개 닉네임 및 채팅 선택 표시.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",

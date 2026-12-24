@@ -11,7 +11,7 @@ const keep=(r:OfficeObject['footprint'])=>!r.every((n,i)=>n===PHOTO_BAKED_FLOOR[
 export const PHOTO_FLOOR_FIXED=PETAL_FLOOR_OBSTACLES.filter(keep);
 export const PHOTO_OBJECT:OfficeObject=startupRoomObjects['photo-corner'];
 export const PHOTO_LAYOUT_REGISTRY:OfficeLayoutRegistry={
-  theme:'startup_office',grid:8,clearance:8,floor:[35,108,1335,744],fixedFloor:PHOTO_FLOOR_FIXED,
+  theme:'startup_office',grid:8,placementGrid:1,clearance:8,floor:[35,108,1335,744],fixedFloor:PHOTO_FLOOR_FIXED,
   placementKeepouts:[ROOM_DOOR_CLEAR,SEASONAL_TREE_FOOT],
   routeRoot:[1290,630],mustReach:[[173,313],[658,186]],
   objects:{'photo-corner':PHOTO_OBJECT},

@@ -11,7 +11,7 @@ export type OfficeObject=Readonly<{
   fixedReason?:FixedReason;
 }>;
 export type OfficeLayoutRegistry=Readonly<{
-  theme:string;grid:number;clearance:number;floor:LayoutRect;
+  theme:string;grid:number;placementGrid?:number;clearance:number;floor:LayoutRect;
   fixedFloor:readonly LayoutRect[];placementKeepouts?:readonly LayoutRect[];routeRoot:LayoutPoint;mustReach:readonly LayoutPoint[];
   objects:Readonly<Record<string,OfficeObject>>;
 }>;
@@ -112,11 +112,13 @@ export function readOfficeLayout(registry:OfficeLayoutRegistry,raw:unknown):Offi
   const row=record(raw),positions=record(row?.positions);
   if(row?.version!==1||row.theme!==registry.theme||!revision(row.revision)||!positions||
     Object.keys(positions).length!==Object.keys(registry.objects).length)return null;
+  const placementGrid=registry.placementGrid??registry.grid;
+  if(!Number.isInteger(placementGrid)||placementGrid<1||placementGrid>32)return null;
   const parsed:Record<string,LayoutPoint>=Object.create(null);
   for(const [id,def] of Object.entries(registry.objects)){
     const p=positions[id];
     if(!Object.hasOwn(positions,id)||!point(p))return null;
-    if((p[0]-def.anchor[0])%registry.grid!==0||(p[1]-def.anchor[1])%registry.grid!==0)return null;
+    if((p[0]-def.anchor[0])%placementGrid!==0||(p[1]-def.anchor[1])%placementGrid!==0)return null;
     parsed[id]=[p[0],p[1]];
   }
   return invalidPosition(registry,parsed)?null:{version:1,theme:registry.theme,revision:row.revision,positions:parsed};
@@ -130,7 +132,9 @@ export function applyOfficeMove(registry:OfficeLayoutRegistry,current:OfficeLayo
     !point(delta)||!Array.isArray(ids)||!ids.length||ids.length>MAX_POSITIONS||new Set(ids).size!==ids.length||
     !Number.isInteger(registry.grid)||registry.grid<4||registry.grid>32)return fail('invalid');
   const positions:Record<string,LayoutPoint>={...current.positions};
-  const moved:LayoutPoint=[gridValue(delta[0],registry.grid),gridValue(delta[1],registry.grid)];
+  const placementGrid=registry.placementGrid??registry.grid;
+  if(!Number.isInteger(placementGrid)||placementGrid<1||placementGrid>32)return fail('invalid');
+  const moved:LayoutPoint=[gridValue(delta[0],placementGrid),gridValue(delta[1],placementGrid)];
   for(const id of ids){
     if(!Object.hasOwn(registry.objects,id)||!Object.hasOwn(positions,id)||!point(positions[id]))return fail('invalid');
     const def=registry.objects[id];

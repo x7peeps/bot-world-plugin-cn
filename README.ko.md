@@ -4,9 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.7.25](https://img.shields.io/badge/version-1.7.25-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.26](https://img.shields.io/badge/version-1.7.26-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
-**1.7.25** 상단 도구 모음 통합·간결한 라이브 메뉴, 작은 보관함에서 바로 끌어 배치하고, 선택한 물건만 회수 버튼 표시. 실제 빈 바닥 사용, 충돌 및 출입 보호, 촬영장 카펫과 실물 장비 인물 가림 수정. 기존 미디어·배치·고정 캡처 링크 유지. [릴리스](docs/releases/1.7.25.md)
+**1.7.26** 저장한 사무실 배치와 보관품, 테마가 라이브 모드 및 읽기 전용 캡처에 유지됩니다. 다른 사무실은 명시적으로 선택하며 캡처 링크를 바꾸지 않습니다. [릴리스](docs/releases/1.7.26.md)
 
 **1.7.23** 기존 이동식 촬영 스튜디오에 파노라마 3분할 LED 화면과 조명 두 개를 추가했습니다. 창작 스튜디오에서 창작 풍경 네 장 또는 승인된 로컬 이미지 네 장을 선택·정렬하고 10–300초(기본 45초) 간격, 고정, 일시 정지를 설정할 수 있습니다. 카메라는 장식입니다. [설정 안내](docs/photo-visits.md) · [1.7.23](docs/releases/1.7.23.md)
 

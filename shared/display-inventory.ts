@@ -16,17 +16,15 @@ export function displayAnchor(v:DisplayInventory|undefined|null,id:DisplayId,fal
 export function displayObjectBody(v:DisplayInventory|undefined|null,id:DisplayId,fallback?:LayoutPoint):LayoutRect|null{
  return displayVisible(v,id)?officeObjectGeometry(startupRoomObjects[id],displayAnchor(v,id,fallback)).depth:null;
 }
-const legacyToken=[[514,730],[400,728],[285,728],[169,726],[76,724],[887,735],[270,161],[393,164],[499,164]] as const;
-const legacyMovie=[[77,732],[156,732],[250,732],[323,732],[403,732],[477,732],[551,732]] as const;
-const acceptedGrid=(id:DisplayId,p:LayoutPoint)=>p.every(n=>n%8===0)||p.every((n,i)=>n===startupRoomObjects[id].anchor[i])||
-  (id==='token-board'?legacyToken:id==='movie.owner'||id==='movie.cinema'?legacyMovie:[]).some(q=>p.every((n,i)=>n===q[i]));
+// Integer design coordinates are the persisted contract. Historical off-grid
+// anchors and all previous grid-multiple positions remain valid.
 export function readDisplayInventory(raw:unknown):DisplayInventory|null{
  if(!record(raw)||Object.keys(raw).length!==3||raw.schema!==1||!Array.isArray(raw.stowed)||
    raw.stowed.length>DISPLAY_IDS.length||!raw.stowed.every(isDisplayId)||new Set(raw.stowed).size!==raw.stowed.length||!record(raw.positions)||
    Object.keys(raw.positions).length>DISPLAY_IDS.length)return null;
  const positions:Partial<Record<DisplayId,LayoutPoint>>={};
  for(const [id,p] of Object.entries(raw.positions)){
-  if(!isDisplayId(id)||!validPoint(p)||!acceptedGrid(id,p)||!inventoryPropClear(prop(id),p))return null;
+  if(!isDisplayId(id)||!validPoint(p)||!inventoryPropClear(prop(id),p))return null;
   positions[id]=[...p];
  }
  // Reject overlapping visible explicit anchors. Other legacy anchors are
@@ -43,15 +41,15 @@ export function readDisplayInventory(raw:unknown):DisplayInventory|null{
 }
 export function storeDisplay(v:DisplayInventory,id:DisplayId,at?:LayoutPoint):DisplayInventory{
  if(!isDisplayId(id))return v;
- const keep=at&&validPoint(at)&&acceptedGrid(id,at)&&inventoryPropClear(prop(id),at)?{...v.positions,[id]:at}:v.positions;
+ const keep=at&&validPoint(at)&&inventoryPropClear(prop(id),at)?{...v.positions,[id]:at}:v.positions;
  return {schema:1,stowed:DISPLAY_IDS.filter(k=>k===id||v.stowed.includes(k)),positions:keep};
 }
 export function placeDisplay(v:DisplayInventory,id:DisplayId,p:LayoutPoint,reserved:readonly LayoutRect[]):DisplayInventory|null{
- if(!isDisplayId(id)||!validPoint(p)||!acceptedGrid(id,p)||!inventoryPropClear(prop(id),p,reserved))return null;
+ if(!isDisplayId(id)||!validPoint(p)||!inventoryPropClear(prop(id),p,reserved))return null;
  return readDisplayInventory({schema:1,stowed:v.stowed.filter(k=>k!==id),positions:{...v.positions,[id]:p}});
 }
 export function snapDisplayPoint(id:DisplayId,p:LayoutPoint,exact=false):LayoutPoint{
- return exact||p.every((n,i)=>n===startupRoomObjects[id].anchor[i])?p:[Math.round(p[0]/8)*8,Math.round(p[1]/8)*8];
+ return exact?p:[Math.round(p[0]),Math.round(p[1])];
 }
 /** Reuse the last position if possible, otherwise suggest a nearby legally
  * validated empty grid tile. No changes occur until a single accepted edit. */

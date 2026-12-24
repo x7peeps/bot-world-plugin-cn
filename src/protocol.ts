@@ -1,4 +1,5 @@
 import type {DisplayInventory} from '../shared/display-inventory.ts';
+import type {CaptureOfficeLayout} from '../shared/capture-office-layout.ts';
 import type {OfficeFixturePlacements} from '../shared/office-fixture-placement.ts';
 import type {PhotoMediaCommand} from '../shared/photo-media.ts';
 import type {CaptureResolution} from '../shared/capture-resolution.ts';
@@ -58,16 +59,16 @@ declare module 'orca' {
     'botWorld.companionPreview': {input?:undefined;output:CompanionPreview|null};
     'botWorld.companionTestAction':{input:CompanionTestCommand;output:CompanionTestResponse};
     'botWorld.localRoomReaction': {input:LocalReactionCommand;output:{status:LocalReactionStatus;reaction:OperatorReaction|null;pulse?:OwnerReactionPulse;review?:RoomAnswerReview|null;publicReviewEnabled?:boolean;published?:boolean;armBlock?:LocalReactionArmBlock;advisorAssigned?:boolean;advisor?:AdvisorPublicVisual}|null};
-    'botWorld.captureVersionBoard':{input:{point:readonly [number,number]|null;movieBoardPlacements?:MovieBoardPlacements|null;photoLayout?:OfficeLayout|null;officeFixtures?:OfficeFixturePlacements|null;displayInventory?:DisplayInventory|null;tokenPoint?:readonly [number,number]|null};output:boolean};
+    'botWorld.captureVersionBoard':{input:{layout:CaptureOfficeLayout}|{point:readonly [number,number]|null;movieBoardPlacements?:MovieBoardPlacements|null;photoLayout?:OfficeLayout|null;officeFixtures?:OfficeFixturePlacements|null;displayInventory?:DisplayInventory|null;tokenPoint?:readonly [number,number]|null};output:boolean};
     'botWorld.photoMediaEdit': {input:PhotoMediaCommand;output:boolean};
     'botWorld.capturePhotoVisits':{input:{frame:OfficePhotoFrame|null;roster:readonly string[]};output:boolean};
     'botWorld.captureOwnerPose':{input:{theme:ThemeId;pose:LiveOwnerPose|null};output:boolean};
     'botWorld.captureOutputStatus': {input?:undefined;output:CaptureOutputStatus};
     'botWorld.setCaptureResolution': {input:{resolution:CaptureResolution};output:boolean};
     'botWorld.captureOutputLink': {input?:undefined;output:string|null};
-    'botWorld.captureOutputStart': {input:{rehearsal:boolean;createNew?:true};output:CaptureStartResult};
+    'botWorld.captureOutputStart': {input:{rehearsal:boolean;createNew?:true;layout?:CaptureOfficeLayout};output:CaptureStartResult};
     'botWorld.captureOutputResetLink': {input:{confirm:true};output:CaptureResetResult};
-    'botWorld.captureOutputAdopt': {input:{confirm:true};output:CaptureStartResult};
+    'botWorld.captureOutputAdopt': {input:{confirm:true;layout?:CaptureOfficeLayout;replaceOffice?:true};output:CaptureStartResult};
     'botWorld.captureOutputImportLink': {input:{confirm:true;url:string};output:CaptureResetResult};
     'botWorld.captureVisual': {input:CaptureVisualCommand;output:VisualStatus|null};
     'botWorld.captureOutputStop': {input?:undefined;output:CaptureOutputStatus};

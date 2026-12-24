@@ -157,3 +157,31 @@ test('guest-label studio obstacle projector is bound by the actual stage rendere
  assert.ok(rects.every(([l,t,r,b])=>r>l&&b>t&&r-l<200));
  assert.ok(!rects.some(([l,t,r,b])=>x+85>=l&&x+85<=r&&y+146>=t&&y+146<=b),'floor between the fixtures remains clear of label obstacles');
 });
+
+test('free placement saves consecutive non-grid integer coordinates and retains actual collision and access limits',async()=>{
+ const {snapDisplayPoint,displayAnchor}=await import('../shared/display-inventory.ts');
+ const {fixtureSnap,safeOfficeFixturePlacements,fixtureAt}=await import('../shared/office-fixture-placement.ts');
+ const plan=photoOfficeFloorPlan(DEFAULT_PHOTO_LAYOUT)!;
+ for(const p of [[903,343],[904,343],[905,345],[907,347]] as const){
+  assert.deepEqual(snapDisplayPoint('whiteboard',[p[0]+.3,p[1]-.2]),p);
+  const placed=placeDisplay(DEFAULT_DISPLAY_INVENTORY,'whiteboard',p,[...allFixtureBodies(plan),plan.photo.depth]);
+  assert.ok(placed,JSON.stringify(p));assert.deepEqual(displayAnchor(readDisplayInventory(placed),'whiteboard'),p);
+  assert.equal(placeDisplay(placed!,'display-rack',p,[]),null);
+  assert.equal(placeDisplay(DEFAULT_DISPLAY_INVENTORY,'whiteboard',[1291,631],[]),null);
+ }
+ const a=[1079,557] as const;
+ assert.deepEqual(fixtureSnap('records',[1079.2,557.4]),a);
+ const moved=moveOfficeFixture(null,'records',a,plan);assert.ok(moved);
+ assert.deepEqual(fixtureAt(safeOfficeFixturePlacements(moved)!,'records'),a);
+ const photo=photoMovePlacement(DEFAULT_PHOTO_LAYOUT,[656.2,391.1]);assert.ok(photo);
+ assert.deepEqual(photo!.positions['photo-corner'],[656,391]);
+ assert.ok(photoOfficeFloorPlan(photo));
+ assert.equal(photoMovePlacement(DEFAULT_PHOTO_LAYOUT,[1288,631]),null);
+ const {DEFAULT_BOTWORLD_DOCUMENT}=await import('./types.ts');
+ const {decodeBotWorldContent,encodeBotWorldContent}=await import('../editor/doc-sync.ts');
+ const {captureOfficeLayoutFromDocument}=await import('../shared/capture-office-layout.ts');
+ const doc={...DEFAULT_BOTWORLD_DOCUMENT,photoLayout:photo,displayInventory:placeDisplay(DEFAULT_DISPLAY_INVENTORY,'whiteboard',[903,343],[])};
+ const saved=decodeBotWorldContent(encodeBotWorldContent(doc));
+ assert.deepEqual(saved.photoLayout?.positions['photo-corner'],[656,391]);assert.deepEqual(saved.displayInventory?.positions.whiteboard,[903,343]);
+ assert.ok(captureOfficeLayoutFromDocument(saved));
+});

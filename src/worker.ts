@@ -4,6 +4,7 @@ import {LiveTransferWindow} from '../shared/live-transfers.ts';
 import {OwnerVisits} from '../shared/owner-visit.ts';
 import {getThemeConfig} from '../shared/assets-catalog.ts';
 import {PHOTO_MEDIA_STORE,applyPhotoMedia,publicPhotoMedia,readPhotoMedia,readPhotoMediaCommand,photoMediaCommandAllowed,visibleStudioSetting} from '../shared/photo-media.ts';
+import {CAPTURE_OFFICE_LAYOUT_STORE,readCaptureOfficeLayout,captureLayoutToken,type CaptureOfficeLayout} from '../shared/capture-office-layout.ts';
 import {CAPTURE_RESOLUTION_STORE,DEFAULT_CAPTURE_RESOLUTION,readCaptureResolution,type CaptureResolution} from '../shared/capture-resolution.ts';
 import {MOVIE_POSTER_STORE,readMoviePosterStore,moviePosterDisplay,readMoviePosterCommand,applyMoviePosterCommand} from '../shared/movie-poster-store.ts';
 import {type OfficePhotoFrame,safeOfficePhotoFrame} from '../shared/office-photo-visits.ts';
@@ -768,7 +769,7 @@ export class BotWorldWorkerController {
   private visualState(capture:boolean){
     const s=this.session.snapshot,now=this.nowMs();
     const visible=!this.disposed&&!this.prefs.redactMode&&!this.companionTakeover&&s.runtime.connected&&
-      s.initialSyncComplete&&this.prefs.activeTheme==='startup_office'&&this.prefs.viewMode==='office';
+      s.initialSyncComplete&&this.captureTheme()==='startup_office'&&this.prefs.viewMode==='office';
     if(!visible){this.visits.clear();this.transfers.clear();}
     if(!visible||!this.capturePanelId||!this.liveReactionAllowed(undefined,true))this.localReactions.clearGuests();
     const ids=liveOfficeCoworkerIds(s);
@@ -887,6 +888,8 @@ export class BotWorldWorkerController {
     language: 'auto',
   };
   private versionBoard:VersionBoardDisplay|null=null;
+  private captureOfficeLayout:CaptureOfficeLayout|null=null;
+  private captureLayoutQueue:Promise<unknown>=Promise.resolve();
   private captureDisplayInventory:DisplayInventory|null=null;
   private captureVersionBoardPoint:readonly [number,number]|null=null;
   private captureTokenPoint:readonly [number,number]|null=null;
@@ -992,6 +995,10 @@ export class BotWorldWorkerController {
     catch{this.moviePosters=readMoviePosterStore(null);}
     try{this.photoMedia=readPhotoMedia(await this.orca.storage.get(PHOTO_MEDIA_STORE));}
     catch{this.photoMedia=readPhotoMedia(null);}
+    // Load the last explicitly selected office before restoring the read-only
+    // listener. No panel identity, document path or speech grant is restored.
+    try{const layout=readCaptureOfficeLayout(await this.orca.storage.get(CAPTURE_OFFICE_LAYOUT_STORE));if(layout)this.applyCaptureOfficeLayout(layout);}
+    catch{/* legacy installation: leave the unbound selection empty */}
     try{this.preferredCaptureResolution=readCaptureResolution(await this.orca.storage.get(CAPTURE_RESOLUTION_STORE))??DEFAULT_CAPTURE_RESOLUTION;}
     catch{this.preferredCaptureResolution=DEFAULT_CAPTURE_RESOLUTION;}
     const storedTimeline = await this.orca.storage.get(STORAGE_TIMELINE_KEY);
@@ -1166,11 +1173,12 @@ export class BotWorldWorkerController {
     const {liveGuests:_omitted,...visuals}=this.visualState(false);
     const payload: BotWorldStatePayload = {
       snapshot: safeSnapshot,
-      ownerSofaRest:this.ownerSofa,tokenBoard:this.currentTokenBoard(),versionBoard:this.visibleVersionBoard(),showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),photoMedia:this.prefs.redactMode?undefined:this.photoMedia,photoStudio:visibleStudioSetting(this.photoMedia,!redact),deliveryPreview:this.deliveryPreviews.read(pollDelivery),
+      ownerSofaRest:this.ownerSofa,tokenBoard:this.currentTokenBoard('startup_office'),versionBoard:this.visibleVersionBoard(),showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),photoMedia:this.prefs.redactMode?undefined:this.photoMedia,photoStudio:visibleStudioSetting(this.photoMedia,!redact),deliveryPreview:this.deliveryPreviews.read(pollDelivery),
       ...visuals,showOwnerVisits:this.visits.enabled,
       showDeliveryShowcase:this.lastSettings.showDeliveryShowcase,
       ...(this.captureDisplayInventory?{displayInventory:this.captureDisplayInventory}:{}),
-      deliveryShowcase:this.lastSettings.showDeliveryShowcase&&!redact&&!this.companionTakeover&&this.prefs.activeTheme==='startup_office'&&this.prefs.viewMode==='office'?(this.deliveryPreviews.showcase??[]):undefined,
+      ...(this.captureOfficeLayout?{captureOfficeLayout:this.captureOfficeLayout}:{}),
+      deliveryShowcase:this.lastSettings.showDeliveryShowcase&&!redact&&!this.companionTakeover&&this.prefs.viewMode==='office'?(this.deliveryPreviews.showcase??[]):undefined,
       ownerContacts: redact ? [] : ownerContacts(this.session.snapshot, this.acceptedContacts, this.contactHistory),
       events: [],
       keyframes: [],
@@ -1999,8 +2007,9 @@ export class BotWorldWorkerController {
     finally{if(this.localRosterInFlight===job)this.localRosterInFlight=null;}
   }
 
-  private currentTokenBoard():TokenBoardDisplay|null{
-    if(!this.tokenUsage.shown||this.prefs.activeTheme!=='startup_office')return null;
+  private captureTheme(){return this.captureOfficeLayout?.theme??this.prefs.activeTheme;}
+  private currentTokenBoard(theme=this.prefs.activeTheme):TokenBoardDisplay|null{
+    if(!this.tokenUsage.shown||theme!=='startup_office')return null;
     const readout=this.tokenUsage.snapshot();
     return {point:this.tokenPoint,...(readout?{readout}:{})};
   }
@@ -2011,8 +2020,29 @@ export class BotWorldWorkerController {
       publicAnswer:this.localReactions.publishedAnswer(),
     }),{rehearsalFixtures:true,keyStore:this.captureKeys});
   }
+  private applyCaptureOfficeLayout(layout:CaptureOfficeLayout){
+    this.captureOfficeLayout=layout;this.captureTokenPoint=layout.tokenPoint;this.captureVersionBoardPoint=layout.versionBoardPlacement;
+    this.captureMovieBoardPlacements=layout.movieBoardPlacements;this.captureDisplayInventory=layout.displayInventory;
+    this.capturePhotoLayout=withInventoryFloor(photoOfficeFloorPlan(layout.photoLayout??DEFAULT_PHOTO_LAYOUT,layout.officeFixtures),layout.displayInventory);
+    // A visit trace or roaming pose from the old geometry cannot be replayed.
+    this.capturePhotoVisits=null;this.captureOwner.clear();
+    if(layout.theme!=='startup_office'){this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();this.localReactions.clearAutomaticVoice();this.localReactions.clearGuests();}
+  }
+  private writeCaptureOfficeLayout(layout:CaptureOfficeLayout,allowed:()=>boolean):Promise<boolean>{
+    const write=this.captureLayoutQueue.then(async()=>{
+      if(this.disposed||!allowed())return false;
+      if(JSON.stringify(this.captureOfficeLayout)===JSON.stringify(layout))return true;
+      // Serialize accepted owner proposals against explicit source selection;
+      // a storage failure leaves the previously selected scene untouched.
+      try{await this.orca.storage.set(CAPTURE_OFFICE_LAYOUT_STORE,layout as unknown as JsonValue);}catch{return false;}
+      if(this.disposed)return false;
+      this.applyCaptureOfficeLayout(layout);this.postStateUpdated(false);return true;
+    });
+    this.captureLayoutQueue=write.then(()=>{},()=>{});return write;
+  }
   private clearCaptureOwner(){
-    this.liveAdvisor.reset();this.captureCue=null;this.capturePanelId=null;this.captureVersionBoardPoint=null;this.captureDisplayInventory=null;this.captureTokenPoint=null;this.captureMovieBoardPlacements=null;this.capturePhotoLayout=null;this.capturePhotoVisits=null;this.voiceCaptureEpoch=null;this.defaultVoiceResume=null;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();this.captureRehearsal=false;
+    // Releasing a controller is not a reset of the selected visual office.
+    this.liveAdvisor.reset();this.captureCue=null;this.capturePanelId=null;this.capturePhotoVisits=null;this.voiceCaptureEpoch=null;this.defaultVoiceResume=null;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();this.captureRehearsal=false;
   }
   private assignCaptureOwner(owner:string,rehearsal:boolean){
     this.clearCaptureOwner();this.capturePanelId=owner;this.voiceCaptureEpoch=randomUUID();this.captureRehearsal=rehearsal;
@@ -2036,7 +2066,7 @@ export class BotWorldWorkerController {
   }
   private reactionRoomBlock(phase=this.captureOutput?.status().phase):LocalReactionArmBlock|null{
     if(this.companionTakeover)return 'takeover';
-    if(this.prefs.activeTheme!=='startup_office'||this.prefs.viewMode!=='office'||this.prefs.redactMode)return 'office-required';
+    if(this.captureTheme()!=='startup_office'||this.prefs.viewMode!=='office'||this.prefs.redactMode)return 'office-required';
     if(phase!=='ready')return 'capture-not-ready';
     if(this.captureRehearsal)return 'rehearsal';
     return null;
@@ -2073,7 +2103,7 @@ export class BotWorldWorkerController {
   private publicPhotoVisits(now:number){
     const source=this.capturePhotoVisits,snapshot=this.session.snapshot;
     if(!source||this.photoMedia.mode==='off'||!snapshot.runtime.connected||!snapshot.initialSyncComplete||this.companionTakeover||this.prefs.redactMode||
-      this.prefs.activeTheme!=='startup_office'||this.prefs.viewMode!=='office'||this.captureOutput?.status().phase!=='ready')return null;
+      this.captureTheme()!=='startup_office'||this.prefs.viewMode!=='office'||this.captureOutput?.status().phase!=='ready')return null;
     const roster=liveOfficeCoworkerIds(snapshot);
     if(roster.length!==source.roster.length||roster.some((id,i)=>id!==source.roster[i]))return null;
     const plan=this.capturePhotoLayout??photoOfficeFloorPlan(DEFAULT_PHOTO_LAYOUT);
@@ -2091,15 +2121,15 @@ export class BotWorldWorkerController {
     const manual=allowed&&this.capturePanelId?this.localReactions.readFixed(this.capturePanelId,liveOfficeCoworkerIds(this.session.snapshot)):null;
     const reaction=allowed?(manual??(room?.kind==='enter'&&!this.localReactions.publicWelcome()?null:room)??this.localReactions.publicAnswerFallback()):null;
     const photoVisitors=this.publicPhotoVisits(this.nowMs());
-    const sharedToken=this.currentTokenBoard(),tokenBoard=sharedToken&&this.captureTokenPoint?{...sharedToken,point:this.captureTokenPoint}:sharedToken;
+    const theme=this.captureTheme(),sharedToken=this.currentTokenBoard(theme),tokenBoard=captureLayoutToken(this.captureOfficeLayout,sharedToken);
     const photoMedia=!this.prefs.redactMode&&!this.companionTakeover?publicPhotoMedia(this.photoMedia,photoVisitors?.productIndex,this.nowMs()):undefined;
     const {liveGuests,liveTransfers,ownerVisit}=this.visualState(true);
     return {locale:this.currentLocale(),qqMusic:publicQqMusic(this.integrations.music(),this.nowMs()),scene:projectOfficeForLive(this.session.snapshot,{
-      theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
+      theme,atmosphere:this.captureOfficeLayout?.atmosphere??this.prefs.atmosphereMode,weather:this.captureOfficeLayout?.weather??this.prefs.weatherMode,appearances:this.prefs.botAppearances,
       showBotLevels:this.lastSettings.showBotLevels,rpgProfiles:this.rpgStore.profiles,
       liveGuests,liveTransfers,ownerVisit,festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
-      owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard,versionBoard:this.visibleVersionBoard(),versionBoardPlacement:this.captureVersionBoardPoint,movieBoardPlacements:this.captureMovieBoardPlacements,photoLayout:this.capturePhotoLayout?.placement,officeFixtures:this.capturePhotoLayout?.fixtures,displayInventory:this.captureDisplayInventory,photoVisitors,photoMedia,photoStudio:visibleStudioSetting(this.photoMedia,!this.prefs.redactMode&&!this.companionTakeover),showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),deliveryPreview:this.deliveryPreviews.read(),
-      deliveryShowcase:this.lastSettings.showDeliveryShowcase&&!this.prefs.redactMode&&!this.companionTakeover&&this.prefs.activeTheme==='startup_office'&&this.prefs.viewMode==='office'?(this.deliveryPreviews.showcase??[]):undefined,
+      owner:this.captureOwner.get(theme,this.nowMs()),tokenBoard,versionBoard:this.visibleVersionBoard(),versionBoardPlacement:this.captureVersionBoardPoint,movieBoardPlacements:this.captureMovieBoardPlacements,photoLayout:this.capturePhotoLayout?.placement,officeFixtures:this.capturePhotoLayout?.fixtures,displayInventory:this.captureDisplayInventory,photoVisitors,photoMedia,photoStudio:visibleStudioSetting(this.photoMedia,!this.prefs.redactMode&&!this.companionTakeover),showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),deliveryPreview:this.deliveryPreviews.read(),
+      deliveryShowcase:this.lastSettings.showDeliveryShowcase&&!this.prefs.redactMode&&!this.companionTakeover&&theme==='startup_office'&&this.prefs.viewMode==='office'?(this.deliveryPreviews.showcase??[]):undefined,
       deliveryPreviewReady:this.deliveryPreviews.enabled&&!this.prefs.redactMode&&!this.companionTakeover,reaction,
       reactionPulse:allowed&&!manual?this.localReactions.ownerPulse():null,
       advisor:this.liveAdvisor.read(this.advisorContext()),
@@ -2404,24 +2434,26 @@ export class BotWorldWorkerController {
           ...(cmd.op==='publishAnswer'?{published}:{})};
       }),
       this.orca.panels.handle('botWorld.captureVersionBoard',(input,ctx)=>{
-        // Only the owning .botworld editor can mirror its committed coordinates.
-        // The capture player is never a writer, and workspace/document IDs stay out.
-        if(!canControlCapture(ctx?.panel)||ctx.panel.surface!=='editor'||ctx.signal?.aborted||
-          ctx.panel.id!==this.capturePanelId||this.captureOutput?.status().phase!=='ready'||
-          this.prefs.activeTheme!=='startup_office'||!input||!Object.hasOwn(input,'point')||
-          Object.keys(input).some(key=>key!=='point'&&key!=='movieBoardPlacements'&&key!=='photoLayout'&&key!=='officeFixtures'&&key!=='tokenPoint'&&key!=='displayInventory'))return false;
-        const stock=input.displayInventory==null?null:readDisplayInventory(input.displayInventory);
-        if(input.displayInventory!=null&&!stock)return false;
-        const tokenPoint=input.tokenPoint==null?null:exactTokenBoard(input.tokenPoint);
-        if(input.tokenPoint!=null&&!tokenPoint)return false;
-        const point=input.point===null?null:exactVersionBoard(input.point,tokenPoint??undefined);
-        if(input.point!==null&&!point)return false;
-        this.captureTokenPoint=tokenPoint;
-        this.captureDisplayInventory=stock;
-        this.captureVersionBoardPoint=point;
-        this.captureMovieBoardPlacements=safeMovieBoardPlacements(input.movieBoardPlacements,tokenPoint??undefined,point??undefined);
-        this.capturePhotoLayout=withInventoryFloor(photoOfficeFloorPlan(input.photoLayout??DEFAULT_PHOTO_LAYOUT,input.officeFixtures),stock);
-        return true;
+        // Only the owning .botworld editor mirrors a saved office. The
+        // anonymous capture player and other editors are never writers.
+        if(!canControlCapture(ctx?.panel)||ctx.panel.surface!=='editor'||ctx.signal?.aborted||this.captureStarting||
+          ctx.panel.id!==this.capturePanelId||this.captureOutput?.status().phase!=='ready'||!input||typeof input!=='object'||Array.isArray(input))return false;
+        const raw=input as Record<string,unknown>;let candidate:CaptureOfficeLayout|null=null;
+        if(Object.hasOwn(raw,'layout')&&Object.keys(raw).length===1)candidate=readCaptureOfficeLayout(raw.layout);
+        else if(Object.hasOwn(raw,'point')&&
+          !Object.keys(raw).some(key=>key!=='point'&&key!=='movieBoardPlacements'&&key!=='photoLayout'&&key!=='officeFixtures'&&key!=='tokenPoint'&&key!=='displayInventory')){
+          // An older mounted editor may only send the version-board point.
+          // Omitted fields are preserved; explicit null remains a real reset.
+          const before=this.captureOfficeLayout;
+          const old=(key:string,fallback:unknown)=>Object.hasOwn(raw,key)?raw[key]??null:fallback??null;
+          candidate=readCaptureOfficeLayout({schema:1,theme:before?.theme??this.prefs.activeTheme,atmosphere:before?.atmosphere??this.prefs.atmosphereMode,
+            weather:before?.weather??this.prefs.weatherMode,tokenPoint:old('tokenPoint',before?.tokenPoint)??this.tokenPoint,versionBoardPlacement:raw.point,
+            movieBoardPlacements:old('movieBoardPlacements',before?.movieBoardPlacements),photoLayout:old('photoLayout',before?.photoLayout),
+            officeFixtures:old('officeFixtures',before?.officeFixtures),displayInventory:old('displayInventory',before?.displayInventory)});
+        }
+        if(!candidate)return false;
+        const generation=this.captureGeneration;
+        return this.writeCaptureOfficeLayout(candidate,()=>!ctx.signal?.aborted&&!this.captureStarting&&generation===this.captureGeneration&&ctx.panel.id===this.capturePanelId&&this.captureOutput?.status().phase==='ready');
       }),
       this.orca.panels.handle('botWorld.capturePhotoVisits',(input,ctx)=>{
         if(!canControlCapture(ctx?.panel)||ctx.panel.surface!=='editor'||ctx.signal?.aborted||ctx.panel.id!==this.capturePanelId||
@@ -2440,7 +2472,7 @@ export class BotWorldWorkerController {
         // An existing capability holder can mirror its own visuals. No viewer/HTTP
         // route, identity, party participant or task text is accepted.
         if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted||ctx.panel.id!==this.capturePanelId||
-          this.captureOutput?.status().phase!=='ready'||!input||Object.keys(input).length!==2||input.theme!==this.prefs.activeTheme||
+          this.captureOutput?.status().phase!=='ready'||!input||Object.keys(input).length!==2||input.theme!==this.captureTheme()||
           !Object.hasOwn(input,'pose'))return false;
         return this.captureOwner.publish(input.pose,input.theme,this.nowMs(),this.capturePhotoLayout?.floor,officeThemeWithLayout(getThemeConfig(input.theme),this.capturePhotoLayout).officeInteractions);
       }),
@@ -2452,7 +2484,7 @@ export class BotWorldWorkerController {
         return {...s,...(typeof linkVerified==='boolean'?{linkVerified}:{}),preferredResolution:this.preferredCaptureResolution,
           ...(this.captureRecoveryError?{error:this.captureRecoveryError}:{}),
           ...(canImport?{canImport:true}:{}),
-          ...(s.phase==='ready'?{rehearsal:this.captureRehearsal,canManage:ctx.panel.id===this.capturePanelId,...(this.capturePanelId===null?{canAdopt:true}:{})}:{})};
+          ...(s.phase==='ready'?{rehearsal:this.captureRehearsal,canManage:ctx.panel.id===this.capturePanelId,...(this.capturePanelId===null?{canAdopt:true}:ctx.panel.surface==='editor'&&ctx.panel.id!==this.capturePanelId?{canUseOffice:true}:{})}:{})};
       }),
       this.orca.panels.handle('botWorld.setCaptureResolution',(input,ctx)=>{
         const preset=input&&Object.keys(input).length===1?readCaptureResolution(input.resolution):null;
@@ -2474,9 +2506,11 @@ export class BotWorldWorkerController {
       this.orca.panels.handle('botWorld.captureOutputStart',async(input,ctx)=>{
         if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted||this.disposed||
           !input||typeof input.rehearsal!=='boolean'||
-          Object.keys(input).some(k=>k!=='rehearsal'&&k!=='createNew')||
+          Object.keys(input).some(k=>k!=='rehearsal'&&k!=='createNew'&&k!=='layout')||
           (Object.hasOwn(input,'createNew')&&input.createNew!==true))
           throw makeHostError('invalid_params','Private capture control only');
+        const layout=Object.hasOwn(input,'layout')&&ctx.panel.surface==='editor'?readCaptureOfficeLayout(input.layout):null;
+        if(Object.hasOwn(input,'layout')&&!layout)throw makeHostError('invalid_params','Invalid selected office layout');
         const current=this.captureOutput?.status();
         if(this.captureStarting)return current??closedCapture();
         if(current?.phase==='ready'&&
@@ -2492,8 +2526,10 @@ export class BotWorldWorkerController {
             if(input.createNew!==true&&await this.captureKeys.canImport())
               return {...closedCapture(),canImport:true,error:'choose-link' as const,preferredResolution:this.preferredCaptureResolution};
             if(generation!==this.captureGeneration||ctx.signal?.aborted||this.disposed)return closedCapture();
+            if(layout&&!await this.writeCaptureOfficeLayout(layout,()=>generation===this.captureGeneration&&!ctx.signal?.aborted))return {...closedCapture(),error:'unavailable'};
             this.assignCaptureOwner(ctx.panel.id,input.rehearsal);
           }
+          if(current?.phase==='ready'&&layout&&!await this.writeCaptureOfficeLayout(layout,()=>generation===this.captureGeneration&&!ctx.signal?.aborted&&ctx.panel.id===this.capturePanelId))return {...current,error:'unavailable'};
           const output=this.captureServer();
           const result=await output.start({owner:ctx.panel.id,rehearsal:input.rehearsal,...(input.createNew===true?{createNew:true as const}:{})});
           if(generation!==this.captureGeneration)return output.status();
@@ -2543,16 +2579,30 @@ export class BotWorldWorkerController {
         finally{this.captureStarting=false;}
       }),
       this.orca.panels.handle('botWorld.captureOutputAdopt',async(input,ctx)=>{
-        if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted||!input||Object.keys(input).length!==1||input.confirm!==true)
+        if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted||!input||input.confirm!==true||
+          Object.keys(input).some(k=>k!=='confirm'&&k!=='layout'&&k!=='replaceOffice')||
+          (Object.hasOwn(input,'replaceOffice')&&input.replaceOffice!==true))
           throw makeHostError('invalid_params','Explicit private capture ownership only');
+        const layout=Object.hasOwn(input,'layout')&&ctx.panel.surface==='editor'?readCaptureOfficeLayout(input.layout):null;
+        if(Object.hasOwn(input,'layout')&&!layout||input.replaceOffice===true&&(!layout||ctx.panel.surface!=='editor'))
+          throw makeHostError('invalid_params','Explicit selected editor only');
         const output=this.captureOutput;
-        if(!output||this.captureStarting||this.capturePanelId!==null||output.status().phase!=='ready')
+        if(!output||this.captureStarting||output.status().phase!=='ready'||
+          this.capturePanelId!==null&&(!input.replaceOffice||this.capturePanelId===ctx.panel.id))
           return {...(output?.status()??closedCapture()),canManage:false};
-        const rehearsal=this.captureRehearsal;
-        this.assignCaptureOwner(ctx.panel.id,rehearsal);this.captureGeneration++;
-        const result=output.adopt({owner:ctx.panel.id,rehearsal});
-        if(result.phase!=='ready')this.clearCaptureOwner();
-        return {...result,rehearsal,canManage:result.phase==='ready',preferredResolution:this.preferredCaptureResolution};
+        // A user may explicitly select another editor for the same running
+        // link. Its geometry is committed before the authority changes;
+        // the existing voice/guest grants are not inherited by the new pane.
+        const rehearsal=this.captureRehearsal,generation=++this.captureGeneration;this.captureStarting=true;
+        try{
+          if(layout&&!await this.writeCaptureOfficeLayout(layout,()=>generation===this.captureGeneration&&!ctx.signal?.aborted))
+            return {...output.status(),canManage:false,error:'unavailable'};
+          if(this.disposed||ctx.signal?.aborted||generation!==this.captureGeneration)return {...output.status(),canManage:false};
+          this.assignCaptureOwner(ctx.panel.id,rehearsal);
+          const result=output.adopt({owner:ctx.panel.id,rehearsal});
+          if(result.phase!=='ready')this.clearCaptureOwner();
+          return {...result,rehearsal,canManage:result.phase==='ready',preferredResolution:this.preferredCaptureResolution};
+        }finally{this.captureStarting=false;}
       }),
       this.orca.panels.handle('botWorld.captureOutputImportLink',async(input,ctx)=>{
         const key=input&&Object.keys(input).length===2&&input.confirm===true?importedCaptureKey(input.url):null;
@@ -2676,7 +2726,7 @@ export class BotWorldWorkerController {
           throw makeHostError('invalid_params', 'Invalid themeId');
         }
         this.prefs.activeTheme = clean.themeId;
-        if(clean.themeId!=='startup_office'){this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();this.localReactions.clearAutomaticVoice();}
+        if(this.captureTheme()!=='startup_office'){this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();this.localReactions.clearAutomaticVoice();}
         this.prefs.hasThemeOverride = true;
         await this.persistPrefs();
         this.postStateUpdated();

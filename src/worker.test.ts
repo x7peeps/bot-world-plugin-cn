@@ -247,7 +247,7 @@ describe('BotWorld worker lifecycle & panel requests', () => {
       await controller.init({disableAutoLoop:true});
     },deactivate:()=>controller?.dispose()},{host});
     try{
-      const board={runningVersion:'1.7.25',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout','ledStudio','mapLivePolish','liveConfiguration','cleanBotLabels','displayStock','directStockroom','freeFloorPlacement','studioRugRepair','studioOcclusion','compactLiveConfig'],currentChanges:['directStockroom','freeFloorPlacement','studioRugRepair','studioOcclusion','compactLiveConfig']};
+      const board={runningVersion:'1.7.26',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout','ledStudio','mapLivePolish','liveConfiguration','cleanBotLabels','displayStock','directStockroom','freeFloorPlacement','studioRugRepair','studioOcclusion','compactLiveConfig','captureLayoutSync','captureLayoutRestore','captureOfficeSelection','preciseFloorPlacement'],currentChanges:['captureLayoutSync','captureLayoutRestore','captureOfficeSelection','preciseFloorPlacement']};
       assert.deepEqual((await w.request('botWorld.getState')).versionBoard,board);
       assert.deepEqual((await w.request('botWorld.liveOfficeScene')).scene.versionBoard,board);
       assert.equal((await w.request('botWorld.getState')).showMovieBillboards,true);
@@ -1322,4 +1322,65 @@ test('17 synthetic bots survive strict JSON on initial load, refresh, push and l
     for(const p of pushes)strict(p.payload,'push');
     strict(await worker.request('botWorld.liveOfficeScene'),'live');
   } finally {await worker.deactivate();}
+});
+
+test('selected saved office survives capture recovery on the same link; unrelated editors cannot overwrite it',async()=>{
+ const host=mockHost({settings:{defaultTheme:'startup_office',showVersionBoard:true,showMovieBillboards:true,showDeliveryShowcase:true}});
+ const {client}=createMockClient(),handlers=new Map<string,Function>();
+ let controller!:BotWorldWorkerController;
+ const fixtureKey='ab'.repeat(24),link='http://127.0.0.1:18767/capture/#key='+fixtureKey;
+ const plan={key:fixtureKey,rehearsal:false};
+ const launch=async()=>{
+  let phase:'ready'|'stopped'='stopped';
+  return mountWorker({default:async orca=>{
+   const panels={...orca.panels,handle:(name:string,fn:Function)=>{handlers.set(name,fn);return orca.panels.handle(name as never,fn as never);}};
+   controller=new BotWorldWorkerController({...orca,panels} as typeof orca,client);await controller.init({disableAutoLoop:true});
+   Object.assign(controller,{captureKeys:{readResume:async()=>plan,hasPendingRunMarker:async()=>true,canImport:async()=>false},
+    captureOutput:{status:()=>({phase,width:1920,height:1080,startedAt:null,seenAt:null}),
+      restore:async()=>{phase='ready';return {phase};},adopt:()=>({phase,url:link}),
+      currentOwnerLink:()=>link,dispose(){}}});
+  },deactivate:()=>controller.dispose()},{host});
+ };
+ const restore=()=> (controller as unknown as {restoreSavedCapture:()=>Promise<void>}).restoreSavedCapture();
+ const req=(name:string,input?:unknown,id='office-a',surface='editor')=>handlers.get('botWorld.'+name)!(input,{panel:{id,contributionId:surface==='editor'?'bot-world-stage':'bot-world-panel',surface},signal:new AbortController().signal});
+ const scene=async()=> (await req('liveOfficeScene')).scene;
+ const canonical=<T,>(x:T)=>JSON.parse(JSON.stringify(x??null));
+ const layout={schema:1,theme:'startup_office',atmosphere:'night',weather:'auto',tokenPoint:[270,161],versionBoardPlacement:[514,730],
+  movieBoardPlacements:{'movie.owner':[280,728],'movie.cinema':[360,728]},
+  photoLayout:{version:1,theme:'startup_office',revision:1,positions:{'photo-corner':[655,390]}},officeFixtures:null,
+  displayInventory:{schema:1,stowed:['token-board','display-rack','whiteboard'],positions:{'movie.owner':[280,728],'movie.cinema':[360,728],'showcase-board':[856,200]}}};
+ let worker=await launch();
+ try{
+  await restore();
+  assert.equal((await req('captureOutputAdopt',{confirm:true})).url,link);
+  assert.equal(await req('captureVersionBoard',{point:layout.versionBoardPlacement,tokenPoint:layout.tokenPoint,movieBoardPlacements:layout.movieBoardPlacements,photoLayout:layout.photoLayout,displayInventory:layout.displayInventory}),true);
+  const before=await scene();
+  assert.deepEqual(canonical(before.displayInventory),layout.displayInventory);
+  assert.deepEqual(canonical(before.photoLayout),layout.photoLayout);
+  assert.deepEqual(canonical(before.movieBoardPlacements),layout.movieBoardPlacements);
+  assert.equal(await req('captureVersionBoard',{layout},'office-b'),false);
+  await worker.deactivate();worker=await launch();await restore();
+  const restored=await scene();
+  assert.deepEqual(canonical(restored.displayInventory),layout.displayInventory,'stored objects cannot resurrect after worker recovery');
+  assert.deepEqual(canonical(restored.photoLayout),layout.photoLayout);
+  assert.deepEqual(canonical(restored.movieBoardPlacements),layout.movieBoardPlacements);
+  assert.deepEqual(restored.versionBoardPlacement,layout.versionBoardPlacement);
+  assert.equal((await req('captureOutputStatus')).canAdopt,true);
+  assert.equal(await req('captureOutputLink'),null,'no restored control capability');
+  assert.equal((await req('captureOutputAdopt',{confirm:true,layout})).url,link);
+  assert.equal((await scene()).atmosphere,'night');
+  await req('setTheme',{themeId:'cozy_cafe'},'office-b');
+  assert.equal((await scene()).theme,'startup_office','unrelated global theme cannot overwrite capture selection');
+  assert.equal(await req('captureVersionBoard',{layout:{...layout,tokenPoint:[0,0]}}),false);
+  assert.deepEqual(canonical((await scene()).displayInventory),layout.displayInventory);
+  const b={...layout,theme:'cozy_cafe',atmosphere:'day'};
+  assert.equal((await req('captureOutputStatus',undefined,'office-b')).canUseOffice,true);
+  assert.equal((await req('captureOutputAdopt',{confirm:true,replaceOffice:true,layout:b},'office-b')).url,link);
+  assert.equal((await scene()).theme,'cozy_cafe');
+  assert.equal((await scene()).displayInventory,undefined);
+  assert.equal(await req('captureVersionBoard',{layout},'office-a'),false);
+  assert.equal(await req('captureOutputLink',undefined,'office-a'),null);
+  assert.equal(await req('captureOutputLink',undefined,'office-b'),link);
+  assert.equal(await req('captureVersionBoard',{layout},'office-b','panel'),false);
+ }finally{await worker.deactivate();}
 });

@@ -16,7 +16,7 @@ const encode=new TextEncoder();
 type VisualOwner=Readonly<{owner:string;rehearsal:boolean;createNew?:true}>;
 type Stats={stateHits:number;notModified:number;refused:number;staticHits:number;errors:number};
 type Activity={readonly at:number;readonly kind:'open'|'closing'|'denied'|'projection-failed'};
-export type CaptureOutputStatus={phase:'stopped'|'ready'|'closing';width:1920;height:1080;seenAt:number|null;startedAt:number|null;canManage?:boolean;canAdopt?:boolean;canImport?:boolean;linkVerified?:boolean;rehearsal?:boolean;preferredResolution?:CaptureResolution;error?:'occupied'|'unavailable'|'closing'|'key-unavailable'|'stop-unconfirmed'|'choose-link'};
+export type CaptureOutputStatus={phase:'stopped'|'ready'|'closing';width:1920;height:1080;seenAt:number|null;startedAt:number|null;canManage?:boolean;canAdopt?:boolean;canUseOffice?:boolean;canImport?:boolean;linkVerified?:boolean;rehearsal?:boolean;preferredResolution?:CaptureResolution;error?:'occupied'|'unavailable'|'closing'|'key-unavailable'|'stop-unconfirmed'|'choose-link'};
 export type CaptureStartResult=CaptureOutputStatus&{url?:string};
 export type CaptureResetResult=CaptureOutputStatus&{reset?:true;imported?:true};
 

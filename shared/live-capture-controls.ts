@@ -10,7 +10,7 @@ export type CaptureControlsApi={
   visual?:CaptureVisualClient;
   setResolution?:(id:CaptureResolution)=>Promise<boolean>;
   ownerLink?:()=>Promise<string|null>;
-  adopt?:()=>Promise<CaptureStartResult>;
+  adopt?:(replaceOffice?:boolean)=>Promise<CaptureStartResult>;
   importLink?:(url:string)=>Promise<CaptureResetResult>;
   resetLink?:()=>Promise<CaptureResetResult>;
   status:()=>Promise<CaptureOutputStatus>;

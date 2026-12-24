@@ -79,8 +79,17 @@ export class LiveScenePainter{
   protect(){this.setActive(false);this.stage.clearRenderRecovery();}
   dispose(){clearInterval(this.timer);this.scene=null;this.active=false;this.stage.dispose();}
 }
-type OwnerSceneControls=Readonly<{toolbar:HTMLElement;closeMenu:()=>void;operator?:LiveOperator;visible?:(active:boolean)=>void}>;
+type OwnerSceneControls=Readonly<{initialScene?:()=>LiveOfficeScene;toolbar:HTMLElement;closeMenu:()=>void;operator?:LiveOperator;visible?:(active:boolean)=>void}>;
 /** Private operator view only. Leaving it does not touch the separate capture server. */
+/** An IPC failure removes transient conversation/guest data without replacing
+ * the last anonymous office geometry with an unrelated default map. */
+export function anonymousLayoutFallback(v:LiveOfficeScene|null):LiveOfficeScene{
+ if(!v)return fresh();
+ return safeOfficeScene({...fresh(),theme:v.theme,atmosphere:v.atmosphere,weather:v.weather,
+  versionBoardPlacement:v.versionBoardPlacement,movieBoardPlacements:v.movieBoardPlacements,photoLayout:v.photoLayout,
+  officeFixtures:v.officeFixtures,displayInventory:v.displayInventory,showMovieBillboards:v.showMovieBillboards,
+  ...(v.tokenBoard?{tokenBoard:{point:v.tokenBoard.point}}:{}),versionBoard:v.versionBoard});
+}
 export class OfficeLiveSceneOverlay{
   readonly dialog=document.createElement('dialog');
   readonly canvas=document.createElement('canvas');
@@ -94,6 +103,7 @@ export class OfficeLiveSceneOverlay{
   // Never include real ids in the scene projection; this lookup lives only in the private dialog.
   private privateBotIds:readonly string[]=[];
   private privateSpeech:PrivateBotSpeech|null=null;
+  private layoutScene:LiveOfficeScene|null=null;
   private readonly visibility=()=>{
     if(!this.dialog.open)return;
     // This is the operator window, not the independent capture source.
@@ -139,7 +149,7 @@ export class OfficeLiveSceneOverlay{
     this.owner?.closeMenu();
     this.dialog.showModal();this.repaintCopy();(this.owner?.operator?this.canvas:this.dialog).focus({preventScroll:true});
     this.drawer?.mount(locale);
-    this.painter=new LiveScenePainter(this.canvas,false,true,this.owner?.operator);this.painter.render(fresh(),locale);
+    this.painter=new LiveScenePainter(this.canvas,false,true,this.owner?.operator);this.layoutScene=this.owner?.initialScene?.()??null;this.painter.render(this.layoutScene??fresh(),locale);
     this.owner?.visible?.(!document.hidden);
     void this.sync();
     this.loop=setInterval(()=>void this.sync(),2000);
@@ -158,12 +168,12 @@ export class OfficeLiveSceneOverlay{
       if(gen!==this.generation||!this.dialog.open)return;
       if(payload.locale==='en'||payload.locale==='ko'||payload.locale==='zh-CN')this.locale=payload.locale;
       this.repaintCopy();
-      this.painter?.render(safeOfficeScene(payload.scene),this.locale);
+      this.layoutScene=safeOfficeScene(payload.scene);this.painter?.render(this.layoutScene,this.locale);
       this.privateBotIds=this.owner?.operator?payload.privateBotIds??[]:[];
       this.paintPrivateBotSpeech();
       this.painter?.setQqMusic(payload.qqMusic);
     }catch{if(gen===this.generation&&this.dialog.open){
-      this.privateBotIds=[];this.paintPrivateBotSpeech();this.painter?.render(fresh(),this.locale);this.painter?.setQqMusic(null);
+      this.privateBotIds=[];this.paintPrivateBotSpeech();this.painter?.render(anonymousLayoutFallback(this.layoutScene),this.locale);this.painter?.setQqMusic(null);
     }}
     finally{if(gen===this.generation)this.reading=false;}
   }
@@ -188,7 +198,7 @@ export class OfficeLiveSceneOverlay{
   }
   private cleanup(){
     this.owner?.visible?.(false);this.generation++;
-    this.privateBotIds=[];this.privateSpeech=null;
+    this.privateBotIds=[];this.privateSpeech=null;this.layoutScene=null;
     if(this.loop)clearInterval(this.loop);this.loop=null;
     this.painter?.dispose();this.painter=null;
     this.owner?.operator?.releaseKeys?.();this.owner?.closeMenu();this.drawer?.unmount();

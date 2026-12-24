@@ -9,17 +9,13 @@ export const OFFICE_FIXTURES=Object.keys(room).filter((id):id is OfficeFixtureId
 export function isOfficeFixtureId(id:string):id is OfficeFixtureId{return (OFFICE_FIXTURES as readonly string[]).includes(id);}
 export type OfficeFixturePlacements=Readonly<{schema:1;positions:Readonly<Partial<Record<OfficeFixtureId,OfficePoint>>>}>;
 export const DEFAULT_OFFICE_FIXTURES:OfficeFixturePlacements=Object.freeze({schema:1,positions:Object.freeze({})});
-const GRID=8;
 export const fixtureShape=officeObjectGeometry;
 export const fixtureAt=(setting:OfficeFixturePlacements,id:OfficeFixtureId):OfficePoint=>setting.positions[id]??room[id].anchor;
 export const fixtureMoved=(setting:OfficeFixturePlacements,id:OfficeFixtureId)=>!!setting.positions[id];
 export const fixtureDelta=(id:OfficeFixtureId,point:OfficePoint):OfficePoint=>[point[0]-room[id].anchor[0],point[1]-room[id].anchor[1]];
 export const fixtureShift=([x,y]:OfficePoint,[dx,dy]:OfficePoint):OfficePoint=>[x+dx,y+dy];
 export const shiftRect=([l,t,r,b]:LayoutRect,[dx,dy]:OfficePoint):LayoutRect=>[l+dx,t+dy,r+dx,b+dy];
-export const fixtureSnap=(id:OfficeFixtureId,point:OfficePoint):OfficePoint=>{
-  const [x,y]=room[id].anchor;
-  return [x+Math.round((point[0]-x)/GRID)*GRID,y+Math.round((point[1]-y)/GRID)*GRID];
-};
+export const fixtureSnap=(_id:OfficeFixtureId,point:OfficePoint):OfficePoint=>[Math.round(point[0]),Math.round(point[1])];
 const bounded=(p:unknown):p is OfficePoint=>Array.isArray(p)&&p.length===2&&p.every(Number.isSafeInteger)&&p[0]>=35&&p[0]<=1335&&p[1]>=108&&p[1]<=744;
 const record=(r:unknown):r is Record<string,unknown>=>r!==null&&typeof r==='object'&&!Array.isArray(r);
 const cache=new Map<string,OfficeFixturePlacements>();

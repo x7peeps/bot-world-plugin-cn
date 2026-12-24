@@ -1,5 +1,5 @@
 {
-  "packagedFor": "1.7.25",
+  "packagedFor": "1.7.26",
   "changes": [
     "advisorGestures",
     "versionBoard",
@@ -26,13 +26,16 @@
     "freeFloorPlacement",
     "studioRugRepair",
     "studioOcclusion",
-    "compactLiveConfig"
+    "compactLiveConfig",
+    "captureLayoutSync",
+    "captureLayoutRestore",
+    "captureOfficeSelection",
+    "preciseFloorPlacement"
   ],
   "currentChanges": [
-    "directStockroom",
-    "freeFloorPlacement",
-    "studioRugRepair",
-    "studioOcclusion",
-    "compactLiveConfig"
+    "captureLayoutSync",
+    "captureLayoutRestore",
+    "captureOfficeSelection",
+    "preciseFloorPlacement"
   ]
 }

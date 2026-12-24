@@ -1222,6 +1222,8 @@ export type BotWorldStatePayload = {
   showDeliveryShowcase?:boolean;
   deliveryShowcase?:import('../shared/delivery-showcase.ts').DeliveryShowcase;
   displayInventory?:DisplayInventory;
+  /** Read-only current capture selection; unrelated document editors ignore it. */
+  captureOfficeLayout?:import('../shared/capture-office-layout.ts').CaptureOfficeLayout;
   deliveryPreview?: import('../shared/delivery-preview.ts').DeliveryPreview|null;
   allowQuickSend?: boolean;
   desktopNotifications?: boolean;

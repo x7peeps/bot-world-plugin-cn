@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.7.25`)
+# Bot World Technical Reference (`v1.7.26`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history. Anonymous welcomes from the read-only room bridge require the operator’s explicit current-session confirmation in the owning Live Mode window; the separate capture may show a fixed, anonymous welcome after confirmation, and the operator can turn it off. The similarly scoped fixed-action switch controls stock gestures, never private chat or voice. The optional, default-off owner voice synthesis client has its own explicit loopback address and encrypted credential; see [the independent voice contract](room-owner-voice-contract.md). Automatic voice is off until the operator explicitly configures the v2 endpoint and saves a durable choice of allowed categories. A saved choice automatically restores the scoped live authorization in eligible owner windows, including after refresh; a room pause stays in effect until the bridge freshly confirms departure from live (idle). No real voice or external actions occur when unconfigured.
 
@@ -209,6 +209,7 @@ orca plugin test . --json
 
 ## Release History (`v0.1.0` → `v1.6.8`)
 
+- **`v1.7.26`**: selected office geometry and stock are saved separately from capture authority; operator/capture follow the selected anonymous layout, with explicit source selection on the same URL. [Release](releases/1.7.26.md).
 - **`v1.7.25`**: compact private stockroom, one-step inventory drag and normal-map direct drag, contextual recall, physical free-floor validation, studio rug/solid depth repair, standard toolbar icons and a compact Live Mode menu (optional integrations remain in More settings); [release and usage](releases/1.7.25.md). Stable capture key lifecycle unchanged.
 - **`v1.7.24`**: Integrated LED studio and in-room showcase, consolidated private Live Mode settings, unabridged filtered public visitor text, clean names/levels, private movable display inventory with backup; stable capture link unchanged.
 - **`v1.7.23`**: [Editable LED studio](releases/1.7.23.md). The existing approved photo store saves up to four 60×30 opaque RGB332 backdrop tiles and bounded ordered scene references. The capture state receives only approved active/next tiles, and retains its fixed 56 KiB limit, stable URL and read-only boundary. Original images, paths and filenames are not persisted or transmitted.

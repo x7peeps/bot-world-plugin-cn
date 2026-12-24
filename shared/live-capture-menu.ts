@@ -313,7 +313,7 @@ export class LiveCaptureMenu{
   private async linkAction(kind:'adopt'|'import'|'reset',event:MouseEvent){
     if(!event.isTrusted||document.hidden||!document.hasFocus()||!this.opened||kind==='reset'&&!this.linkOptions.open||this.working)return;
     const status=this.status;
-    if(kind==='adopt'&&(!status?.canAdopt||!this.client.adopt)||
+    if(kind==='adopt'&&(!(status?.canAdopt||status?.canUseOffice)||!this.client.adopt)||
        kind==='import'&&(!status?.canImport||!this.client.importLink)||
        kind==='reset'&&(!this.client.resetLink||status?.canImport||status?.canManage===false&&!status.canAdopt))return;
     if(kind!=='adopt'&&this.confirmLinkAction!==kind){this.clearLinkAction();this.confirmLinkAction=kind;this.paint();if(kind==='import')this.migrationInput.focus();return;}
@@ -322,7 +322,7 @@ export class LiveCaptureMenu{
     this.clearLinkAction();this.reactions?.pauseVoice();this.working=true;this.message='busy';this.paint();
     const generation=this.epoch;
     try{
-      const result=kind==='adopt'?await this.client.adopt!():kind==='import'?await this.client.importLink!(raw):await this.client.resetLink!();
+      const result=kind==='adopt'?await this.client.adopt!(status?.canUseOffice===true&&!status.canAdopt):kind==='import'?await this.client.importLink!(raw):await this.client.resetLink!();
       this.status=result;this.syncResolution(result);
       this.link=kind==='adopt'?LiveCaptureControls.privateLink((result as CaptureStartResult).url):null;
       this.rehearsal=result.phase==='ready'&&result.rehearsal===true;
@@ -372,7 +372,7 @@ export class LiveCaptureMenu{
     this.buttons[1].hidden=phase!=='ready'&&this.status?.error!=='stop-unconfirmed'||this.status?.canManage===false&&!this.status?.canAdopt;
     this.buttons[2].hidden=phase!=='ready'||this.status?.canManage===false;
     this.linkOptionsLabel.textContent=c.linkOptions;
-    this.adoptButton.hidden=!this.status?.canAdopt||!this.client.adopt;
+    this.adoptButton.hidden=!(this.status?.canAdopt||this.status?.canUseOffice)||!this.client.adopt;
     this.importButton.hidden=!this.status?.canImport||!this.client.importLink;
     this.resetButton.hidden=!this.client.resetLink||!this.status||this.status.canImport===true||this.status.canManage===false&&!this.status.canAdopt;
     this.linkOptions.hidden=this.resetButton.hidden;
@@ -380,7 +380,7 @@ export class LiveCaptureMenu{
     this.advancedLinkProof.hidden=phase!=='ready'||typeof this.status?.linkVerified!=='boolean';
     this.advancedLinkProof.textContent=this.status?.linkVerified?c.locked:c.lockWarning;
     this.firstChoice.hidden=!this.status?.canImport;this.firstChoice.textContent=this.confirmNewAction?c.newWarning:c.chooseLink;
-    this.adoptButton.textContent=c.adopt;this.importButton.textContent=this.confirmLinkAction==='import'?c.importConfirm:c.importLink;
+    this.adoptButton.textContent=this.status?.canUseOffice?c.useOffice:c.adopt;this.importButton.textContent=this.confirmLinkAction==='import'?c.importConfirm:c.importLink;
     this.resetButton.textContent=this.confirmLinkAction==='reset'?c.resetConfirm:c.reset;
     this.adoptButton.disabled=this.importButton.disabled=this.resetButton.disabled=this.working;
     this.migrationInput.hidden=this.confirmLinkAction!=='import'||this.importButton.hidden;
