@@ -443,8 +443,8 @@ const captureMenu=new LiveCaptureMenu({
   visual:input=>orca.plugin.request('botWorld.captureVisual',input),
   setResolution:resolution=>orca.plugin.request('botWorld.setCaptureResolution',{resolution}),
   ownerLink:()=>orca.plugin.request('botWorld.captureOutputLink'),
-  adopt:async()=>{
-    const result=await orca.plugin.request('botWorld.captureOutputAdopt',{confirm:true});
+  adopt:async(_replaceOffice=false,matchSavedOffice=false)=>{
+    const result=await orca.plugin.request('botWorld.captureOutputAdopt',{confirm:true,...(matchSavedOffice?{matchSavedOffice:true as const}:{})});
     captureOwnerPublisher.setActive(result.phase==='ready'&&result.canManage===true);sampleLiveOwner(true);
     return result;
   },
@@ -502,7 +502,7 @@ function monitorOfficeScene(){
   const layout=state.payload.captureOfficeLayout;
   return projectOfficeForLive(state.payload.snapshot,{
     theme:layout?.theme??state.payload.activeTheme,atmosphere:layout?.atmosphere??state.payload.atmosphereMode,weather:layout?.weather??state.payload.weatherMode??'auto',appearances:state.payload.botAppearances,
-    showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,
+    showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,reactionFeedback:state.payload.reactionFeedback,
     ...captureLayoutFields(layout),tokenBoard:captureLayoutToken(layout,state.payload.tokenBoard),versionBoard:state.payload.versionBoard,
     showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,
     photoStudio:state.payload.photoStudio,photoMedia:!state.payload.redactMode&&state.payload.photoMedia?publicPhotoMedia(state.payload.photoMedia):undefined,

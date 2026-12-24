@@ -18,8 +18,11 @@ export class LocalReactionControls{
  private readonly fixedTools=e('section');
  private readonly fixedPicker=e('select');
  private readonly fixedShow=e('button');
+ private readonly quickActions=['enter','thanks','heart','wave'] as const;
+ private readonly quickButtons=this.quickActions.map(()=>e('button'));
  private readonly fixedResult=e('p');
  private readonly automatic=e('button');
+ private readonly quickMute=e('button');
  private readonly automaticState=e('p');
  private readonly automaticNote=e('small');
  private readonly advisorButton=e('button');
@@ -32,6 +35,8 @@ export class LocalReactionControls{
  private automaticView=false;
  private autoStopped=false;
  private autoGrantPending=false;
+ private entryRequested=false;
+ private enteredByGesture=false;
  private fixedReady=false;
  private fixedPending=false;
  private fixedSent=false;
@@ -54,12 +59,16 @@ export class LocalReactionControls{
  private readonly voice:OwnerVoiceControls|null;
  private statusKnown=false;
  private statusChanged:()=>void=()=>{};
- observeStatus(changed:()=>void){this.statusChanged=changed;this.voice?.observeAutomatic(changed);}
+ observeStatus(changed:()=>void){this.statusChanged=changed;this.voice?.observeAutomatic(()=>{this.paintFixed();changed();});}
  get isLiveArmed(){return this.status.armed===true&&this.status.mode==='live';}
  get diagnostic(){return {mode:this.status.mode,automatic:this.status.automatic===true,hasFreshEffect:this.status.hasFreshEffect===true,...(this.statusKnown?{configured:this.status.configured}:{}),armBlocked:this.armBlock!==null,failed:this.armFailed,voice:this.voice?.automaticDiagnostic??null};}
  revealAutomaticConfirmation(){if(!this.fixedBar.hidden&&!this.automatic.hidden&&!this.automatic.disabled)this.automatic.focus({preventScroll:false});}
  revealVoice(){if(this.operator){this.root.open=true;this.voice?.revealAutomatic();}}
  unlockVoice(event:Event){this.voice?.unlockAutomatic(event);}
+ prepareLiveEntry(event:Event){
+  if(!event.isTrusted||document.hidden||!document.hasFocus())return;
+  this.entryRequested=true;this.enteredByGesture=true;this.autoStopped=false;this.voice?.prepareLiveEntry(event);
+ }
  private status:LocalReactionStatus={mode:'off',configured:false,armed:false};
  private cue:OperatorReaction|null=null;
  private manualCue:OperatorReaction|null=null;
@@ -97,7 +106,13 @@ export class LocalReactionControls{
   this.advisorButton.type='button';this.advisorButton.dataset.localReaction='advisor';
   this.advisorStatus.setAttribute('role','status');
   this.advisorButton.addEventListener('click',ev=>void this.toggleAdvisor(ev));
-  this.fixedBar.append(this.automatic);
+  this.quickButtons.forEach((b,i)=>{
+    b.type='button';b.dataset.liveQuickAction=this.quickActions[i];
+    b.addEventListener('click',event=>void this.showFixed(event,this.quickActions[i]));
+  });
+  const quick=e('div');quick.className='bw-live-capture-actions';quick.append(...this.quickButtons);
+  this.quickMute.type='button';this.quickMute.dataset.liveQuickAction='mute';this.quickMute.addEventListener('click',ev=>void this.voice?.toggleFromGesture(ev));
+  this.fixedBar.append(this.automatic,this.quickMute,quick);
   this.fixedTools.append(this.automaticNote,this.automaticState,this.fixedPicker,this.fixedShow,this.fixedResult,
     this.advisorButton,this.advisorHint,this.advisorStatus);
   this.fixedShow.addEventListener('click',ev=>void this.showFixed(ev));
@@ -129,12 +144,12 @@ export class LocalReactionControls{
  setLiveView(open:boolean){
   if(this.liveView===open)return;
   this.liveView=open;this.autoStopped=false;
-  if(!open){this.automaticView=false;this.setOperator(false);}
-  this.paint();
+  if(!open){this.enteredByGesture=false;this.entryRequested=false;this.automaticView=false;this.setOperator(false);}
+  this.paint();if(open&&this.operator&&this.enteredByGesture)void this.read(true);
  }
  setAutomaticView(visible:boolean){
   if(this.automaticView===visible)return;
-  this.automaticView=visible;this.paint();
+  this.automaticView=visible;this.paint();if(visible&&this.operator&&this.enteredByGesture)void this.read(true);
  }
  setFixedReady(ready:boolean){
   this.fixedReady=ready;this.paintFixed();
@@ -149,10 +164,16 @@ export class LocalReactionControls{
     if(option)option.textContent=c[action];
   });
   this.fixedShow.textContent=c.show;this.fixedShow.disabled=this.fixedPending;
+  this.quickButtons.forEach((b,i)=>{const action=this.quickActions[i];b.textContent=c[action];b.setAttribute('aria-label',c[action]);b.disabled=this.fixedPending||this.fixedBar.hidden;});
   const a=AUTO_ROOM_COPY[this.locale],s=this.status;
   this.automatic.hidden=!this.liveView||s.armed&&!s.automatic;
   this.fixedBar.hidden=this.fixedTools.hidden||this.automatic.hidden;
   this.automatic.textContent=s.automatic?a.pause:a.enable;
+  const voiceMode=this.voice?.quickMode,labels=this.locale==='zh-CN'?['静音','恢复语音','点击启用声音']:this.locale==='ko'?['음소거','음성 재개','음성 켜기']:['Mute voice','Resume voice','Enable sound'];
+  this.quickMute.hidden=this.fixedBar.hidden||!voiceMode;
+  this.quickMute.textContent=labels[voiceMode==='muted'?1:voiceMode==='unlock'?2:0];
+  this.quickMute.setAttribute('aria-label',this.quickMute.textContent);
+  this.quickMute.disabled=this.pending||!s.automatic&&voiceMode==='muted';
   this.automaticNote.hidden=this.automatic.hidden;this.automaticNote.textContent=a.continuity;
   this.automatic.title=a.continuity;
   this.automatic.disabled=this.pending||!s.automatic&&(!s.configured||this.armBlock!==null);
@@ -180,9 +201,9 @@ export class LocalReactionControls{
   }catch{if(own===this.epoch)this.advisorFailed=true;}
   finally{if(own===this.epoch){this.pending=false;this.paint();}}
  }
- private async showFixed(ev:MouseEvent){
+ private async showFixed(ev:MouseEvent,selected?:PublicFixedAction){
   if(!ev.isTrusted||document.hidden||!document.hasFocus()||!this.privateMenu||!this.operator||!this.fixedReady||this.fixedPending)return;
-  const action=this.fixedPicker.value as PublicFixedAction;
+  const action=selected??this.fixedPicker.value as PublicFixedAction;
   if(!PUBLIC_FIXED_ACTIONS.includes(action))return;
   const gen=++this.fixedSequence,botId=action==='office'?this.fixedBot():null;
   this.fixedPending=true;this.fixedResult.textContent='';this.paintFixed();
@@ -207,10 +228,10 @@ export class LocalReactionControls{
   if(this.privateMenu&&(this.root.open||this.liveView&&this.fixedReady)&&!this.status.armed&&!this.pending)void this.read(true);
  }
  pauseVoice(){this.voice?.invalidate();}
- captureChanged(){this.voice?.captureChanged();}
+ captureChanged(){this.voice?.captureChanged();if(this.liveView&&this.operator)void this.read(true);}
  // Blurring a visible window is not the end of previously authorized
  // automation. Everything interactive/private still yields focus.
- get keepOnBlur(){return this.liveView&&(this.status.automatic===true||this.autoGrantPending||this.voice?.automaticRunning===true);}
+ get keepOnBlur(){return this.liveView&&(this.status.automatic===true||this.entryRequested||this.autoGrantPending||this.voice?.automaticRunning===true);}
  handleOperatorBlur(){
   if(!this.keepOnBlur||document.hidden){this.setOperator(false);return;}
   this.confirming=false;this.reviewing=null;this.publication=null;
@@ -219,7 +240,7 @@ export class LocalReactionControls{
  setOperator(next:boolean){
   if(this.operator===next)return;
   this.operator=next;
-  if(next){this.paint();if(this.privateMenu&&this.root.open)void this.read(true);return;}
+  if(next){this.paint();if(this.liveView&&this.enteredByGesture||this.privateMenu&&this.root.open)void this.read(true);return;}
   const actionInFlight=this.pending;
   if(this.fixedPending||this.fixedSent)void this.request({op:'clearFixed'}).catch(()=>null);
   this.fixedSequence++;this.fixedSent=false;this.fixedPending=false;this.fixedResult.textContent='';
@@ -227,7 +248,7 @@ export class LocalReactionControls{
   this.manualCue=null;this.pulse=null;this.advisorAssigned=false;this.advisorCue=null;this.advisorFailed=false;
   this.epoch++;this.clearWake();this.onChange(null,null,null);
   if(this.status.armed||this.status.mode==='preview'||actionInFlight){
-   void this.request({op:'pause'}).catch(()=>null);
+   void this.request({op:'suspend'}).catch(()=>null);
   }
   this.status={configured:this.status.configured,armed:false,mode:'off'};this.statusKnown=false;
   this.paint();
@@ -244,12 +265,15 @@ export class LocalReactionControls{
  // armed the room. Preview expiration is local and never polls the bridge.
  async read(force=false):Promise<OperatorReaction|null>{
   if(!this.operator||document.hidden)return null;
-  if(!force&&!this.status.armed&&!this.cue&&!(this.privateMenu&&this.root.open))return null;
+  if(!force&&!(this.liveView&&this.enteredByGesture)&&!this.status.armed&&!this.cue&&!(this.privateMenu&&this.root.open))return null;
   if(this.currentRead)return await this.currentRead;
   const own=this.epoch;
   if(this.status.automatic&&!this.liveView){this.setOperator(false);return null;}
-  const result=this.request({op:this.status.automatic?'autoLease':this.status.armed?'lease':'status'}).then(s=>{
+  const request:LocalReactionCommand=this.status.automatic?{op:'autoLease'}:this.status.armed?{op:'lease'}:
+   this.liveView&&this.enteredByGesture&&!this.autoStopped?this.entryRequested?{op:'autoEnter',confirmLive:true}:{op:'autoRestore'}:{op:'status'};
+  const result=this.request(request).then(s=>{
    if(own!==this.epoch||!this.operator||this.pending||document.hidden)return this.cue;
+   if(s?.status.automatic||s?.status.armed)this.entryRequested=false;
    this.adopt(s);return this.cue;
   }).catch(()=>{
    if(own===this.epoch&&!this.pending)this.adopt(null);
@@ -267,7 +291,7 @@ export class LocalReactionControls{
   const own=++this.epoch;
   this.pending=true;this.autoGrantPending=op==='autoArm';this.confirming=false;
   const voicePause=op==='pause'?this.voice?.pauseForRoom():undefined;
-  if(op==='pause'){this.adopt(null);}else this.paint();
+  if(op==='pause'){this.autoStopped=true;this.entryRequested=false;this.adopt(null);}else this.paint();
   try{
    if(voicePause)await voicePause;
    const result=await this.request(op==='arm'||op==='autoArm'?{op,confirmLive:true}:{op});
@@ -323,7 +347,7 @@ export class LocalReactionControls{
   const now=Date.now(),remaining=Math.min(this.cue?Math.max(1,this.cue.endsAt-now):Infinity,
     this.review?Math.max(1,this.review.expiresAt-now):Infinity,this.manualCue?Math.max(1,this.manualCue.endsAt-now):Infinity,
     this.pulse?Math.max(1,this.pulse.endsAt-now):Infinity);
-  const delay=Math.min(remaining,this.status.armed?2000:Infinity);
+  const delay=Math.min(remaining,this.status.armed?2000:this.liveView&&this.enteredByGesture&&!this.autoStopped?5000:Infinity);
   if(!Number.isFinite(delay))return;
   this.wake=setTimeout(()=>{
    this.wake=null;
@@ -338,7 +362,7 @@ export class LocalReactionControls{
    if(dirty)this.emit();
    if(this.review&&this.review.expiresAt<=now){this.review=null;this.reviewing=null;this.paint();}
    this.schedule();
-   if(this.status.armed)void this.read();
+   if(this.status.armed||this.liveView&&this.enteredByGesture&&!this.autoStopped)void this.read();
   },delay);
  }
  private paint(){

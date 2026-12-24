@@ -23,8 +23,8 @@ test('report approval and all safe summary fields are required; no partially san
  }
  assert.equal(read(1,[event(1)],false).events[0].report,undefined);
  assert.equal(readBroadcastReport({...raw,lines:['好的。'],untrusted:'DO_NOT_PROJECT'})?.title,raw.title);
- assert.equal(broadcastReportDuration(readBroadcastReport({category:'report',title:'成稿',lines:['完成。']})!),2000);
- assert.equal(broadcastReportDuration(readBroadcastReport({category:'report',title:'x'.repeat(30),lines:Array(3).fill('字'.repeat(44))})!),8000);
+ assert.equal(broadcastReportDuration(readBroadcastReport({category:'report',title:'成稿',lines:['完成。']})!),8000);
+ assert.equal(broadcastReportDuration(readBroadcastReport({category:'report',title:'x'.repeat(30),lines:Array(3).fill('字'.repeat(44))})!),15000);
 });
 
 test('one queue uses first watermark, limited presentation time, skip on loss and no private summary or raw event ID in capture',()=>{

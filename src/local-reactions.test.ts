@@ -594,7 +594,7 @@ test('the live owner can grant auto visuals once; leaving the live operating vie
   await ui.action('autoArm',{isTrusted:false});assert.deepEqual(commands,[]);
   await ui.action('autoArm',{isTrusted:true});assert.deepEqual(commands,[{op:'autoArm',confirmLive:true}]);
   controls.setLiveView(false);
-  assert.deepEqual(commands,[{op:'autoArm',confirmLive:true},{op:'pause'}]);
+  assert.deepEqual(commands,[{op:'autoArm',confirmLive:true},{op:'suspend'}]);
  }finally{
   controls.setOperator(false);if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');
  }
@@ -628,7 +628,7 @@ test('trusted auto visual lease stays with the visible operator across blur, but
   focused=true;await c.read();assert.equal(commands.at(-1),'autoLease','focus recovery does not re-arm or reset');
   hidden=true;c.setOperator(false);
   assert.equal(c.keepOnBlur,false);assert.equal((await c.read()),null);assert.equal(paints.at(-1),null);
-  assert.deepEqual(commands,['autoArm','autoLease','autoLease','pause']);
+  assert.deepEqual(commands,['autoArm','autoLease','autoLease','suspend']);
   hidden=false;c.setOperator(true);assert.equal(await c.read(),null);assert.equal(commands.length,4,'visibility recovery does not replay or authorize');
  }finally{
   c.setOperator(false);if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');
@@ -740,4 +740,37 @@ test('a live advisor sees only accepted post-baseline enum events from its ownin
  assert.equal(readLocalReactionCommand({op:'setAdvisor',botId:'bot',confirmVisuals:true,scope:'forged'}),null);
  assert.ok(c.pause('owner'));
  assert.equal(c.advisorRoom('owner'),null);
+});
+
+test('exact safe Bot name gives only a fixed greeting; burst is five fresh distinct like signals, feedback counts actual visual cues',async()=>{
+ let t=now,seq=0,body:unknown=room(t);
+ const roster=[{id:'PRIVATE_BOT',name:'赚钱参谋'},{id:'PRIVATE_OTHER',name:'小助理'}];
+ const channel=new LocalReactionChannel(async()=>json(body),()=>t,()=>roster.length,()=>roster);
+ channel.configure(opts);assert.equal(await channel.resumeDefaultRoom('owner',()=>true),true);
+ const next=async(rows:(time:number)=>unknown[])=>{t+=5000;assert.equal(channel.lease('owner',true),true);body=room(t,rows(t));channel.read();await tick();return channel.read();};
+ await next(at=>[event(++seq,'@赚钱参谋 http://unsafe.invalid',at)]);
+ assert.equal(channel.read(),null);
+ assert.equal((await next(at=>[event(++seq,'@赚钱参谋',at)]))?.kind,'namedWave');
+ assert.equal((channel.read() as {speaker?:number})?.speaker,0);
+ assert.doesNotMatch(JSON.stringify(channel.read()),/PRIVATE_BOT|赚钱参谋/);
+ await next(()=>[]);await next(()=>[]);
+ assert.equal((await next(at=>Array.from({length:5},()=>event(++seq,'',at,'like'))))?.kind,'likeBurst');
+ const f=channel.feedback();assert.equal(f?.responded,2);assert.equal(f?.celebrations,1);
+ assert.doesNotMatch(JSON.stringify(f),/PRIVATE|aliasHash|amount/);
+ assert.equal(channel.pause('owner'),true);assert.equal(channel.feedback(),null);
+});
+
+test('trusted mode entry automatically requests the persistent live grant; lifecycle suspension is not an explicit stop',async()=>{
+ const {LocalReactionControls}=await import('../shared/local-reaction-controls.ts');
+ const original=Object.getOwnPropertyDescriptor(globalThis,'document');
+ class El{open=false;hidden=false;disabled=false;textContent='';dataset={};append(..._v:unknown[]){}setAttribute(..._v:unknown[]){}addEventListener(..._v:unknown[]){}}
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{hidden:false,hasFocus:()=>true,createElement:()=>new El()}});
+ const calls:string[]=[];
+ const c=new LocalReactionControls(async cmd=>{calls.push(cmd.op);const active=cmd.op==='autoEnter'||cmd.op==='autoRestore'||cmd.op==='autoLease';return {reaction:null,status:active?{configured:true,mode:'live',armed:true,automatic:true}:{configured:true,mode:'off',armed:false}};},()=>{});
+ try{
+  c.setOperator(true);c.prepareLiveEntry({isTrusted:false} as Event);assert.deepEqual(calls,[]);
+  c.prepareLiveEntry({isTrusted:true} as Event);c.setLiveView(true);await c.read(true);assert.equal(calls[0],'autoEnter');
+  assert.equal(c.isLiveArmed,true);c.setOperator(false);assert.equal(calls.at(-1),'suspend');
+  c.setOperator(true);await c.read(true);assert.equal(calls.at(-1),'autoRestore');
+ }finally{c.setLiveView(false);c.setOperator(false);if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');}
 });

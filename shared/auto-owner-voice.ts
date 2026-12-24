@@ -60,5 +60,12 @@ export class AutoVoiceInbox{
   }
   this.previous.set(kind,at);this.list.push({kind,at,...(kind==='answer'&&text?{text}:{})});
  }
+ /** Worker calls this only after durable real-room entry claim and fresh authorization. */
+ welcomeOwner(now:number){
+  this.expire(now);
+  if(!this.scope.includes('welcome')||now<this.armedAt||
+    now-(this.previous.get('welcome')??-Infinity)<15_000||this.list.some(e=>e.kind==='welcome')||this.list.length>=2)return false;
+  this.previous.set('welcome',now);this.list.push({kind:'welcome',at:now});return true;
+ }
  take(now:number){this.expire(now);return this.list.shift()??null;}
 }

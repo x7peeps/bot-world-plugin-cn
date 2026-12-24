@@ -125,3 +125,19 @@ test('an undated native child does not revive on repeated snapshots after its le
  applyWorktreePs(s,ps(child('working',{updatedAt:now+3_606_000})),now+3_606_000);
  assert.equal(s.bots['fixture-owner'].activeWorkerCount,1);
 });
+
+test('live projected child provider is a closed recognizable badge, and live unlisted parent still has a board-side helper',()=>{
+ const s=world();
+ applyWorkerList(s,roster([work('PRIVATE_DOT'),work('PRIVATE_CLAUDE'),work('PRIVATE_OTHER')]));
+ s.workers.PRIVATE_DOT.provider='dot';s.workers.PRIVATE_DOT.parentBotId='fixture-owner';
+ s.workers.PRIVATE_CLAUDE.provider='anthropic';s.workers.PRIVATE_CLAUDE.model='claude-sonnet-4';s.workers.PRIVATE_CLAUDE.parentBotId='unlisted-parent';
+ s.workers.PRIVATE_OTHER.provider='SECRET_PRIVATE';s.workers.PRIVATE_OTHER.parentBotId='fixture-other';
+ const scene=projectOfficeForLive(s,prefs,undefined,now);
+ assert.ok(scene.helpers?.some(h=>h.kind==='dot'&&h.parent===0));
+ assert.ok(scene.helpers?.some(h=>h.kind==='claude'&&h.parent===null));
+ assert.doesNotMatch(JSON.stringify(scene),/PRIVATE_|SECRET|unlisted-parent|claude-sonnet/);
+ const projected=liveSceneSnapshot(scene).snapshot;
+ assert.ok(Object.values(projected.workers).some(w=>w.provider==='dot'));
+ assert.ok(Object.values(projected.workers).some(w=>w.provider==='claude'));
+ assert.doesNotMatch(JSON.stringify(safeOfficeScene({...scene,helpers:[{visual:9,parent:0,phase:'working',kind:'SECRET'}]},now)),/SECRET/);
+});

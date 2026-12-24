@@ -65,3 +65,17 @@ test('remembered restoration verifies live, seeds the entire first packet, and n
  channel.pause('owner');assert.equal(channel.arm('owner',true),true);assert.equal(await channel.resumeDefaultRoom('owner',()=>allowed),false);
  channel.pause('owner');allowed=false;assert.equal(await channel.resumeDefaultRoom('owner',()=>allowed),false);
 });
+
+test('default enrollment is one-time, remembers an explicit forget and claims one real-room greeting across reload',async()=>{
+ let now=initial;const {store}=backing(),a=new DefaultOwnerVoiceConsent(store,()=>now);
+ await a.configure(settings);await a.load();assert.equal(a.canEnrollFromEntry,true);assert.deepEqual(a.scope,[]);
+ assert.equal(await a.enrollFromEntry(),true);assert.deepEqual(a.scope,['gift','answer','welcome','like']);
+ assert.equal(await a.claimWelcome(),true);assert.equal(await a.claimWelcome(),false);
+ const b=new DefaultOwnerVoiceConsent(store,()=>now);await b.configure(settings);await b.load();
+ assert.equal(b.canEnrollFromEntry,false);assert.equal(await b.claimWelcome(),false);
+ now+=1000;assert.equal(await b.observeEnded(now),true);assert.equal(await b.claimWelcome(),true);
+ assert.equal(await b.forget(),true);assert.deepEqual(b.scope,[]);assert.equal(b.canEnrollFromEntry,false);
+ const c=new DefaultOwnerVoiceConsent(store,()=>now);await c.configure(settings);await c.load();
+ assert.equal(c.canEnrollFromEntry,false);assert.equal(await c.enrollFromEntry(),false);assert.equal(await c.claimWelcome(),false);
+ assert.equal(await c.save(['gift']),true);assert.deepEqual(c.scope,['gift']);
+});

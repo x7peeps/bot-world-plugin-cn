@@ -18,10 +18,12 @@ const pixels:Readonly<Record<OperatorReaction['kind'],readonly string[]>>={
  nod:['0111110','1111111','1101011','1111111','0011100','0001000'],
  question:['0111110','1111111','1010101','1111111','1111111','0111110','0001000'],
  roomAside:['0001000','0011100','0111110','1111111','0110110','0110110','0111110'],
+ namedWave:['0010000','1010010','1010110','1010111','1111111','0111110','0011100'],
+ likeBurst:['0110110','1111111','1111111','0111110','0011100','0001000'],
  voiceTest:['0111110','1111111','1010101','1111111','1111111','0111110','0001000'],
 };
 const tint:Readonly<Record<OperatorReaction['kind'],string>>={
- wave:'#ffce7a',heart:'#ffa4b2',office:'#9fe3d4',idea:'#ffe58e',music:'#cdbcff',thanks:'#ffe0a8',like:'#ff92ad',gift:'#ffc685',answer:'#a9e3dc',nod:'#acdcca',voiceTest:'#cdbcff',enter:'#ffce7a',question:'#a9e3dc',roomAside:'#9fe3d4',
+ wave:'#ffce7a',heart:'#ffa4b2',office:'#9fe3d4',idea:'#ffe58e',music:'#cdbcff',thanks:'#ffe0a8',like:'#ff92ad',gift:'#ffc685',answer:'#a9e3dc',nod:'#acdcca',voiceTest:'#cdbcff',enter:'#ffce7a',question:'#a9e3dc',roomAside:'#9fe3d4',namedWave:'#ffce7a',likeBurst:'#ff89a0',
 };
 export function reactionPlacement(foot:OfficePoint,age:number,reduced:boolean):OfficePoint{
  // Above the owner when practical. Stay clear of the caption strip, title,
@@ -71,9 +73,13 @@ export function paintLocalReaction(ctx:CanvasRenderingContext2D,reaction:Operato
  pixels[reaction.kind].forEach((row,j)=>[...row].forEach((bit,i)=>{if(bit==='1')ctx.fillRect(-7+i*2,j*2,2,2);}));
  if(!reduced){
   ctx.globalAlpha*=.8;ctx.fillRect(-26-dir,3,2,2);ctx.fillRect(23+dir,-1,2,2);
-  if(reaction.kind==='like'||reaction.kind==='gift'){
+  if(reaction.kind==='like'||reaction.kind==='gift'||reaction.kind==='likeBurst'){
    const spark=Math.floor(age/120)%9;
-   for(let i=0;i<3;i++){const d=i%2?-1:1;ctx.fillRect(d*(17+i*7+spark*.55),-8-i*5-spark,2,2);}
+   for(let i=0;i<(reaction.kind==='likeBurst'?7:3);i++){const d=i%2?-1:1;ctx.fillRect(d*(17+i*7+spark*.55),-8-i*5-spark,2,2);}
+   if(reaction.kind==='likeBurst')for(let i=0;i<4;i++){
+    ctx.fillStyle=i%2?'#ffe9ad':'#ff89a0';const sx=(i-1.5)*24,sy=-27-(Math.floor(age/160)+i*3)%17;
+    pixels.heart.forEach((row,j)=>[...row].forEach((bit,k)=>{if(bit==='1')ctx.fillRect(sx+k,sy+j,1,1);}));
+   }
   }
  }
  ctx.restore();
@@ -112,9 +118,9 @@ export function paintOwnerReactionBeat(ctx:CanvasRenderingContext2D,footX:number
  if(cue&&age>=0&&cue.endsAt>now){
   const hand=reduced?0:Math.round(Math.sin(age/125)*3);
   ctx.fillStyle=tint[cue.kind];ctx.globalAlpha=reduced?1:Math.min(1,(cue.endsAt-now)/420);
-  if(cue.kind==='heart'||cue.kind==='like'){
+  if(cue.kind==='heart'||cue.kind==='like'||cue.kind==='likeBurst'){
    pixels.heart.forEach((row,j)=>[...row].forEach((bit,i)=>{if(bit==='1')ctx.fillRect(18+i*2,(resting?-28:-59)+j*2-hand,2,2);}));
-  }else if(cue.kind==='enter'||cue.kind==='wave'&&!resting){
+  }else if(cue.kind==='enter'||(cue.kind==='wave'||cue.kind==='namedWave')&&!resting){
    pixels.wave.forEach((row,j)=>[...row].forEach((bit,i)=>{if(bit==='1')ctx.fillRect(15+i*2+hand,(resting?-25:-38)+j*2,2,2);}));
   }else if(cue.kind==='gift'||cue.kind==='thanks'){
    for(const sign of [-1,1] as const){const x=sign*(resting?15:9)+hand;

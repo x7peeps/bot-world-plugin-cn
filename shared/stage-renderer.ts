@@ -1,3 +1,5 @@
+import {safeReactionFeedback,type ReactionFeedback} from './local-reaction-policy.ts';
+import {liveHelperKind,liveHelperLabel} from './live-office-helpers.ts';
 import {PublicLines,type PublicWork} from './public-work.ts';
 import {sampleTransfer,TRANSFER_MS,type LiveTransfer} from './live-transfers.ts';
 import {GUEST_EXIT,GUEST_FX,SPEECH_MS,type LiveGuest} from './live-guests.ts';
@@ -384,6 +386,7 @@ export type StageRenderInput = {
   expandDeliveryReports?:boolean;
   localReaction?:LocalReaction|null;
   localReactionPulse?:OwnerReactionPulse|null;
+  reactionFeedback?:ReactionFeedback|null;
   advisor?:AdvisorPublicVisual;
   motion: MotionDirector;
   replay?: ReplayController | null;
@@ -2962,11 +2965,12 @@ export class StageRenderer {
         ]);
         // Only exceptional warnings in studio; the parent's count badge identifies the cluster.
         // Keep transient wait/exit labels out of the narrow gaps between monitors.
-        if (a.warning && seated) {
+        if ((a.warning && seated)||((this.captureOutput||this.liveOnlyControls)&&a.alpha>.58&&a.phase!=='leaving'&&a.phase!=='fading')) {
           const [x,y] = designToScreen(vt,a.x,a.y);
           const wb = spriteBounds(vt,a.x,a.y,WORKER_SPRITE_DESIGN_PX,OFFICE_ADJACENT_HELPER_SCALE,workerSpec.anchor,0);
-          workerOverlays.push({provider: redactMode ? s.workerNumbered(1) : shortProvider(scrubAll(a.provider)),
-            activity: scrubAll(a.activity), unverifiableWarning: true, screenX: x, screenY: y, spriteRect: wb, dimmed});
+          const live=this.captureOutput||this.liveOnlyControls;
+          workerOverlays.push({provider:live?liveHelperLabel(liveHelperKind(a.provider),a.activity==='working'||a.phase==='working'?'working':'waiting',input.locale??'en'):redactMode?s.workerNumbered(1):shortProvider(scrubAll(a.provider)),
+            activity: live?a.phase==='working'?'working':'blocked':scrubAll(a.activity), unverifiableWarning: a.warning, screenX: x, screenY: y, spriteRect: wb, dimmed});
         }
       }
     } else {
@@ -3035,9 +3039,9 @@ export class StageRenderer {
           workerSpec.anchor,
           yBobPx
         );
-        const badgeProvider = redactMode
-          ? s.workerNumbered(redactedWorkerBadgeIdx++)
-          : shortProvider(scrubAll(worker.provider));
+        const badgeProvider = this.captureOutput||this.liveOnlyControls
+          ? liveHelperLabel(liveHelperKind(worker.provider,worker.model,worker.source==='native_child'),worker.activity==='working'?'working':'waiting',input.locale??'en')
+          : redactMode?s.workerNumbered(redactedWorkerBadgeIdx++):shortProvider(scrubAll(worker.provider));
         workerBodies.set(worker.dispatchId, wb);
         workerOverlays.push({
           provider: badgeProvider,
@@ -3612,7 +3616,10 @@ export class StageRenderer {
       if(reaction&&reactionSpeaker===undefined)paintLocalReaction(ctx,reaction,spot,locale,speechNow,reducedPetal);
       else if(reaction&&reactionSpeaker!==undefined){
         const bot=actors.find(a=>!a.isOwner&&a.botId===input.snapshot.botOrder[reactionSpeaker]);
-        if(bot)paintLocalReaction(ctx,reaction,[bot.footX,bot.footY],locale,speechNow,reducedPetal);
+        if(bot){
+          paintLocalReaction(ctx,reaction,[bot.footX,bot.footY],locale,speechNow,reducedPetal);
+          if(reaction.kind==='namedWave')paintOwnerReactionBeat(ctx,bot.footX,bot.footY,1,reaction,null,speechNow,reducedPetal,false);
+        }
       }
       if(reviewedSpeech)paintLocalReaction(ctx,reviewedSpeech,spot,locale,speechNow,reducedPetal,Boolean(reaction));
       ctx.restore();
@@ -3754,8 +3761,8 @@ export class StageRenderer {
     // Worker mini badges
     for (const w of workerOverlays) {
       obstacles.push(w.spriteRect);
-      if (studioPresentation) {
-        // The live studio only sends exceptional worker overlays here. Mark on the body, not with a pill.
+      if (studioPresentation&&!this.captureOutput&&!this.liveOnlyControls) {
+        // In the ordinary studio only exceptional worker overlays are drawn. Mark on the body, not with a pill.
         ctx.save();
         if (w.dimmed) ctx.globalAlpha = .24;
         ctx.fillStyle = '#ffe6a9';
@@ -4210,18 +4217,16 @@ export class StageRenderer {
         (o.status.kind==='Idle'||o.status.kind==='Working')&&!o.stuckMinutes);
       const [x,y,w,h]=viewport;
       const safeViewport:Rect=[x+2,y+24,Math.max(0,w-4),Math.max(0,h-113)];
-      if(target&&speechHeadVisible(target.speechRect,safeViewport)){
-        const zoom=Math.max(.82,Math.min(1.2,uiScale));
-        const reserved=[...obstacles,...speechScreens,...crewInk.values(),...workerBodies.values(),...botOverlays.map(o=>o.spriteRect)];
+      const zoom=Math.max(.82,Math.min(1.2,uiScale));
+      const reserved=[...obstacles,...speechScreens,...crewInk.values(),...workerBodies.values(),...botOverlays.map(o=>o.spriteRect)];
         if(artifact.report&&input.deliveryPreview?.publicCue===true&&input.expandDeliveryReports&&
-           artifact.startsAt>=this.reportSince){
-          expanded=this.broadcastReport.draw(ctx,artifact.report,artifact.startsAt,artifact.until,speechNow,
-            viewport,reserved,locale,!!this.reduceStudioMotion?.matches);
-        }
-        if(!expanded){
-          const card=placeDeliveryPreview(target.speechRect,safeViewport,reserved,zoom,effect.rise);
-          if(card)this.artifactPainter.draw(ctx,artifact,locale,card,effect.alpha);
-        }
+         artifact.startsAt>=this.reportSince){
+        expanded=this.broadcastReport.draw(ctx,artifact.report,artifact.startsAt,artifact.until,speechNow,
+          viewport,reserved,locale,!!this.reduceStudioMotion?.matches);
+      }
+      if(!expanded&&target&&speechHeadVisible(target.speechRect,safeViewport)){
+        const card=placeDeliveryPreview(target.speechRect,safeViewport,reserved,zoom,effect.rise);
+        if(card)this.artifactPainter.draw(ctx,artifact,locale,card,effect.alpha);
       }
     }
 
@@ -4247,6 +4252,17 @@ export class StageRenderer {
       this.paintMilestoneBanner(ctx, vt, bgW, motion.milestoneBanner, s.milestoneBannerText(motion.milestoneBanner.count), uiScale);
     }
 
+    const feedback=(this.captureOutput||this.liveOnlyControls)?safeReactionFeedback(input.reactionFeedback,speechNow):null;
+    if(feedback&&feedback.responded>0&&!expanded){
+      const label=locale==='zh-CN'?`本地回应 ${feedback.responded} · 比心彩蛋 ${feedback.celebrations}`:locale==='ko'?`로컬 반응 ${feedback.responded} · 하트 ${feedback.celebrations}`:`Local replies ${feedback.responded} · hearts ${feedback.celebrations}`;
+      ctx.save();const f=Math.max(9,Math.min(16,Math.round(12*uiScale)));ctx.font=`600 ${f}px ${CANVAS_FONT_FAMILY}`;
+      const w=ctx.measureText(label).width+18,h=f+12,[vx,vy,vw,vh]=viewport;
+      const candidates:Rect[]=[[vx+8,vy+8,w,h],[vx+vw-w-8,vy+8,w,h],[vx+8,vy+vh-h-80,w,h]];
+      const reserved=[...obstacles,...speechScreens,...crewInk.values(),...botOverlays.map(o=>o.spriteRect)];
+      const box=candidates.find(([x,y,a,b])=>x>=vx&&y>=vy&&x+a<=vx+vw&&y+b<=vy+vh-12&&!reserved.some(([l,t,lw,lh])=>x<l+lw&&x+a>l&&y<t+lh&&y+b>t));
+      if(box){const [x,y]=box;drawRoundedRect(ctx,x,y,w,h,6);ctx.fillStyle='rgba(32,49,42,.89)';ctx.fill();ctx.fillStyle='#ffeed0';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(label,x+9,y+h*.5);}
+      ctx.restore();
+    }
     this.paintArrangement(ctx,vt,locale);
 
     ctx.restore();

@@ -51,6 +51,8 @@ test('default voice consent and restoration are distinct scoped private commands
  assert.deepEqual(readAutoVoiceCommand({op:'saveDefault',scope:['like','gift'],confirmAudible:true}),{op:'saveDefault',scope:['gift','like'],confirmAudible:true});
  assert.deepEqual(readAutoVoiceCommand({op:'autoResume',controlId:control}),{op:'autoResume',controlId:control});
  assert.deepEqual(readAutoVoiceCommand({op:'pauseDefault'}),{op:'pauseDefault'});
+ assert.deepEqual(readAutoVoiceCommand({op:'enrollEntry',confirmAudible:true}),{op:'enrollEntry',confirmAudible:true});
+ assert.equal(readAutoVoiceCommand({op:'enrollEntry',confirmAudible:true,scope:['gift']}),null);
  assert.deepEqual(readAutoVoiceCommand({op:'forgetDefault'}),{op:'forgetDefault'});
  for(const cmd of [{op:'saveDefault',scope:['gift']},{op:'saveDefault',scope:['gift','gift'],confirmAudible:true},
    {op:'autoResume',controlId:control,scope:['answer']},{op:'pauseDefault',room:'untrusted'},{op:'forgetDefault',token:'secret'}])assert.equal(readAutoVoiceCommand(cmd),null);
@@ -358,4 +360,28 @@ test('stopping and restarting capture in the same visible live pane rechecks sto
   assert.ok(internal.statusTimer);await internal.refresh();await done();assert.equal(controls.running,true);
   assert.equal(calls.filter(x=>x==='autoResume').length,2);assert.equal(calls.includes('saveDefault'),false);
  }finally{controls.invalidate();if(original)Object.defineProperty(globalThis,'document',original);else delete (globalThis as any).document;}
+});
+
+test('one real Live Mode gesture pre-unlocks without playback, enrolls configured first-run voice once only after ownership',async()=>{
+ const original=Object.getOwnPropertyDescriptor(globalThis,'document');
+ class El{hidden=false;disabled=false;textContent='';checked=false;append(..._v:unknown[]){} setAttribute(..._v:unknown[]){} addEventListener(..._v:unknown[]){}}
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{hidden:false,hasFocus:()=>true,createElement:()=>new El()}});
+ let owner=false,saved=false,unlocks=0;const calls:string[]=[];
+ const c=new AutoOwnerVoiceControls(async cmd=>{
+  calls.push(cmd.op);
+  if(cmd.op==='status')return {status:'autoStatus',configured:true,eligible:owner,active:false,defaultScope:saved?['gift','answer','welcome','like']:[],canEnrollEntry:owner&&!saved,resumeReady:owner&&saved};
+  if(cmd.op==='enrollEntry'){assert.ok(owner);saved=true;return {status:'saved'};}
+  if(cmd.op==='autoResume'||cmd.op==='autoPing')return {status:'active'};
+  return {status:'silent'};
+ },{async arm(){unlocks++;return true;},async play(){throw Error('no wave in this fixture');},close(){}});
+ try{
+  c.prepareLiveEntry({isTrusted:false} as Event);assert.equal(unlocks,0);
+  c.prepareLiveEntry({isTrusted:true} as Event);assert.equal(unlocks,1);
+  c.context('zh-CN',true,false);await done();assert.equal(saved,false);
+  owner=true;
+  const internal=c as unknown as {refresh:()=>Promise<void>};
+  await internal.refresh();assert.equal(saved,true);
+  await internal.refresh();await done();assert.equal(c.running,true);
+  assert.equal(unlocks,1);assert.equal(calls.filter(x=>x==='enrollEntry').length,1);assert.equal(calls.includes('saveDefault'),false);
+ }finally{c.invalidate();if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');}
 });

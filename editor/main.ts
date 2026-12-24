@@ -640,9 +640,9 @@ const captureMenu=new LiveCaptureMenu({
   visual:input=>orca.plugin.request('botWorld.captureVisual',input),
   setResolution:resolution=>orca.plugin.request('botWorld.setCaptureResolution',{resolution}),
   ownerLink:()=>orca.plugin.request('botWorld.captureOutputLink'),
-  adopt:async(replaceOffice=false)=>{
+  adopt:async(replaceOffice=false,matchSavedOffice=false)=>{
     const layout=await selectedCaptureOfficeLayout();
-    const result=await orca.plugin.request('botWorld.captureOutputAdopt',{confirm:true,layout,...(replaceOffice?{replaceOffice:true as const}:{})});
+    const result=await orca.plugin.request('botWorld.captureOutputAdopt',{confirm:true,layout,...(replaceOffice?{replaceOffice:true as const}:{}),...(matchSavedOffice?{matchSavedOffice:true as const}:{})});
     captureOwnerPublisher.setActive(result.phase==='ready'&&result.canManage===true);sampleLiveOwner(true);publishVersionBoardPlacement(true);
     return result;
   },
@@ -701,6 +701,7 @@ const ownOfficeLiveScene=(liveGuests?:import('../shared/live-office-model.ts').L
   showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,
   liveGuests:liveGuests,
   liveTransfers:showcaseVisible()?state.payload.liveTransfers:undefined,
+  reactionFeedback:showcaseVisible()&&captureOwnerPublisher.active?state.payload.reactionFeedback:undefined,
   festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:localTokenBoard(),versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,movieBoardPlacements:state.docData.movieBoardPlacements,photoLayout:state.docData.photoLayout,officeFixtures:state.docData.officeFixtures,displayInventory:state.docData.displayInventory,photoVisitors:photoVisitFrame,showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoStudio:state.payload.photoStudio,photoMedia:!activeRedactMode()&&state.payload.photoMedia?publicPhotoMedia(state.payload.photoMedia,photoVisitFrame?.productIndex):undefined,deliveryPreview:state.payload.deliveryPreview,deliveryShowcase:currentShowcase(),ownerVisit:mapLiveVisit(state.payload.snapshot,currentOwnerVisit()),
 },liveHelperAliases);
 const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),scene:ownOfficeLiveScene(showcaseVisible()&&captureOwnerPublisher.active&&livePayload.showLiveGuests===true?await orca.plugin.request('botWorld.captureOutputStatus').then(status=>status.phase==='ready'&&status.canManage===true?orca.plugin.request('botWorld.liveOfficeScene').then(p=>p.scene.liveGuests):undefined).catch(()=>undefined):undefined)}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),initialScene:()=>ownOfficeLiveScene(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);if(visible&&(arrangingRoom||layoutObject))setRoomArrange(false);queueMicrotask(()=>layoutEditor.sync(currentLocale()));queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});

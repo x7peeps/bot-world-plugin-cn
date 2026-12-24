@@ -69,3 +69,11 @@ export function captureLayoutFields(v:CaptureOfficeLayout|null|undefined){
 export function captureLayoutToken(v:CaptureOfficeLayout|null|undefined,board:TokenBoardDisplay|null|undefined){
  return board&&v?{...board,point:v.tokenPoint??TOKEN_BOARD_DEFAULT}:board;
 }
+
+/** Only equality of the selected validated visual scope can auto-adopt. No
+ * other office, active owner or provisional/default layout is overwritten. */
+export function sameCaptureOfficeLayout(a:CaptureOfficeLayout|null,b:CaptureOfficeLayout|null):boolean{
+ if(!a||!b)return false;
+ const stable=(v:unknown):unknown=>Array.isArray(v)?v.map(stable):record(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
+ return JSON.stringify(stable(a))===JSON.stringify(stable(b));
+}

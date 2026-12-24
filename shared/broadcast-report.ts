@@ -17,7 +17,7 @@ export function readBroadcastReport(raw:unknown):BroadcastReport|null{
 }
 export function broadcastReportDuration(report:BroadcastReport):number{
  const characters=Array.from(report.title+report.lines.join('')).length;
- return Math.max(2,Math.min(8,1+Math.ceil(characters/22)))*1000;
+ return Math.max(8,Math.min(15,6+Math.ceil(characters/18)))*1000;
 }
 export function reportBoxClear(a:ReportBox,obstacles:readonly ReportBox[]):boolean{
  const [x,y,w,h]=a;

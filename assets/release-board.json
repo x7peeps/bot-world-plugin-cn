@@ -1,5 +1,5 @@
 {
-  "packagedFor": "1.7.26",
+  "packagedFor": "1.7.27",
   "changes": [
     "advisorGestures",
     "versionBoard",
@@ -30,12 +30,16 @@
     "captureLayoutSync",
     "captureLayoutRestore",
     "captureOfficeSelection",
-    "preciseFloorPlacement"
+    "preciseFloorPlacement",
+    "liveAutoEntry",
+    "roomPlay",
+    "helperTransfers",
+    "approvedLongReports"
   ],
   "currentChanges": [
-    "captureLayoutSync",
-    "captureLayoutRestore",
-    "captureOfficeSelection",
-    "preciseFloorPlacement"
+    "liveAutoEntry",
+    "roomPlay",
+    "helperTransfers",
+    "approvedLongReports"
   ]
 }

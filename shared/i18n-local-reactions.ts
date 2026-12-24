@@ -3,9 +3,9 @@ import type {LocalReactionKind} from './local-reaction-policy.ts';
 import type {LocalReactionArmBlock} from '../src/local-reaction-channel.ts';
 
 export const LOCAL_REACTION_LINES:Readonly<Record<UiLocale,Readonly<Record<LocalReactionKind,string>>>>={
- 'zh-CN':{wave:'你好呀！',heart:'谢谢喜欢！',office:'这里是小伙伴的办公室。',idea:'谢谢建议！',music:'主人可以手动挑一首。',thanks:'谢谢你来玩！',like:'收到点赞，谢谢！',gift:'谢谢送的礼物，感谢支持！',enter:'欢迎来到直播间！',nod:'好呀。',question:'谢谢提问，我记下了。',roomAside:'休息区也可以逛逛。'},
- en:{wave:'Hello!',heart:'Glad you like it!',office:'This is the bots’ office.',idea:'Thanks for the idea!',music:'The host can pick a song.',thanks:'Thanks for stopping by!',like:'Thanks for the likes!',gift:'Thank you for the gift!',enter:'Welcome to the stream!',nod:'Okay!',question:'Thanks for the question!',roomAside:'Feel free to look around the lounge.'},
- ko:{wave:'안녕하세요!',heart:'마음에 든다니 기뻐요!',office:'여기는 동료들의 사무실이에요.',idea:'제안 고마워요!',music:'호스트가 직접 고를 수 있어요.',thanks:'들러 주셔서 고마워요!',like:'좋아요 고마워요!',gift:'선물 고마워요!',enter:'라이브 방송에 오신 걸 환영해요!',nod:'좋아요!',question:'질문해 주셔서 고마워요!',roomAside:'휴게실도 둘러보세요.'},
+ 'zh-CN':{wave:'你好呀！',heart:'谢谢喜欢！',office:'这里是小伙伴的办公室。',idea:'谢谢建议！',music:'主人可以手动挑一首。',thanks:'谢谢你来玩！',like:'收到点赞，谢谢！',gift:'谢谢送的礼物，感谢支持！',enter:'欢迎来到直播间！',nod:'好呀。',question:'谢谢提问，我记下了。',roomAside:'休息区也可以逛逛。',namedWave:'你好，很高兴见到你！',likeBurst:'谢谢大家的点赞！'},
+ en:{wave:'Hello!',heart:'Glad you like it!',office:'This is the bots’ office.',idea:'Thanks for the idea!',music:'The host can pick a song.',thanks:'Thanks for stopping by!',like:'Thanks for the likes!',gift:'Thank you for the gift!',enter:'Welcome to the stream!',nod:'Okay!',question:'Thanks for the question!',roomAside:'Feel free to look around the lounge.',namedWave:'Nice to see you!',likeBurst:'Thanks for all the likes!'},
+ ko:{wave:'안녕하세요!',heart:'마음에 든다니 기뻐요!',office:'여기는 동료들의 사무실이에요.',idea:'제안 고마워요!',music:'호스트가 직접 고를 수 있어요.',thanks:'들러 주셔서 고마워요!',like:'좋아요 고마워요!',gift:'선물 고마워요!',enter:'라이브 방송에 오신 걸 환영해요!',nod:'좋아요!',question:'질문해 주셔서 고마워요!',roomAside:'휴게실도 둘러보세요.',namedWave:'만나서 반가워요!',likeBurst:'좋아요 모두 고마워요!'},
 };
 export const PREVIEW_LOCAL_ANSWER:Readonly<Record<UiLocale,string>>={
  'zh-CN':'这里是花瓣办公室，空闲同事会去休息。',
@@ -25,9 +25,9 @@ export const LOCAL_REACTION_MENU_COPY:Readonly<Record<UiLocale,MenuCopy>>={
 };
 
 export const AUTO_ROOM_COPY={
- 'zh-CN':{enable:'我已开播，开启本场自动互动',continuity:'可切到其他应用；只要本操作窗仍可见，本场互动就会继续。隐藏窗口或暂停会停止。',pause:'暂停本场自动互动',active:'会自动展示安全回复和动作，不会发弹幕。语音需另行授权。',waiting:'正在核对只读直播状态；旧事件不会补播。',stop:'直播信号或操作窗中断，自动互动已停止。'},
- en:{enable:'I’m live; enable automatic reactions for this session',continuity:'You can switch apps. Reactions continue while this window stays visible. Hide it or pause to stop.',pause:'Pause automatic reactions',active:'Safe replies and gestures appear automatically without chat posts. Voice requires separate permission.',waiting:'Checking the read-only live status. Old events will not be replayed.',stop:'The live signal or operator view was interrupted. Automatic reactions stopped.'},
- ko:{enable:'방송 중입니다. 이번 방송의 자동 반응 켜기',continuity:'다른 앱으로 전환해도 이 창이 보이면 반응이 계속됩니다. 창을 숨기거나 일시 정지하면 멈춥니다.',pause:'이번 방송의 자동 반응 중지',active:'안전한 답변과 동작을 자동 표시하되 채팅은 보내지 않습니다. 음성은 별도 허용이 필요합니다.',waiting:'읽기 전용 방송 상태 확인 중입니다. 이전 이벤트는 재생하지 않습니다.',stop:'방송 신호나 조작 창이 끊겨 자동 반응을 중지했습니다.'}
+ 'zh-CN':{enable:'恢复本场互动',continuity:'可切到其他应用；只要本操作窗仍可见，本场互动就会继续。隐藏窗口或暂停会停止。',pause:'暂停本场自动互动',active:'会自动展示安全回复和动作，不会发弹幕。已配置语音会自动播报；可静音。',waiting:'正在核对只读直播状态；旧事件不会补播。',stop:'直播信号或操作窗中断，自动互动已停止。'},
+ en:{enable:'Resume reactions',continuity:'You can switch apps. Reactions continue while this window stays visible. Hide it or pause to stop.',pause:'Pause automatic reactions',active:'Safe replies and gestures appear automatically without chat posts. Configured voice plays automatically; mute anytime.',waiting:'Checking the read-only live status. Old events will not be replayed.',stop:'The live signal or operator view was interrupted. Automatic reactions stopped.'},
+ ko:{enable:'이번 방송 반응 다시 켜기',continuity:'다른 앱으로 전환해도 이 창이 보이면 반응이 계속됩니다. 창을 숨기거나 일시 정지하면 멈춥니다.',pause:'이번 방송의 자동 반응 중지',active:'안전한 답변과 동작을 자동 표시하되 채팅은 보내지 않습니다. 설정한 음성이 자동 재생되며 음소거할 수 있습니다.',waiting:'읽기 전용 방송 상태 확인 중입니다. 이전 이벤트는 재생하지 않습니다.',stop:'방송 신호나 조작 창이 끊겨 자동 반응을 중지했습니다.'}
 } as const;
 export const PUBLIC_FIXED_COPY={
  'zh-CN':{title:'采集画面动作（固定短句）',enter:'欢迎',thanks:'谢谢',heart:'比心',nod:'点头',wave:'挥手',office:'让同事说一句',show:'显示在直播画面',shown:'已上屏，只显示动作和固定台词。',blocked:'当前无法上屏：请确认公开互动设置、采集状态或等待当前动作结束。'},

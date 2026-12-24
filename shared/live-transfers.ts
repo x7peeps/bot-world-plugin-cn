@@ -5,7 +5,7 @@ import type {FlyingCourier} from './motion.ts';
 // Both live consumers can sample the same flight after a two-second poll.
 export type LiveTransfer=Readonly<{from:number;to:number;kind:'paper_plane'|'envelope';at:number}>;
 const MAX_FLIGHTS=6;
-export const TRANSFER_MS=5000;
+export const TRANSFER_MS=9000;
 
 export function safeLiveTransfers(raw:unknown,botCount:number,now:number):readonly LiveTransfer[]|undefined {
   if(!Array.isArray(raw)||raw.length>MAX_FLIGHTS||!Number.isSafeInteger(now)||
@@ -38,8 +38,10 @@ export class LiveTransferWindow {
     if(ids.length<2||ids.length>20||!Number.isSafeInteger(now)||now<0)return;
     for(const e of events){
       if(e.kind!=='Handoff'&&e.kind!=='Reply'&&e.kind!=='Question'&&e.kind!=='StatusReport')continue;
-      if(e.from.kind!=='Bot'||e.to.kind!=='Bot')continue;
-      const from=ids.indexOf(e.from.botId),to=ids.indexOf(e.to.botId);
+      const botId=(a:typeof e.from)=>a.kind==='Bot'?a.botId:a.kind==='Worker'?a.parentBotId:null;
+      const a=botId(e.from),b=botId(e.to);
+      if(!a||!b)continue;
+      const from=ids.indexOf(a),to=ids.indexOf(b);
       if(from<0||to<0||from===to)continue;
       const kind=e.kind==='Handoff'||e.kind==='Reply'?'paper_plane':'envelope';
       // Coalesce identical paths in one poll; overlapping icons carry no extra information.

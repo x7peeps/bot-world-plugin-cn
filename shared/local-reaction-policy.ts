@@ -1,5 +1,5 @@
 import {isSafeLiveReply} from './live-reply-policy.ts';
-export const LOCAL_REACTION_KINDS=['wave','heart','office','idea','music','thanks','like','gift','enter','nod','question','roomAside'] as const;
+export const LOCAL_REACTION_KINDS=['wave','heart','office','idea','music','thanks','like','gift','enter','nod','question','roomAside','namedWave','likeBurst'] as const;
 export type LocalReactionKind=typeof LOCAL_REACTION_KINDS[number];
 export type LocalReactionScope='preview'|'live';
 type ReactionTiming=Readonly<{scope:LocalReactionScope;startsAt:number;endsAt:number}>;
@@ -64,8 +64,8 @@ export function safeLocalReaction(raw:unknown,now:number,scope?:LocalReactionSco
  const timing=reactionTiming(raw,now,scope);
  if(!timing)return null;
  const r=raw as Record<string,unknown>,kind=r.kind as LocalReactionKind,speaker=r.speaker;
- if(!LOCAL_REACTION_KINDS.includes(kind))return null;
- if(speaker!==undefined&&(kind!=='office'&&kind!=='roomAside'||timing.scope!=='live'||typeof speaker!=='number'||!Number.isSafeInteger(speaker)||speaker<0||speaker>=20))return null;
+ if(!LOCAL_REACTION_KINDS.includes(kind)||kind==='namedWave'&&speaker===undefined)return null;
+ if(speaker!==undefined&&(kind!=='office'&&kind!=='roomAside'&&kind!=='namedWave'||timing.scope!=='live'||typeof speaker!=='number'||!Number.isSafeInteger(speaker)||speaker<0||speaker>=20))return null;
  return {kind,...timing,...(typeof speaker==='number'?{speaker}:{})};
 }
 /** Treat bridge answers as data. Do not trim/truncate/repair them. The extra
@@ -125,4 +125,16 @@ export function safePublishedRoomAnswer(raw:unknown,now:number):PublishedRoomAns
     !Number.isSafeInteger(r.publishedAt)||!Number.isSafeInteger(r.expiresAt)||r.publishedAt>now||
     r.expiresAt<=now||r.expiresAt!==r.publishedAt+PUBLIC_ROOM_ANSWER_MS)return null;
  return {scope:r.scope,text,publishedAt:r.publishedAt,expiresAt:r.expiresAt};
+}
+
+/** Counts displayed responses in this local interaction window, never platform
+ * like totals, viewer identity, gifts, spend or audience headcount. */
+export type ReactionFeedback=Readonly<{responded:number;celebrations:number;at:number}>;
+export function safeReactionFeedback(raw:unknown,now:number):ReactionFeedback|null{
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+ const r=raw as Record<string,unknown>;
+ if(Object.keys(r).length!==3||typeof r.at!=='number'||!Number.isSafeInteger(r.at)||r.at>now||r.at<now-6500||
+  typeof r.responded!=='number'||!Number.isSafeInteger(r.responded)||r.responded<0||r.responded>1_000_000||
+  typeof r.celebrations!=='number'||!Number.isSafeInteger(r.celebrations)||r.celebrations<0||r.celebrations>r.responded)return null;
+ return {responded:r.responded,celebrations:r.celebrations,at:r.at};
 }

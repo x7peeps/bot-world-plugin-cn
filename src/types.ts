@@ -1219,6 +1219,7 @@ export type BotWorldStatePayload = {
   showLiveGuests?:boolean;
   liveGuestCapacity?:20|30;
   liveTransfers?:readonly import('../shared/live-transfers.ts').LiveTransfer[];
+  reactionFeedback?:import('../shared/local-reaction-policy.ts').ReactionFeedback;
   showDeliveryShowcase?:boolean;
   deliveryShowcase?:import('../shared/delivery-showcase.ts').DeliveryShowcase;
   displayInventory?:DisplayInventory;

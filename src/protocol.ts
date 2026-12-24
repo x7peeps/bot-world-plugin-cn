@@ -68,7 +68,7 @@ declare module 'orca' {
     'botWorld.captureOutputLink': {input?:undefined;output:string|null};
     'botWorld.captureOutputStart': {input:{rehearsal:boolean;createNew?:true;layout?:CaptureOfficeLayout};output:CaptureStartResult};
     'botWorld.captureOutputResetLink': {input:{confirm:true};output:CaptureResetResult};
-    'botWorld.captureOutputAdopt': {input:{confirm:true;layout?:CaptureOfficeLayout;replaceOffice?:true};output:CaptureStartResult};
+    'botWorld.captureOutputAdopt': {input:{confirm:true;layout?:CaptureOfficeLayout;replaceOffice?:true;matchSavedOffice?:true};output:CaptureStartResult};
     'botWorld.captureOutputImportLink': {input:{confirm:true;url:string};output:CaptureResetResult};
     'botWorld.captureVisual': {input:CaptureVisualCommand;output:VisualStatus|null};
     'botWorld.captureOutputStop': {input?:undefined;output:CaptureOutputStatus};

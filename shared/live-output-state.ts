@@ -45,7 +45,7 @@ export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false,c
     cue={kind:c.kind as ReplyKind,expiresAt:c.expiresAt,scope:c.scope as CaptureCue['scope']};
   }
   const visual=rehearsal?safeVisualState(v.visual):null;
-  const {liveGuests,liveTransfers,ownerVisit,reaction,reactionPulse,tokenBoard,advisor,deliveryShowcase,deliveryPreview,deliveryPreviewReady,photoVisitors,photoMedia,...scene}=safeOfficeScene(v.scene,now,captureWire);
+  const {liveGuests,liveTransfers,ownerVisit,reaction,reactionPulse,reactionFeedback,tokenBoard,advisor,deliveryShowcase,deliveryPreview,deliveryPreviewReady,photoVisitors,photoMedia,...scene}=safeOfficeScene(v.scene,now,captureWire);
   const publicBoard=toCaptureTokenBoard(feed==='retrying'?quietTokenRank(tokenBoard):tokenBoard);
   const validated=safeLocalReaction(reaction,now,rehearsal?'preview':'live');
   const effect=feed==='retrying'||validated?.kind==='enter'&&v.rehearsal===true?null:validated;
@@ -56,7 +56,7 @@ export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false,c
     ...(liveGuests&&!v.rehearsal&&feed!=='retrying'?{liveGuests}:{}),
     ...(liveTransfers&&!v.rehearsal&&feed!=='retrying'?{liveTransfers}:{}),
     ...(ownerVisit&&!v.rehearsal&&feed!=='retrying'?{ownerVisit}:{}),
-    ...(effect?{reaction:effect}:{}),...(pulse?{reactionPulse:pulse}:{}),...(advisorVisual?{advisor:advisorVisual}:{}),...(deliveryShowcase&&!v.rehearsal&&feed!=='retrying'?{deliveryShowcase}:{}),...(deliveryPreview&&!v.rehearsal&&feed!=='retrying'?{deliveryPreview}:{}),...(deliveryPreviewReady&&!v.rehearsal&&feed!=='retrying'?{deliveryPreviewReady}:{}),...(publicBoard?{tokenBoard:publicBoard}:{}),...(photoVisitors&&feed!=='retrying'?{photoVisitors}:{}),...(photoMedia&&feed!=='retrying'?{photoMedia}:{})},feed,cue,rehearsal,...(publicAnswer?{publicAnswer}:{}),...(visual?{visual}:{}),
+    ...(effect?{reaction:effect}:{}),...(pulse?{reactionPulse:pulse}:{}),...(reactionFeedback&&!v.rehearsal&&feed!=='retrying'?{reactionFeedback}:{}),...(advisorVisual?{advisor:advisorVisual}:{}),...(deliveryShowcase&&!v.rehearsal&&feed!=='retrying'?{deliveryShowcase}:{}),...(deliveryPreview&&!v.rehearsal&&feed!=='retrying'?{deliveryPreview}:{}),...(deliveryPreviewReady&&!v.rehearsal&&feed!=='retrying'?{deliveryPreviewReady}:{}),...(publicBoard?{tokenBoard:publicBoard}:{}),...(photoVisitors&&feed!=='retrying'?{photoVisitors}:{}),...(photoMedia&&feed!=='retrying'?{photoMedia}:{})},feed,cue,rehearsal,...(publicAnswer?{publicAnswer}:{}),...(visual?{visual}:{}),
     ...(Object.hasOwn(v,'qqMusic')?{qqMusic:publicQqMusic(v.qqMusic,now,rehearsal)}:{})};
 }
 /** Keep existing capture clients' fixed byte ceiling. Only excess optional
@@ -87,7 +87,7 @@ export function quietTokenRank(board:LiveOfficeScene['tokenBoard']):LiveOfficeSc
 /** Transport loss is never an excuse to show stale work or send again. */
 export function idleOfflineScene(previous:LiveOfficeScene):LiveOfficeScene{
   const owner=previous.owner?.kind==='roam'&&previous.owner.moving?{...previous.owner,moving:false}:previous.owner;
-  const {liveGuests:_guests,liveTransfers:_flights,ownerVisit:_visit,reaction:_stale,reactionPulse:_expiredPulse,advisor:_expiredAdvisor,deliveryShowcase:_oldBoard,deliveryPreview:_expiredDelivery,deliveryPreviewReady:_registryQuiet,helpers:_expiredHelpers,approvedMoviePosters:_expiredPosters,photoVisitors:_expiredPhotoVisits,photoMedia:_expiredPhotoMedia,tokenBoard,...quiet}=previous;
+  const {liveGuests:_guests,liveTransfers:_flights,ownerVisit:_visit,reaction:_stale,reactionPulse:_expiredPulse,reactionFeedback:_expiredFeedback,advisor:_expiredAdvisor,deliveryShowcase:_oldBoard,deliveryPreview:_expiredDelivery,deliveryPreviewReady:_registryQuiet,helpers:_expiredHelpers,approvedMoviePosters:_expiredPosters,photoVisitors:_expiredPhotoVisits,photoMedia:_expiredPhotoMedia,tokenBoard,...quiet}=previous;
   return {...quiet,...(tokenBoard?{tokenBoard:quietTokenRank(tokenBoard)}:{}),...(owner?{owner}:{}),coworkers:previous.coworkers.map(p=>({character:p.character,status:'Idle'}))};
 }
 export class RetryCadence{

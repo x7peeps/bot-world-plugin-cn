@@ -16,6 +16,7 @@ const asObject=(v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)?v as Recor
 export const autoSilent={status:'silent'} as const;
 export type AutoVoiceCommand=
  |{op:'status'|'pauseDefault'|'forgetDefault'}
+ |{op:'enrollEntry'|'resumeDefault';confirmAudible:true}
  |{op:'saveDefault';scope:AutoVoiceKind[];confirmAudible:true}
  |{op:'autoPing'|'autoNext'|'autoStop'|'autoResume';controlId:string}
  |{op:'autoStart';controlId:string;scope:AutoVoiceKind[];confirmAudible:true}
@@ -23,7 +24,7 @@ export type AutoVoiceCommand=
  |{op:'autoDone';controlId:string;handle:string};
 import type {CaptureGate,VoiceFailure} from '../shared/live-interaction-status.ts';
 export type AutoVoiceReply=
- |{status:'autoStatus';configured:boolean;eligible:boolean;active:boolean;defaultScope?:readonly AutoVoiceKind[];pausedForRoom?:boolean;resumeReady?:boolean;captureGate?:CaptureGate}
+ |{status:'autoStatus';configured:boolean;eligible:boolean;active:boolean;defaultScope?:readonly AutoVoiceKind[];pausedForRoom?:boolean;resumeReady?:boolean;canEnrollEntry?:boolean;captureGate?:CaptureGate}
  |{status:'saved'}
  |{status:'active'}
  |{status:'wave';handle:string;size:number}
@@ -39,6 +40,7 @@ export function readAutoVoiceCommand(raw:unknown):AutoVoiceCommand|null{
  const r=asObject(raw);if(!r||!Object.hasOwn(r,'op'))return null;
  const fields=Object.keys(r).length;
  if(fields===1&&(r.op==='status'||r.op==='pauseDefault'||r.op==='forgetDefault'))return {op:r.op};
+ if((r.op==='enrollEntry'||r.op==='resumeDefault')&&fields===2&&r.confirmAudible===true)return {op:r.op,confirmAudible:true};
  if(r.op==='saveDefault'&&fields===3&&r.confirmAudible===true){
   const scope=autoVoiceScope(r.scope);return scope?{op:r.op,scope,confirmAudible:true}:null;
  }

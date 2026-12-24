@@ -163,7 +163,7 @@ export class DeliveryPreviewBridge{
   const address=s?.showDeliveryPreviews!==false&&s?.deliveryPreviewBridgeEnabled===true?deliveryPreviewUrl(s.deliveryPreviewBridgeUrl):null;
   const reports=s?.showBroadcastReports!==false;
   const n=s?.deliveryShowcaseCount;
-  const count=s?.showDeliveryShowcase===true&&address===SHOWCASE_URL?(natural(n)&&n>=1&&n<=5?n:3):0;
+  const count=(s?.showDeliveryShowcase===undefined||s?.showDeliveryShowcase===true)&&address===SHOWCASE_URL?(natural(n)&&n>=1&&n<=5?n:3):0;
   if(this.address!==address||this.showReports!==reports||this.count!==count){
    this.address=address;this.showReports=reports;this.count=count;this.reset();
   }

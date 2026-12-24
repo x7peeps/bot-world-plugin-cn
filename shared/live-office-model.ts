@@ -19,8 +19,8 @@ import {previewObject,readPreviewVisual,type DeliveryPreview,type PublicDelivery
 import {readVersionBoardDisplay,type VersionBoardDisplay} from './version-board.ts';
 import {readAdvisorPublicVisual,type AdvisorPublicVisual} from './advisor-gesture-policy.ts';
 import {mapLevelForBot,safeMapLevel,type MapLevelInputs} from './bot-rpg.ts';
-import {AnonymousOfficeHelpers,MAX_UNASSIGNED_LIVE_HELPERS,type AnonymousOfficeHelper} from './live-office-helpers.ts';
-import {safeLocalReaction,safeOwnerReactionPulse,type LocalReaction,type OwnerReactionPulse} from './local-reaction-policy.ts';
+import {AnonymousOfficeHelpers,MAX_UNASSIGNED_LIVE_HELPERS,LIVE_HELPER_KINDS,type LiveHelperKind,type AnonymousOfficeHelper} from './live-office-helpers.ts';
+import {safeLocalReaction,safeOwnerReactionPulse,safeReactionFeedback,type ReactionFeedback,type LocalReaction,type OwnerReactionPulse} from './local-reaction-policy.ts';
 import {tokenBoardDisplay,type TokenBoardDisplay} from './token-board.ts';
 import {safeLiveOwnerPose,type LiveOwnerPose} from './live-owner-pose.ts';
 import {isSafeLiveReply,LIVE_REPLY_MAX} from './live-reply-policy.ts';
@@ -59,6 +59,7 @@ export type LiveOfficeScene = {
   readonly deliveryPreviewReady?:true;
   readonly reaction?:LocalReaction;
   readonly reactionPulse?:OwnerReactionPulse;
+  readonly reactionFeedback?:ReactionFeedback;
   readonly advisor?:AdvisorPublicVisual;
   readonly helpers?:readonly AnonymousOfficeHelper[];
   readonly showBotLevels?:false;
@@ -104,6 +105,7 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
   }
   const open=connected&&theme==='startup_office'&&!row?.festivePaused;
   const liveGuests=open?safeLiveGuests(row?.liveGuests,now):undefined;
+  const reactionFeedback=open?safeReactionFeedback(row?.reactionFeedback,now):null;
   const exact=open&&coworkers.length===rawCoworkers.length;
   const liveTransfers=exact?safeLiveTransfers(row?.liveTransfers,coworkers.length,now):undefined;
   const ownerVisit=exact?safeOwnerVisit(row?.ownerVisit,coworkers.length,now):undefined;
@@ -126,7 +128,7 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
       if(parent===undefined||parent===null&&theme!=='startup_office')continue;
       const count=counts.get(parent)??0,cap=parent===null?MAX_UNASSIGNED_LIVE_HELPERS:STAGE_HELPERS_PER_BOT;
       if(count>=cap)continue;
-      seen.add(h.visual);counts.set(parent,count+1);helpers.push({visual:h.visual,parent,phase:h.phase});
+      seen.add(h.visual);counts.set(parent,count+1);helpers.push({visual:h.visual,parent,phase:h.phase,...(LIVE_HELPER_KINDS.includes(h.kind as LiveHelperKind)?{kind:h.kind as LiveHelperKind}:{})});
     }
   }
   const photoTraces=requestedPhotos?.traces.filter(t=>{
@@ -152,7 +154,7 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
     ...(connected&&theme==='startup_office'&&row?.deliveryPreviewReady===true?{deliveryPreviewReady:true as const}:{}),
     ...(row?.showMovieBillboards===false?{showMovieBillboards:false as const}:{}),
     ...(approvedMoviePosters?{approvedMoviePosters}:{}),
-    ...(tokenBoard?{tokenBoard}:{}),...(versionBoard?{versionBoard}:{}),...(versionBoardPlacement?{versionBoardPlacement}:{}),...(movieBoardPlacements?{movieBoardPlacements}:{}),...(photo?{...(row?.photoLayout!=null?{photoLayout:photo.placement}:{}),...(Object.keys(photo.fixtures.positions).length?{officeFixtures:photo.fixtures}:{})}:{}),...(photoVisitors?{photoVisitors}:{}),...(photoMedia?{photoMedia}:{}),...(photoStudio?{photoStudio}:{}),...(reaction?{reaction}:{}),...(reactionPulse?{reactionPulse}:{}),...(advisor?{advisor}:{}),
+    ...(tokenBoard?{tokenBoard}:{}),...(versionBoard?{versionBoard}:{}),...(versionBoardPlacement?{versionBoardPlacement}:{}),...(movieBoardPlacements?{movieBoardPlacements}:{}),...(photo?{...(row?.photoLayout!=null?{photoLayout:photo.placement}:{}),...(Object.keys(photo.fixtures.positions).length?{officeFixtures:photo.fixtures}:{})}:{}),...(photoVisitors?{photoVisitors}:{}),...(photoMedia?{photoMedia}:{}),...(photoStudio?{photoStudio}:{}),...(reaction?{reaction}:{}),...(reactionPulse?{reactionPulse}:{}),...(reactionFeedback?{reactionFeedback}:{}),...(advisor?{advisor}:{}),
     coworkers,...(helpers.length?{helpers}:{}),
   };
 }
@@ -160,7 +162,7 @@ export function liveOfficeCoworkerIds(snapshot:WorldSnapshot):string[]{
   return snapshot.runtime.connected?snapshot.botOrder.filter(id=>Object.hasOwn(snapshot.bots,id)).slice(0,LIVE_MAX_COWORKERS):[];
 }
 export function projectOfficeForLive(
-  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;versionBoard?:VersionBoardDisplay|null;versionBoardPlacement?:readonly [number,number]|null;movieBoardPlacements?:MovieBoardPlacements|null;photoLayout?:OfficeLayout|null;officeFixtures?:OfficeFixturePlacements|null;displayInventory?:DisplayInventory|null;liveGuests?:readonly LiveGuest[];liveTransfers?:readonly LiveTransfer[];ownerVisit?:OwnerVisit;photoVisitors?:OfficePhotoFrame|null;photoMedia?:PhotoMediaView|null;photoStudio?:PhotoStudioSetting|null;showMovieBillboards?:boolean;approvedMoviePosters?:PublicMoviePosters|null;deliveryShowcase?:DeliveryShowcase;deliveryPreview?:DeliveryPreview|null;deliveryPreviewReady?:boolean;reaction?:LocalReaction|null;reactionPulse?:OwnerReactionPulse|null;showBotLevels?:boolean;rpgProfiles?:MapLevelInputs;advisor?:AdvisorPublicVisual|null},
+  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;versionBoard?:VersionBoardDisplay|null;versionBoardPlacement?:readonly [number,number]|null;movieBoardPlacements?:MovieBoardPlacements|null;photoLayout?:OfficeLayout|null;officeFixtures?:OfficeFixturePlacements|null;displayInventory?:DisplayInventory|null;liveGuests?:readonly LiveGuest[];liveTransfers?:readonly LiveTransfer[];ownerVisit?:OwnerVisit;photoVisitors?:OfficePhotoFrame|null;photoMedia?:PhotoMediaView|null;photoStudio?:PhotoStudioSetting|null;showMovieBillboards?:boolean;approvedMoviePosters?:PublicMoviePosters|null;deliveryShowcase?:DeliveryShowcase;deliveryPreview?:DeliveryPreview|null;deliveryPreviewReady?:boolean;reaction?:LocalReaction|null;reactionPulse?:OwnerReactionPulse|null;reactionFeedback?:ReactionFeedback|null;showBotLevels?:boolean;rpgProfiles?:MapLevelInputs;advisor?:AdvisorPublicVisual|null},
   helperAliases=new AnonymousOfficeHelpers(),now=Date.now(),
 ):LiveOfficeScene{
   const ids=liveOfficeCoworkerIds(snapshot);
@@ -203,7 +205,7 @@ export function liveSceneSnapshot(scene:LiveOfficeScene,locale:UiLocale='en'){
   for(const child of source.helpers??[]){
     const dispatchId='visual-assistant-'+child.visual,parentBotId=child.parent===null?null:snapshot.botOrder[child.parent];
     if(parentBotId===undefined)continue;
-    snapshot.workers[dispatchId]={dispatchId,parentBotId,parentBotName:null,provider:'orca',model:null,
+    snapshot.workers[dispatchId]={dispatchId,parentBotId,parentBotName:null,provider:child.kind??'helper',model:null,
       taskId:null,runId:null,workerState:child.phase,dispatchStatus:'dispatched',terminalState:'active',
       terminalHandle:null,worktreeId:null,liveness:'Live',activity:child.phase,toolName:null,taskTitle:null,updatedAt:null};
     if(parentBotId!==null)snapshot.bots[parentBotId].activeWorkerCount++;

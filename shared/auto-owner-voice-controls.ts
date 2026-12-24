@@ -134,8 +134,28 @@ export class AutoOwnerVoiceControls{
  private lastAttempt:VoiceDiagnostic['last']=null;
  private gate:CaptureGate='checking';
  private statusKnown=false;
+ private entryEnrollment=false;
+ private entryUnlock:Promise<boolean>|null=null;
  private changed:()=>void=()=>{};
  unlockFromGesture(event:Event){this.realGesture(event);}
+ get quickMode(){return !this.configured||!this.scope.length?null:this.paused?'muted':this.needsGesture?'unlock':'on';}
+ async toggleFromGesture(event:Event){
+  if(!event.isTrusted||document.hidden||!document.hasFocus()||!this.visibleOperator())return;
+  if(this.needsGesture){this.realGesture(event);return;}
+  if(!this.paused){if(this.scope.length)await this.pauseForRoom();return;}
+  if(!this.scope.length||this.running)return;
+  this.entryUnlock=this.unlock();
+  const reply=await this.client({op:'resumeDefault',confirmAudible:true}).catch(()=>silent);
+  if(reply.status==='saved'&&this.visibleOperator()){this.paused=false;this.unavailable=false;this.needsGesture=false;this.paint();void this.refresh();}
+  else{this.player.close();this.entryUnlock=null;this.paint();}
+ }
+ prepareLiveEntry(event:Event){
+  if(!event.isTrusted||document.hidden||!document.hasFocus())return;
+  this.entryEnrollment=true;this.unavailable=false;this.needsGesture=false;
+  // Synchronously call AudioContext.resume inside the entry click. No audio
+  // is synthesized or played here; worker checks durable configuration/room.
+  this.entryUnlock=this.unlock();
+ }
  observe(changed:()=>void){this.changed=changed;}
  diagnostic():VoiceDiagnostic{
   const state=this.active?'active':this.pending?'starting':this.paused?'paused':this.needsGesture?'unlock':this.unavailable?'blocked':
@@ -161,7 +181,7 @@ export class AutoOwnerVoiceControls{
  context(locale:UiLocale,eligible:boolean,shown:boolean){
   const had=this.eligible,opened=this.shown;
   this.locale=locale;this.eligible=eligible;this.shown=shown;
-  if(had&&!eligible){this.stop();this.unavailable=false;this.ready=false;}
+  if(had&&!eligible){this.stop();this.entryEnrollment=false;this.entryUnlock=null;this.unavailable=false;this.ready=false;}
   if(!this.visibleContext()){this.clearStatus();this.clearGesture();}
   else if((eligible&&!had||shown&&!opened)&&!this.running)void this.refresh();
   this.paint();
@@ -197,6 +217,16 @@ export class AutoOwnerVoiceControls{
    if(state.status!=='autoStatus'){this.configured=false;this.ready=false;this.statusKnown=false;this.gate='checking';return;}
    this.statusKnown=true;this.gate=state.captureGate??'checking';this.configured=state.configured;
    this.setScope(state.defaultScope??[]);this.paused=state.pausedForRoom===true;
+   if(this.entryEnrollment&&this.visibleOperator()&&state.canEnrollEntry===true&&!this.scope.length){
+    this.entryEnrollment=false;
+    const saved=await this.client({op:'enrollEntry',confirmAudible:true}).catch(()=>silent);
+    if(generation!==this.generation||!this.visibleOperator())return;
+    if(saved.status==='saved'){this.setScope(AUTO_VOICE_SCOPE);this.unavailable=false;}
+    // Reload the persisted scope and verified room from the worker rather
+    // than pretending service availability on a saved setting.
+    return;
+   }
+   if(state.defaultScope?.length)this.entryEnrollment=false;
    const ready=this.configured&&state.resumeReady===true&&!!this.scope.length&&!this.paused;
    if(!ready&&this.ready){this.unavailable=false;this.needsGesture=false;this.clearGesture();}
    this.ready=ready;
@@ -235,7 +265,7 @@ export class AutoOwnerVoiceControls{
   if(!controlId){this.unavailable=true;this.paint();return;}
   this.beforeStart();this.clearStatus();this.clearGesture();this.controlId=controlId;
   const gen=++this.generation;this.pending=true;this.unavailable=false;this.paint();
-  const unlocked=this.unlocked||await this.unlock();this.unlocked=false;
+  const unlocked=this.unlocked||await (this.entryUnlock??this.unlock());this.entryUnlock=null;this.unlocked=false;
   if(gen!==this.generation)return;
   if(!this.visibleOperator()){this.stop();return;}
   if(!unlocked){
@@ -252,13 +282,13 @@ export class AutoOwnerVoiceControls{
   if(this.active){this.onStarted();void this.pulse();}else this.scheduleStatus();
  }
  async pauseForRoom(){
-  this.stop();this.paused=true;this.ready=false;this.clearStatus();
+  this.entryEnrollment=false;this.entryUnlock=null;this.stop();this.paused=true;this.ready=false;this.clearStatus();
   const result=await this.client({op:'pauseDefault'}).catch(()=>silent);
   if(result.status!=='saved')this.unavailable=true;
   this.paint();this.scheduleStatus();return result.status==='saved';
  }
  async forgetPreference(){
-  this.stop();this.clearStatus();this.ready=false;this.lastAttempt=null;this.setScope([]);this.paused=false;
+  this.entryEnrollment=false;this.entryUnlock=null;this.stop();this.clearStatus();this.ready=false;this.lastAttempt=null;this.setScope([]);this.paused=false;
   const result=await this.client({op:'forgetDefault'}).catch(()=>silent);
   if(result.status!=='saved')this.unavailable=true;
   this.paint();this.scheduleStatus();return result.status==='saved';

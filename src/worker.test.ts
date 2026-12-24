@@ -247,7 +247,7 @@ describe('BotWorld worker lifecycle & panel requests', () => {
       await controller.init({disableAutoLoop:true});
     },deactivate:()=>controller?.dispose()},{host});
     try{
-      const board={runningVersion:'1.7.26',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout','ledStudio','mapLivePolish','liveConfiguration','cleanBotLabels','displayStock','directStockroom','freeFloorPlacement','studioRugRepair','studioOcclusion','compactLiveConfig','captureLayoutSync','captureLayoutRestore','captureOfficeSelection','preciseFloorPlacement'],currentChanges:['captureLayoutSync','captureLayoutRestore','captureOfficeSelection','preciseFloorPlacement']};
+      const board={runningVersion:'1.7.27',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout','ledStudio','mapLivePolish','liveConfiguration','cleanBotLabels','displayStock','directStockroom','freeFloorPlacement','studioRugRepair','studioOcclusion','compactLiveConfig','captureLayoutSync','captureLayoutRestore','captureOfficeSelection','preciseFloorPlacement','liveAutoEntry','roomPlay','helperTransfers','approvedLongReports'],currentChanges:['liveAutoEntry','roomPlay','helperTransfers','approvedLongReports']};
       assert.deepEqual((await w.request('botWorld.getState')).versionBoard,board);
       assert.deepEqual((await w.request('botWorld.liveOfficeScene')).scene.versionBoard,board);
       assert.equal((await w.request('botWorld.getState')).showMovieBillboards,true);
@@ -304,7 +304,7 @@ describe('BotWorld worker lifecycle & panel requests', () => {
       assert.equal(first?.botId,'bot-sec');assert.equal(notices.at(-1),'bot-sec');
       notices.length=0;at=first.until;
       const publicFirst=(await w.request('botWorld.liveOfficeScene')).scene.deliveryPreview;
-      assert.equal(publicFirst?.kind,'report');assert.equal(publicFirst?.until,at+2000);
+      assert.equal(publicFirst?.kind,'report');assert.equal(publicFirst?.until,at+8000);
       assert.doesNotMatch(JSON.stringify(publicFirst),/bot-doc/);
       await flush();assert.deepEqual(notices,['bot-doc']);
       assert.equal((await w.request('botWorld.getState')).deliveryPreview?.botId,'bot-doc');await flush();
@@ -828,32 +828,32 @@ test('reaction arm reports private blockers without starting a bridge or losing 
    const blocked=(armBlock:string)=>({status:{configured:true,armed:false,mode:'off'},reaction:null,armBlock});
    const x=ctx('origin'),other=ctx('other');
    Object.assign(controller,{capturePanelId:'origin',captureOutput:{status:()=>({phase}),dispose(){}}});
-   assert.deepEqual(handler({op:'status'},x),blocked('capture-not-ready'));
-   assert.deepEqual(handler(command,x),blocked('capture-not-ready'));
+   assert.deepEqual(await handler({op:'status'},x),blocked('capture-not-ready'));
+   assert.deepEqual(await handler(command,x),blocked('capture-not-ready'));
    phase='ready';
-   assert.deepEqual(handler(command,other),blocked('different-capture-owner'));
-   assert.equal(handler(command,ctx('origin','not-bot-world')),null);
-   assert.equal(handler({op:'arm',confirmLive:false},x),null);
+   assert.deepEqual(await handler(command,other),blocked('different-capture-owner'));
+   assert.equal(await handler(command,ctx('origin','not-bot-world')),null);
+   assert.equal(await handler({op:'arm',confirmLive:false},x),null);
    internal.captureRehearsal=true;
-   assert.deepEqual(handler(command,x),blocked('rehearsal'));
+   assert.deepEqual(await handler(command,x),blocked('rehearsal'));
    internal.captureRehearsal=false;internal.companionTakeover=true;
-   assert.deepEqual(handler(command,x),blocked('takeover'));
+   assert.deepEqual(await handler(command,x),blocked('takeover'));
    internal.companionTakeover=false;internal.prefs.viewMode='pet';
-   assert.deepEqual(handler(command,x),blocked('office-required'));
+   assert.deepEqual(await handler(command,x),blocked('office-required'));
    internal.prefs.viewMode='office';internal.prefs.activeTheme='cozy_cafe';
-   assert.deepEqual(handler(command,x),blocked('office-required'));
+   assert.deepEqual(await handler(command,x),blocked('office-required'));
    internal.prefs.activeTheme='startup_office';internal.prefs.redactMode=true;
-   assert.deepEqual(handler(command,x),blocked('office-required'));
+   assert.deepEqual(await handler(command,x),blocked('office-required'));
    assert.equal(calls,0);
    internal.prefs.redactMode=false;
-   assert.equal(handler({op:'status'},x).status.armed,false);
+   assert.equal((await handler({op:'status'},x)).status.armed,false);
    assert.equal(calls,0);
-   assert.deepEqual(handler(command,x).status,{mode:'waiting',armed:true,configured:true});
+   assert.deepEqual((await handler(command,x)).status,{mode:'waiting',armed:true,configured:true});
    assert.equal(calls,1);
-   assert.deepEqual(handler({op:'status'},other),blocked('different-capture-owner'));
-   assert.deepEqual(handler({op:'pause'},x).status,{mode:'off',armed:false,configured:true});
+   assert.deepEqual(await handler({op:'status'},other),blocked('different-capture-owner'));
+   assert.deepEqual((await handler({op:'pause'},x)).status,{mode:'off',armed:false,configured:true});
    signal.abort();
-   assert.equal(handler(command,x),null);
+   assert.equal(await handler(command,x),null);
  }finally{await worker.deactivate();}
 });
 
@@ -919,31 +919,31 @@ test('a fresh welcome can be kept private and never offers voice',async()=>{
  const projected=()=>handlers.get('botWorld.liveOfficeScene')!().scene;
  const tick=()=>new Promise<void>(r=>setImmediate(r));
  try{
-  assert.equal(op({op:'showFixed',action:'office',botId:'fake'}),null);
-  assert.equal(op({op:'showFixed',action:'office'},'other'),null);
-  assert.equal(op({op:'showFixed',action:'office',botId:'bot-sec'}).reaction?.speaker,0);
+  assert.equal(await op({op:'showFixed',action:'office',botId:'fake'}),null);
+  assert.equal(await op({op:'showFixed',action:'office'},'other'),null);
+  assert.equal((await op({op:'showFixed',action:'office',botId:'bot-sec'})).reaction?.speaker,0);
   assert.equal(projected().reaction?.speaker,0);
   assert.equal(projected().reaction?.kind,'office');
   assert.doesNotMatch(JSON.stringify(projected()),/bot-sec/);
-  op({op:'clearFixed'});
+  await op({op:'clearFixed'});
   assert.equal(projected().reaction,undefined);
-  assert.equal(op({op:'arm',confirmLive:true}).status.armed,true);
+  assert.equal((await op({op:'arm',confirmLive:true})).status.armed,true);
   await tick(); // First snapshot is baseline.
-  t+=3000;++seq;op({op:'lease'});await tick();
-  const privateCue=op({op:'status'}).reaction;
+  t+=3000;++seq;await op({op:'lease'});await tick();
+  const privateCue=(await op({op:'status'})).reaction;
   assert.equal(privateCue.kind,'enter');
   assert.equal(projected().reaction,undefined);assert.equal(projected().reactionPulse,undefined);
-  assert.equal(op({op:'status'},'other').reaction,null);
+  assert.equal((await op({op:'status'},'other')).reaction,null);
   assert.equal(handlers.get('botWorld.ownerVoice')!({op:'prepare',kind:'room',at:t},ctx('owner')).status,'silent');
   transport.configure({...options,publicRoomWelcomeEnabled:true});
   assert.equal(projected().reaction,undefined);
   t+=15_000;++seq;
   // Live operator would have renewed its lease during the wait.
-  op({op:'arm',confirmLive:true});await tick();
-  t+=3000;++seq;op({op:'lease'});await tick();
-  assert.equal(op({op:'status'}).reaction?.kind,'enter');
+  await op({op:'arm',confirmLive:true});await tick();
+  t+=3000;++seq;await op({op:'lease'});await tick();
+  assert.equal((await op({op:'status'})).reaction?.kind,'enter');
   assert.deepEqual(projected().reaction,{kind:'enter',scope:'live',startsAt:t,endsAt:t+5000});
-  op({op:'pause'});assert.equal(projected().reaction,undefined);
+  await op({op:'pause'});assert.equal(projected().reaction,undefined);
  }finally{await worker.deactivate();}
 });
 
@@ -1069,11 +1069,14 @@ test('a persisted private voice choice restores only its exact scope in a fresh 
   assert.equal((await handler({...resume,scope:['gift']},ctx('owner'))).status,'silent');
   assert.equal((await handler({op:'status'},ctx('owner'))).resumeReady,true);
   assert.equal((await handler({op:'status'},ctx('owner'))).captureGate,'owner');
+  assert.equal((await handler({op:'enrollEntry',confirmAudible:true},ctx('other'))).status,'silent');
+  assert.equal((await handler({op:'enrollEntry',confirmAudible:true},ctx('owner'))).status,'silent','existing chosen scope must not expand');
   assert.equal((await handler({op:'status'},ctx('other'))).captureGate,'other');
   Object.assign(controller,{capturePanelId:null});assert.equal((await handler({op:'status'},ctx('owner'))).captureGate,'unowned');
   Object.assign(controller,{capturePanelId:'owner'});assert.deepEqual(started,[]);
   assert.equal((await handler(resume,ctx('owner'))).status,'active');
   assert.deepEqual(started,[['owner',epoch,['welcome']]]);
+  assert.equal(channel.nextAutomaticVoice('owner',controlId)?.kind,'welcome');
   assert.equal(channel.nextAutomaticVoice('owner',controlId),null);
   assert.equal((await handler({op:'pauseDefault'},ctx('owner'))).status,'saved');
   assert.equal((await handler({op:'status'},ctx('owner'))).pausedForRoom,true);assert.equal(granted,false);
@@ -1367,7 +1370,13 @@ test('selected saved office survives capture recovery on the same link; unrelate
   assert.deepEqual(restored.versionBoardPlacement,layout.versionBoardPlacement);
   assert.equal((await req('captureOutputStatus')).canAdopt,true);
   assert.equal(await req('captureOutputLink'),null,'no restored control capability');
-  assert.equal((await req('captureOutputAdopt',{confirm:true,layout})).url,link);
+  const saved=(await req('getState')).captureOfficeLayout;
+  assert.ok(saved);
+  assert.equal((await req('captureOutputAdopt',{confirm:true,matchSavedOffice:true,layout:{...saved,theme:'cozy_cafe'}},'office-b')).canManage,false);
+  assert.equal(await req('captureOutputLink',undefined,'office-b'),null);
+  assert.equal((await req('captureOutputAdopt',{confirm:true,matchSavedOffice:true,layout:saved})).url,link);
+  assert.equal((await req('captureOutputAdopt',{confirm:true,matchSavedOffice:true,layout:saved},'office-b')).canManage,false,'cannot steal active owner');
+  assert.equal((await req('captureVersionBoard',{layout})),true);
   assert.equal((await scene()).atmosphere,'night');
   await req('setTheme',{themeId:'cozy_cafe'},'office-b');
   assert.equal((await scene()).theme,'startup_office','unrelated global theme cannot overwrite capture selection');

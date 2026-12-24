@@ -75,11 +75,18 @@ test('capture drops arbitrary text, malformed endpoints, stale, future and overs
 test('courier uses current actor positions and original time, with no restart or movement in reduced mode',()=>{
   const actors=[{botId:slots[0],footX:120,footY:200,isWorker:false},{botId:slots[1],footX:360,footY:200,isWorker:false}];
   const first=sampleTransfer(plane,slots,actors,now+1000,false);
-  assert.deepEqual(first?.from,[120,156]);assert.equal(first?.elapsed,.2);
+  assert.deepEqual(first?.from,[120,156]);assert.equal(first?.elapsed,1000/TRANSFER_MS);
   actors[1].footX=480;
   const second=sampleTransfer(plane,slots,actors,now+3000,false);
-  assert.deepEqual(second?.to,[480,156]);assert.equal(second?.elapsed,.6);
+  assert.deepEqual(second?.to,[480,156]);assert.equal(second?.elapsed,3000/TRANSFER_MS);
   assert.deepEqual(sampleTransfer(plane,slots,actors,now,true),sampleTransfer(plane,slots,actors,now+3900,true));
   assert.equal(sampleTransfer(plane,slots,actors.slice(1),now,false),null);
   assert.equal(sampleTransfer(plane,slots,actors,now+TRANSFER_MS,false),null);
+});
+
+test('real worker handoff to another visible Bot maps its parent, never its private dispatch identity',()=>{
+ const p=new LiveTransferWindow();
+ p.observe([event('Handoff',{kind:'Worker',dispatchId:'PRIVATE_CHILD',parentBotId:slots[0],label:'PRIVATE'},bot(1))],slots,now);
+ assert.deepEqual(p.read(slots,now),[plane]);assert.doesNotMatch(JSON.stringify(p.read(slots,now)),/PRIVATE/);
+ assert.ok(p.read(slots,now+6500)?.length,'long enough for a delayed independent capture frame');
 });

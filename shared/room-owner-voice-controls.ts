@@ -121,9 +121,12 @@ export class OwnerVoiceControls{
  setAutomaticContext(eligible:boolean){
   this.autoEligible=eligible;this.automatic?.context(this.locale,eligible,this.visible());
  }
+ get quickMode(){return this.automatic?.quickMode??null;}
+ toggleFromGesture(event:Event){return this.automatic?.toggleFromGesture(event);}
  get automaticRunning(){return !!this.automatic?.running;}
  get automaticDiagnostic(){return this.automatic?.diagnostic()??null;}
  unlockAutomatic(event:Event){this.automatic?.unlockFromGesture(event);}
+ prepareLiveEntry(event:Event){this.automatic?.prepareLiveEntry(event);}
  observeAutomatic(changed:()=>void){this.automatic?.observe(changed);}
  revealAutomatic(){this.root.open=true;this.automatic?.root.scrollIntoView?.({block:'nearest'});}
  async pauseForRoom(){this.stop();return this.automatic?.pauseForRoom();}

@@ -68,10 +68,27 @@ export class LiveCaptureMenu{
     trigger.setAttribute('data-live-configuration','true');trigger.setAttribute('aria-controls',popoverID);trigger.setAttribute('aria-expanded','false');
     this.attachStatus(trigger,modeSwitch);this.configSummary();
   }
+  private enterMode(event:Event,toggle:()=>void){
+    const entering=!this.liveStatusContext;
+    if(entering)this.reactions?.prepareLiveEntry(event);
+    this.close();toggle();
+    if(entering)void this.resumeSelectedCapture();
+  }
+  private async resumeSelectedCapture(){
+    // Never creates a capture or a key, never replaces another owner. Only
+    // a trusted mode-entry click can request adoption of the saved office.
+    try{
+      const status=await this.client.status();
+      if(!this.liveStatusContext||document.hidden)return;
+      if(status.canAdopt===true&&this.client.adopt)await this.client.adopt(false,true);
+      if(!this.liveStatusContext||document.hidden)return;
+      this.reactions?.captureChanged();void this.reactions?.read(true);
+    }catch{/* An unmanaged/mismatched office still has its explicit private action. */}
+  }
   private enterLive:()=>void=()=>{};
   private readonly entrySummary=new LiveInteractionEntry((action,event)=>{
     if(!this.opened||!event.isTrusted||document.hidden||!document.hasFocus())return;
-    if(action==='enter'&&!this.liveStatusContext){this.close();this.enterLive();return;}
+    if(action==='enter'&&!this.liveStatusContext){this.enterMode(event,this.enterLive);return;}
     if(action==='adopt'&&this.status?.canAdopt)this.adoptButton.focus({preventScroll:false});
     if(action==='confirm')this.reactions?.revealAutomaticConfirmation();
     if(action==='voice'){this.advanced.open=true;this.reactions?.revealVoice();}
@@ -164,7 +181,7 @@ export class LiveCaptureMenu{
     this.advanced.className='bw-live-advanced';this.featureHeader.className='bw-live-config-state';this.featureHeader.setAttribute('role','status');
     this.modeButton.addEventListener('click',event=>{
       if(!event.isTrusted||!this.opened||document.hidden||!document.hasFocus())return;
-      this.close();this.modeSwitch();
+      this.enterMode(event,this.modeSwitch);
     });
     this.collapseButton.addEventListener('click',event=>{if(event.isTrusted)this.close(true);});
     this.header.append(this.modeButton,this.collapseButton);
@@ -293,7 +310,7 @@ export class LiveCaptureMenu{
     if(firstChoice&&!document.hasFocus())return;
     const createNew=firstChoice&&this.confirmNewAction===action;
     this.clearLinkAction();
-    this.reactions?.pauseVoice();
+    if(action==='stop'||action==='test')this.reactions?.pauseVoice();
     const gen=this.epoch;this.working=true;this.message='busy';this.paint();
     try{
       const ans=action==='stop'?await this.client.stop():await this.client.start(action==='test',createNew?true:undefined);
