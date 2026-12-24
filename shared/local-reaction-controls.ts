@@ -1,5 +1,5 @@
 import {readAdvisorPublicVisual,type AdvisorPublicVisual} from './advisor-gesture-policy.ts';
-import {ADVISOR_ROOM_COPY,LOCAL_ANSWER_REVIEW_COPY,LOCAL_REACTION_ARM_COPY,LOCAL_REACTION_MENU_COPY,OWNER_GESTURE_COPY,PUBLIC_FIXED_COPY,AUTO_ROOM_COPY} from './i18n-local-reactions.ts';
+import {ADVISOR_ROOM_COPY,LOCAL_ANSWER_REVIEW_COPY,LOCAL_REACTION_ARM_COPY,LOCAL_REACTION_MENU_COPY,OWNER_GESTURE_COPY,PUBLIC_FIXED_COPY,AUTO_ROOM_COPY,QUICK_VOICE_COPY} from './i18n-local-reactions.ts';
 import {ownerPreviewReaction,PUBLIC_FIXED_ACTIONS,type PublicFixedAction,OWNER_PREVIEW_GESTURES,safeOperatorReaction,safeOwnerReactionPulse,safeRoomAnswerReview,type OperatorReaction,type OwnerPreviewGesture,type OwnerReactionPulse,type RoomAnswerReview} from './local-reaction-policy.ts';
 import type {LocalReactionArmBlock,LocalReactionCommand,LocalReactionStatus} from '../src/local-reaction-channel.ts';
 import type {UiLocale} from '../src/types.ts';
@@ -169,9 +169,9 @@ export class LocalReactionControls{
   this.automatic.hidden=!this.liveView||s.armed&&!s.automatic;
   this.fixedBar.hidden=this.fixedTools.hidden||this.automatic.hidden;
   this.automatic.textContent=s.automatic?a.pause:a.enable;
-  const voiceMode=this.voice?.quickMode,labels=this.locale==='zh-CN'?['静音','恢复语音','点击启用声音']:this.locale==='ko'?['음소거','음성 재개','음성 켜기']:['Mute voice','Resume voice','Enable sound'];
+  const voiceMode=this.voice?.quickMode,labels=QUICK_VOICE_COPY[this.locale];
   this.quickMute.hidden=this.fixedBar.hidden||!voiceMode;
-  this.quickMute.textContent=labels[voiceMode==='muted'?1:voiceMode==='unlock'?2:0];
+  this.quickMute.textContent=labels[voiceMode??'on'];
   this.quickMute.setAttribute('aria-label',this.quickMute.textContent);
   this.quickMute.disabled=this.pending||!s.automatic&&voiceMode==='muted';
   this.automaticNote.hidden=this.automatic.hidden;this.automaticNote.textContent=a.continuity;

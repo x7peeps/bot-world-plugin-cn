@@ -72,3 +72,19 @@ export const ADVISOR_REMINDERS={
    quiet:'채팅이 조용해요. 한마디 해 볼까요?'},
 } as const satisfies Record<UiLocale,Record<AdvisorReminder,string>>;
 export type AdvisorReminder='lag'|'office'|'connect'|'quiet';
+
+export const LIVE_HELPER_COPY={
+ 'zh-CN':{helper:'助理',working:'工作',waiting:'等待'},
+ en:{helper:'Helper',working:'Work',waiting:'Wait'},
+ ko:{helper:'보조',working:'작업',waiting:'대기'},
+} as const;
+export const LIVE_FEEDBACK_COPY={
+ 'zh-CN':{responded:'本地回应',celebrations:'比心彩蛋'},
+ en:{responded:'Local replies',celebrations:'hearts'},
+ ko:{responded:'로컬 반응',celebrations:'하트'},
+} as const;
+export const QUICK_VOICE_COPY={
+ 'zh-CN':{on:'静音',muted:'恢复语音',unlock:'点击启用声音'},
+ en:{on:'Mute voice',muted:'Resume voice',unlock:'Enable sound'},
+ ko:{on:'음소거',muted:'음성 재개',unlock:'음성 켜기'},
+} as const;

@@ -1,3 +1,4 @@
+import {LIVE_FEEDBACK_COPY} from './i18n-local-reactions.ts';
 import {safeReactionFeedback,type ReactionFeedback} from './local-reaction-policy.ts';
 import {liveHelperKind,liveHelperLabel} from './live-office-helpers.ts';
 import {PublicLines,type PublicWork} from './public-work.ts';
@@ -4254,7 +4255,7 @@ export class StageRenderer {
 
     const feedback=(this.captureOutput||this.liveOnlyControls)?safeReactionFeedback(input.reactionFeedback,speechNow):null;
     if(feedback&&feedback.responded>0&&!expanded){
-      const label=locale==='zh-CN'?`本地回应 ${feedback.responded} · 比心彩蛋 ${feedback.celebrations}`:locale==='ko'?`로컬 반응 ${feedback.responded} · 하트 ${feedback.celebrations}`:`Local replies ${feedback.responded} · hearts ${feedback.celebrations}`;
+      const copy=LIVE_FEEDBACK_COPY[locale],label=`${copy.responded} ${feedback.responded} · ${copy.celebrations} ${feedback.celebrations}`;
       ctx.save();const f=Math.max(9,Math.min(16,Math.round(12*uiScale)));ctx.font=`600 ${f}px ${CANVAS_FONT_FAMILY}`;
       const w=ctx.measureText(label).width+18,h=f+12,[vx,vy,vw,vh]=viewport;
       const candidates:Rect[]=[[vx+8,vy+8,w,h],[vx+vw-w-8,vy+8,w,h],[vx+8,vy+vh-h-80,w,h]];

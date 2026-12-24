@@ -385,3 +385,25 @@ test('one real Live Mode gesture pre-unlocks without playback, enrolls configure
   assert.equal(unlocks,1);assert.equal(calls.filter(x=>x==='enrollEntry').length,1);assert.equal(calls.includes('saveDefault'),false);
  }finally{c.invalidate();if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');}
 });
+
+test('a transient scoped service start failure may recover with bounded delay but an explicit stop never retries',async()=>{
+ const original=Object.getOwnPropertyDescriptor(globalThis,'document');
+ class El{hidden=false;disabled=false;textContent='';checked=false;append(..._v:unknown[]){}setAttribute(..._v:unknown[]){}addEventListener(..._v:unknown[]){}}
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{hidden:false,hasFocus:()=>true,createElement:()=>new El()}});
+ let attempts=0,paused=false,healthy=false;
+ const c=new AutoOwnerVoiceControls(async cmd=>{
+  if(cmd.op==='status')return {status:'autoStatus',configured:true,eligible:true,active:false,defaultScope:['gift'],pausedForRoom:paused,resumeReady:!paused};
+  if(cmd.op==='autoResume'){attempts++;return {status:healthy?'active':'silent'};}
+  if(cmd.op==='autoPing')return {status:'active'};
+  if(cmd.op==='pauseDefault'){paused=true;return {status:'saved'};}
+  return {status:'silent'};
+ },{async arm(){return true;},async play(){throw Error('no wave');},close(){}});
+ const internal=c as unknown as {refresh:()=>Promise<void>;retryAt:number|null};
+ try{
+  c.context('zh-CN',true,false);await done();await done();assert.equal(attempts,1);assert.equal(c.running,false);
+  assert.ok(typeof internal.retryAt==='number'&&internal.retryAt>Date.now());
+  healthy=true;await internal.refresh();await done();assert.equal(attempts,1,'no tight retry');
+  internal.retryAt=Date.now()-1;await internal.refresh();await done();assert.equal(attempts,2);assert.equal(c.running,true);
+  await c.pauseForRoom();internal.retryAt=Date.now()-1;await internal.refresh();await done();assert.equal(attempts,2);assert.equal(c.running,false);
+ }finally{c.invalidate();if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');}
+});

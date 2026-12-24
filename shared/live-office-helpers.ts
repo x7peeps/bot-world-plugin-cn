@@ -1,3 +1,4 @@
+import {LIVE_HELPER_COPY} from './i18n-local-reactions.ts';
 import {STAGE_HELPERS_PER_BOT,workerStagePresence,type WorkerState,type WorldSnapshot} from '../src/types.ts';
 
 export const MAX_UNASSIGNED_LIVE_HELPERS=2;
@@ -14,8 +15,8 @@ export function liveHelperKind(provider:unknown,model?:unknown,native=false):Liv
  return undefined;
 }
 export function liveHelperLabel(kind:LiveHelperKind|undefined,phase:'working'|'waiting',locale:'zh-CN'|'en'|'ko'){
- const name=kind==='dot'?'Dot':kind==='codex'?'Codex':kind==='claude'?'Claude':kind==='gemini'?'Gemini':kind==='antigravity'?'AG':kind==='orca'?'Orca':locale==='zh-CN'?'助理':locale==='ko'?'보조':'Helper';
- const state=phase==='working'?(locale==='zh-CN'?'工作':locale==='ko'?'작업':'Work'):(locale==='zh-CN'?'等待':locale==='ko'?'대기':'Wait');
+ const name=kind==='dot'?'Dot':kind==='codex'?'Codex':kind==='claude'?'Claude':kind==='gemini'?'Gemini':kind==='antigravity'?'AG':kind==='orca'?'Orca':LIVE_HELPER_COPY[locale].helper;
+ const state=LIVE_HELPER_COPY[locale][phase];
  return name+' · '+state;
 }
 export type AnonymousOfficeHelper=Readonly<{visual:number;parent:number|null;phase:'working'|'waiting';kind?:LiveHelperKind}>;

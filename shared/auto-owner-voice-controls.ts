@@ -125,6 +125,8 @@ export class AutoOwnerVoiceControls{
  private paused=false;
  private controlId:string|null=null;
  private unavailable=false;
+ private retryAt:number|null=null;
+ private retryDelay=12_000;
  private needsGesture=false;
  private unlocked=false;
  private generation=0;
@@ -146,12 +148,12 @@ export class AutoOwnerVoiceControls{
   if(!this.scope.length||this.running)return;
   this.entryUnlock=this.unlock();
   const reply=await this.client({op:'resumeDefault',confirmAudible:true}).catch(()=>silent);
-  if(reply.status==='saved'&&this.visibleOperator()){this.paused=false;this.unavailable=false;this.needsGesture=false;this.paint();void this.refresh();}
+  if(reply.status==='saved'&&this.visibleOperator()){this.paused=false;this.unavailable=false;this.clearServiceRetry();this.needsGesture=false;this.paint();void this.refresh();}
   else{this.player.close();this.entryUnlock=null;this.paint();}
  }
  prepareLiveEntry(event:Event){
   if(!event.isTrusted||document.hidden||!document.hasFocus())return;
-  this.entryEnrollment=true;this.unavailable=false;this.needsGesture=false;
+  this.entryEnrollment=true;this.unavailable=false;this.clearServiceRetry();this.needsGesture=false;
   // Synchronously call AudioContext.resume inside the entry click. No audio
   // is synthesized or played here; worker checks durable configuration/room.
   this.entryUnlock=this.unlock();
@@ -181,14 +183,16 @@ export class AutoOwnerVoiceControls{
  context(locale:UiLocale,eligible:boolean,shown:boolean){
   const had=this.eligible,opened=this.shown;
   this.locale=locale;this.eligible=eligible;this.shown=shown;
-  if(had&&!eligible){this.stop();this.entryEnrollment=false;this.entryUnlock=null;this.unavailable=false;this.ready=false;}
+  if(had&&!eligible){this.stop();this.entryEnrollment=false;this.entryUnlock=null;this.unavailable=false;this.clearServiceRetry();this.ready=false;}
   if(!this.visibleContext()){this.clearStatus();this.clearGesture();}
   else if((eligible&&!had||shown&&!opened)&&!this.running)void this.refresh();
   this.paint();
  }
  get running(){return this.active||this.pending;}
  invalidate(){this.stop();this.clearStatus();this.ready=false;}
- captureChanged(){this.unavailable=false;this.ready=false;this.gate='checking';this.lastAttempt=null;this.statusKnown=false;this.scheduleStatus();this.paint();}
+ captureChanged(){this.unavailable=false;this.clearServiceRetry();this.ready=false;this.gate='checking';this.lastAttempt=null;this.statusKnown=false;this.scheduleStatus();this.paint();}
+ private deferServiceRetry(){this.unavailable=true;this.retryAt=Date.now()+this.retryDelay;this.retryDelay=Math.min(60_000,this.retryDelay*2);}
+ private clearServiceRetry(){this.retryAt=null;this.retryDelay=12_000;}
  private visibleOperator(){return this.eligible&&!document.hidden;}
  private visibleContext(){return (this.eligible||this.shown)&&!document.hidden;}
  private clearStatus(){if(this.statusTimer!==null)clearTimeout(this.statusTimer);this.statusTimer=null;}
@@ -228,8 +232,9 @@ export class AutoOwnerVoiceControls{
    }
    if(state.defaultScope?.length)this.entryEnrollment=false;
    const ready=this.configured&&state.resumeReady===true&&!!this.scope.length&&!this.paused;
-   if(!ready&&this.ready){this.unavailable=false;this.needsGesture=false;this.clearGesture();}
+   if(!ready&&this.ready){this.unavailable=false;this.clearServiceRetry();this.needsGesture=false;this.clearGesture();}
    this.ready=ready;
+   if(ready&&this.unavailable&&this.retryAt!==null&&Date.now()>=this.retryAt){this.unavailable=false;this.retryAt=null;}
    // Never take over a still-live control ID from another page instance. The
    // old lease will revoke/expire; a subsequent private read can then resume.
    if(ready&&!state.active&&this.visibleOperator()&&!this.unavailable&&!this.needsGesture)void this.resume();
@@ -257,7 +262,7 @@ export class AutoOwnerVoiceControls{
   this.pending=false;this.unlocked=unlocked&&this.visibleOperator();
   if(!this.unlocked)this.player.close();
   if(saved.status!=='saved'){this.unavailable=true;this.paint();return;}
-  this.lastAttempt=null;this.setScope(scope);this.paused=false;this.ready=false;this.paint();void this.refresh();
+  this.lastAttempt=null;this.clearServiceRetry();this.setScope(scope);this.paused=false;this.ready=false;this.paint();void this.refresh();
  }
  private async resume(){
   if(!this.visibleOperator()||!this.ready||!this.scope.length||this.paused||this.running)return;
@@ -277,18 +282,18 @@ export class AutoOwnerVoiceControls{
   if(gen!==this.generation)return;
   if(!this.visibleOperator()){this.stop();return;}
   this.pending=false;this.active=result.status==='active';this.unavailable=!this.active;
-  if(!this.active){this.controlId=null;this.player.close();}
+  if(!this.active){this.deferServiceRetry();this.controlId=null;this.player.close();}else this.clearServiceRetry();
   this.paint();
   if(this.active){this.onStarted();void this.pulse();}else this.scheduleStatus();
  }
  async pauseForRoom(){
-  this.entryEnrollment=false;this.entryUnlock=null;this.stop();this.paused=true;this.ready=false;this.clearStatus();
+  this.entryEnrollment=false;this.entryUnlock=null;this.clearServiceRetry();this.stop();this.paused=true;this.ready=false;this.clearStatus();
   const result=await this.client({op:'pauseDefault'}).catch(()=>silent);
   if(result.status!=='saved')this.unavailable=true;
   this.paint();this.scheduleStatus();return result.status==='saved';
  }
  async forgetPreference(){
-  this.entryEnrollment=false;this.entryUnlock=null;this.stop();this.clearStatus();this.ready=false;this.lastAttempt=null;this.setScope([]);this.paused=false;
+  this.entryEnrollment=false;this.entryUnlock=null;this.clearServiceRetry();this.stop();this.clearStatus();this.ready=false;this.lastAttempt=null;this.setScope([]);this.paused=false;
   const result=await this.client({op:'forgetDefault'}).catch(()=>silent);
   if(result.status!=='saved')this.unavailable=true;
   this.paint();this.scheduleStatus();return result.status==='saved';
@@ -312,7 +317,7 @@ export class AutoOwnerVoiceControls{
   const state=await Promise.race([this.client({op:'autoPing',controlId}).catch(()=>silent),failed]);
   if(deadline!==undefined)clearTimeout(deadline);
   if(gen!==this.generation)return;
-  if(state.status!=='active'||!this.visibleOperator()){this.unavailable=true;this.stop();this.scheduleStatus();return;}
+  if(state.status!=='active'||!this.visibleOperator()){if(this.visibleOperator())this.deferServiceRetry();this.stop();this.scheduleStatus();return;}
   if(!this.audioRun){
    const run=new AbortController();this.audioRun=run;
    const signal=AbortSignal.any([run.signal,AbortSignal.timeout(35_000)]);
