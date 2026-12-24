@@ -1,3 +1,4 @@
+import {readDisplayInventory,type DisplayInventory} from '../shared/display-inventory.ts';
 import {recentOwnerReceipts} from './owner-receipts.ts';
 import {LiveTransferWindow} from '../shared/live-transfers.ts';
 import {OwnerVisits} from '../shared/owner-visit.ts';
@@ -886,6 +887,7 @@ export class BotWorldWorkerController {
     language: 'auto',
   };
   private versionBoard:VersionBoardDisplay|null=null;
+  private captureDisplayInventory:DisplayInventory|null=null;
   private captureVersionBoardPoint:readonly [number,number]|null=null;
   private captureTokenPoint:readonly [number,number]|null=null;
   private captureMovieBoardPlacements:MovieBoardPlacements|null=null;
@@ -1167,6 +1169,7 @@ export class BotWorldWorkerController {
       ownerSofaRest:this.ownerSofa,tokenBoard:this.currentTokenBoard(),versionBoard:this.visibleVersionBoard(),showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),photoMedia:this.prefs.redactMode?undefined:this.photoMedia,photoStudio:visibleStudioSetting(this.photoMedia,!redact),deliveryPreview:this.deliveryPreviews.read(pollDelivery),
       ...visuals,showOwnerVisits:this.visits.enabled,
       showDeliveryShowcase:this.lastSettings.showDeliveryShowcase,
+      ...(this.captureDisplayInventory?{displayInventory:this.captureDisplayInventory}:{}),
       deliveryShowcase:this.lastSettings.showDeliveryShowcase&&!redact&&!this.companionTakeover&&this.prefs.activeTheme==='startup_office'&&this.prefs.viewMode==='office'?(this.deliveryPreviews.showcase??[]):undefined,
       ownerContacts: redact ? [] : ownerContacts(this.session.snapshot, this.acceptedContacts, this.contactHistory),
       events: [],
@@ -2009,7 +2012,7 @@ export class BotWorldWorkerController {
     }),{rehearsalFixtures:true,keyStore:this.captureKeys});
   }
   private clearCaptureOwner(){
-    this.liveAdvisor.reset();this.captureCue=null;this.capturePanelId=null;this.captureVersionBoardPoint=null;this.captureTokenPoint=null;this.captureMovieBoardPlacements=null;this.capturePhotoLayout=null;this.capturePhotoVisits=null;this.voiceCaptureEpoch=null;this.defaultVoiceResume=null;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();this.captureRehearsal=false;
+    this.liveAdvisor.reset();this.captureCue=null;this.capturePanelId=null;this.captureVersionBoardPoint=null;this.captureDisplayInventory=null;this.captureTokenPoint=null;this.captureMovieBoardPlacements=null;this.capturePhotoLayout=null;this.capturePhotoVisits=null;this.voiceCaptureEpoch=null;this.defaultVoiceResume=null;this.captureOwner.clear();this.localReactions.stop();this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();this.captureRehearsal=false;
   }
   private assignCaptureOwner(owner:string,rehearsal:boolean){
     this.clearCaptureOwner();this.capturePanelId=owner;this.voiceCaptureEpoch=randomUUID();this.captureRehearsal=rehearsal;
@@ -2095,7 +2098,7 @@ export class BotWorldWorkerController {
       theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
       showBotLevels:this.lastSettings.showBotLevels,rpgProfiles:this.rpgStore.profiles,
       liveGuests,liveTransfers,ownerVisit,festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
-      owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard,versionBoard:this.visibleVersionBoard(),versionBoardPlacement:this.captureVersionBoardPoint,movieBoardPlacements:this.captureMovieBoardPlacements,photoLayout:this.capturePhotoLayout?.placement,officeFixtures:this.capturePhotoLayout?.fixtures,photoVisitors,photoMedia,photoStudio:visibleStudioSetting(this.photoMedia,!this.prefs.redactMode&&!this.companionTakeover),showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),deliveryPreview:this.deliveryPreviews.read(),
+      owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard,versionBoard:this.visibleVersionBoard(),versionBoardPlacement:this.captureVersionBoardPoint,movieBoardPlacements:this.captureMovieBoardPlacements,photoLayout:this.capturePhotoLayout?.placement,officeFixtures:this.capturePhotoLayout?.fixtures,displayInventory:this.captureDisplayInventory,photoVisitors,photoMedia,photoStudio:visibleStudioSetting(this.photoMedia,!this.prefs.redactMode&&!this.companionTakeover),showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),deliveryPreview:this.deliveryPreviews.read(),
       deliveryShowcase:this.lastSettings.showDeliveryShowcase&&!this.prefs.redactMode&&!this.companionTakeover&&this.prefs.activeTheme==='startup_office'&&this.prefs.viewMode==='office'?(this.deliveryPreviews.showcase??[]):undefined,
       deliveryPreviewReady:this.deliveryPreviews.enabled&&!this.prefs.redactMode&&!this.companionTakeover,reaction,
       reactionPulse:allowed&&!manual?this.localReactions.ownerPulse():null,
@@ -2406,12 +2409,15 @@ export class BotWorldWorkerController {
         if(!canControlCapture(ctx?.panel)||ctx.panel.surface!=='editor'||ctx.signal?.aborted||
           ctx.panel.id!==this.capturePanelId||this.captureOutput?.status().phase!=='ready'||
           this.prefs.activeTheme!=='startup_office'||!input||!Object.hasOwn(input,'point')||
-          Object.keys(input).some(key=>key!=='point'&&key!=='movieBoardPlacements'&&key!=='photoLayout'&&key!=='officeFixtures'&&key!=='tokenPoint'))return false;
+          Object.keys(input).some(key=>key!=='point'&&key!=='movieBoardPlacements'&&key!=='photoLayout'&&key!=='officeFixtures'&&key!=='tokenPoint'&&key!=='displayInventory'))return false;
+        const stock=input.displayInventory==null?null:readDisplayInventory(input.displayInventory);
+        if(input.displayInventory!=null&&!stock)return false;
         const tokenPoint=input.tokenPoint==null?null:exactTokenBoard(input.tokenPoint);
         if(input.tokenPoint!=null&&!tokenPoint)return false;
         const point=input.point===null?null:exactVersionBoard(input.point,tokenPoint??undefined);
         if(input.point!==null&&!point)return false;
         this.captureTokenPoint=tokenPoint;
+        this.captureDisplayInventory=stock;
         this.captureVersionBoardPoint=point;
         this.captureMovieBoardPlacements=safeMovieBoardPlacements(input.movieBoardPlacements,tokenPoint??undefined,point??undefined);
         this.capturePhotoLayout=photoOfficeFloorPlan(input.photoLayout??DEFAULT_PHOTO_LAYOUT,input.officeFixtures);
@@ -3471,7 +3477,7 @@ export class BotWorldWorkerController {
   dispose(): void {
     this.disposed = true;
     this.deliverables.clear();
-    this.integrations.dispose();this.tokenUsage.dispose();this.deliveryPreviews.dispose();this.localReactions.dispose();this.roomOwnerVoice.dispose();this.autoOwnerVoice.dispose();this.captureOutput?.dispose();this.captureOutput=null;this.captureCue=null;this.capturePanelId=null;this.captureVersionBoardPoint=null;this.captureTokenPoint=null;this.captureMovieBoardPlacements=null;this.capturePhotoLayout=null;this.capturePhotoVisits=null;this.captureOwner.clear();
+    this.integrations.dispose();this.tokenUsage.dispose();this.deliveryPreviews.dispose();this.localReactions.dispose();this.roomOwnerVoice.dispose();this.autoOwnerVoice.dispose();this.captureOutput?.dispose();this.captureOutput=null;this.captureCue=null;this.capturePanelId=null;this.captureVersionBoardPoint=null;this.captureDisplayInventory=null;this.captureTokenPoint=null;this.captureMovieBoardPlacements=null;this.capturePhotoLayout=null;this.capturePhotoVisits=null;this.captureOwner.clear();
     this.localDeliverableRoster=null;
     if (this.pollTimer) {
       clearTimeout(this.pollTimer);

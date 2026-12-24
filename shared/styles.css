@@ -3034,3 +3034,10 @@ canvas[data-office-fallback]{visibility:hidden;}
 .bw-photo-led-editor .bw-creator-row {flex-wrap:wrap;justify-content:flex-start;gap:6px;border-bottom:1px solid var(--bw-input-border);padding:4px 0;}
 .bw-photo-led-editor .bw-creator-row label {flex:1;min-width:90px;}
 .bw-photo-led-editor .bw-creator-row canvas {max-width:90px;flex:none;border-radius:3px;border:1px solid var(--bw-input-border);}
+
+/* Private, collapsible live configuration. Capture never loads these controls. */
+.bw-live-config-features { display:flex; flex-wrap:wrap; gap:5px; padding:6px 0; border-top:1px solid #bea57844; border-bottom:1px solid #bea57844; }
+.bw-live-config-features [hidden] {display:none!important;}
+.bw-live-config-features select {width:auto;}
+.bw-office-capture-menu [data-live-config-action] {display:inline-block;}
+.bw-layout-bar .bw-layout-stock {min-width:92px;}

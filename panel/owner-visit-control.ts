@@ -17,10 +17,10 @@ export class OwnerVisitControl{
  private busy=false;
  private failed=false;
  private previous:boolean|undefined;
- constructor(anchor:HTMLButtonElement,private view:()=>View,save:(enabled:boolean)=>Promise<boolean>){
+ constructor(anchor:HTMLButtonElement,private view:()=>View,save:(enabled:boolean)=>Promise<boolean>,mount?:HTMLElement){
   const button=this.button;
   button.type='button';button.className='bw-live-toolbar-btn bw-showcase-control';
-  button.hidden=true;anchor.after(button);
+  button.hidden=true;if(mount)mount.append(button);else anchor.after(button);
   button.addEventListener('click',async event=>{
    if(!event.isTrusted||this.busy||button.hidden||document.hidden||!document.hasFocus())return;
    const current=view();

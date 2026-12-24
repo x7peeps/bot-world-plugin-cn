@@ -1,6 +1,8 @@
 import {captureResolutionLink,DEFAULT_CAPTURE_RESOLUTION,readCaptureResolution,type CaptureResolution} from './capture-resolution.ts';
 import {CaptureResolutionPicker} from './capture-resolution-picker.ts';
 import {CAPTURE_RESOLUTION_COPY} from './i18n-live-capture-menu.ts';
+import {LIVE_COPY,LIVE_CONFIG_COPY} from './i18n-live-office.ts';
+import {setTooltip} from './tooltip.ts';
 import type {AdvisorPublicVisual} from './advisor-gesture-policy.ts';
 import {LocalReactionControls,type LocalReactionClient} from './local-reaction-controls.ts';
 import type {OperatorReaction,OwnerReactionPulse} from './local-reaction-policy.ts';
@@ -24,6 +26,32 @@ const popoverID='bw-office-capture-menu';
 export class LiveCaptureMenu{
   readonly root=e('section');
   private liveStatusContext=false;
+  /** All private controls share a single mounted, dismissible configuration. */
+  readonly featureRoot=e('div');
+  private readonly modeButton=e('button');
+  private readonly collapseButton=e('button');
+  private readonly featureHeader=e('p');
+  private modeSwitch:()=>void=()=>{};
+  private featureState:()=>{guests:boolean;showcase:boolean;confirmed:boolean}=()=>({guests:false,showcase:false,confirmed:false});
+  private configTrigger:HTMLButtonElement|null=null;
+  private configSummary(){
+    const c=LIVE_CONFIG_COPY[this.locale],f=this.featureState(),parts=[
+      this.liveStatusContext?c.entered:c.notEntered,f.confirmed?c.confirmed:c.unconfirmed,
+      f.guests?c.guestsOn:c.guestsOff,f.showcase?c.boardOn:c.boardOff];
+    const text=LIVE_COPY[this.locale].live+' · '+parts.join(' · ');
+    if(this.configTrigger){
+      const label=LIVE_COPY[this.locale].live+' · '+parts.join(' · ');
+      if(this.configTrigger.textContent!==label)this.configTrigger.textContent=label;
+      this.configTrigger.setAttribute('aria-label',text);setTooltip(this.configTrigger,text);
+    }
+    this.modeButton.textContent=this.liveStatusContext?LIVE_COPY[this.locale].leave:c.enter;
+    this.collapseButton.textContent=c.collapse;this.featureHeader.textContent=parts.join(' · ');
+  }
+  attachConfiguration(trigger:HTMLButtonElement,modeSwitch:()=>void,featureState:()=>{guests:boolean;showcase:boolean;confirmed:boolean}){
+    this.configTrigger=trigger;this.modeSwitch=modeSwitch;this.featureState=featureState;
+    trigger.setAttribute('data-live-configuration','true');
+    this.attachStatus(trigger,modeSwitch);this.configSummary();
+  }
   private enterLive:()=>void=()=>{};
   private readonly entrySummary=new LiveInteractionEntry((action,event)=>{
     if(!this.opened||!event.isTrusted||document.hidden||!document.hasFocus())return;
@@ -35,12 +63,13 @@ export class LiveCaptureMenu{
     if(action==='inspect')this.buttons[0].focus({preventScroll:false});
   });
   attachStatus(trigger:HTMLButtonElement,enterLive:()=>void){this.entrySummary.attach(trigger);this.enterLive=enterLive;this.paintEntry();}
-  setLiveStatusContext(live:boolean){if(this.liveStatusContext!==live){this.liveStatusContext=live;this.paintEntry();}}
+  setLiveStatusContext(live:boolean){if(this.liveStatusContext!==live){this.liveStatusContext=live;this.paintEntry();}this.configSummary();}
   private paintEntry(){
     const d=this.reactions?.diagnostic??null;
     const observed=d?.voice?.gate??'checking';
     const gate:CaptureGate=observed==='blocked'?'blocked':this.opened&&this.status?captureGate(this.status):observed;
     this.entrySummary.paint(this.locale,this.liveStatusContext,gate,d);
+    this.configSummary();
   }
 
   readonly visualTools:CaptureVisualControls|null;
@@ -110,6 +139,15 @@ export class LiveCaptureMenu{
     this.linkOptions.addEventListener('toggle',()=>{if(!this.linkOptions.open){this.clearLinkAction();this.paint();}});
 
     this.actions.forEach((action,i)=>this.buttons[i].addEventListener('click',ev=>void this.action(action,ev)));
+    this.modeButton.type=this.collapseButton.type='button';
+    this.modeButton.dataset.liveConfigAction='mode';this.collapseButton.dataset.liveConfigAction='collapse';
+    this.featureRoot.className='bw-live-config-features';this.featureHeader.setAttribute('role','status');
+    this.modeButton.addEventListener('click',event=>{
+      if(!event.isTrusted||!this.opened||document.hidden||!document.hasFocus())return;
+      this.close();this.modeSwitch();
+    });
+    this.collapseButton.addEventListener('click',event=>{if(event.isTrusted)this.close(true);});
+    this.root.append(this.modeButton,this.collapseButton,this.featureHeader,this.featureRoot);
     // Always mount private link actions. First migration is not hidden in
     // the collapsed settings details and must precede ordinary Start.
     this.root.append(this.entrySummary.root);

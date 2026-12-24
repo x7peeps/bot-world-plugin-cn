@@ -17,7 +17,7 @@ const palettes=[
  ['#bedf87','#578559','#ffbd99'],['#9adaff','#3679aa','#ffd672'],
  ['#ffc866','#af7146','#d0edff'],['#e5baff','#8858af','#fff299'],
 ] as const;
-const ink='#2d2136',cream='#fff5da';
+const ink='#352821',cream='#fff1d5';
 
 const palette=(g:LiveGuest)=>palettes[g.style&7];
 export function guestName(g:LiveGuest,locale:UiLocale){
@@ -171,7 +171,7 @@ function guestSpeech(c:Ctx,sprites:readonly Sprite[],size:number,view:Rect,occup
   for(const s of active){
     const lines=guestLines(s.guest.speech!);
     if(!lines.length)continue;
-    const lineH=size+5,width=Math.min(16*(size+3),Math.ceil(Math.max(...lines.map(l=>c.measureText(l).width))))+14;
+    const lineH=size+5,width=Math.ceil(Math.max(...lines.map(l=>c.measureText(l).width)))+14;
     const height=lines.length*lineH+8,body:Rect=[s.x-12,top(s),24,s.y-top(s)];
     const area=placeSpeechBubble(body,width,height,view,occupied);
     if(!area)continue;
@@ -183,7 +183,7 @@ function guestSpeech(c:Ctx,sprites:readonly Sprite[],size:number,view:Rect,occup
     c.beginPath();c.moveTo(tx-4,ty-1);c.lineTo(hx,Math.min(hy,ty+7));c.lineTo(tx+4,ty-1);c.stroke();c.fill();
     block(c,palette(s.guest)[1],x+3,y+5,2,height-10);
     c.fillStyle='#312330';
-    lines.forEach((line,i)=>c.fillText(line,x+width/2+1,y+4+lineH*(i+.5),width-14));
+    lines.forEach((line,i)=>c.fillText(line,x+width/2+1,y+4+lineH*(i+.5)));
     c.restore();
   }
   c.restore();
@@ -214,18 +214,17 @@ export function paintGuestLabels(c:Ctx,sprites:readonly Sprite[],scale:number,vi
   }
   for(const s of sprites){
     const text=guestName(s.guest,locale),natural=Math.ceil(c.measureText(text).width);
-    // Keep a long or emoji-rich name whole. Try full width first, then a
-    // modest canvas-only squeeze. Never cut a grapheme or move a bot label.
+    // Keep the approved original name whole. Prefer omitting the caption
+    // over squeezing, shortening, or covering a coworker.
     const h=size+5;
-    const area=namePosition(s.x,s.y,top(s),natural+10,h,view,occupied)??
-      (natural>size*8?namePosition(s.x,s.y,top(s),Math.ceil(natural*.78)+10,h,view,occupied):null);
+    const area=namePosition(s.x,s.y,top(s),natural+10,h,view,occupied);
     if(!area)continue;
     occupied.push(area);
     const [px,py,w]=area;
     c.save();c.globalAlpha*=s.alpha;
-    block(c,'rgba(34,26,47,.9)',px,py,w,h);
-    block(c,palette(s.guest)[0],px,py,2,h);
-    c.fillStyle='#fff3dc';c.fillText(text,px+w/2+1,py+h/2+.4,w-10);c.restore();
+    c.strokeStyle='#39291e';c.lineWidth=2;c.lineJoin='round';
+    c.strokeText(text,px+w/2,py+h/2+.4);
+    c.fillStyle='#fff3dc';c.fillText(text,px+w/2,py+h/2+.4);c.restore();
   }
   c.restore();
 }

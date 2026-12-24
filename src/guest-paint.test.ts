@@ -13,7 +13,7 @@ function fixture(){
   const noop=()=>{};
   const c={save:noop,restore:noop,translate:noop,scale:noop,rotate:noop,beginPath:noop,clip:noop,
     rect:noop,roundRect:noop,moveTo:noop,lineTo:noop,stroke:noop,arc:noop,fill:noop,globalAlpha:1,fillStyle:'',
-    fillRect(){colors.push(this.fillStyle);},fillText(s:string){text.push(s);},
+    fillRect(){colors.push(this.fillStyle);},strokeText:noop,fillText(s:string){text.push(s);},
     measureText:(s:string)=>({width:Array.from(s).length*8})};
   return {ctx:c as unknown as CanvasRenderingContext2D,text,colors};
 }

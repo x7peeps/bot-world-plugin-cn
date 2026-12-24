@@ -3,9 +3,9 @@ import {OFFICE_ACTIVITIES} from './i18n-office-activities.ts';
 import type {StartupRoomObjectId} from './office-layout.ts';
 
 export const LAYOUT_COPY={
-  'zh-CN':{open:'摆放物品',done:'完成摆放',hint:'选中物件，拖到空地。绿色可放，红色不可放。',pick:'选择物件',undo:'撤销上一次',reset:'复位所选',invalid:'此处放不下，或会挡住走道。',failed:'不能移动：该物件正在使用，或位置已改变。',ready:'已保存到这间办公室。',token:'Token 用量牌',version:'插件公告牌',ownerMovie:'左侧电影灯箱',cinemaMovie:'右侧电影灯箱',photo:'摄影展台',records:'唱片机',left:'向左一格',right:'向右一格',up:'向上一格',down:'向下一格'},
-  en:{open:'Arrange office',done:'Done arranging',hint:'Select an object and drag it onto free floor. Green fits; red does not.',pick:'Choose object',undo:'Undo last move',reset:'Reset selected',invalid:'This does not fit or would block a walkway.',failed:'Cannot move: the object is in use or its position changed.',ready:'Saved to this office.',token:'Token usage board',version:'Plugin notice board',ownerMovie:'Left movie lightbox',cinemaMovie:'Right movie lightbox',photo:'Photo exhibit',records:'Record player',left:'One tile left',right:'One tile right',up:'One tile up',down:'One tile down'},
-  ko:{open:'사무실 배치',done:'배치 완료',hint:'물건을 골라 빈 바닥으로 끄세요. 초록색은 가능, 빨간색은 불가입니다.',pick:'물건 선택',undo:'마지막 이동 취소',reset:'선택 항목 초기화',invalid:'공간이 부족하거나 통로가 막힙니다.',failed:'사용 중이거나 위치가 바뀐 물건은 이동할 수 없습니다.',ready:'이 사무실에 저장했습니다.',token:'토큰 사용량 보드',version:'플러그인 공지판',ownerMovie:'왼쪽 영화 라이트박스',cinemaMovie:'오른쪽 영화 라이트박스',photo:'사진 전시대',records:'턴테이블',left:'왼쪽 한 칸',right:'오른쪽 한 칸',up:'위쪽 한 칸',down:'아래쪽 한 칸'},
+  'zh-CN':{open:'摆放物品',stock:'库存物品',place:'从库存放置',store:'收回库存',backup:'恢复上次摆放备份',showcase:'成果展板',rack:'展示架',whiteboard:'白板',done:'完成摆放',hint:'选中物件，拖到空地。绿色可放，红色不可放。',pick:'选择物件',undo:'撤销上一次',reset:'复位所选',invalid:'此处放不下，或会挡住走道。',failed:'不能移动：该物件正在使用，或位置已改变。',ready:'已保存到这间办公室。',token:'Token 用量牌',version:'插件公告牌',ownerMovie:'左侧电影灯箱',cinemaMovie:'右侧电影灯箱',photo:'摄影展台',records:'唱片机',left:'向左一格',right:'向右一格',up:'向上一格',down:'向下一格'},
+  en:{open:'Arrange office',stock:'Stored objects',place:'Place from stock',store:'Return to stock',backup:'Restore last layout backup',showcase:'Work showcase',rack:'Display rack',whiteboard:'Whiteboard',done:'Done arranging',hint:'Select an object and drag it onto free floor. Green fits; red does not.',pick:'Choose object',undo:'Undo last move',reset:'Reset selected',invalid:'This does not fit or would block a walkway.',failed:'Cannot move: the object is in use or its position changed.',ready:'Saved to this office.',token:'Token usage board',version:'Plugin notice board',ownerMovie:'Left movie lightbox',cinemaMovie:'Right movie lightbox',photo:'Photo exhibit',records:'Record player',left:'One tile left',right:'One tile right',up:'One tile up',down:'One tile down'},
+  ko:{open:'사무실 배치',stock:'보관 중인 물건',place:'보관함에서 배치',store:'보관함으로 회수',backup:'마지막 배치 백업 복원',showcase:'성과 전시판',rack:'전시 선반',whiteboard:'화이트보드',done:'배치 완료',hint:'물건을 골라 빈 바닥으로 끄세요. 초록색은 가능, 빨간색은 불가입니다.',pick:'물건 선택',undo:'마지막 이동 취소',reset:'선택 항목 초기화',invalid:'공간이 부족하거나 통로가 막힙니다.',failed:'사용 중이거나 위치가 바뀐 물건은 이동할 수 없습니다.',ready:'이 사무실에 저장했습니다.',token:'토큰 사용량 보드',version:'플러그인 공지판',ownerMovie:'왼쪽 영화 라이트박스',cinemaMovie:'오른쪽 영화 라이트박스',photo:'사진 전시대',records:'턴테이블',left:'왼쪽 한 칸',right:'오른쪽 한 칸',up:'위쪽 한 칸',down:'아래쪽 한 칸'},
 } as const;
 export function layoutObjectLabel(id:StartupRoomObjectId,locale:UiLocale):string {
   const text=LAYOUT_COPY[locale];
@@ -14,6 +14,9 @@ export function layoutObjectLabel(id:StartupRoomObjectId,locale:UiLocale):string
     case 'version-board':return text.version;
     case 'movie.owner':return text.ownerMovie;
     case 'movie.cinema':return text.cinemaMovie;
+    case 'showcase-board':return text.showcase;
+    case 'display-rack':return text.rack;
+    case 'whiteboard':return text.whiteboard;
     case 'photo-corner':return text.photo;
     case 'records':return text.records;
     default:return id in OFFICE_ACTIVITIES[locale].facilities?

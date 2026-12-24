@@ -20,6 +20,7 @@ test('the guest walk supports exactly 30 slots and static, distinct reduced moti
     spots.add(pose.point.join(','));
   }
   assert.equal(spots.size,30);
+  assert.ok([...spots].some(p=>Number(p.split(',')[0])<635),'guests also spread into clear left-office aisles');
 });
 
 test('guests use legal public corridors, pause to explore and agree in a late capture',()=>{
@@ -38,7 +39,7 @@ test('guests use legal public corridors, pause to explore and agree in a late ca
       assert.equal(walk.pose(slot,start,start+910,plan,false)?.moving,true);
       for(let age=0;age<=32_000;age+=175){
         const pose=walk.pose(slot,start,start+age,plan,false)!;
-        assert.ok(pose.point[0]>=635&&pose.point[1]<=621);
+        assert.ok(pose.point[0]>=55&&pose.point[0]<=1316&&pose.point[1]<=668);
         assert.ok(petalFloorSegmentClear(pose.point,pose.point,floor));
         if(pose.moving)moving++;
         if(pose.exploring)exploring++;

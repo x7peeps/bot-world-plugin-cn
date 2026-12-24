@@ -4,7 +4,9 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.7.23](https://img.shields.io/badge/version-1.7.23-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.24](https://img.shields.io/badge/version-1.7.24-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.24** 摄影棚及成果展板融入地图、统一私有直播配置、精简状态标签、可收回和重新摆放的看板库存。原背景编辑、三席展品与固定采集链接保留。 [说明](docs/releases/1.7.24.md)
 
 **1.7.23** 原可移动摄影棚升级为全景三拼 LED 背景屏与双摄影灯。创作工坊支持四种原创风景、最多四张授权本地静态背景，勾选排序、固定或暂停，换景间隔 10–300 秒（默认 45 秒）。相机仍只作像素道具。[设置说明](docs/photo-visits.md) · [1.7.23](docs/releases/1.7.23.md)
 

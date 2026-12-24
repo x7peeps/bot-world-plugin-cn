@@ -1,4 +1,4 @@
-import {PublicLines,workLabel,type PublicWork} from './public-work.ts';
+import {PublicLines,type PublicWork} from './public-work.ts';
 import {sampleTransfer,TRANSFER_MS,type LiveTransfer} from './live-transfers.ts';
 import {GUEST_EXIT,GUEST_FX,SPEECH_MS,type LiveGuest} from './live-guests.ts';
 import {GuestWalk} from './guest-walk.ts';
@@ -7,7 +7,8 @@ import type {OwnerVisit} from './owner-visit.ts';
 import {OwnerVisitor,paintOwnerVisitor,paintVisitLabel} from './owner-visit-paint.ts';
 import {PUBLIC_WORK_COPY} from './i18n-public-work.ts';
 import type {DeliveryShowcase} from './delivery-showcase.ts';
-import {boardArea,paintShowcase} from './showcase-paint.ts';
+import {boardArea,paintShowcase,paintOptionalDisplay} from './showcase-paint.ts';
+import {DISPLAY_IDS,DEFAULT_DISPLAY_INVENTORY,displayAnchor,displayVisible,isDisplayId,findDisplayPlacement,placeDisplay,readDisplayInventory,snapDisplayPoint,storeDisplay,type DisplayId,type DisplayInventory} from './display-inventory.ts';
 import {photoStudioFrame,type PhotoStudioSetting,type PhotoStudioFrame} from './photo-studio-backdrops.ts';
 import {paintPhotoStudioBackdrop} from './photo-studio-art.ts';
 import {paintMovedFixtures} from './office-fixture-backdrop.ts';
@@ -354,6 +355,7 @@ export type StageRenderInput = {
   liveGuests?:readonly LiveGuest[];
   ownerVisit?:OwnerVisit;
   deliveryShowcase?:DeliveryShowcase;
+  displayInventory?:DisplayInventory|null;
   showBotLevels?:boolean;
   /** Read-only live/capture input, with anonymous stage IDs and level scalars only. */
   botLevels?:Readonly<Record<string,number>>;
@@ -1350,35 +1352,66 @@ export class StageRenderer {
     ];
   }
 
+  private lastStockInput:unknown;
+  private cachedStock=DEFAULT_DISPLAY_INVENTORY;
+  private displayStock(){
+    const raw=this.lastInput?.displayInventory;
+    if(raw!==this.lastStockInput){this.lastStockInput=raw;this.cachedStock=readDisplayInventory(raw)??DEFAULT_DISPLAY_INVENTORY;}
+    return this.cachedStock;
+  }
   private currentBoard(){
-    const input=this.lastInput;
-    return input?.themeId==='startup_office'&&!input?.customBackground&&!input?.replay?.isReplay&&
-      !input?.timelapseActive&&!input?.gitTheater?.isActive()?tokenBoardDisplay(input.tokenBoard,Date.now(),!!this.captureOutput):null;
+    const input=this.lastInput,stock=this.displayStock();
+    const current=input?.themeId==='startup_office'&&!input?.customBackground&&!input?.replay?.isReplay&&
+      !input?.timelapseActive&&!input?.gitTheater?.isActive()&&displayVisible(stock,'token-board')?tokenBoardDisplay(input.tokenBoard,Date.now(),!!this.captureOutput):null;
+    return current?{...current,point:displayAnchor(stock,'token-board',current.point)}:null;
   }
   private currentVersionPoint(){
-    const input=this.lastInput;
-    return input&&this.allowsStudioDeskProps(input)&&readVersionBoardDisplay(input.versionBoard)
-      ?versionBoardPoint(this.currentBoard()?.point,this.versionPending??input.versionBoardPlacement):null;
+    const input=this.lastInput,stock=this.displayStock();
+    return input&&this.allowsStudioDeskProps(input)&&displayVisible(stock,'version-board')&&readVersionBoardDisplay(input.versionBoard)
+      ?displayAnchor(stock,'version-board',versionBoardPoint(this.currentBoard()?.point,this.versionPending??input.versionBoardPlacement)):null;
   }
+  private visibleMovieBodies(){return this.currentMoviePoints().flatMap((p,i)=>this.movieVisible(MOVIE_BOARD_IDS[i])?[movieBillboardBody(p)]:[]);}
+  private optionalCacheKey='';private optionalCache:Array<{id:'showcase-board'|'display-rack'|'whiteboard';at:OfficePoint}>=[];
+  private optionalDisplayPoints(){
+    const input=this.lastInput,stock=this.displayStock();
+    if(!input||!this.allowsStudioDeskProps(input))return [];
+    const token=this.currentBoard()?.point,version=this.currentVersionPoint(),movies=this.visibleMovieBodies();
+    const reserved:LayoutRect[]=[...(token?[officePropBody(STATIC_OFFICE_PROPS.tokenBoard,token)]:[]),
+      ...(version?[versionBoardBody(version)]:[]),...movies,...(this.photoFloor?[this.photoFloor.photo.depth,...movedFixtureBodies(this.photoFloor)]:[])];
+    const key=JSON.stringify([stock,!!input.deliveryShowcase,reserved]);
+    if(key===this.optionalCacheKey)return this.optionalCache;
+    const found:typeof this.optionalCache=[];
+    for(const id of ['showcase-board','display-rack','whiteboard'] as const){
+      if(!displayVisible(stock,id)||id==='showcase-board'&&input.deliveryShowcase===undefined)continue;
+      const def=startupRoomObjects[id],pref=displayAnchor(stock,id),prop={id,body:def.depth,foot:def.footprint};
+      let at:OfficePoint|undefined=officePropClear(prop,pref,reserved)?pref:undefined;
+      if(!at){
+        const safe=findDisplayPlacement(stock,id,pref,reserved);at=safe?.positions[id];
+      }
+      if(at){found.push({id,at});reserved.push(officeObjectGeometry(def,at).depth);}
+    }
+    this.optionalCacheKey=key;this.optionalCache=found;return found;
+  }
+  private optionalDisplayBodies(skip?:DisplayId){return this.optionalDisplayPoints().filter(x=>x.id!==skip).map(x=>officeObjectGeometry(startupRoomObjects[x.id],x.at).depth);}
   private allowVersionDrag(){
-    return !!this.versionBoardMove&&!this.liveOnlyControls&&!this.captureOutput&&!this.lastInput?.publishRecordPlayer&&this.lastInput?.versionBoardEditable!==false&&!this.versionSaving;
+    return !!this.versionBoardMove&&!this.lastInput?.displayInventory&&displayVisible(this.displayStock(),'version-board')&&!this.liveOnlyControls&&!this.captureOutput&&!this.lastInput?.publishRecordPlayer&&this.lastInput?.versionBoardEditable!==false&&!this.versionSaving;
   }
   private snapPendingVersion(p:readonly [number,number]){
     const token=this.currentBoard()?.point,version=this.currentVersionPoint();
-    const reserved=this.lastInput?.showMovieBillboards===false?[]:movieBillboardPositions(token,version??undefined,this.lastInput?.movieBoardPlacements).map(movieBillboardBody);
+    const reserved=[...this.visibleMovieBodies(),...this.optionalDisplayBodies()];
     return snapVersionBoard(p,token,[...reserved,...(this.photoFloor?[this.photoFloor.photo.depth]:[]),...movedFixtureBodies(this.photoFloor)]);
   }
   private allowMovieDrag(){
-    return !!this.movieBoardMove&&!this.liveOnlyControls&&!this.captureOutput&&!this.lastInput?.publishRecordPlayer&&
+    return !!this.movieBoardMove&&!this.lastInput?.displayInventory&&!this.liveOnlyControls&&!this.captureOutput&&!this.lastInput?.publishRecordPlayer&&
       this.lastInput?.versionBoardEditable!==false&&!this.movieSaving;
   }
   private currentMoviePoints(){
     const input=this.lastInput;
     return input&&this.allowsStudioDeskProps(input)&&input.showMovieBillboards!==false?
-      movieBillboardPositions(this.currentBoard()?.point,this.currentVersionPoint()??undefined,input.movieBoardPlacements):[];
+      movieBillboardPositions(this.currentBoard()?.point,this.currentVersionPoint()??undefined,input.movieBoardPlacements).map((p,i)=>displayAnchor(this.displayStock(),MOVIE_BOARD_IDS[i],p)):[];
   }
   private movieVisible(id:MovieBoardId){
-    return this.lastInput?.approvedMoviePosters?.[id==='movie.owner'?'owner':'cinema']!==false;
+    return displayVisible(this.displayStock(),id)&&this.lastInput?.approvedMoviePosters?.[id==='movie.owner'?'owner':'cinema']!==false;
   }
   private movieHandle(p:readonly [number,number]){
     if(!this.allowMovieDrag())return null;
@@ -1392,8 +1425,8 @@ export class StageRenderer {
   private snapPendingToken(p:readonly [number,number]){
     const next=snapTokenBoard(p);
     if(!next)return next;
-    const version=this.currentVersionPoint(),movies=this.currentMoviePoints();
-    const other=[...(version?[versionBoardBody(version)]:[]),...movies.map(movieBillboardBody),
+    const version=this.currentVersionPoint();
+    const other=[...(version?[versionBoardBody(version)]:[]),...this.visibleMovieBodies(),...this.optionalDisplayBodies(),
       ...(this.photoFloor?[this.photoFloor.photo.depth]:[]),...movedFixtureBodies(this.photoFloor)];
     return officePropClear(STATIC_OFFICE_PROPS.tokenBoard,next,other)?next:null;
   }
@@ -1405,7 +1438,7 @@ export class StageRenderer {
   private photoProposal(p:readonly [number,number]|null){
     const token=this.currentBoard()?.point,version=this.currentVersionPoint();
     const blockers=[...(token?[officePropBody(STATIC_OFFICE_PROPS.tokenBoard,token)]:[]),
-      ...(version?[versionBoardBody(version)]:[]),...this.currentMoviePoints().map(movieBillboardBody),...movedFixtureBodies(this.photoFloor)];
+      ...(version?[versionBoardBody(version)]:[]),...this.visibleMovieBodies(),...this.optionalDisplayBodies(),...movedFixtureBodies(this.photoFloor)];
     const feet:OfficePoint[]=[];
     const input=this.lastInput,avatar=input?.ownerAvatar;
     if(avatar?.roaming)feet.push([avatar.x*1376,avatar.y*768]);
@@ -1428,6 +1461,7 @@ export class StageRenderer {
     };
     add('token-board',this.currentBoard()?.point);add('version-board',this.currentVersionPoint());
     this.currentMoviePoints().forEach((p,i)=>{if(this.movieVisible(MOVIE_BOARD_IDS[i]))add(MOVIE_BOARD_IDS[i],p);});
+    for(const {id,at} of this.optionalDisplayPoints())add(id,at);
     add('photo-corner',this.photoAnchor());
     for(const id of OFFICE_FIXTURES)add(id,fixtureAt(plan.fixtures,id));
     return found;
@@ -1447,10 +1481,79 @@ export class StageRenderer {
     return !!(input?.motion.officeVisits.some(visit=>visit.kind===id)||input?.ownerAvatar?.facility===id||id==='sofa'&&input?.ownerAvatar?.ownerLongSofa||
       id==='photo-corner'&&this.photoVisitors?.traces.length);
   }
+  private displayReservations(id:DisplayId):LayoutRect[]{
+    const plan=this.photoFloor;
+    const active=this.arrangementObjects().filter(o=>o.id!==id).map(o=>officeObjectGeometry(startupRoomObjects[o.id],o.at).depth);
+    const actors=this.hitBoxes.flatMap(h=>h.body?[[h.body.x-12,h.body.y-9,h.body.x+12,h.body.y+9] as const]:[]);
+    const owner=this.lastInput?.ownerAvatar;
+    if(owner?.roaming){const x=owner.x*1376,y=owner.y*768;actors.push([x-12,y-9,x+12,y+9]);}
+    return [...active,...actors,...(plan?[plan.photo.depth,...movedFixtureBodies(plan)]:[])];
+  }
+  private fallbackDisplayAnchor(id:DisplayId):OfficePoint{
+    const input=this.lastInput;
+    if(!input)return startupRoomObjects[id].anchor;
+    const token=tokenBoardDisplay(input.tokenBoard,Date.now(),false)?.point;
+    const version=readVersionBoardDisplay(input.versionBoard)?versionBoardPoint(token,input.versionBoardPlacement):undefined;
+    if(id==='token-board'&&token)return token;
+    if(id==='version-board'&&version)return version;
+    if(id==='movie.owner'||id==='movie.cinema')return movieBillboardPositions(token,version,input.movieBoardPlacements)[MOVIE_BOARD_IDS.indexOf(id)]??startupRoomObjects[id].anchor;
+    return startupRoomObjects[id].anchor;
+  }
+  stockItems():readonly DisplayId[]{
+    const input=this.lastInput;
+    if(!input||!this.allowsStudioDeskProps(input))return [];
+    const stock=this.displayStock();
+    return DISPLAY_IDS.filter(id=>!displayVisible(stock,id)&&
+      (id!=='token-board'||!!input.tokenBoard)&&(id!=='version-board'||!!input.versionBoard)&&
+      (id!=='movie.owner'&&id!=='movie.cinema'||input.showMovieBillboards!==false)&&
+      (id!=='showcase-board'||input.deliveryShowcase!==undefined));
+  }
+  storeArrangement(id:DisplayId):DisplayInventory|null{
+    if(!this.arranging()||!isDisplayId(id)||!displayVisible(this.displayStock(),id))return null;
+    const at=this.arrangementObjects().find(o=>o.id===id)?.at;
+    return at?storeDisplay(this.displayStock(),id,at):null;
+  }
+  placeArrangement(id:DisplayId):DisplayInventory|null{
+    if(!this.arranging()||!this.stockItems().includes(id))return null;
+    const stock=this.displayStock();
+    return findDisplayPlacement(stock,id,displayAnchor(stock,id,this.fallbackDisplayAnchor(id)),this.displayReservations(id));
+  }
+  commitDisplayMove(id:DisplayId,at:OfficePoint):DisplayInventory|null{
+    if(!this.arranging()||!this.arrangementObjects().some(o=>o.id===id))return null;
+    return placeDisplay(this.displayStock(),id,at,this.displayReservations(id));
+  }
+  restoreDisplayStockAllowed(next:DisplayInventory):boolean{
+    if(!this.arranging()||!readDisplayInventory(next))return false;
+    const current=this.displayStock();
+    const proposed:LayoutRect[]=[];
+    const active=this.arrangementObjects();
+    const fixed=active.filter(o=>!isDisplayId(o.id)).map(o=>officeObjectGeometry(startupRoomObjects[o.id],o.at).depth);
+    const moving=DISPLAY_IDS.filter(id=>displayVisible(next,id)&&(!displayVisible(current,id)||
+      JSON.stringify(next.positions[id])!==JSON.stringify(current.positions[id])));
+    // Only validate changed/reappearing objects. Unchanged legacy/user
+    // positions may use a current dynamic fallback and are not overwritten.
+    for(const id of DISPLAY_IDS){
+      if(!displayVisible(next,id)||moving.includes(id))continue;
+      const at=active.find(o=>o.id===id)?.at;
+      if(at)proposed.push(officeObjectGeometry(startupRoomObjects[id],at).depth);
+    }
+    for(const id of moving){
+      const at=displayAnchor(next,id,active.find(o=>o.id===id)?.at??this.fallbackDisplayAnchor(id)),def=startupRoomObjects[id],prop={id,body:def.depth,foot:def.footprint};
+      const feet=this.hitBoxes.flatMap(h=>h.body?[[h.body.x-12,h.body.y-8,h.body.x+12,h.body.y+8] as const]:[]);
+      const owner=this.lastInput?.ownerAvatar;if(owner?.roaming){const x=owner.x*1376,y=owner.y*768;feet.push([x-12,y-8,x+12,y+8]);}
+      if(!officePropClear(prop,at,[...fixed,...proposed,...feet]))return false;
+      proposed.push(officeObjectGeometry(def,at).depth);
+    }
+    return true;
+  }
   private arrangementPoint(id:StartupRoomObjectId,point:OfficePoint|null,exact=false):OfficePoint|null{
     const plan=this.photoFloor;
     if(!plan||!this.arrangementObjects().some(o=>o.id===id)||this.fixtureUsage(id))return null;
     if(!point){point=startupRoomObjects[id].anchor;exact=true;}
+    if(isDisplayId(id)){
+      const target=snapDisplayPoint(id,point,exact);
+      return placeDisplay(this.displayStock(),id,target,this.displayReservations(id))?target:null;
+    }
     if(isOfficeFixtureId(id)){
       const props=this.arrangementObjects().filter(o=>!isOfficeFixtureId(o.id)&&o.id!=='photo-corner')
         .map(o=>officeObjectGeometry(startupRoomObjects[o.id],o.at).depth);
@@ -1464,29 +1567,13 @@ export class StageRenderer {
       const next=this.photoProposal(point);
       return next&&photoOfficeFloorPlan(next,plan.fixtures)?.fixtures===plan.fixtures?next.positions[id]:null;
     }
-    if(id==='token-board'){
-      if(!exact)return this.snapPendingToken(point);
-      const candidate=exactTokenBoard(point);
-      const reserved=this.arrangementObjects().filter(o=>o.id!==id&&!isOfficeFixtureId(o.id)&&o.id!=='photo-corner')
-        .map(o=>officeObjectGeometry(startupRoomObjects[o.id],o.at).depth);
-      return candidate&&officePropClear(STATIC_OFFICE_PROPS.tokenBoard,candidate,[...reserved,plan.photo.depth,...movedFixtureBodies(plan)])?candidate:null;
-    }
-    if(id==='version-board')return !exact?this.snapPendingVersion(point):exactVersionBoard(point,this.currentBoard()?.point,
-      [...this.currentMoviePoints().map(movieBillboardBody),plan.photo.depth,...movedFixtureBodies(plan)]);
-    if(id==='movie.owner'||id==='movie.cinema'){
-      const others=this.arrangementObjects().filter(o=>o.id!==id&&!isOfficeFixtureId(o.id)&&o.id!=='photo-corner')
-        .map(o=>officeObjectGeometry(startupRoomObjects[o.id],o.at).depth);
-      return exact?(officePropClear(STATIC_OFFICE_PROPS[id],point,[plan.photo.depth,...movedFixtureBodies(plan),...others])?point:null):
-        snapMovieBoard(id,point,this.currentBoard()?.point,this.currentVersionPoint()??undefined,this.currentMoviePoints(),[plan.photo.depth,...movedFixtureBodies(plan)]);
-    }
     return null;
   }
   nudgeArrangement(id:StartupRoomObjectId,by:OfficePoint|null){
     if(!this.arranging()||!this.arrange)return false;
     const current=this.arrangementObjects().find(o=>o.id===id)?.at;if(!current)return false;
     const raw:OfficePoint|null=by?[current[0]+by[0],current[1]+by[1]]:null;
-    const gridToken=id==='token-board'&&raw?[Math.round(raw[0]/8)*8,Math.round(raw[1]/8)*8] as const:null;
-    const target=this.arrangementPoint(id,gridToken??raw,!!gridToken);
+    const target=this.arrangementPoint(id,raw);
     return !!target&&this.arrange.change(id,target);
   }
   restoreArrangement(id:StartupRoomObjectId,point:OfficePoint):boolean{
@@ -1669,7 +1756,7 @@ export class StageRenderer {
       const photo=!vPart&&this.allowPhotoDrag()?this.photoAnchor():undefined;
       const pPart=photo&&p?photoGripPart(photo,p):null;
       const movie=!vPart&&!pPart&&p?this.movieHandle(p):null;
-      const token=this.tokenBoardMove?this.currentBoard()?.point:null;
+      const token=this.tokenBoardMove&&!this.lastInput?.displayInventory?this.currentBoard()?.point:null;
       const tPart=!vPart&&!pPart&&!movie&&token&&p?tokenBoardPart(token,p):null;
       const kind=vPart?'version':pPart?'photo-corner':movie?.id??'token';
       const board=vPart?version:pPart?photo:movie?.center??token,part=vPart??pPart??movie?.part??tPart;
@@ -2154,8 +2241,8 @@ export class StageRenderer {
     const s = tStrings(locale);
     const theme: ThemeConfig = officeThemeWithLayout(getThemeConfig(input.themeId, locale),this.photoFloor);
     const board=!input.replay?.isReplay&&!input.timelapseActive&&!input.gitTheater?.isActive()?input.deliveryShowcase:undefined;
-    const strip=board?boardArea(cssW,cssH,board.length):null;
-    const stageVp = createStageViewport(strip?.stageW??cssW, strip?.stageH??cssH, theme.designSize);
+    // Viewport always uses the complete office; showcase is a floor prop.
+    const stageVp = createStageViewport(cssW, cssH, theme.designSize);
     this.lastStageViewport = stageVp;
     const vt = composeViewportTransform(stageVp, {
       zoom: this.camera.zoom,
@@ -3082,12 +3169,12 @@ export class StageRenderer {
     const displayBoard=this.currentBoard();
     const officePropsAllowed=input.themeId==='startup_office'&&!input.customBackground&&!input.replay?.isReplay&&
       !input.timelapseActive&&!input.gitTheater?.isActive();
-    const versionBoard=officePropsAllowed?readVersionBoardDisplay(input.versionBoard):null;
+    const stock=this.displayStock();
+    const versionBoard=officePropsAllowed&&displayVisible(stock,'version-board')?readVersionBoardDisplay(input.versionBoard):null;
     const tokenPoint=this.boardPending??displayBoard?.point;
     const versionDrag=this.boardDrag?.kind==='version'&&this.boardDrag.moving&&this.boardDrag.part==='grab'?this.boardDrag:null;
-    const versionPoint=versionBoard?versionBoardPoint(tokenPoint,this.versionPending??input.versionBoardPlacement):null;
-    const moviePoints=officePropsAllowed&&input.showMovieBillboards!==false?
-      movieBillboardPositions(tokenPoint,versionPoint??undefined,input.movieBoardPlacements):[];
+    const versionPoint=versionBoard?this.currentVersionPoint():null;
+    const moviePoints=officePropsAllowed?this.currentMoviePoints():[];
     // Visitors are paint-only. The real desk, sign, worker and bot layers remain in front.
     let visitors:ReturnType<typeof paintGuests>=[];
     let guestSigns:readonly LayoutRect[]=[];
@@ -3096,15 +3183,15 @@ export class StageRenderer {
     this.scheduleGuestExpiry(liveGuests,speechNow,visit);
     if(this.photoFloor&&(liveGuests?.length||visit)){
       guestSigns=[...(tokenPoint?[officePropBody(STATIC_OFFICE_PROPS.tokenBoard,tokenPoint)]:[]),
-        ...(versionPoint?[versionBoardBody(versionPoint)]:[]),...moviePoints.map(movieBillboardBody)];
+        ...(versionPoint?[versionBoardBody(versionPoint)]:[]),...this.visibleMovieBodies(),...this.optionalDisplayBodies()];
     }
     if(this.photoFloor&&liveGuests?.length){
       this.guestWalk.setKeepouts(guestSigns);
       visitors=paintGuests(ctx,this.guestWalk,liveGuests,this.photoFloor,vt,
-        strip?.stageW??cssW,strip?.stageH??cssH,speechNow,reducedPetal);
+        cssW,cssH,speechNow,reducedPetal);
     }
     const royal=visit&&this.photoFloor?this.ownerVisitor.pose(visit,snapshot.botOrder,actors,this.photoFloor,guestSigns,speechNow,reducedPetal):null;
-    if(royal&&this.photoFloor)paintOwnerVisitor(ctx,vt,royal,this.photoFloor,strip?.stageW??cssW,strip?.stageH??cssH);
+    if(royal&&this.photoFloor)paintOwnerVisitor(ctx,vt,royal,this.photoFloor,cssW,cssH);
     if(moviePoints.length){
       ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
       const movieDrag=this.boardDrag?.moving&&this.boardDrag.part==='grab'&&
@@ -3112,7 +3199,7 @@ export class StageRenderer {
       const guide=movieDrag?.snap??movieDrag?.raw;
       const inside=guide&&guide[0]>=28&&guide[0]<=1348&&guide[1]>=78&&guide[1]<=764;
       const drawn=movieDrag&&inside?moviePoints.map((p,i)=>MOVIE_BOARD_IDS[i]===movieDrag.kind?guide:p):moviePoints;
-      paintMovieBillboards(ctx,drawn,atmospherePhase,input.approvedMoviePosters);
+      paintMovieBillboards(ctx,drawn,atmospherePhase,{...input.approvedMoviePosters,...(!this.movieVisible('movie.owner')?{owner:false}:{}),...(!this.movieVisible('movie.cinema')?{cinema:false}:{})});
       if(this.allowMovieDrag())for(const [i,p] of drawn.entries()){
         if(!this.movieVisible(MOVIE_BOARD_IDS[i]))continue;
         paintMovieBoardGrip(ctx,p,movieDrag?.kind===MOVIE_BOARD_IDS[i]?(movieDrag.snap?'valid':'invalid'):undefined);
@@ -3134,7 +3221,7 @@ export class StageRenderer {
       const inFrame=raw&&raw[0]>42&&raw[0]<theme.designSize[0]-42&&raw[1]>60&&raw[1]<theme.designSize[1]-5;
       if(drag&&inFrame)paintTokenBoard(ctx,{...displayBoard,point:raw},atmospherePhase,locale,Date.now(),elapsedSecs,reducedPetal,true,drag.snap?'valid':'invalid');
       else if(!drag)paintTokenBoard(ctx,this.boardPending?{...displayBoard,point:this.boardPending}:displayBoard,
-        atmospherePhase,locale,Date.now(),elapsedSecs,reducedPetal,!!this.tokenBoardMove&&!this.captureOutput);
+        atmospherePhase,locale,Date.now(),elapsedSecs,reducedPetal,!!this.tokenBoardMove&&!input.displayInventory&&!this.captureOutput);
       ctx.restore();
     }
     const photoAnchor=this.photoAnchor();
@@ -3152,6 +3239,13 @@ export class StageRenderer {
       if(!media||media.mode==='demo'||media.mode==='custom'&&media.product)
         paintPhotoLocalCard(ctx,this.photoFloor.photo.card,locale,media?.product);
       ctx.restore();
+    }
+    // The board and optional props share the office's depth layer and lighting.
+    if(officePropsAllowed){
+      for(const {id,at} of this.optionalDisplayPoints()){
+        if(id==='showcase-board'){if(board)paintShowcase(ctx,boardArea(cssW,cssH,board.length,at,vt),board,locale,snapshot.runtime.connected,petalNight);}
+        else{ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);paintOptionalDisplay(ctx,id,at,petalNight);ctx.restore();}
+      }
     }
     drawDisplayShelves();
     drawOrnaments(false);
@@ -3540,7 +3634,7 @@ export class StageRenderer {
       }
     }
     // Overlays & obstacles for speech bubbles
-    const obstacles: Rect[] = [];
+    const obstacles: Rect[] = this.optionalDisplayBodies().map(([l,t,r,b])=>[vt.originX+l*vt.scale,vt.originY+t*vt.scale,(r-l)*vt.scale,(b-t)*vt.scale]);
     if(versionPoint){
       const [x0,y0,x1,y1]=versionBoardBody(versionPoint),[left,top]=designToScreen(vt,x0,y0);
       obstacles.push([left,top,(x1-x0)*vt.scale,(y1-y0)*vt.scale]);
@@ -3742,12 +3836,12 @@ export class StageRenderer {
       const left = Math.max(bgLeft + 4, Math.min(bgRight - boxW - 4, tagX - boxW * 0.5));
       const spriteSpan = Math.max(26 * uiScale, overlay.screenY - overlay.spriteTopY);
       const spacerH = spriteSpan + 2 * npScale;
-      const hasCallout = overlay.status.kind === 'NeedsOwner';
+      const hasCallout = false;
       const calloutH = hasCallout ? 17 * npScale : 0;
       const badge = statusBadgeStyle(overlay.status, redactMode, locale);
       const workerTag = overlay.activeWorkerCount > 0 ? `+${overlay.activeWorkerCount}` : null;
       ctx.font = `600 ${Math.round(9 * npScale)}px ${CANVAS_FONT_FAMILY}`;
-      const useStatusDot = Boolean(overlay.monitorTag);
+      const useStatusDot = true;
       const badgeW = useStatusDot ? 8 * npScale : Math.min(boxW * 0.45, ctx.measureText(badge.text).width + 10 * npScale);
       const workerW = workerTag ? ctx.measureText(workerTag).width + 8 * npScale : 0;
 
@@ -3795,7 +3889,7 @@ export class StageRenderer {
         obstacles.push([crownX, crownY, crownW, crownH]);
       }
 
-      if (overlay.status.kind === 'NeedsOwner') {
+      if (hasCallout && overlay.status.kind === 'NeedsOwner') {
         const notice = s.calloutNeedsOwner(overlay.status.count);
         drawRoundedRect(ctx, left, top, boxW, calloutH - 2, 7 * npScale);
         ctx.fillStyle = pulseHigh ? '#facc15' : '#fbbf24';
@@ -3930,50 +4024,12 @@ export class StageRenderer {
 
     // Anchor to the rendered pose, including drag, breaks and social overrides.
     const viewport: Rect = [Math.max(0, bgLeft), Math.max(0, bgTop),
-      Math.min(strip?.stageW??cssW, bgRight) - Math.max(0, bgLeft), Math.min(strip?.stageH??cssH, bgBottom) - Math.max(0, bgTop)];
-    const liftedHeads=new Map<string,Rect>();
+      Math.min(cssW, bgRight) - Math.max(0, bgLeft), Math.min(cssH, bgBottom) - Math.max(0, bgTop)];
+    // Status remains available to motion and control logic; the room no longer
+    // paints a freestanding work/rest/review tag over every character's head.
     if(input.publicWork){
       const [doorX,doorY]=designToScreen(vt,theme.officeDoor.x,theme.officeDoor.y);
       obstacles.push([doorX-30*vt.scale,doorY-59*vt.scale,60*vt.scale,72*vt.scale],...speechScreens);
-      const bodies=[...botOverlays.map(o=>o.speechRect),...crewInk.values(),...workerBodies.values()];
-      ctx.save();
-      for(const o of botOverlays){
-        const row=input.publicWork[snapshot.botOrder.indexOf(o.botId)];
-        if(!row||row.status!==o.status.kind||!speechHeadVisible(o.speechRect,viewport))continue;
-        const line=workLabel(row,locale);
-        const size=Math.max(10,Math.min(15,Math.round(12*uiScale)));
-        ctx.font=`700 ${size}px ${CANVAS_FONT_FAMILY}`;
-        const w=Math.ceil(ctx.measureText(line).width)+12,h=size+6;
-        const [bx,by,bw,bh]=o.speechRect;
-        let rect:Rect|null=null;
-        for(const lift of [0,h,h*2]){
-          rect=placeSpeechBubble([bx,by-lift,bw,bh],w,h,viewport,obstacles,bodies);
-          if(rect)break;
-        }
-        const above=!!rect;
-        // Rows of monitors can occupy the entire column above a seated head.
-        // Try the free space immediately beside its crown, never another row.
-        if(!rect){
-          const [vx,vy,vw,vh]=viewport;
-          outer:for(const dy of [-h*.65,-h,0,h*.5,-h*1.4,h]){
-            for(const left of [bx+bw+1,bx-w-1]){
-              const area:Rect=[left,by+dy,w,h];
-              if(left<vx+3||left+w>vx+vw-3||area[1]<vy+3||area[1]+h>vy+vh-3)continue;
-              if(obstacles.some(r=>r!==o.spriteRect&&rectOverlapArea(r,area)>0)||bodies.some(r=>rectOverlapArea(r,area)>0))continue;
-              rect=area;break outer;
-            }
-          }
-        }
-        if(!rect)continue;
-        const [left,top]=rect;
-        obstacles.push(rect);
-        if(above)liftedHeads.set(o.botId,[bx,top,bw,bh]);
-        ctx.fillStyle=row.status==='Working'?'#145849':row.status==='Idle'?'#343847':'#774519';
-        drawRoundedRect(ctx,left,top,w,h,5);ctx.fill();
-        ctx.fillStyle='#fff9e8';ctx.textAlign='center';ctx.textBaseline='middle';
-        ctx.fillText(line,left+w/2,top+h/2+.3);
-      }
-      ctx.restore();
     }
     if(this.onDeliveryAnchors){
       const ready=this.deliveryIds?.();
@@ -3995,7 +4051,7 @@ export class StageRenderer {
     for (const bubble of rankedBubbles) {
       const key = bubble.anchorActorKey;
       let body = key?.startsWith('bot:')
-        ? liftedHeads.get(key.slice(4))??botOverlays.find(o => o.botId === key.slice(4))?.speechRect
+        ? botOverlays.find(o => o.botId === key.slice(4))?.speechRect
         : key?.startsWith('worker:') ? crewInk.get(key.slice(7)) ?? workerBodies.get(key.slice(7)) : undefined;
       if (!body) {
         // A departed bot's saved seat may already belong to another speaker.
@@ -4063,7 +4119,7 @@ export class StageRenderer {
 
     if((visitors.length||royal)&&this.photoFloor){
       const blocked:Rect[]=[...obstacles,...speechScreens,...crewInk.values(),...workerBodies.values(),
-        [cssW*.64,cssH*.85,cssW*.36,cssH*.15]];
+        [vt.originX+968*vt.scale,vt.originY+738*vt.scale,361*vt.scale,29*vt.scale]];
       for(const [x,y,right,bottom] of [...guestSigns,this.photoFloor.photo.depth]){
         blocked.push([vt.originX+x*vt.scale,vt.originY+y*vt.scale,(right-x)*vt.scale,(bottom-y)*vt.scale]);
       }
@@ -4121,7 +4177,7 @@ export class StageRenderer {
     }
 
     this.paintArrangement(ctx,vt,locale);
-    if(strip&&board)paintShowcase(ctx,strip,board,locale);
+
     ctx.restore();
     return true;
   }

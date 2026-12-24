@@ -12,9 +12,10 @@ export function guestText(raw:unknown,max:16|48):string|undefined{
   const text=normalized.replace(/[\s\p{Cf}\p{M}._·-]/gu,'').toLowerCase();
   if(!text||/[\p{Cf}]/u.test(raw.replace(/\u200d/gu,''))||
     /[<>@\\\/\x60]|(?:[a-z0-9-]+\.)+[a-z]{2,}/iu.test(normalized)||
-    /\p{N}{5}|https?|www|weixin|wechat|wxid|qq|加微|微信|微❤|联系方式|私聊|私信|二维码|进群|加群|引流|刷单|代刷|博彩|赌博|色情|约炮|傻逼|操你|去死|他妈的|fuck|shit|시발|씨발|电话|手机号|密码|密钥|token|apiKey|ignoreprevious/iu.test(text))return;
-  const result=guestGraphemes(raw).slice(0,max).join('');
-  return result.trim()&&result.length<=max*8?result:undefined;
+    /\p{N}{5}|https?|www|weixin|wechat|wxid|qq|加微|微信|微❤|联系方式|私聊|私信|二维码|进群|加群|引流|刷单|代刷|广告|加购|优惠券|限时下单|点击购买|包邮|招代理|代购|博彩|赌博|色情|约炮|傻逼|操你|去死|他妈的|fuck|shit|시발|씨발|电话|手机号|密码|密钥|token|apiKey|ignoreprevious/iu.test(text))return;
+  const chars=guestGraphemes(raw);
+  // No truncation: the entire original string is displayed or omitted.
+  return chars.length<=max&&raw.length<=max*8?raw:undefined;
 }
 export function safeLiveGuests(raw:unknown,now:number):readonly LiveGuest[]|undefined{
   if(!Array.isArray(raw)||raw.length>30||!Number.isSafeInteger(now))return;

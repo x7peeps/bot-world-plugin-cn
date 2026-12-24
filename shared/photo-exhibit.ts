@@ -1,4 +1,4 @@
-import {PHOTO_EXHIBIT_COPY,PHOTO_PLACEMENT_COPY,PHOTO_MEDIA_COPY,PHOTO_STUDIO_COPY} from './i18n-photo-scene.ts';
+import {PHOTO_EXHIBIT_COPY,PHOTO_PLACEMENT_COPY} from './i18n-photo-scene.ts';
 export {PHOTO_PLACEMENT_COPY} from './i18n-photo-scene.ts';
 import {PHOTO_STUDIO_GEOMETRY} from './photo-studio-backdrops.ts';
 import {PHOTO_HOME} from './photo-layout-contract.ts';
@@ -8,8 +8,12 @@ import type {OfficePoint} from './assets-catalog.ts';
 import type {UiLocale} from '../src/types.ts';
 
 /** Base footprint of the old lower cupboard and the local floor swatch used to restore it. */
-const FRAME=[655,470,860,650] as const;
-const SAMPLE=[665,402,845,468] as const;
+// The cabinet was entirely on the rug. Preserve the authored wood transition
+// beside it, restore only the silhouette, and sample rug pixels at native scale.
+const FRAME=[655,462,843,652] as const;
+const SAMPLE=[655,394,843,464] as const;
+const CABINET=[[659,482],[674,467],[700,464],[721,469],[731,486],[834,484],
+  [842,509],[842,636],[833,648],[662,648],[655,635],[655,509]] as const;
 
 function pixelLandscape(ctx:CanvasRenderingContext2D,x:number,y:number){
   const box=(color:string,l:number,t:number,w:number,h:number)=>{ctx.fillStyle=color;ctx.fillRect(x+l,y+t,w,h);};
@@ -30,85 +34,118 @@ export function paintPhotoExhibit(ctx:CanvasRenderingContext2D,backdrop:HTMLImag
   const [l,t,r,b]=FRAME,[sl,st,sr,sb]=SAMPLE;
   const w=backdrop.naturalWidth,h=backdrop.naturalHeight;
   const box=(color:string,x:number,y:number,wide:number,tall:number)=>{ctx.fillStyle=color;ctx.fillRect(x,y,wide,tall);};
-  const words=PHOTO_EXHIBIT_COPY[locale];
-  const wood=night?['#322c2d','#4b3a35','#81613f'] as const:['#604336','#7f5641','#ac7f55'] as const;
-  const label=(text:string,x:number,y:number,size:number,color:string,weight=600)=>{
-    ctx.fillStyle=color;ctx.font=weight+' '+size+'px system-ui, sans-serif';
-    ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(text,x,y);
+  const poly=(ink:string|CanvasGradient,points:readonly (readonly [number,number])[])=>{
+    ctx.fillStyle=ink;ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fill();
   };
-  ctx.save();ctx.beginPath();ctx.rect(l,t,r-l,b-t);ctx.clip();
-  ctx.imageSmoothingEnabled=false;
-  box('#453f32',l,t,r-l,b-t);
-  if(w>0&&h>0){
-    const sx=w/1376,sy=h/768;
-    ctx.drawImage(backdrop,sl*sx,st*sy,(sr-sl)*sx,(sb-st)*sy,l,t,r-l,b-t);
-  }
-  ctx.restore();
-  ctx.save();ctx.translate(...anchor);ctx.beginPath();ctx.rect(0,0,205,180);ctx.clip();
-  const stroke=(ink:string,points:readonly (readonly [number,number])[],width=2)=>{
+  const stroke=(ink:string,points:readonly (readonly [number,number])[],width=1)=>{
     ctx.strokeStyle=ink;ctx.lineWidth=width;ctx.lineJoin='round';ctx.lineCap='round';
     ctx.beginPath();for(const [i,p]of points.entries())i?ctx.lineTo(...p):ctx.moveTo(...p);ctx.stroke();
   };
-  const studio=PHOTO_STUDIO_COPY[locale],metal=night?'#665d63':'#8a7a73';
-  // Matte raised stage, dark modular deck and a warm trim. Existing visitor
-  // floor marks and card footprint stay outside the equipment.
-  const dark=night?'#25242b':'#3d353f',edge=night?'#65505a':'#78606c',deck=night?'#39303d':'#5c505a';
-  box('#221e2848',7,112,121,53);box('#292630',9,108,117,51);
-  box(dark,8,105,119,50);box(deck,10,106,115,45);box(edge,11,107,113,1);
-  for(let x=21;x<=124;x+=26){stroke('#302d37',[[x,110],[x-10,150]],1);}
-  box('#302d36',10,130,115,1);box('#302e36',9,150,117,3);
-  box('#c89c62',9,153,117,2);box('#332832',9,156,117,3);
-  // Panoramic flat LED panel in a graphite plum frame, with two steel feet.
-  box('#211d28',12,22,116,62);box(edge,13,23,114,60);
-  box('#242531',14,24,112,58);box('#1b2031',16,26,108,54);
-  box('#aa8792',13,23,114,1);box('#74c8d5',119,81,4,1);
-  for(const x of [22,108]){
-    box('#24232c',x,84,8,11);box(metal,x+1,85,2,8);
-    box('#302a33',x-2,93,14,7);box('#77666b',x-1,93,12,2);
-  }
-  // Symmetric studio panel lights on floor stands with warm, static highlights.
-  const light=(x:number,right:boolean)=>{
-    box('#2b242d',x,84,13,10);box(edge,x+1,85,11,8);
-    box('#ffca78',x+2,86,9,6);box('#ffe4a2',x+3,87,7,4);
-    for(let a=x+3;a<x+10;a+=3)box('#d9a769',a,87,1,4);
-    box('#38323b',x+5,94,3,5);stroke('#27252d',[[x+6,99],[x+6,123]],2.5);
-    stroke('#2a2730',[[x+6,120],[x+1,129]],2);stroke('#2a2730',[[x+6,120],[x+12,129]],2);
-    stroke(metal,[[x+6,101],[x+6,120]],1);box('#b3885b',x+5,116,2,1);
-    // No animated flashing or full-screen overlay; this is part of the cached prop.
-    box(right?'#c8a16d28':'#f3c98c28',right?x-6:x+8,106,12,8);
+  const oval=(ink:string,x:number,y:number,rx:number,ry:number)=>{
+    ctx.fillStyle=ink;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill();
   };
-  light(3,false);light(113,true);
-  for(const x of [15,52,89]){
-    box('#dec58d',x-7,171,5,1);box('#dec58d',x-7,171,1,3);
-    box('#dec58d',x+2,171,5,1);box('#dec58d',x+6,171,1,3);
+  // Never paint an opaque replacement rectangle or stretch the carpet weave.
+  // Repeat and mirror the matching rug texture only inside the old cabinet silhouette.
+  ctx.save();ctx.beginPath();CABINET.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.clip();
+  ctx.imageSmoothingEnabled=false;box('#59523a',l,t,r-l,b-t);
+  if(w>0&&h>0){
+    const sx=w/1376,sy=h/768,tw=sr-sl,th=sb-st;
+    for(let y=t,i=0;y<b;y+=th,i++){
+      ctx.save();if(i%2){ctx.translate(0,2*y+th);ctx.scale(1,-1);}
+      ctx.drawImage(backdrop,sl*sx,st*sy,tw*sx,th*sy,l,y,tw,th);ctx.restore();
+    }
   }
-  label(words.title,15,8,10.5,'#fff0cf',700);
-  // Keep the authorised photography as its own side gallery. It never
-  // becomes part of the rotating set or disappears behind the product card.
+  ctx.restore();
+  ctx.save();ctx.translate(...anchor);ctx.beginPath();ctx.rect(0,0,205,180);ctx.clip();
+  const ink='#221c20',bronze=night?'#957050':'#b99162';
+  // A low, beveled modular platform rather than a separate gray carpet.
+  oval('#251c203d',107,116,84,9);
+  poly('#2b2225',[[32,96],[176,96],[193,111],[193,120],[18,120],[18,111]]);
+  poly('#51413e',[[34,97],[175,97],[190,111],[21,111]]);
+  poly('#6b5047',[[36,99],[173,99],[186,109],[25,109]]);
+  const light=ctx.createLinearGradient(20,99,190,111);
+  light.addColorStop(0,'#e6b67566');light.addColorStop(.22,'#e0b07b32');
+  light.addColorStop(.48,'#57404712');light.addColorStop(.78,'#dcad7333');light.addColorStop(1,'#ffd28a77');
+  poly(light,[[36,99],[173,99],[186,109],[25,109]]);
+  for(const x of [68,107,146])stroke('#382d30',[[x,98],[x+(x-107)*.18,111]],.8);
+  box('#3e3030',20,112,171,6);box('#c09863',21,112,169,1);box('#8b5e3b',21,118,169,1);box('#211b21',21,119,169,1);
+  // Full-width triptych: thin gold/rosewood rim, graphite face, beveled sides.
+  box(ink,31,20,148,81);box('#513c39',32,21,146,79);
+  box('#bd9377',33,22,144,1);box('#7c524a',33,23,144,2);
+  box('#201a21',34,25,142,73);box('#342831',35,26,140,71);
+  box('#b98b66',35,97,140,1);box('#3d2828',32,99,146,2);
+  box('#77c8dd',169,98,5,1);box('#c2eceb',170,98,3,1);
+  // Steel feet meet the gold-trimmed deck; separate shadows retain depth.
+  for(const x of [45,157]){
+    poly(ink,[[x,96],[x+8,96],[x+8,102],[x+3,108],[x-6,108],[x-7,105]]);
+    poly('#67534d',[[x+1,97],[x+7,97],[x+7,102],[x+2,106],[x-5,106]]);
+    box('#b5916b',x+1,98,5,1);box('#ceaa78',x-4,106,6,1);
+    box('#1d191c',x+3,99,2,2);box('#e8d0a3',x+3,99,1,1);
+  }
+  // Opposing warm trapezoid softboxes, with top barn doors and tripods.
+  const softbox=(x:number,right:boolean)=>{
+    ctx.save();ctx.translate(x,0);ctx.scale(right?-1:1,1);
+    const beam=ctx.createRadialGradient(20,60,1,20,60,31);
+    beam.addColorStop(0,'#ffe29a55');beam.addColorStop(.48,'#ffba6e28');beam.addColorStop(1,'#f9bc6600');
+    ctx.fillStyle=beam;ctx.fillRect(-6,34,57,58);
+    oval('#251b2038',8,112,17,4);
+    stroke(ink,[[8,86],[8,109]],3);
+    stroke(ink,[[8,88],[-5,110]],3);stroke(ink,[[8,88],[22,111]],3);
+    stroke('#775747',[[7,89],[-4,108]],.9);stroke('#a27f65',[[9,89],[20,108]],.9);
+    stroke('#62534c',[[8,88],[8,108]],.85);
+    box('#212024',5,55,5,32);box('#7d6859',6,57,1,28);box('#aa8360',5,66,5,2);box('#a38468',5,81,5,2);
+    box('#1f1b22',4,52,8,6);box('#ac8766',5,53,6,1);
+    poly(ink,[[4,30],[12,25],[26,24],[25,29],[32,30],[23,54],[8,57],[1,51]]);
+    poly('#4a3935',[[5,31],[12,26],[25,25],[24,29],[11,31]]);
+    stroke('#cc9e75',[[11,26],[24,25]],1);
+    poly('#6c5142',[[8,32],[30,31],[22,53],[6,55]]);
+    poly('#df9b53',[[11,33],[27,33],[20,51],[9,52]]);
+    poly('#ffe2a0',[[12,34],[25,34],[19,49],[10,50]]);
+    for(let y=36;y<=47;y+=4)for(let i=0;i<4;i++){
+      const px=12+i*3-Math.floor((y-34)/6);box(i%2?'#ffecc4':'#fff5db',px,y,2,2.5);
+    }
+    poly('#382b2a',[[6,54],[22,52],[24,55],[9,57]]);
+    box('#b68a55',-6,109,4,2);box('#ca9e62',19,109,4,2);box('#b68a55',6,108,4,2);
+    ctx.restore();
+  };
+  softbox(7,false);softbox(200,true);
+  // Three seats remain; two subtle crop marks match the concept.
+  for(const x of [69,115]){
+    for(const d of [-1,1])for(const e of [-1,1]){
+      box('#e6c88a',x+d*11+(d<0?0:-4),144+e*4,5,1.2);
+      box('#e6c88a',x+d*11,144+e*4+(e<0?0:-3),1.2,4);
+    }
+  }
+  // Approved artwork remains a small easel set into the set, not a right sidebar.
   const [gl,gt,gr,gb]=PHOTO_STUDIO_GEOMETRY.gallery;
-  box(wood[0],gl-2,gt-2,gr-gl+4,gb-gt+3);
-  box(wood[2],gl,gt,gr-gl,37);box('#302b32',gl+2,gt+2,gr-gl-4,33);
-  const custom=paintPhotoArtwork(ctx,artwork,gl+3,gt+3,gr-gl-6,31);
-  if(!custom){ctx.save();ctx.translate(gl+3,gt+3);ctx.scale((gr-gl-6)/103,31/48);pixelLandscape(ctx,0,0);ctx.restore();}
-  label(custom?PHOTO_MEDIA_COPY[locale].galleryCredit:studio.gallery,gl+2,gt+42,6,'#f3d8a7',600);
-  // Pixel prop at the front-right edge, facing toward the three visitor
-  // seats (its lens points diagonally left/up toward the backdrop).
-  const [cl,ct,cr,cb]=PHOTO_STUDIO_GEOMETRY.camera;
-  box('#231e2445',cl+6,cb-4,cr-cl-9,3);
-  stroke('#211e23',[[164,ct+14],[146,cb-3]],3);
-  stroke('#211e23',[[164,ct+14],[182,cb-3]],3);
-  stroke('#4b4445',[[164,ct+12],[171,cb-4]],2.6);
-  stroke(metal,[[163,ct+15],[149,cb-4]],1);
-  stroke(metal,[[166,ct+15],[180,cb-4]],1);
-  box('#655b54',155,ct+14,18,3);box('#2e2830',158,ct+12,12,4);
-  box('#22262f',154,ct+2,27,12);box('#8b8079',155,ct+1,25,2);
-  box('#374452',155,ct+4,24,8);box('#18232d',168,ct+4,11,7);
-  box('#5f7b78',169,ct+5,8,4);box('#8fb2aa',170,ct+5,5,1);
-  box('#282e38',148,ct+4,8,8);box('#171c26',143,ct+3,7,9);
-  box('#73848a',143,ct+4,3,6);box('#bccac0',143,ct+5,1,3);
-  box('#35333d',163,ct,11,4);box('#bda58a',166,ct,5,1);
-  box('#e4bd87',158,ct+5,2,2);
-  box('#4d4847',144,cb-3,6,2);box('#4d4847',179,cb-3,6,2);
+  stroke(ink,[[gl+5,gb],[gl+1,gb+8]],2);stroke(ink,[[gr-5,gb],[gr-2,gb+8]],2);
+  box(ink,gl,gt,gr-gl,gb-gt);box('#b18660',gl+1,gt+1,gr-gl-2,gb-gt-2);
+  box('#382623',gl+2,gt+2,gr-gl-4,gb-gt-4);
+  const custom=paintPhotoArtwork(ctx,artwork,gl+3,gt+3,gr-gl-6,gb-gt-6);
+  if(!custom){ctx.save();ctx.translate(gl+3,gt+3);ctx.scale((gr-gl-6)/103,(gb-gt-6)/48);pixelLandscape(ctx,0,0);ctx.restore();}
+  // Film camera in front-left: dual round reels, lens ring, red tally and brass tripod.
+  const [cl,ct,cr,cb]=PHOTO_STUDIO_GEOMETRY.camera,cx=cl+17;
+  oval('#211a193d',cx,cb,19,5);
+  stroke(ink,[[cx,ct+21],[cl,cb-2]],3.5);stroke(ink,[[cx,ct+21],[cr-2,cb-2]],3.5);
+  stroke(ink,[[cx,ct+21],[cx-1,cb-3]],3.1);
+  stroke('#795b49',[[cx-1,ct+22],[cl+1,cb-4]],1);
+  stroke('#9b7658',[[cx+1,ct+22],[cr-3,cb-4]],1);
+  stroke('#695347',[[cx,ct+24],[cx-1,cb-4]],1);
+  box('#c08c44',cx-6,ct+19,12,4);box('#f0bc73',cx-5,ct+19,10,1);box('#352623',cx-5,ct+23,10,2);
+  for(const rx of [cl+10,cl+22]){
+    oval(ink,rx,ct-2,7,7);oval('#63524d',rx,ct-2,5.8,5.8);
+    oval('#403233',rx,ct-2,4.8,4.8);oval('#251e24',rx,ct-2,1.9,1.9);
+    oval('#b89a7d',rx,ct-3,1.2,.9);stroke('#b39a79',[[rx-5,ct-6],[rx-2,ct-8]],1);
+  }
+  box(ink,cl+2,ct+5,28,14);box('#6f5750',cl+3,ct+6,26,12);
+  box('#43343a',cl+5,ct+7,22,10);box('#94564a',cl+7,ct+9,5,4);box('#ff735c',cl+8,ct+10,3,2);
+  box('#b89070',cl+18,ct+9,4,4);box('#35292b',cl+19,ct+10,2,2);
+  box('#30262a',cl+30,ct+6,6,12);box('#785b49',cl+31,ct+6,2,12);
+  oval(ink,cl+36,ct+12,5,8);oval('#566677',cl+36,ct+12,3.5,6.2);
+  oval('#53bdde',cl+36,ct+12,2,5);box('#b8f6ff',cl+35,ct+9,1.1,4);
+  box('#c19150',cl,cb-5,4,2);box('#c19150',cr-5,cb-5,4,2);box('#a47d49',cx-3,cb-6,4,2);
+  ctx.fillStyle=bronze;ctx.font='600 6px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(PHOTO_EXHIBIT_COPY[locale].title,105,115,68);
   ctx.restore();
 }
 

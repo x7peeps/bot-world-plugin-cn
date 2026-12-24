@@ -35,14 +35,14 @@ export class GuestRoster{
       const say=kind==='danmu'&&speech&&now-(p.speechAt??-Infinity)>=2000;
       this.present.set(key,{...p,...name,expiresAt:now+GUEST_IDLE,
         ...(kind==='like'||kind==='gift'?{effect:kind,effectAt:now}:{}),
-        ...(say?{speech,speechAt:now}:{})});
+        ...(say?{speech,speechAt:now}:kind==='danmu'&&!speech?{speech:undefined,speechAt:undefined}:{})});
       return;
     }
     const waiting=this.queue.get(key);
     if(kind!=='enter'&&!waiting)return;
     if(!waiting&&this.queue.size>=this.capacity)this.queue.delete(this.queue.keys().next().value!);
     this.queue.set(key,{...waiting,...name,at:now,
-      ...(speech&&kind==='danmu'&&now-(waiting?.speechAt??-Infinity)>=2000?{speech,speechAt:now}:{}),...(kind==='like'||kind==='gift'?{effect:kind,effectAt:now}:{})});
+      ...(speech&&kind==='danmu'&&now-(waiting?.speechAt??-Infinity)>=2000?{speech,speechAt:now}:kind==='danmu'&&!speech?{speech:undefined,speechAt:undefined}:{}),...(kind==='like'||kind==='gift'?{effect:kind,effectAt:now}:{})});
   }
   read(now:number){
     if(!this.enabled)return;

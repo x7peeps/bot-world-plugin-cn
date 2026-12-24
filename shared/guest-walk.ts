@@ -4,8 +4,8 @@ import type {PhotoOfficeFloorPlan} from './office-floor-plan.ts';
 
 // Authored public aisles only. The desk rows, parcel/tree area, caption strip,
 // owner seat and actual door threshold are outside the visitor grid.
-const XS=[635,698,763,823,874,895,935,981,1028,1070,1111,1157,1195,1237,1284,1316];
-const YS=[201,239,283,326,355,405,449,492,529,565,604,621];
+const XS=[55,100,154,210,266,322,378,434,490,546,602,635,698,763,823,874,895,935,981,1028,1070,1111,1157,1195,1237,1284,1316];
+const YS=[201,239,283,296,326,355,379,405,449,469,492,529,557,565,604,621,647,668];
 const LIMIT=30, WELCOME=900, EXIT=14_500;
 type Stop={point:OfficePoint;edges:Stop[]};
 type Network={gate:Stop;starts:Stop[];stops:Stop[]};
@@ -40,7 +40,7 @@ function network(plan:PhotoOfficeFloorPlan,boards:PetalFloorObstacles):Network|n
   const reachable=new Set([gate]);
   for(const n of reachable)for(const to of n.edges)reachable.add(to);
   const starts=[...reachable].sort((a,b)=>taxi(door,a.point)-taxi(door,b.point));
-  const stops=starts.filter(({point:[x,y]})=>x!==895&&y!==621&&y!==355);
+  const stops=starts.filter(({point:[x,y]})=>x!==895&&y!==621&&y!==355).sort((a,b)=>a.point[0]-b.point[0]||a.point[1]-b.point[1]);
   return stops.length>=2?{gate,starts,stops}:null;
 }
 

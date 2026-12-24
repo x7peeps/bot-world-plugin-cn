@@ -70,7 +70,7 @@ test('WAV diagnostics distinguish local completion from synthesis delivery witho
 test('the single entry is wired to both actual operator panes and never the independent capture document',()=>{
  for(const f of ['panel/main.ts','editor/main.ts']){
   const src=file(f);
-  assert.match(src,/captureMenu\.attachStatus\(toolbarChrome\.liveConsoleBtn/);
+  assert.match(src,/captureMenu\.attachConfiguration\(toolbarChrome\.liveSceneBtn/);
   assert.match(src,/captureMenu\.setLiveStatusContext\(liveScene\.dialog\.open\)/);
   assert.match(src,/setAutomaticView\(visible&&liveScene\.dialog\.open\)/);
  }

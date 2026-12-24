@@ -1,3 +1,4 @@
+import {readDisplayInventory,type DisplayInventory} from '../shared/display-inventory.ts';
 import {safeOfficeFixturePlacements,type OfficeFixturePlacements} from '../shared/office-fixture-placement.ts';
 import {exactTokenBoard} from '../shared/token-board.ts';
 import type {PhotoMediaStore} from '../shared/photo-media.ts';
@@ -607,6 +608,8 @@ export type BotWorldDocumentData = {
   photoLayout?:OfficeLayout|null;
   officeFixtures?:OfficeFixturePlacements|null;
   tokenBoardPlacement?:readonly [number,number]|null;
+  displayInventory?:DisplayInventory|null;
+  displayInventoryBackup?:DisplayInventory|null;
   zones?: TeamZone[];
   showZones?: boolean;
 };
@@ -719,6 +722,7 @@ export function validateBotWorldDocument(
     const movieBoardPlacements=safeMovieBoardPlacements(rec.movieBoardPlacements,tokenBoardPlacement??undefined,versionBoardPlacement??undefined);
     const photoLayout=safePhotoLayout(rec.photoLayout);
     const officeFixtures=safeOfficeFixturePlacements(rec.officeFixtures);
+    const displayInventory=readDisplayInventory(rec.displayInventory),displayInventoryBackup=readDisplayInventory(rec.displayInventoryBackup);
     const zones = rec.zones !== undefined ? sanitizeTeamZones(rec.zones) : fallbackZones;
     const showZones = typeof rec.showZones === 'boolean' ? rec.showZones : fallbackShowZones;
 
@@ -733,6 +737,7 @@ export function validateBotWorldDocument(
         botAppearances: toPlainSafeRecord(appearancesMap),
         customDeskPositions,
         ...(versionBoardPlacement?{versionBoardPlacement}:{}),
+        ...(displayInventory?{displayInventory}:{}),...(displayInventoryBackup?{displayInventoryBackup}:{}),
         ...(movieBoardPlacements?{movieBoardPlacements}:{}),
         ...(photoLayout?{photoLayout}:{}),
         ...(officeFixtures&&Object.keys(officeFixtures.positions).length?{officeFixtures}:{}),...(tokenBoardPlacement?{tokenBoardPlacement}:{}),
@@ -1216,6 +1221,7 @@ export type BotWorldStatePayload = {
   liveTransfers?:readonly import('../shared/live-transfers.ts').LiveTransfer[];
   showDeliveryShowcase?:boolean;
   deliveryShowcase?:import('../shared/delivery-showcase.ts').DeliveryShowcase;
+  displayInventory?:DisplayInventory;
   deliveryPreview?: import('../shared/delivery-preview.ts').DeliveryPreview|null;
   allowQuickSend?: boolean;
   desktopNotifications?: boolean;

@@ -1,3 +1,4 @@
+import {readDisplayInventory} from '../shared/display-inventory.ts';
 import {DEFAULT_OFFICE_FIXTURES,OFFICE_FIXTURES,safeOfficeFixturePlacements,type OfficeFixturePlacements} from '../shared/office-fixture-placement.ts';
 import {photoOfficeFloorPlan} from '../shared/office-floor-plan.ts';
 import {exactTokenBoard} from '../shared/token-board.ts';
@@ -161,6 +162,12 @@ export function mergeBotWorldDocuments(
   const outShowZones = typeof outside?.showZones === 'boolean' ? outside.showZones : baseShowZones;
   const showZones = mineShowZones !== baseShowZones ? mineShowZones : outShowZones;
 
+  // Inventory plus its backup are one atomic document edit, not an object-by-object
+  // merge that could resurrect a stowed item or combine conflicting positions.
+  const baseStock=readDisplayInventory(base.displayInventory),mineStock=readDisplayInventory(mine.displayInventory),outsideStock=readDisplayInventory(outside.displayInventory);
+  const stockMine=JSON.stringify(baseStock)!==JSON.stringify(mineStock);
+  const displayInventory=stockMine?mineStock:outsideStock;
+  const displayInventoryBackup=readDisplayInventory(stockMine?mine.displayInventoryBackup:outside.displayInventoryBackup);
   const baseToken=exactTokenBoard(base.tokenBoardPlacement),localToken=exactTokenBoard(mine.tokenBoardPlacement);
   const tokenBoardPlacement=JSON.stringify(baseToken)===JSON.stringify(localToken)?exactTokenBoard(outside.tokenBoardPlacement):localToken;
   const oldPlacement=exactVersionBoard(base.versionBoardPlacement);
@@ -202,6 +209,7 @@ export function mergeBotWorldDocuments(
     botAppearances: toPlainSafeRecord(mergedAppearances),
     customDeskPositions: toPlainSafeRecord(mergedPositions),
     ...(versionBoardPlacement?{versionBoardPlacement}:{}),
+    ...(displayInventory?{displayInventory}:{}),...(displayInventoryBackup?{displayInventoryBackup}:{}),
     ...(movieBoardPlacements?{movieBoardPlacements}:{}),
     ...(photoLayout?{photoLayout}:{}),
     ...(tokenBoardPlacement?{tokenBoardPlacement}:{}),...(officeFixtures&&Object.keys(officeFixtures.positions).length?{officeFixtures}:{}),
@@ -231,6 +239,7 @@ export function encodeBotWorldContent(data: BotWorldDocumentData): { kind: 'text
   const movieBoardPlacements=safeMovieBoardPlacements(data.movieBoardPlacements,tokenBoardPlacement??undefined,versionBoardPlacement??undefined);
   const photoLayout=safePhotoLayout(data.photoLayout);
   const officeFixtures=photoOfficeFloorPlan(photoLayout??DEFAULT_PHOTO_LAYOUT,data.officeFixtures)?.fixtures;
+  const displayInventory=readDisplayInventory(data.displayInventory),displayInventoryBackup=readDisplayInventory(data.displayInventoryBackup);
   const safeDoc: BotWorldDocumentData = {
     version: 1,
     themeId: isValidThemeId(data.themeId) ? data.themeId : 'startup_office',
@@ -241,6 +250,7 @@ export function encodeBotWorldContent(data: BotWorldDocumentData): { kind: 'text
     botAppearances: normalizeAppearances(data.botAppearances),
     customDeskPositions: sanitizeCustomDeskPositions(data.customDeskPositions),
     ...(versionBoardPlacement?{versionBoardPlacement}:{}),
+    ...(displayInventory?{displayInventory}:{}),...(displayInventoryBackup?{displayInventoryBackup}:{}),
     ...(movieBoardPlacements?{movieBoardPlacements}:{}),
     ...(photoLayout?{photoLayout}:{}),
     ...(tokenBoardPlacement?{tokenBoardPlacement}:{}),...(officeFixtures&&Object.keys(officeFixtures.positions).length?{officeFixtures}:{}),

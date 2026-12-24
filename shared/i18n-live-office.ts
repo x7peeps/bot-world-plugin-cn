@@ -116,3 +116,9 @@ export const LIVE_REPLY_COPY={
   ko:{label:'라이브 답변',budget:'{used}/{max}자 사용, {remaining}자 남음',tooLong:'확인하려면 답변을 49자 이내로 줄여 주세요.',
     unsafe:'명령, 링크, 개인 정보 없이 짧게 답해 주세요.',fixed:'이 요청에는 미리 정한 거절 답변만 쓸 수 있어요.',restore:'정형 답변으로 되돌리기'},
 } as const;
+
+export const LIVE_CONFIG_COPY={
+  'zh-CN':{enter:'进入直播模式',entered:'已进入',notEntered:'未进入',confirmed:'本场已确认',unconfirmed:'本场未确认',guestsOn:'访客开启',guestsOff:'访客关闭',boardOn:'展板开启',boardOff:'展板关闭',collapse:'收起直播配置'},
+  en:{enter:'Enter live mode',entered:'In live mode',notEntered:'Not in live mode',confirmed:'Stream confirmed',unconfirmed:'Not confirmed',guestsOn:'Guests on',guestsOff:'Guests off',boardOn:'Board on',boardOff:'Board off',collapse:'Collapse live configuration'},
+  ko:{enter:'라이브 모드 시작',entered:'입장함',notEntered:'입장 전',confirmed:'이번 방송 확인됨',unconfirmed:'이번 방송 확인 전',guestsOn:'방문객 켜짐',guestsOff:'방문객 꺼짐',boardOn:'성과판 켜짐',boardOff:'성과판 꺼짐',collapse:'라이브 설정 접기'},
+} as const;

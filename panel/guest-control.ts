@@ -11,7 +11,7 @@ export class GuestControl{
  private busy=false;
  private failed=false;
  private previous:GuestView|null=null;
- constructor(anchor:HTMLButtonElement,private view:()=>GuestView,save:(cmd:GuestCommand)=>Promise<boolean>,confirmRoom:()=>void){
+ constructor(anchor:HTMLButtonElement,private view:()=>GuestView,save:(cmd:GuestCommand)=>Promise<boolean>,confirmRoom:()=>void,mount?:HTMLElement){
   const button=this.action,limit=this.limit;
   button.type='button';button.className='bw-live-toolbar-btn bw-showcase-control';
   limit.className='bw-live-toolbar-btn';
@@ -19,7 +19,7 @@ export class GuestControl{
    const option=document.createElement('option');option.value=value;option.textContent=value;limit.append(option);
   }
   button.hidden=limit.hidden=true;limit.value='20';
-  anchor.after(button,limit);
+  if(mount)mount.append(button,limit);else anchor.after(button,limit);
   button.addEventListener('click',async event=>{
    if(!event.isTrusted||this.busy||button.hidden||document.hidden||!document.hasFocus())return;
    const current=view();

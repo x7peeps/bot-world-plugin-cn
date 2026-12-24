@@ -5,13 +5,13 @@ import type {UiLocale} from '../src/types.ts';
 
 type Phase='day'|'sunset'|'night';
 const summaryGroups=[
-  ['advisorGestures','coworkerRoleNames','ownerIdleRoam','officeLayout'],
-  ['versionBoard','movieBillboards','movieLightboxControls','movieImageOnly','photoCorner','ledStudio'],
-  ['deliveryPreview','toolbarHints','broadcastReports','rhythmPractice'],
-  ['ownerVoiceDefault','captureResolution','stableCaptureLink'],
+  ['advisorGestures','coworkerRoleNames','ownerIdleRoam','officeLayout','displayStock'],
+  ['versionBoard','movieBillboards','movieLightboxControls','movieImageOnly','photoCorner','ledStudio','mapLivePolish'],
+  ['deliveryPreview','toolbarHints','broadcastReports','rhythmPractice','cleanBotLabels'],
+  ['ownerVoiceDefault','captureResolution','stableCaptureLink','liveConfiguration'],
 ] as const satisfies readonly (readonly VersionBoardDisplay['changes'][number][])[];
 export function versionBoardSummary(board:VersionBoardDisplay,locale:UiLocale):readonly string[]{
-  const keys=new Set(board.changes),copy=VERSION_BOARD_COPY[locale].summary;
+  const keys=new Set(board.currentChanges??board.changes),copy=VERSION_BOARD_COPY[locale].summary;
   // The detailed local-poster feature already represents the same two movie props.
   if(keys.has('movieLightboxControls'))keys.delete('movieBillboards');
   if(keys.has('ledStudio'))keys.delete('photoCorner');

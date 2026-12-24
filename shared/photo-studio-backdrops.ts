@@ -15,9 +15,9 @@ export type StudioArtwork=Readonly<{approved:true;pixels:string}>;
 export type StudioArt=Readonly<Partial<Record<StudioCustomScene,StudioArtwork>>>;
 
 export const PHOTO_STUDIO_GEOMETRY=Object.freeze({
-  backdrop:[16,26,124,80] as const,
-  gallery:[137,18,196,61] as const,
-  camera:[141,124,189,164] as const,
+  backdrop:[36,27,174,96] as const,
+  gallery:[174,109,198,126] as const,
+  camera:[8,116,47,162] as const,
 });
 const record=(v:unknown):Record<string,unknown>|null=>v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
 export function isPhotoStudioScene(v:unknown):v is PhotoStudioScene{

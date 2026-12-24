@@ -1,3 +1,4 @@
+import {DEFAULT_DISPLAY_INVENTORY,isDisplayId,readDisplayInventory,type DisplayId,type DisplayInventory} from '../shared/display-inventory.ts';
 import {OwnerVisitControl,mapLiveVisit} from '../panel/owner-visit-control.ts';
 import {GuestControl} from '../panel/guest-control.ts';
 import {ShowcaseControl} from '../shared/showcase-control.ts';
@@ -386,12 +387,8 @@ const toolbarChrome = createToolbarChrome('editor', initialLocale, {
   onToggleRoam: () => void toggleRoamMode().catch(() => {}),
   onToggleBroadcast: () => void toggleBroadcastMode().catch(() => {}),
   onLiveScene: () => {
-    liveConsole.close();
-    captureMenu.close();
-    liveScene.toggle(currentLocale(),toolbarChrome.liveSceneBtn);
-  },
-  onLiveConsole: () => {
-    syncReactionOperator();captureMenu.toggle(currentLocale(),toolbarChrome.liveConsoleBtn);
+    liveConsole.close();syncReactionOperator();
+    captureMenu.toggle(currentLocale(),toolbarChrome.liveSceneBtn);
   },
   onCycleAtmosphere: () => void cycleAtmosphere().catch(() => {}),
   onCycleWeather: () => void cycleWeather().catch(() => {}),
@@ -454,7 +451,25 @@ function sampleLiveOwner(force=false){
   captureOwnerPublisher.sample(pose);
 }
 let arrangingRoom=false,layoutObject:StartupRoomObjectId|null=null,layoutUndoing=false;
-const layoutHistory:{id:StartupRoomObjectId;before:readonly [number,number]}[]=[];
+const layoutHistory:({id:StartupRoomObjectId;before:readonly [number,number]}|{stock:DisplayInventory})[]=[];
+function currentDisplayInventory(){return readDisplayInventory(state.docData.displayInventory)??DEFAULT_DISPLAY_INVENTORY;}
+function applyDisplayInventory(next:DisplayInventory,record=true){
+  if(!arrangingRoom||!mayArrangeRoom()||!renderer.restoreDisplayStockAllowed(next))return false;
+  const prior=currentDisplayInventory();
+  if(record){if(layoutHistory.length>=20)layoutHistory.shift();layoutHistory.push({stock:prior});}
+  updateDocumentPrefs({displayInventory:next,displayInventoryBackup:prior});
+  publishVersionBoardPlacement();renderUi(true);return true;
+}
+function moveDisplayStock(id:StartupRoomObjectId,place:boolean){
+  if(!isDisplayId(id)||!arrangingRoom||!mayArrangeRoom())return false;
+  const next=place?renderer.placeArrangement(id):renderer.storeArrangement(id);
+  return !!next&&applyDisplayInventory(next);
+}
+function restoreDisplayBackup(){
+  const backup=readDisplayInventory(state.docData.displayInventoryBackup);
+  return !!backup&&applyDisplayInventory(backup);
+}
+
 function mayArrangeRoom(){
   return !!docSession&&!docSession.readOnly&&!liveScene.dialog.open&&!isDemoMode()&&!replay.isReplay&&
     !isPetMode()&&!isBroadcastMode()&&activeThemeId()==='startup_office'&&!timelapse.active&&!theaterEngine.isActive()&&
@@ -476,7 +491,8 @@ function undoRoomArrange(){
   if(!arrangingRoom||!mayArrangeRoom()||!next)return false;
   layoutUndoing=true;
   try{
-    if(!renderer.restoreArrangement(next.id,next.before))return false;
+    if('stock' in next){if(!applyDisplayInventory(next.stock,false))return false;}
+    else if(!renderer.restoreArrangement(next.id,next.before))return false;
     layoutHistory.pop();return true;
   }finally{layoutUndoing=false;}
 }
@@ -485,13 +501,9 @@ function onRoomObjectMove(id:StartupRoomObjectId,point:readonly [number,number]|
   const previous=renderer.arrangementObjects().find(o=>o.id===id)?.at;
   if(!previous)return false;
   if(previous[0]===point[0]&&previous[1]===point[1])return true;
+  if(isDisplayId(id)){const next=renderer.commitDisplayMove(id,point);return !!next&&applyDisplayInventory(next,!layoutUndoing);}
   let ok=false;
-  if(id==='token-board'){
-    const valid=exactTokenBoard(point);if(!valid)return false;
-    updateDocumentPrefs({tokenBoardPlacement:valid});publishVersionBoardPlacement();ok=true;
-  }else if(id==='version-board')ok=moveVersionBoard(point);
-  else if(id==='movie.owner'||id==='movie.cinema')ok=moveMovieBoard(id,point);
-  else if(id==='photo-corner')ok=movePhotoCorner(point);
+  if(id==='photo-corner')ok=movePhotoCorner(point);
   else if(isOfficeFixtureId(id)){
     const plan=photoOfficeFloorPlan(state.docData.photoLayout??DEFAULT_PHOTO_LAYOUT,state.docData.officeFixtures);
     const valid=moveOfficeFixture(state.docData.officeFixtures,id,point,plan);
@@ -514,6 +526,8 @@ const layoutEditor=new OfficeLayoutEditor({
   active:()=>arrangingRoom,allowed:mayArrangeRoom,toggle:setRoomArrange,items:()=>renderer.arrangementObjects().map(o=>o.id),
   select:id=>{layoutObject=id;renderer.selectArrangement(id);},current:()=>layoutObject,
   move:(id,by)=>renderer.nudgeArrangement(id,by),canUndo:()=>layoutHistory.length>0,undo:undoRoomArrange,
+  stock:()=>renderer.stockItems(),store:id=>moveDisplayStock(id,false),place:id=>moveDisplayStock(id,true),
+  canRestore:()=>!!state.docData.displayInventoryBackup,restore:restoreDisplayBackup,
 });
 function publishVersionBoardPlacement(){
   if(!captureOwnerPublisher.active||!docSession||activeThemeId()!=='startup_office'||isDemoMode()||replay.isReplay)return;
@@ -521,7 +535,7 @@ function publishVersionBoardPlacement(){
   const point=exactVersionBoard(state.docData.versionBoardPlacement,tokenPoint??undefined);
   const movieBoardPlacements=safeMovieBoardPlacements(state.docData.movieBoardPlacements,tokenPoint??undefined,point??undefined);
   const photoLayout=safePhotoLayout(state.docData.photoLayout);
-  void orca.plugin.request('botWorld.captureVersionBoard',{point,movieBoardPlacements,photoLayout,officeFixtures:state.docData.officeFixtures,tokenPoint}).catch(()=>false);
+  void orca.plugin.request('botWorld.captureVersionBoard',{point,movieBoardPlacements,photoLayout,officeFixtures:state.docData.officeFixtures,displayInventory:state.docData.displayInventory,tokenPoint}).catch(()=>false);
 }
 function moveVersionBoard(point:readonly [number,number]|null):boolean{
   if(!docSession||docSession.readOnly||liveScene.dialog.open||isDemoMode()||replay.isReplay||
@@ -625,33 +639,33 @@ function currentOwnerVisit(){
 }
 const ownerVisitControl=new OwnerVisitControl(toolbarChrome.liveSceneBtn,()=>({
   locale:currentLocale(),visible:showcaseVisible(),enabled:livePayload.showOwnerVisits!==false,
-}),enabled=>orca.plugin.request('botWorld.setOwnerVisits',{enabled}));
+}),enabled=>orca.plugin.request('botWorld.setOwnerVisits',{enabled}),captureMenu.featureRoot);
 function currentShowcase(){
   return showcaseVisible()&&state.payload.showDeliveryShowcase===true?state.payload.deliveryShowcase:undefined;
 }
 const showcaseControl=new ShowcaseControl(toolbarChrome.liveSceneBtn,()=>({
   locale:currentLocale(),visible:showcaseVisible(),enabled:state.payload.showDeliveryShowcase===true,
   hasCards:!!state.payload.deliveryShowcase?.length,
-}),enabled=>orca.plugin.request('botWorld.setDeliveryShowcase',{enabled}));
+}),enabled=>orca.plugin.request('botWorld.setDeliveryShowcase',{enabled}),captureMenu.featureRoot);
 const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),scene:projectOfficeForLive(state.payload.snapshot,{
   theme:activeThemeId(),atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
   showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,
   liveGuests:showcaseVisible()&&livePayload.showLiveGuests===true?
     await orca.plugin.request('botWorld.liveOfficeScene').then(p=>p.scene.liveGuests).catch(()=>undefined):undefined,
   liveTransfers:showcaseVisible()?state.payload.liveTransfers:undefined,
-  festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:localTokenBoard(),versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,movieBoardPlacements:state.docData.movieBoardPlacements,photoLayout:state.docData.photoLayout,officeFixtures:state.docData.officeFixtures,photoVisitors:photoVisitFrame,showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoStudio:state.payload.photoStudio,photoMedia:!activeRedactMode()&&state.payload.photoMedia?publicPhotoMedia(state.payload.photoMedia,photoVisitFrame?.productIndex):undefined,deliveryPreview:state.payload.deliveryPreview,deliveryShowcase:currentShowcase(),ownerVisit:mapLiveVisit(state.payload.snapshot,currentOwnerVisit()),
+  festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:localTokenBoard(),versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,movieBoardPlacements:state.docData.movieBoardPlacements,photoLayout:state.docData.photoLayout,officeFixtures:state.docData.officeFixtures,displayInventory:state.docData.displayInventory,photoVisitors:photoVisitFrame,showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoStudio:state.payload.photoStudio,photoMedia:!activeRedactMode()&&state.payload.photoMedia?publicPhotoMedia(state.payload.photoMedia,photoVisitFrame?.productIndex):undefined,deliveryPreview:state.payload.deliveryPreview,deliveryShowcase:currentShowcase(),ownerVisit:mapLiveVisit(state.payload.snapshot,currentOwnerVisit()),
 },liveHelperAliases)}),document.body,{toolbar,closeMenu:()=>captureMenu.close(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);if(visible&&arrangingRoom)setRoomArrange(false);queueMicrotask(()=>layoutEditor.sync(currentLocale()));queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});
 const guestControl=new GuestControl(toolbarChrome.liveSceneBtn,()=>({
   locale:currentLocale(),visible:showcaseVisible(),
   enabled:livePayload.showLiveGuests===true,capacity:livePayload.liveGuestCapacity,
   confirmed:captureMenu.reactions?.isLiveArmed===true,
 }),cmd=>orca.plugin.request('botWorld.setLiveGuests',cmd),()=>{
-  if(!captureMenu.isOpen)captureMenu.toggle(currentLocale(),toolbarChrome.liveConsoleBtn);
-});
-captureMenu.attachStatus(toolbarChrome.liveConsoleBtn,()=>{
-  if(!liveScene.dialog.open){liveConsole.close();liveScene.open(currentLocale(),toolbarChrome.liveSceneBtn);}
-  syncReactionOperator();if(!captureMenu.isOpen)captureMenu.toggle(currentLocale(),toolbarChrome.liveConsoleBtn);
-});
+  if(!captureMenu.isOpen)captureMenu.toggle(currentLocale(),toolbarChrome.liveSceneBtn);
+  captureMenu.reactions?.revealAutomaticConfirmation();
+},captureMenu.featureRoot);
+captureMenu.attachConfiguration(toolbarChrome.liveSceneBtn,()=>{
+  liveConsole.close();liveScene.toggle(currentLocale(),toolbarChrome.liveSceneBtn);syncReactionOperator();
+},()=>({guests:livePayload.showLiveGuests===true,showcase:state.payload.showDeliveryShowcase===true,confirmed:captureMenu.reactions?.isLiveArmed===true}));
 function syncReactionOperator(){
   showcaseControl.sync();guestControl.sync();ownerVisitControl.sync();
   captureMenu.setLiveStatusContext(liveScene.dialog.open);
@@ -2099,7 +2113,7 @@ function syncOwnerRoamLoop(): void {
               ? (demoDeskKeepsakes=awardDeskKeepsakes(demoDeskKeepsakes,snap.bots)) : state.payload.deskKeepsakes,
             holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
             officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
-            tokenBoard:localTokenBoard(),versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,movieBoardPlacements:state.docData.movieBoardPlacements,photoLayout:state.docData.photoLayout,officeFixtures:state.docData.officeFixtures,versionBoardEditable:!!docSession&&!docSession.readOnly,layoutEditing:arrangingRoom&&mayArrangeRoom(),showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoStudio:state.payload.photoStudio,photoMedia:activeRedactMode()?undefined:state.payload.photoMedia,deliveryPreview:state.payload.deliveryPreview,deliveryShowcase:currentShowcase(),ownerVisit:currentOwnerVisit(),
+            tokenBoard:localTokenBoard(),versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,movieBoardPlacements:state.docData.movieBoardPlacements,photoLayout:state.docData.photoLayout,officeFixtures:state.docData.officeFixtures,displayInventory:state.docData.displayInventory,versionBoardEditable:!!docSession&&!docSession.readOnly,layoutEditing:arrangingRoom&&mayArrangeRoom(),showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoStudio:state.payload.photoStudio,photoMedia:activeRedactMode()?undefined:state.payload.photoMedia,deliveryPreview:state.payload.deliveryPreview,deliveryShowcase:currentShowcase(),ownerVisit:currentOwnerVisit(),
             ownerAvatar: {
               roaming: ownerAvatar.roaming,
               x: ownerAvatar.x,
@@ -2279,6 +2293,8 @@ function updateDocumentPrefs(patch: Partial<BotWorldDocumentData>): void {
     movieBoardPlacements:patch.movieBoardPlacements!==undefined?patch.movieBoardPlacements:state.docData.movieBoardPlacements,
     photoLayout:patch.photoLayout!==undefined?patch.photoLayout:state.docData.photoLayout,
     officeFixtures:patch.officeFixtures!==undefined?patch.officeFixtures:state.docData.officeFixtures,
+    displayInventory:patch.displayInventory!==undefined?patch.displayInventory:state.docData.displayInventory,
+    displayInventoryBackup:patch.displayInventoryBackup!==undefined?patch.displayInventoryBackup:state.docData.displayInventoryBackup,
     tokenBoardPlacement:patch.tokenBoardPlacement!==undefined?patch.tokenBoardPlacement:state.docData.tokenBoardPlacement,
   };
   state.docData = next;
@@ -3338,7 +3354,7 @@ function renderStageFrame(
       showBotLevels:state.payload.showBotLevels,
       holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
       officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
-      tokenBoard:localTokenBoard(),versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,movieBoardPlacements:state.docData.movieBoardPlacements,photoLayout:state.docData.photoLayout,officeFixtures:state.docData.officeFixtures,versionBoardEditable:!!docSession&&!docSession.readOnly,layoutEditing:arrangingRoom&&mayArrangeRoom(),showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoStudio:state.payload.photoStudio,photoMedia:activeRedactMode()?undefined:state.payload.photoMedia,deliveryPreview:state.payload.deliveryPreview,deliveryShowcase:currentShowcase(),ownerVisit:currentOwnerVisit(),
+      tokenBoard:localTokenBoard(),versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,movieBoardPlacements:state.docData.movieBoardPlacements,photoLayout:state.docData.photoLayout,officeFixtures:state.docData.officeFixtures,displayInventory:state.docData.displayInventory,versionBoardEditable:!!docSession&&!docSession.readOnly,layoutEditing:arrangingRoom&&mayArrangeRoom(),showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoStudio:state.payload.photoStudio,photoMedia:activeRedactMode()?undefined:state.payload.photoMedia,deliveryPreview:state.payload.deliveryPreview,deliveryShowcase:currentShowcase(),ownerVisit:currentOwnerVisit(),
       ownerAvatar: {
         roaming: ownerAvatar.roaming,
         x: ownerAvatar.x,

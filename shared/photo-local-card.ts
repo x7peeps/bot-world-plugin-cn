@@ -5,6 +5,7 @@ import type {PhotoProduct} from './photo-media.ts';
 import type {OfficePoint} from './assets-catalog.ts';
 import type {UiLocale} from '../src/types.ts';
 
+export const PHOTO_LOCAL_CARD_SCALE=.73;
 /** Draw only an approved bounded product or the labeled in-package example. No commerce or platform action. */
 export function paintPhotoLocalCard(ctx:CanvasRenderingContext2D,[x,y]:OfficePoint,locale:UiLocale,product?:PhotoProduct){
   const copy=PHOTO_LOCAL_CARD[locale];
@@ -13,8 +14,8 @@ export function paintPhotoLocalCard(ctx:CanvasRenderingContext2D,[x,y]:OfficePoi
     ctx.fillStyle='#f0dbb7';ctx.font=(bold?700:500)+' '+size+'px system-ui,sans-serif';
     ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(content,5,ty,max);
   };
-  ctx.save();ctx.translate(x,y);
-  rect('#291e20',-1,-1,74,56);rect('#684e41',0,0,72,54);rect('#382c2c',2,2,68,50);
+  ctx.save();ctx.translate(x,y);ctx.scale(PHOTO_LOCAL_CARD_SCALE,PHOTO_LOCAL_CARD_SCALE);
+  rect('#2b211e',-1,-1,74,56);rect('#a37a5c',0,0,72,54);rect('#4d382d',2,2,68,50);
   if(product){
     rect('#221b20',40,4,29,21);
     paintPhotoArtwork(ctx,product,41,5,27,19);

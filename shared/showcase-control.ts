@@ -9,11 +9,11 @@ export class ShowcaseControl{
  private busy=false;
  private failed=false;
  private lastEnabled:boolean|undefined;
- constructor(anchor:HTMLButtonElement,private readonly view:()=>View,private readonly save:(enabled:boolean)=>Promise<boolean>){
+ constructor(anchor:HTMLButtonElement,private readonly view:()=>View,private readonly save:(enabled:boolean)=>Promise<boolean>,mount?:HTMLElement){
   this.button.type='button';
   this.button.className='bw-live-toolbar-btn bw-showcase-control';
   this.button.hidden=true;
-  anchor.after(this.button);
+  if(mount)mount.append(this.button);else anchor.after(this.button);
   this.button.addEventListener('click',async event=>{
    if(!event.isTrusted||this.busy||this.button.hidden||document.hidden||!document.hasFocus())return;
    const current=this.view();

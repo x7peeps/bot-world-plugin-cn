@@ -12,8 +12,9 @@ test('public text is grapheme-bounded and rejects contact, active markup, contro
     assert.equal(guestText(s,16),undefined);
   }
   assert.equal(guestText('小雨 🌈',16),'小雨 🌈');
-  assert.equal(guestGraphemes(guestText('👩‍💻'.repeat(20),16)!).length,16);
-  assert.equal(guestText('春'.repeat(60),48),'春'.repeat(48));
+  assert.equal(guestText('👩‍💻'.repeat(20),16),undefined);
+  assert.equal(guestGraphemes(guestText('👩‍💻'.repeat(16),16)!).length,16);
+  assert.equal(guestText('春'.repeat(60),48),undefined);
 });
 test('pacing, duplicate enter, LRU, timeout, walkout, reentry, clear and 30 cap',()=>{
   for(const cap of [20,30] as const){

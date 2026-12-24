@@ -1,5 +1,5 @@
 {
-  "packagedFor": "1.7.23",
+  "packagedFor": "1.7.24",
   "changes": [
     "advisorGestures",
     "versionBoard",
@@ -17,6 +17,16 @@
     "rhythmPractice",
     "photoCorner",
     "officeLayout",
-    "ledStudio"
+    "ledStudio",
+    "mapLivePolish",
+    "liveConfiguration",
+    "cleanBotLabels",
+    "displayStock"
+  ],
+  "currentChanges": [
+    "mapLivePolish",
+    "liveConfiguration",
+    "cleanBotLabels",
+    "displayStock"
   ]
 }

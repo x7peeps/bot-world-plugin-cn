@@ -52,11 +52,11 @@ test('stale and rehearsal capture drops the showcase; malformed public fields fa
   assert.equal(safeOfficeScene({...scene,deliveryShowcase:[{...report,...extra}]}).deliveryShowcase,undefined);
  }
 });
-test('board space is disjoint from the complete office at supported sizes',()=>{
+test('board stays in the complete office at supported sizes',()=>{
  for(const [w,h] of [[1920,1080],[1600,900],[1280,720],[960,540],[420,800],[720,420]]){
   for(let n=0;n<=5;n++){
    const b=boardArea(w,h,n);
-   assert.ok(b.stageW>0&&b.stageH>0&&(b.stageW<=b.x||b.stageH<=b.y));
+   assert.equal(b.stageW,w);assert.equal(b.stageH,h);assert.ok(b.x>=0&&b.y>=0);
    assert.ok(b.x+b.width<=w&&b.y+b.height<=h);
   }
  }
