@@ -59,3 +59,27 @@ test('unavailable sources and inconsistent schema do not synthesize any visit', 
     return new DatabaseSync(':memory:');
   }), []);
 });
+
+test('bare desktop UUID send reaches the crown without admitting bots, CLI or unknown callers', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { OwnerVisits } = await import('../shared/owner-visit.ts');
+  const uuid = 'a1b2c3d4-0123-4567-89AB-0123456789ab';
+  const receipts = collectOwnerReceipts(fixture(), 10000, file => {
+    if (file !== 'agent-session-domain.db') throw Error('unavailable');
+    const db = new DatabaseSync(':memory:');
+    db.exec('CREATE TABLE agent_session_command_receipts(session_id,caller_key,method,status,accepted_at)');
+    const put = db.prepare('INSERT INTO agent_session_command_receipts VALUES(?,?,?,?,?)');
+    put.run('x',uuid,'agentSession.send','accepted',7100);
+    put.run('y',uuid,'agentSession.send','accepted',8100);
+    for (const source of ['bot:'+uuid,'bot-chat:'+uuid,'agent-send:cli','automation',null,'',uuid+'x',uuid.replace('a','g')])
+      put.run('z',source,'agentSession.send','accepted',9300);
+    put.run('z',uuid,'agentSession.send','failed',9200);
+    put.run('z',uuid,'agentSession.send','accepted',1900);
+    put.run('z',uuid,'agentSession.create','accepted',9100);
+    return db;
+  });
+  assert.deepEqual(receipts,[{botId:'a',at:8100}]);
+  const visits=new OwnerVisits();
+  for (const r of receipts) visits.record(r.botId,r.at);
+  assert.deepEqual(visits.read(['b','a'],10000),{slot:1,start:8100,at:8100});
+});

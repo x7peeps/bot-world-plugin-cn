@@ -6,11 +6,17 @@ import type { WorldSnapshot } from './types.ts';
 // timestamp per known target is selected, never message or receipt content.
 // The worker owns the session watermark, initial baseline and visibility gates.
 const FRESH_MS = 8_000;
+// Orca desktop also uses bare UUID caller keys. Excluding only bot prefixes
+// would include CLI and integration sends. Match exactly 8-4-4-4-12 hex.
+const desktopUuid = [8,4,4,4,12].map(n => '[0-9A-Fa-f]'.repeat(n)).join('-');
 const queries = {
   'agent-session-domain.db': `SELECT session_id AS target, max(accepted_at) AS at
     FROM agent_session_command_receipts
     WHERE accepted_at BETWEEN ? AND ?
-      AND caller_key = 'desktop-renderer' AND method = 'agentSession.send' AND status = 'accepted'
+      AND (caller_key = 'desktop-renderer' OR (
+        caller_key NOT LIKE 'bot:%' AND caller_key NOT LIKE 'bot-chat:%'
+        AND caller_key GLOB '${desktopUuid}'))
+      AND method = 'agentSession.send' AND status = 'accepted'
       AND session_id IN (SELECT value FROM json_each(?))
     GROUP BY session_id ORDER BY at DESC LIMIT 64`,
   'bot-items.sqlite': `SELECT i.owner_bot_id AS target, max(e.created_at) AS at
