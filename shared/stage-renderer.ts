@@ -11,6 +11,7 @@ import {boardArea,paintShowcase,paintOptionalDisplay} from './showcase-paint.ts'
 import {DISPLAY_IDS,DEFAULT_DISPLAY_INVENTORY,displayAnchor,displayVisible,displayHasImplicitAnchor,isDisplayId,findDisplayPlacement,placeDisplay,readDisplayInventory,snapDisplayPoint,storeDisplay,type DisplayId,type DisplayInventory} from './display-inventory.ts';
 import {photoStudioFrame,type PhotoStudioSetting,type PhotoStudioFrame} from './photo-studio-backdrops.ts';
 import {paintPhotoStudioBackdrop} from './photo-studio-art.ts';
+import {photoVisibleSolidRects} from './photo-studio-depth.ts';
 import {paintMovedFixtures} from './office-fixture-backdrop.ts';
 import {officeObjectGeometry,isOfficeObjectMovable,startupRoomObjects,type StartupRoomObjectId,type LayoutRect} from './office-layout.ts';
 import {DEFAULT_OFFICE_FIXTURES,OFFICE_FIXTURES,fixtureAt,isOfficeFixtureId,withinRect,type OfficeFixturePlacements} from './office-fixture-placement.ts';

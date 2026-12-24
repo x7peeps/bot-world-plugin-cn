@@ -144,3 +144,16 @@ test('trusted Enter and Space on a focused stock card preview then commit withou
   assert.equal(prevented,6);
  }finally{if(old)Object.defineProperty(globalThis,'document',old);else Reflect.deleteProperty(globalThis,'document');}
 });
+
+test('guest-label studio obstacle projector is bound by the actual stage renderer and covers only opaque fixture shapes',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {photoVisibleSolidRects}=await import('../shared/photo-studio-depth.ts');
+ const source=readFileSync('shared/stage-renderer.ts','utf8');
+ // This branch is active only if capture has guests or a visiting owner.
+ // A synthetic guest scene caught an unbound named projector at runtime.
+ assert.match(source,/import\s*\{[^}]*\bphotoVisibleSolidRects\b[^}]*\}\s*from\s*['"]\.\/photo-studio-depth\.ts['"]/);
+ const [x,y]=room['photo-corner'].anchor,rects=photoVisibleSolidRects([x,y]);
+ assert.ok(rects.length>10);
+ assert.ok(rects.every(([l,t,r,b])=>r>l&&b>t&&r-l<200));
+ assert.ok(!rects.some(([l,t,r,b])=>x+85>=l&&x+85<=r&&y+146>=t&&y+146<=b),'floor between the fixtures remains clear of label obstacles');
+});
