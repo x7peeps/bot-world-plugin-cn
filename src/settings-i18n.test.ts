@@ -31,7 +31,7 @@ describe('static Orca surfaces carry Chinese, English and Korean together',()=>{
     assert.equal(settings.find(s=>s.key==='showMovieBillboards')?.default,true);
     assert.equal(settings.find(s=>s.key==='showDeliveryPreviews')?.default,true);
     assert.equal(settings.find(s=>s.key==='showBroadcastReports')?.default,true);
-    assert.equal(settings.find(s=>s.key==='showDeliveryShowcase')?.default,false);
+    assert.equal(settings.find(s=>s.key==='showDeliveryShowcase')?.default,true);
     assert.equal(settings.find(s=>s.key==='deliveryShowcaseCount')?.default,3);
     assert.equal(settings.find(s=>s.key==='deliveryPreviewBridgeEnabled')?.default,false);
     assert.equal(settings.find(s=>s.key==='deliveryPreviewBridgeUrl')?.default,'');

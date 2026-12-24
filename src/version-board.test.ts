@@ -65,7 +65,7 @@ test('both authored bays clear furniture and never overlap any committed Token b
 
 test('the packaged board keeps the cumulative history and includes the stable link, image-only lightboxes and rhythm game',async()=>{
  const listed=(await loadVersionBoardPackage())?.changes;
- assert.equal(listed?.length,30);
+ assert.equal(listed?.length,34);
  assert.ok(listed?.includes('ledStudio'));
  assert.ok(listed?.includes('officeLayout'));
  assert.ok(listed?.includes('rhythmPractice'));
@@ -130,9 +130,9 @@ test('the real board painter lays out the current left-aligned numbered rows and
  const {VERSION_BOARD_COPY}=await import('../shared/i18n-version-board.ts');
  const actual=await loadVersionBoardPackage();assert.ok(actual);
  const cases=[
-   ['zh-CN',['摆放同步','保存恢复','自由精确摆放','同链选办公室']],
-   ['en',['Saved layout','Restore office','Fine placement','Same-link office']],
-   ['ko',['배치 동기화','사무실 복구','정밀 배치','동일 링크 선택']],
+   ['zh-CN',['自动恢复','互动彩蛋','助手·传递','真实汇报']],
+   ['en',['Auto entry','Room play','Helpers & mail','Real reports']],
+   ['ko',['자동 반응','인사·하트','보조·전달','실제 보고서']],
  ] as const;
  for(const [locale,expected] of cases)for(const publishedVersion of [undefined,actual.runningVersion,'8.2.0']){
    type Draw={text:string;x:number;y:number;w:number;align:CanvasTextAlign};
