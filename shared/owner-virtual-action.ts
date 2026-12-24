@@ -4,7 +4,7 @@ import {safeRoomAnswer} from './local-reaction-policy.ts';
 import type {OwnerVirtualStatus,VirtualMoveResult} from './live-owner-pose.ts';
 import type {UiLocale} from '../src/types.ts';
 import {readGuestFacilityIntent,type GuestEngagementSignal,type GuestFacilityAction} from './guest-engagement.ts';
-import {OWNER_DESK_ACTION_ALIASES,OWNER_VIRTUAL_ACTION_PHRASES,OWNER_COMMAND_ALIASES,OWNER_PREFIX_COPY,OWNER_STATE_QUESTIONS,OWNER_STATE_COPY} from './i18n-owner-virtual-action.ts';
+import {OWNER_DESK_ACTION_ALIASES,OWNER_VIRTUAL_ACTION_PHRASES,OWNER_COMMAND_ALIASES,OWNER_PREFIX_COPY,OWNER_STATE_QUESTION_PREFIX,OWNER_STATE_QUESTIONS,OWNER_STATE_COPY} from './i18n-owner-virtual-action.ts';
 
 export type OwnerVirtualFacility=keyof typeof OWNER_VIRTUAL_ACTION_PHRASES['zh-CN'];
 export type OwnerVirtualMove=Readonly<{facility:OwnerVirtualFacility;at:number;nickname?:string}>;
@@ -58,7 +58,7 @@ export function readOwnerStateQuestion(raw:unknown):OwnerStateQuestionKind|null{
  const safe=guestText(raw,50);if(!safe)return null;
  const phrase=safe.normalize('NFKC').toLowerCase().replace(/[?？。！!]$/u,'');
  for(const [locale,slots] of Object.entries(OWNER_STATE_QUESTIONS))for(const [kind,words] of Object.entries(slots)){
-  const prefixes=['',...Object.values(OWNER_PREFIX_COPY[locale as UiLocale])];
+  const prefixes=['',...Object.values(OWNER_PREFIX_COPY[locale as UiLocale]),...Object.values(OWNER_STATE_QUESTION_PREFIX[locale as UiLocale])];
   if(prefixes.some(prefix=>(words as readonly string[]).some(word=>phrase===prefix+word)))return kind as OwnerStateQuestionKind;
  }
  return null;

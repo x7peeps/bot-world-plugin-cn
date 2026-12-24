@@ -1,0 +1,34 @@
+# Approved local studio photo album (1.7.30)
+
+The original movable three-panel LED and its artistic/manual backdrops remain unchanged. An optional owner-approved local cache can supply **landscape still photographs only**. The controller, not individual capture tabs, picks one picture every five seconds in a shuffled non-repeating cycle. The owner can hold the current approved photo (persisted opaque pin, revalidated on restart), resume the album, or return to existing manual or original-art scenes in the private photography section of Creator Studio. The public capture has no controls, file names, source paths, EXIF, credentials, camera, music or raw files.
+
+## Setup (only for an authorized local album)
+Default installations never access a source or cache. The optional settings are `photoAlbumEnabled` (default false), and `photoAlbumManifest` (default empty; exact absolute canonical path to `photo-album.json` in a dedicated current-user cache). Enable only after the owner approves the source for public display. The settings are private; no owner-specific default path is shipped.
+
+The optional source producer `tools/photo-album-producer.swift` is a macOS user-session utility, **not started or installed by the plugin**. It never mounts a network share, changes its permissions, sends data to a remote service, or requests system authorization. Run only using a user-authorized host that already has the required access. A detached launch daemon without network-volume permission cannot be substituted. For a NAS, `--require-read-only-volume` prevents reading an unmounted writable local fallback. Only the explicitly selected directories' direct regular files are considered; hidden entries, symbolic links, other directories, videos/audio and unsupported files are excluded. No source file names or metadata are emitted in logs or the public manifest.
+
+Build the helper locally (not on a live/overloaded host):
+```sh
+swiftc -parse-as-library -O tools/photo-album-producer.swift -o ./photo-album-producer
+```
+
+An explicitly approved local example, where `/absolute/approved/photos` and `/absolute/private/photo-cache` are replaced by real canonical local paths:
+```sh
+./photo-album-producer --source /absolute/approved/photos --cache-root /absolute/private/photo-cache --approve-public-display --limit 2
+```
+For a read-only mounted network album with up to three explicit directories, additionally pass `--require-read-only-volume` and repeat `--source` for each approved directory. A preliminary bounded run should check actual ImageIO support and source orientation. If permission or format is unavailable, the helper stops or skips an unsupported still; do not work around host permission, use a separate file scan, or fabricate images.
+
+After the owner/coordinator approves the ongoing local user-session operation, use `--watch` instead of a bounded preview run. It refreshes source membership at most every five minutes (offline retry), with one low-priority conversion at a time no more frequently than every 15 seconds, resource and thermal guards. The first ready thumbnails are usable while the remainder build incrementally. No promise that every camera RAW format is supported. The producer attempts the embedded ImageIO RAW preview rather than forcing full-resolution raw development. Original EXIF orientation is used to decide landscape dimensions; portrait and square stills are excluded. Only orientation-corrected sRGB JPEG previews with metadata stripped are cached. The full preview is bounded to 1920 pixels on the long edge, with a separate quality-bounded LED transport raster up to 480 pixels. Display retains the original aspect ratio within the LED aperture (letterbox if necessary).
+
+Private cache: dedicated root and preview/full subdirectories 0700, files 0600, owner-only, no symbolic links, 1024 records max, 384 MiB total, seven-day TTL. Manifest atomically replaced, with a fresh lease/online state; an interrupted or inaccessible producer does not imply current approval. `--limit` is a local diagnostic/bounded run and the manifest expires if no approved ongoing producer runs. A source-scope change removes stale authorization. Explicit revoke: turn off the plugin setting (immediate in-memory/scene removal), stop the producer, and invoke the same helper with `--cache-root <same private cache directory> --revoke` to atomically publish offline and purge only its own recognized opaque cached JPEGs. No source originals are changed.
+
+## Cache contract and capture
+Only the exact private manifest schema is accepted:
+```json
+{"source":"owner-approved-photo-album-v1","approved":true,"album":"32-lowercase-hex-characters","updatedAt":0,"state":"ready","entries":[{"id":"64-lowercase-hex-sha256-of-preview","width":480,"height":320,"bytes":12345}]}
+```
+Illustrative placeholders above are not a valid live manifest. The actual timestamp must be a recent Unix-millisecond integer, IDs exact lowercase hex, the entries unique and bounded. Each `previews/<id>.jpg` is validated through an owner-only canonical regular descriptor, checked for length, exact digest, landscape dimensions matching the entry and complete metadata-free JPEG. The corresponding full image is private producer-only. The plugin never opens full images or original directories. Offline, expired, malformed, revoked, altered or missing files produce a neutral placeholder; old frames are not retained on permission loss. Quiet frames have short leases so a stopped transport does not indefinitely retain photos.
+
+The ordinary editor and private live view receive a validated bounded preview. The existing 56 KiB public capture-state JSON carries only the marker (current opaque digest, dimensions, expiry, approved status). The actual current JPEG is available only through GET/HEAD `/capture-studio-image/<current-id>` on the same existing protected IPv4 loopback capture listener, with its existing bearer, exact Host and same-origin rules, no-store, bounded byte length, no paths or enumeration. Older, unapproved or mismatched digests are rejected. Browser validates exact size, format, digest and current authorization again; no image is saved to browser storage. The visual is a 250 ms fade from the matte (reduced motion switches immediately); the previous source is released immediately. No change to the stable capture key, listener port, office placement, other services or live audio.
+
+Existing public nickname/chat permission is independent of album permission. It remains off for other users; grant only the selected trusted room/office once, or turn off and clear. Stable-person actions and named caching still require proven room identity, never a nickname hash. Numeric bridge generation timestamps and optional opaque hex process IDs now rebase snapshots without replay, without treating either as a viewer identity.

@@ -23,7 +23,7 @@ type Fetch=(url:string,init:RequestInit)=>Promise<Response>;
 type Effect={kind:Exclude<LocalReactionKind,'namedWave'>}|{kind:'namedWave';botId:string}|{kind:'answer';answer:string;publicSafe?:true;fallback?:LocalReactionKind};
 type DecodedItem={id:string;seq:number;at:number;effect:Effect|null;guest?:GuestSignal;ballot?:VerifiedBallot;ownerMove?:{event:GuestEngagementSignal;facility:OwnerVirtualFacility;nickname?:string};ownerQuestion?:{event:OwnerQuestionSignal;kind:OwnerStateQuestionKind;nickname?:string};thanks?:ThanksEvent};
 const priorities:Record<Effect['kind'],number>={gift:4,answer:3,like:2,wave:1,heart:1,office:1,idea:1,music:1,thanks:1,enter:0,nod:0,question:0,roomAside:0,namedWave:2,likeBurst:2};
-type DecodedBatch={mode:'waiting'|'live';at:number;items:DecodedItem[];ended?:true;stableVoters?:true;publicViewer?:true;stableViewers?:true;streamEpoch?:string};
+type DecodedBatch={mode:'waiting'|'live';at:number;items:DecodedItem[];ended?:true;stableVoters?:true;publicViewer?:true;stableViewers?:true;streamEpoch?:string;streamEpochMs?:number};
 export type VerifiedRoomObservation=Readonly<{mode:'live'|'ended'|'unavailable';at:number}>;
 export type LocalReactionStatus=Readonly<{configured:boolean;armed:boolean;mode:'off'|'waiting'|'live'|'preview';hasFreshEffect?:true;automatic?:true}>;
 export type LocalReactionArmBlock='capture-not-ready'|'different-capture-owner'|'rehearsal'|'takeover'|'office-required'|'bridge-not-configured';
@@ -77,7 +77,13 @@ function parse(raw:unknown,now:number,withGuests=false,roster:NamedRoster=[],pub
  if(r.roomStatus!=='live'||r.reason!==null||r.isPreview===true||r.mode==='preview_offline')return null;
  const stableVoters=r.voteIdentity==='stable-room-person-v1',publicViewer=r.guestIdentity==='public-viewer-v1';
  const stableViewers=r.viewerIdentity==='stable-room-person-v1';
- const streamEpoch=typeof r.streamEpoch==='string'&&/^[a-f0-9]{32}$/u.test(r.streamEpoch)?r.streamEpoch:undefined;
+ const hexEpoch=(value:unknown)=>typeof value==='string'&&/^[a-f0-9]{32}$/u.test(value)?value:undefined;
+ // Older audited producers use their process start time in Unix milliseconds;
+ // newer producers may include an opaque hex instance ID during migration.
+ // This is a stream-generation marker, never evidence of viewer identity.
+ const streamEpochMs=typeof r.streamEpoch==='number'&&Number.isSafeInteger(r.streamEpoch)&&r.streamEpoch>=946684800000&&r.streamEpoch<=at+FUTURE_MS?r.streamEpoch:undefined;
+ const hex=hexEpoch(r.streamEpoch)??hexEpoch(r.streamEpochHex);
+ const streamEpoch=hex??(streamEpochMs!==undefined?'ms:'+String(streamEpochMs):undefined);
  publicIdentity=publicIdentity&&(legacyIdentity||publicViewer);
  const durableIdentity=durableGuestDisplay&&publicViewer&&stableViewers;
  const thanksIdentity=publicViewer&&(publicIdentity||thanksNames);
@@ -142,7 +148,7 @@ function parse(raw:unknown,now:number,withGuests=false,roster:NamedRoster=[],pub
    ...(viewerKey&&localMove?.target==='owner'?{ownerMove:{event:{eventId:i.eventId,at:i.tsMs,kind:'danmu',stableViewer:true,viewerAlias:viewerKey},facility:localMove.facility,...(approvedName?{nickname:approvedName}:{})}}:{}),
    ...(ownerQuestion?{ownerQuestion:{event:{eventId:i.eventId,at:i.tsMs,kind:'danmu',...(viewerKey?{stableViewer:true as const,viewerAlias:viewerKey}:{})},kind:ownerQuestion,...(approvedName?{nickname:approvedName}:{})}}:{})});
  }
- return {mode:'live',at,items:items.sort((a,b)=>a.seq-b.seq),...(stableVoters?{stableVoters:true}:{}),...(publicViewer?{publicViewer:true}:{}),...(stableViewers?{stableViewers:true}:{}),...(streamEpoch?{streamEpoch}:{})};
+ return {mode:'live',at,items:items.sort((a,b)=>a.seq-b.seq),...(stableVoters?{stableVoters:true}:{}),...(publicViewer?{publicViewer:true}:{}),...(stableViewers?{stableViewers:true}:{}),...(streamEpoch?{streamEpoch}:{}),...(streamEpochMs!==undefined?{streamEpochMs}:{})};
 }
 export function readLocalReactionCommand(raw:unknown):LocalReactionCommand|null{
  const x=obj(raw);
@@ -269,6 +275,7 @@ export class LocalReactionChannel{
  // with a genuinely new source timestamp is not the same event.
  private physicalRecent=new Set<string>();
  private streamEpoch:string|null=null;
+ private highestNumericEpoch=0;
  private retiredEpochs=new Set<string>();
  private watermark=-1;
  private sequenceFloor=-1;
@@ -372,7 +379,7 @@ export class LocalReactionChannel{
   if(this.probeSample?.batch?.mode==='live')this.probeSample=null;
   this.fixed=null;this.autoRoom=false;this.durablePublicGuests=false;this.rememberedGuestsHidden=false;this.idleAt=0;this.idleRound=0;this.idleCueAt=-1;this.publicFallback=null;
   this.holder=this.previewHolder=null;this.pending?.abort();this.pending=null;
-  this.cue=null;this.nextCue=0;this.nextPoll=0;this.holdUntil=0;this.recent.clear();this.physicalRecent.clear();this.retiredEpochs.clear();this.clearWindow();
+  this.cue=null;this.nextCue=0;this.nextPoll=0;this.holdUntil=0;this.recent.clear();this.physicalRecent.clear();this.retiredEpochs.clear();this.highestNumericEpoch=0;this.clearWindow();
  }
  private clearReview(){this.reviewSlot=null;this.publishedSlot=null;}
  private clearWindow(){
@@ -574,6 +581,7 @@ export class LocalReactionChannel{
  private rebaseLiveStream(b:DecodedBatch,now:number){
   if(this.streamEpoch&&b.streamEpoch&&this.streamEpoch!==b.streamEpoch)this.retireEpoch(this.streamEpoch);
   this.streamEpoch=b.streamEpoch??null;
+  if(b.streamEpochMs!==undefined)this.highestNumericEpoch=Math.max(this.highestNumericEpoch,b.streamEpochMs);
   const publicLost=(this.publicViewer&&!b.publicViewer)||(this.stableViewers&&!b.stableViewers);
   if(publicLost)this.revokeThanksNames(); // actual identity authority loss, not a sequence reset
   // A restarted source must not replay old people or private approvals.
@@ -604,6 +612,11 @@ export class LocalReactionChannel{
   const highest=b.items.filter(i=>i.at>this.sequenceFloor).at(-1)?.seq??-1;
   if(this.bridgeReady&&b.at<this.lastPacket)return; // stale response cannot move an optical watermark
   if(this.bridgeReady&&b.streamEpoch&&this.retiredEpochs.has(b.streamEpoch))return;
+  if(this.bridgeReady&&b.streamEpochMs!==undefined&&b.streamEpochMs<this.highestNumericEpoch)return;
+  // If a dual numeric/hex marker was already adopted, ignore a delayed
+  // numeric-only packet for that same process rather than falling backwards.
+  if(this.bridgeReady&&b.streamEpochMs!==undefined&&b.streamEpochMs===this.highestNumericEpoch&&b.streamEpoch?.startsWith('ms:')&&
+    this.streamEpoch&&!this.streamEpoch.startsWith('ms:'))return;
   const epochChanged=this.bridgeReady&&this.streamEpoch!==(b.streamEpoch??null);
   const seqReset=this.bridgeReady&&highest>=0&&this.watermark>=0&&highest<this.watermark;
   if(this.autoRoom&&(epochChanged||seqReset)){
@@ -611,7 +624,7 @@ export class LocalReactionChannel{
    return;
   }
   if(!this.bridgeReady||epochChanged||seqReset){
-   this.clearWindow();this.bridgeReady=true;this.streamEpoch=b.streamEpoch??null;this.lastPacket=this.welcomeBaseline=b.at;
+   this.clearWindow();this.bridgeReady=true;this.streamEpoch=b.streamEpoch??null;if(b.streamEpochMs!==undefined)this.highestNumericEpoch=Math.max(this.highestNumericEpoch,b.streamEpochMs);this.lastPacket=this.welcomeBaseline=b.at;
    this.stableVoters=b.stableVoters===true;this.publicViewer=b.publicViewer===true;this.stableViewers=b.stableViewers===true;
    if(this.autoRoom&&this.allowPublicFixed&&!this.hideAutoGuests)this.guests.open(now,20);
    this.idleAt=now+AUTO_IDLE_STOCK_MS;
@@ -620,6 +633,7 @@ export class LocalReactionChannel{
    for(const i of b.items){this.remember(i);this.watermark=Math.max(this.watermark,i.seq);}
    return;
   }
+  if(b.streamEpochMs!==undefined)this.highestNumericEpoch=Math.max(this.highestNumericEpoch,b.streamEpochMs);
   // If the process could not poll before its prior sample went stale (e.g.
   // suspend), accept a new baseline rather than greeting that snapshot.
   if(now-this.lastPacket>FRESH_MS){this.clearGuests();this.welcomeBaseline=b.at;this.ownerVirtualActions.stop();this.ownerStateQuestions.stop();if(this.autoRoom&&this.ownerVirtualEnabled){this.ownerVirtualActions.start(now);this.ownerStateQuestions.start(now);}}

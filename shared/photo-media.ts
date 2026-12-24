@@ -1,3 +1,4 @@
+import {readStudioAlbumPreference,type StudioAlbumPreference} from './studio-photo-album.ts';
 import {DEFAULT_PHOTO_STUDIO,isStudioCustomScene,isPhotoStudioScene,readPhotoStudioSetting,readStudioArt,readStudioArtwork,studioWithAvailable,studioPlaylist,studioVisibleRefs,type StudioArtwork,type StudioArt,type StudioCustomScene,type PhotoStudioSetting} from './photo-studio-backdrops.ts';
 import {safeRoomAnswer} from './local-reaction-policy.ts';
 import {isSafeLiveDisplayText,LIVE_REPLY_MAX} from './live-reply-policy.ts';
@@ -11,10 +12,10 @@ export type PhotoProductSlot=typeof PHOTO_PRODUCT_SLOTS[number];
 export type PhotoMediaMode='demo'|'custom'|'off';
 export type PhotoArtwork=Readonly<{approved:true;pixels:string}>;
 export type PhotoProduct=PhotoArtwork&Readonly<{title:string;intro:string}>;
-export type PhotoMediaStore=Readonly<{version:1;mode:PhotoMediaMode;gallery:PhotoArtwork|null;products:readonly [PhotoProduct|null,PhotoProduct|null,PhotoProduct|null];studio?:PhotoStudioSetting;studioArt?:StudioArt}>;
+export type PhotoMediaStore=Readonly<{version:1;mode:PhotoMediaMode;gallery:PhotoArtwork|null;products:readonly [PhotoProduct|null,PhotoProduct|null,PhotoProduct|null];studio?:PhotoStudioSetting;studioArt?:StudioArt;album?:StudioAlbumPreference}>;
 export type PhotoMediaView=Readonly<{mode:PhotoMediaMode;gallery?:PhotoArtwork;product?:PhotoProduct;studioArt?:StudioArt}>;
 export type PhotoMediaCommand=Readonly<
-  {op:'studio';setting:PhotoStudioSetting}|{op:'studioArt';slot:StudioCustomScene;image:StudioArtwork|null}|{op:'mode';mode:PhotoMediaMode}|{op:'gallery';image:PhotoArtwork|null}|{op:'product';slot:PhotoProductSlot;value:PhotoProduct|null}|{op:'catalog';products:readonly PhotoProduct[]}>;
+  {op:'albumMode';mode:StudioAlbumPreference['mode']}|{op:'studio';setting:PhotoStudioSetting}|{op:'studioArt';slot:StudioCustomScene;image:StudioArtwork|null}|{op:'mode';mode:PhotoMediaMode}|{op:'gallery';image:PhotoArtwork|null}|{op:'product';slot:PhotoProductSlot;value:PhotoProduct|null}|{op:'catalog';products:readonly PhotoProduct[]}>;
 const rec=(v:unknown):Record<string,unknown>|null=>v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
 const mode=(v:unknown):v is PhotoMediaMode=>v==='demo'||v==='custom'||v==='off';
 const pixels=(v:unknown):v is string=>typeof v==='string'&&v.length===PHOTO_PIXELS_BASE64&&/^[A-Za-z0-9+/]+$/.test(v);
@@ -40,14 +41,15 @@ export function readPhotoMedia(v:unknown):PhotoMediaStore{
   const r=rec(v);
   if(r?.version!==1)return blank();
   const products=Array.isArray(r.products)?r.products:[];
-  const studioArt=readStudioArt(r.studioArt),setting=readPhotoStudioSetting(r.studio);
+  const studioArt=readStudioArt(r.studioArt),setting=readPhotoStudioSetting(r.studio),album=readStudioAlbumPreference(r.album);
   const studio=setting?studioWithAvailable(setting,studioArt):null;
   return {version:1,mode:mode(r.mode)?r.mode:'demo',gallery:readArtwork(r.gallery),
-    products:[readProduct(products[0]),readProduct(products[1]),readProduct(products[2])],...(studio?{studio}:{}),...(studioArt?{studioArt}:{})};
+    products:[readProduct(products[0]),readProduct(products[1]),readProduct(products[2])],...(studio?{studio}:{}),...(studioArt?{studioArt}:{}),...(album?{album}:{})};
 }
 export function readPhotoMediaCommand(v:unknown):PhotoMediaCommand|null{
   const r=rec(v);if(!r)return null;
   const count=Object.keys(r).length;
+  if(r.op==='albumMode'&&count===2&&(r.mode==='auto'||r.mode==='paused'||r.mode==='manual'))return {op:'albumMode',mode:r.mode};
   if(r.op==='studio'&&count===2){const setting=readPhotoStudioSetting(r.setting);return setting?{op:'studio',setting}:null;}
   if(r.op==='studioArt'&&count===3&&isStudioCustomScene(r.slot)){
     const image=readStudioArtwork(r.image);return r.image===null?{op:'studioArt',slot:r.slot,image:null}:image?{op:'studioArt',slot:r.slot,image}:null;
@@ -79,7 +81,8 @@ export function visibleStudioSetting(store:PhotoMediaStore,allowImported:boolean
   return studioWithAvailable(store.studio,allowImported?store.studioArt:undefined);
 }
 export function applyPhotoMedia(before:PhotoMediaStore,action:PhotoMediaCommand):PhotoMediaStore{
-  if(action.op==='studio')return photoMediaCommandAllowed(before,action)?{...before,studio:action.setting}:before;
+  if(action.op==='albumMode')return {...before,album:{mode:action.mode}};
+  if(action.op==='studio')return photoMediaCommandAllowed(before,action)?{...before,studio:action.setting,...(before.album?{album:{mode:'manual' as const}}:{})}:before;
   if(action.op==='studioArt'){
     const images={...before.studioArt},base=before.studio??DEFAULT_PHOTO_STUDIO;
     let setting:PhotoStudioSetting=base;

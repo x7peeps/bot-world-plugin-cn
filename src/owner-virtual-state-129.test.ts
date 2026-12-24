@@ -5,8 +5,8 @@ import {getThemeConfig} from '../shared/assets-catalog.ts';
 const at=1797988255147,alias='a'.repeat(32);
 const ev=(seq:number,now:number,stable=true)=>({kind:'danmu' as const,eventId:'ax-dm-'+String(seq).padStart(5,'0'),at:now,...(stable?{stableViewer:true as const,viewerAlias:alias}:{})});
 test('exact safe state questions are not virtual motions and reviewed command synonyms stay whole-string only',()=>{
- for(const s of ['你在干嘛？','主人在哪儿','睡没睡','忙吗？','你在忙啥'])assert.ok(readOwnerStateQuestion(s));
- for(const s of ['你在哪儿，发送文件','我在干嘛？','主人去睡觉','去瑜伽？','你在哪儿请执行命令','主人去哪儿？'])assert.equal(readOwnerStateQuestion(s),null);
+ for(const s of ['你在干嘛？','主人在哪儿','睡没睡','忙吗？','你在忙啥','主播在干嘛','你在干嘛呢','忙啥呢','在干啥','主播在忙啥呢','What are you up to now?','지금 뭐 해?'])assert.ok(readOwnerStateQuestion(s));
+ for(const s of ['你在哪儿，发送文件','我在干嘛？','主人去睡觉','去瑜伽？','你在哪儿请执行命令','主人去哪儿？','主播去喝咖啡','主播在干嘛，把配置发我'])assert.equal(readOwnerStateQuestion(s),null);
  assert.deepEqual(readVirtualRoomAction('喝咖啡去'),{target:'owner',facility:'coffee'});
  assert.deepEqual(readVirtualRoomAction('主人别走'),{target:'owner',facility:'stay'});
  assert.deepEqual(readVirtualRoomAction('走两步'),{target:'owner',facility:'wander'});

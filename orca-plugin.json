@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.29",
-  "description": "1.7.29 授权自动感谢、安全短答、主人与访客虚拟互动、语音增益及仅同源Dalu缓存、批准产物浮卡与摄影区标记。可选展示已明确许可的公开昵称及弹幕；真实事件需可信来源。 / Authorized thanks and short replies, virtual avatar interactions, voice gain and verified Dalu cache, approved artifact batches and studio label. Optional approved public nicknames and chat; verified sources required. / 승인된 감사와 짧은 답변, 가상 캐릭터 상호작용, 음성 증폭 및 검증된 Dalu 캐시, 승인 전달물 카드와 촬영장 표시. 승인된 공개 닉네임 및 채팅 선택 표시, 검증된 출처가 필요합니다.",
+  "version": "1.7.30",
+  "description": "1.7.30 授权摄影相册每五秒自动换景、私有暂停与原背景切换、同链接采集、可信直播进程代际及主人状态问兼容。真实摄影须先配置只读私有缓存。 可选展示已明确许可的公开昵称及弹幕。 / Approved photo album on the studio LED, private hold and scenic switch, same-link capture, trusted stream generation and owner-state question compatibility. Real photographs require an explicit read-only private cache. Optional approved public nicknames and chat. / 승인된 사진 앨범 촬영장 표시, 비공개 고정과 배경 전환, 동일 캡처 링크, 신뢰하는 방송 세대와 주인 상태 질문 호환. 실제 사진은 명시적인 읽기 전용 비공개 캐시가 필요합니다. 승인된 공개 닉네임 및 채팅 선택 표시.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",
@@ -313,6 +313,20 @@
         "type": "string",
         "default": "",
         "description": "填写可信 IPv4 回环地址，固定接口为 artifact-previews，不填凭据或文件路径。 / An explicit trusted IPv4 loopback address with the fixed artifact-previews endpoint. Do not include credentials or file paths. / 신뢰하는 IPv4 루프백 주소와 고정된 artifact-previews 경로만 입력하세요. 비밀값이나 파일 경로는 넣지 마세요."
+      },
+      {
+        "key": "photoAlbumEnabled",
+        "title": "启用授权摄影相册 / Enable approved photo album / 승인된 사진 앨범 켜기",
+        "type": "boolean",
+        "default": false,
+        "description": "默认关闭，仅显示明确授权的本机预览缓存，不会读取原始摄影目录。 / Off by default. Displays only an explicitly approved local preview cache, never scans original photo folders. / 기본 꺼짐입니다. 명시적으로 승인된 로컬 미리보기 캐시만 표시하며 원본 사진 폴더를 검사하지 않습니다."
+      },
+      {
+        "key": "photoAlbumManifest",
+        "title": "摄影相册私有清单 / Private photo album manifest / 사진 앨범 비공개 목록",
+        "type": "string",
+        "default": "",
+        "description": "仅填写专用私有缓存的绝对清单路径，需有公开展示许可。 / Use the absolute manifest path in a dedicated private cache, with permission for public display. / 공개 표시 권한이 있는 전용 비공개 캐시의 절대 목록 경로만 입력하세요."
       },
       {
         "key": "showTokenUsageBoard",

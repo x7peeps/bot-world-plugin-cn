@@ -1,8 +1,9 @@
+import type {StudioAlbumView} from './studio-photo-album.ts';
 import {DEFAULT_PHOTO_STUDIO,PHOTO_STUDIO_SCENES,PHOTO_STUDIO_CUSTOM,STUDIO_PIXELS_W,STUDIO_PIXELS_H,STUDIO_MIN_INTERVAL,STUDIO_MAX_INTERVAL,freezePhotoStudio,isPhotoStudioRef,studioStillContain,studioInterval,studioIntervalValid,studioPlaylist,encodeStudioPixels,decodeStudioPixels,type PhotoStudioRef,type PhotoStudioSetting,type StudioArtwork} from './photo-studio-backdrops.ts';
 import type {UiLocale} from '../src/types.ts';
 import {el} from './dom.ts';
 import {LIVE_CONTENT_COPY} from './i18n-live-content.ts';
-import {PHOTO_MEDIA_COPY,PHOTO_STUDIO_COPY} from './i18n-photo-scene.ts';
+import {PHOTO_MEDIA_COPY,PHOTO_STUDIO_COPY,PHOTO_ALBUM_COPY} from './i18n-photo-scene.ts';
 import {withLocalStillImage} from './movie-poster-import.ts';
 import {LIVE_REPLY_MAX} from './live-reply-policy.ts';
 import {PHOTO_PIXELS_W,PHOTO_PIXELS_H,PHOTO_PRODUCT_SLOTS,PHOTO_PRODUCT_TITLE_MAX,encodePhotoPixels,validPhotoDescription,readPhotoMedia,applyPhotoMedia,readPhotoCatalog,PHOTO_CATALOG_LIMIT,
@@ -40,7 +41,7 @@ function artworkThumbnail(art:StudioArtwork,name:string){
 }
 
 /** Private Creator Studio only. Capture imports only the shared validated pixel web view. */
-export function photoMediaEditor(locale:UiLocale,initial:PhotoMediaStore|undefined,send:(action:PhotoMediaCommand)=>Promise<boolean>):HTMLElement{
+export function photoMediaEditor(locale:UiLocale,initial:PhotoMediaStore|undefined,send:(action:PhotoMediaCommand)=>Promise<boolean>,albumConfigured=false,albumView?:StudioAlbumView):HTMLElement{
   const copy=PHOTO_MEDIA_COPY[locale];let store=readPhotoMedia(initial);
   const section=el('section',{className:'bw-creator-section'},el('div',{className:'bw-modal-title'},copy.title),el('p',null,copy.note));
   const status=el('div',{role:'status'});
@@ -61,21 +62,29 @@ export function photoMediaEditor(locale:UiLocale,initial:PhotoMediaStore|undefin
   section.append(el('label',null,copy.display,modes));
   const studio=PHOTO_STUDIO_COPY[locale],studioPanel=el('fieldset',{className:'bw-photo-led-editor'},el('legend',null,studio.backdrop),el('small',null,studio.note));
   let backdropState=store;
-  const controls=el('div',null),playlist=el('div',{className:'bw-photo-led-playlist'});
+  const albumControls=el('div',null),controls=el('div',null),playlist=el('div',{className:'bw-photo-led-playlist'});
   const file=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',ariaLabel:studio.importScene});
   const approve=el('input',{type:'checkbox',ariaLabel:studio.approveScene});
   const localButton=(label:string,action:()=>void,disabled=false,ariaLabel?:string)=>el('button',{type:'button',className:'bw-btn',disabled,ariaLabel,
     onClick:ev=>{if(ev.isTrusted&&!busy)action();}},label);
   const options=(setting:PhotoStudioSetting)=>({...(setting.intervalSec!==undefined?{intervalSec:setting.intervalSec}:{}),...(setting.playlist?{playlist:setting.playlist}:{})});
   const applyStudio=async(command:PhotoMediaCommand)=>{
-    if(await commit(command)){backdropState=applyPhotoMedia(backdropState,command);refreshStudio();return true;}
+    if(await commit(command)){backdropState=applyPhotoMedia(backdropState,command);if(albumConfigured&&command.op==='studio')backdropState={...backdropState,album:{mode:'manual'}};refreshStudio();return true;}
     return false;
   };
   const change=(command:PhotoMediaCommand)=>{
     if(busy)return;busy=true;void applyStudio(command).finally(()=>{busy=false;refreshStudio();});
   };
   function refreshStudio(){
-    controls.replaceChildren();playlist.replaceChildren();
+    controls.replaceChildren();playlist.replaceChildren();albumControls.replaceChildren();
+    const albumCopy=PHOTO_ALBUM_COPY[locale],albumMode=backdropState.album?.mode??'auto';
+    if(albumConfigured){
+      albumControls.append(el('div',{className:'bw-modal-title'},albumCopy.title),el('small',null,albumCopy.note),
+        el('p',{role:'status'},albumMode==='manual'?albumCopy.manual:albumMode==='paused'?albumCopy.paused:albumView?albumCopy[albumView.kind]:albumCopy.waiting),
+        el('div',{className:'bw-creator-row'},localButton(albumCopy.auto,()=>change({op:'albumMode',mode:'auto'}),albumMode==='auto'),
+          localButton(albumCopy.pause,()=>change({op:'albumMode',mode:'paused'}),albumMode!=='auto'||albumView?.kind!=='ready'),
+          localButton(albumCopy.manual,()=>change({op:'albumMode',mode:'manual'}),albumMode==='manual')));
+    }else albumControls.append(el('small',null,albumCopy.unconfigured));
     const current=backdropState.studio??DEFAULT_PHOTO_STUDIO;
     const list=studioPlaylist(current),available:PhotoStudioRef[]=[...PHOTO_STUDIO_SCENES,...PHOTO_STUDIO_CUSTOM.filter(key=>!!backdropState.studioArt?.[key])];
     const select=el('select',{className:'bw-input bw-photo-background-select',ariaLabel:studio.backdrop});
@@ -128,7 +137,7 @@ export function photoMediaEditor(locale:UiLocale,initial:PhotoMediaStore|undefin
       if(await applyStudio({op:'studioArt',slot,image:{approved:true,pixels}})){file.value='';approve.checked=false;}
     }).catch(()=>{status.textContent=copy.failure;}).finally(()=>{busy=false;refreshStudio();});
   });
-  studioPanel.append(controls,playlist,file,el('label',null,approve,studio.approveScene),saveScene);
+  studioPanel.append(albumControls,controls,playlist,file,el('label',null,approve,studio.approveScene),saveScene);
   section.append(studioPanel);refreshStudio();
   const field=(slot:PhotoProductSlot|null)=>{
     const heading=slot===null?copy.gallery:copy.product+' '+(slot+1),old=slot===null?store.gallery:store.products[slot];

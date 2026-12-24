@@ -1020,3 +1020,21 @@ test('exact office and true owner-state questions never answer a game or product
  assert.equal(c.publishedAnswer()?.text,'我现在在工位。');
  c.dispose();
 });
+
+test('numeric bridge process epochs and optional hexadecimal migration rebase without revoke or retired late replies',async()=>{
+ let t=now,body:unknown=room(t);const owner='capture',a=now-120_000,b=now-60_000,hex='e'.repeat(32);
+ const c=new LocalReactionChannel(async()=>json(body),()=>t);
+ const approved=(seq:number,at:number)=>({...event(seq,'你好',at),replyTrusted:true,replyText:'老铁好，咱们边看边聊。'});
+ const step=async(epoch:number|string,make:(at:number)=>unknown[]=()=>[],extra:Record<string,unknown>={})=>{
+  t+=REACTION_POLL_MS+1;assert.ok(c.lease(owner,true));body={...room(t,make(t)),streamEpoch:epoch,...extra};c.read();await tick();return c.read();
+ };
+ c.configure(opts);assert.ok(c.startAuto(owner,true));await step(a,ts=>[approved(17,ts)]);
+ assert.ok(c.authorizeAutomaticVoice(owner,'ctrl',['answer']));
+ // New epoch resets even when counter remained high.
+ await step(b,ts=>[approved(100,ts)]);assert.equal(c.status().mode,'live');assert.equal(c.publishedAnswer(),null);
+ await step(a,ts=>[approved(101,ts)]);assert.equal(c.publishedAnswer(),null,'older numeric epoch ignored');
+ await step(b,ts=>[approved(102,ts)],{streamEpochHex:hex});assert.equal(c.status().automatic,true);assert.equal(c.publishedAnswer(),null,'initial dual-format migration is baseline only');
+ await step(a,ts=>[approved(103,ts)]);assert.equal(c.publishedAnswer(),null,'late old numeric epoch must not switch back from new hex');
+ await step(hex,ts=>[approved(104,ts)]);assert.equal(c.publishedAnswer()?.text,'老铁好，咱们边看边聊。');assert.equal(c.nextAutomaticVoice(owner,'ctrl')?.text,'老铁好，咱们边看边聊。');
+ assert.equal(c.nextAutomaticVoice(owner,'ctrl'),null);
+});

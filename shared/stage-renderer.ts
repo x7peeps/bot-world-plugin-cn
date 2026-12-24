@@ -1,3 +1,5 @@
+import {StudioPhotoAlbumPainter} from './studio-photo-album-paint.ts';
+import type {StudioAlbumView} from './studio-photo-album.ts';
 import {LIVE_FEEDBACK_COPY} from './i18n-local-reactions.ts';
 import {safeReactionFeedback,type ReactionFeedback} from './local-reaction-policy.ts';
 import {liveHelperKind,liveHelperLabel} from './live-office-helpers.ts';
@@ -384,6 +386,7 @@ export type StageRenderInput = {
   layoutEditing?:boolean;
   photoVisitors?:OfficePhotoFrame|null;
   photoStudio?:PhotoStudioSetting|null;
+  photoAlbum?:StudioAlbumView|null;
   photoMedia?:PhotoMediaStore;
   publicPhotoMedia?:PhotoMediaView;
   versionBoardEditable?:boolean;
@@ -509,6 +512,9 @@ export class StageRenderer {
   private readonly petalWeather = new PetalWindowWeather();
   private readonly christmas = new StudioChristmas();
   private christmasTimer:ReturnType<typeof setTimeout>|null=null;
+  private readonly albumPainter=new StudioPhotoAlbumPainter(()=>{
+    if(this.active&&this.pageVisible&&!this.destroyed&&this.canvas.isConnected){this.renderNow();this.ensureAnimationLoopIfNeeded();}
+  });
   private photoStudioTimer:ReturnType<typeof setTimeout>|null=null;
   private photoStudioWakeAt=Infinity;
   private photoStudioAnimating=false;
@@ -748,7 +754,7 @@ export class StageRenderer {
     if(this.photoStudioTimer!==null)clearTimeout(this.photoStudioTimer);
     this.photoStudioTimer=null;this.photoStudioWakeAt=Infinity;this.photoStudioAnimating=false;
   }
-  private schedulePhotoStudio(frame:PhotoStudioFrame|null){
+  private schedulePhotoStudio(frame:Pick<PhotoStudioFrame,'animating'|'nextWakeAt'>|null){
     // A detached stage has no visible audience. Do not retain a timer or
     // revive it after a renderer has been discarded.
     if(!frame||this.destroyed||!this.active||!this.pageVisible||!this.canvas.isConnected){this.cancelPhotoStudio();return;}
@@ -799,7 +805,7 @@ export class StageRenderer {
     if (!active) {
       this.artifactSince=Date.now()+1;this.artifactPainter.clear();this.broadcastReport.clear();
       this.qqStatusHelp?.hide();
-      this.cancelChristmas();this.cancelPhotoStudio();this.scheduleGuestExpiry(undefined,Date.now());
+      this.cancelChristmas();this.cancelPhotoStudio();this.albumPainter.clear();this.scheduleGuestExpiry(undefined,Date.now());
       this.abortGesture();
       this.cancelScreenWake();
       this.stopFrameLoop();
@@ -830,7 +836,7 @@ export class StageRenderer {
     if (this.pageVisible === visible) return;
     this.pageVisible = visible;
     if (!visible) {
-      this.cancelChristmas();this.cancelPhotoStudio();this.scheduleGuestExpiry(undefined,Date.now());
+      this.cancelChristmas();this.cancelPhotoStudio();this.albumPainter.clear();this.scheduleGuestExpiry(undefined,Date.now());
       this.abortGesture();
       this.cancelScreenWake();
       this.stopFrameLoop();
@@ -2388,13 +2394,19 @@ export class StageRenderer {
       this.paintBackgroundDirect(ctx, cssW, cssH, vt, bgW, bgH, bgImg, Boolean(customBgImg),photoExhibit,backdropFixtures);
     }
 
-    const photoStage=photoExhibit&&bgImg?photoStudioFrame(input.photoStudio??input.photoMedia?.studio,Date.now(),Boolean(this.reduceStudioMotion?.matches)):null;
-    this.schedulePhotoStudio(photoStage);
+    const nowPhoto=Date.now(),reducedPhoto=Boolean(this.reduceStudioMotion?.matches);
+    const photoStage=photoExhibit&&bgImg?photoStudioFrame(input.photoStudio??input.photoMedia?.studio,nowPhoto,reducedPhoto):null;
     if(photoStage&&photoExhibit){
+      const anchor=photoExhibit.anchor??this.photoAnchor()??DEFAULT_PHOTO_LAYOUT.positions['photo-corner'];
       ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
-      paintPhotoStudioBackdrop(ctx,photoExhibit.anchor??this.photoAnchor()??DEFAULT_PHOTO_LAYOUT.positions['photo-corner'],photoStage,undefined,(input.photoMedia??input.publicPhotoMedia)?.studioArt);
+      if(input.photoAlbum){
+        this.schedulePhotoStudio(this.albumPainter.paint(ctx,anchor,input.photoAlbum,locale,nowPhoto,reducedPhoto));
+      }else{
+        this.albumPainter.clear();this.schedulePhotoStudio(photoStage);
+        paintPhotoStudioBackdrop(ctx,anchor,photoStage,undefined,(input.photoMedia??input.publicPhotoMedia)?.studioArt);
+      }
       ctx.restore();
-    }
+    }else{this.albumPainter.clear();this.schedulePhotoStudio(null);}
 
     this.petalWeatherVisible=false;
     if(petalScene && weatherKind!=='clear' && showsPetalWindows(vt,cssW,cssH)){
@@ -5554,7 +5566,7 @@ export class StageRenderer {
     this.watchBackdrop(true);
     this.canvas.removeEventListener('contextlost',this.handleContextLoss);
     this.canvas.removeEventListener('contextrestored',this.handleContextRestore);
-    this.cancelChristmas();this.cancelPhotoStudio();
+    this.cancelChristmas();this.cancelPhotoStudio();this.albumPainter.clear();
     this.abortGesture();
     this.canvas.style.touchAction = this.previousTouchAction;
     this.canvas.removeEventListener('lostpointercapture', this.handlePointerCancel);

@@ -58,10 +58,15 @@ export const OWNER_PREFIX_COPY={
  en:{owner:'owner ',second:'you ',polite:'please '},
  ko:{owner:'주인 ',second:'너 ',polite:'당신 '},
 } as const;
+export const OWNER_STATE_QUESTION_PREFIX={
+ 'zh-CN':{host:'主播'},
+ en:{host:'host '},
+ ko:{host:'방송 진행자 '},
+} as const;
 export const OWNER_STATE_QUESTIONS={
- 'zh-CN':{whatDoing:['在干嘛','干嘛呢','在干什么','在做什么','做什么呢','正在做什么','现在在做什么','在做啥','在忙啥','忙啥呢','干啥呢','在整啥'],sleeping:['睡了吗','睡着了','在睡','睡没睡','还在睡'],whereAreYou:['在哪','在哪里','在哪儿','在哪呢'],busy:['忙吗','在忙','忙不忙']},
- en:{whatDoing:['what are you doing','what is the owner doing','what are you up to','what is happening','what are you doing now','what are you working on','what are you up to now','what are you doing right now','what are you up to at the moment','what are you busy with','what is your current task','what are you doing in the office'],sleeping:['are you sleeping','are you asleep','are you resting','did you sleep','still sleeping'],whereAreYou:['where are you','where is the owner','where are you now','whereabouts are you'],busy:['are you busy','busy now','are you very busy']},
- ko:{whatDoing:['뭐 하고 있어','뭐 해요','뭘 하고 있나요','무슨 일이야','지금 뭐 해','무슨 일 해','지금 뭐 하고 있어','지금 무엇을 하고 있나요','지금 뭘 하는 중인가요','무슨 일로 바쁜가요','현재 뭘 하고 있나요','사무실에서 뭐 하고 있나요'],sleeping:['자고 있어','잠들었어','쉬고 있어','잤어','아직 자고 있어'],whereAreYou:['어디에 있어','어디야','지금 어디야','어디에 있나요'],busy:['바빠','바쁘니','지금 바빠']},
+ 'zh-CN':{whatDoing:['在干嘛','在干嘛呢','干嘛','干嘛呢','在干啥','在干啥呢','在忙啥呢','在干什么','在做什么','做什么呢','正在做什么','现在在做什么','在做啥','在忙啥','忙啥呢','干啥呢','在整啥'],sleeping:['睡了吗','睡着了','在睡','睡没睡','还在睡'],whereAreYou:['在哪','在哪里','在哪儿','在哪呢'],busy:['忙吗','在忙','忙不忙']},
+ en:{whatDoing:['what are you doing','what is the owner doing','what are you up to','what is happening','what are you doing now','what are you working on','what are you up to now','what are you doing right now','what are you up to at the moment','what are you busy with','what is your current task','what are you doing in the office','what are you doing there','what are you up to right now','what are you occupied with','what are you doing at present','what are you doing today'],sleeping:['are you sleeping','are you asleep','are you resting','did you sleep','still sleeping'],whereAreYou:['where are you','where is the owner','where are you now','whereabouts are you'],busy:['are you busy','busy now','are you very busy']},
+ ko:{whatDoing:['뭐 하고 있어','뭐 해요','뭘 하고 있나요','무슨 일이야','지금 뭐 해','무슨 일 해','지금 뭐 하고 있어','지금 무엇을 하고 있나요','지금 뭘 하는 중인가요','무슨 일로 바쁜가요','현재 뭘 하고 있나요','사무실에서 뭐 하고 있나요','거기서 뭐 해','지금 무얼 하고 있어','뭘 하고 있어요','현재 무슨 일 해요','오늘 뭐 하고 있어'],sleeping:['자고 있어','잠들었어','쉬고 있어','잤어','아직 자고 있어'],whereAreYou:['어디에 있어','어디야','지금 어디야','어디에 있나요'],busy:['바빠','바쁘니','지금 바빠']},
 } as const;
 /** Virtual visual states only. No claim of real work, consumption or identity. */
 export const OWNER_STATE_COPY={

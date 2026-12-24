@@ -515,7 +515,7 @@ function monitorOfficeScene(){
     showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,reactionFeedback:state.payload.reactionFeedback,
     ...captureLayoutFields(layout),tokenBoard:captureLayoutToken(layout,state.payload.tokenBoard),versionBoard:state.payload.versionBoard,
     showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,
-    photoStudio:state.payload.photoStudio,photoMedia:!state.payload.redactMode&&state.payload.photoMedia?publicPhotoMedia(state.payload.photoMedia):undefined,
+    photoStudio:state.payload.photoStudio,photoAlbum:state.payload.redactMode?undefined:state.payload.photoAlbum,photoMedia:!state.payload.redactMode&&state.payload.photoMedia?publicPhotoMedia(state.payload.photoMedia):undefined,
     deliveryShowcase:state.payload.showDeliveryShowcase===true&&!state.payload.redactMode&&!companionFestivePaused?state.payload.deliveryShowcase:undefined,festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:captureOwnerPublisher.active||!layout?currentLiveOwner():undefined
   },liveHelperAliases);
 }
@@ -1833,7 +1833,7 @@ function syncOwnerRoamLoop(): void {
             holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
             ...anonymousRoomPaint(),
             officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
-            tokenBoard:captureLayoutToken(panelOwnedOfficeLayout(),state.payload.tokenBoard),versionBoard:state.payload.versionBoard,...captureLayoutFields(panelOwnedOfficeLayout()),showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoStudio:state.payload.photoStudio,photoMedia:state.payload.redactMode?undefined:state.payload.photoMedia,deliveryPreview:state.payload.deliveryPreview,deliveryShowcase:currentShowcase(),ownerVisit:currentOwnerVisit(),
+            tokenBoard:captureLayoutToken(panelOwnedOfficeLayout(),state.payload.tokenBoard),versionBoard:state.payload.versionBoard,...captureLayoutFields(panelOwnedOfficeLayout()),showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoStudio:state.payload.photoStudio,photoAlbum:state.payload.redactMode?undefined:state.payload.photoAlbum,photoMedia:state.payload.redactMode?undefined:state.payload.photoMedia,deliveryPreview:state.payload.deliveryPreview,deliveryShowcase:currentShowcase(),ownerVisit:currentOwnerVisit(),
             ownerAvatar: {
               roaming: ownerAvatar.roaming,
               x: ownerAvatar.x,
@@ -2482,7 +2482,7 @@ function renderCreatorStudio(): void {
     redactMode,
     locale,
     moviePosterEditor:open&&!redactMode&&!isDemoMode()?moviePosterEditor(locale,state.payload.approvedMoviePosters,cmd=>orca.plugin.request('botWorld.moviePosterEdit',cmd)):null,
-    photoMediaEditor:open&&!redactMode&&!isDemoMode()&&!liveScene.dialog.open?photoMediaEditor(locale,state.payload.photoMedia,cmd=>orca.plugin.request('botWorld.photoMediaEdit',cmd)):null,
+    photoMediaEditor:open&&!redactMode&&!isDemoMode()&&!liveScene.dialog.open?photoMediaEditor(locale,state.payload.photoMedia,cmd=>orca.plugin.request('botWorld.photoMediaEdit',cmd),state.payload.photoAlbumConfigured===true,state.payload.photoAlbum):null,
     statusMessage: state.creatorStatusMessage,
     statusIsError: state.creatorStatusIsError,
     onUploadAvatar: (botId, file) => void handleUploadCustomAvatar(botId, file).catch(() => {}),
@@ -3104,7 +3104,7 @@ function renderUi(): void {
       holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
       ...anonymousRoomPaint(),
       officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
-      tokenBoard:captureLayoutToken(panelOwnedOfficeLayout(),state.payload.tokenBoard),versionBoard:state.payload.versionBoard,...captureLayoutFields(panelOwnedOfficeLayout()),showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoStudio:state.payload.photoStudio,photoMedia:state.payload.redactMode?undefined:state.payload.photoMedia,deliveryPreview:state.payload.deliveryPreview,deliveryShowcase:currentShowcase(),ownerVisit:currentOwnerVisit(),
+      tokenBoard:captureLayoutToken(panelOwnedOfficeLayout(),state.payload.tokenBoard),versionBoard:state.payload.versionBoard,...captureLayoutFields(panelOwnedOfficeLayout()),showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoStudio:state.payload.photoStudio,photoAlbum:state.payload.redactMode?undefined:state.payload.photoAlbum,photoMedia:state.payload.redactMode?undefined:state.payload.photoMedia,deliveryPreview:state.payload.deliveryPreview,deliveryShowcase:currentShowcase(),ownerVisit:currentOwnerVisit(),
       ownerAvatar: {
         roaming: ownerAvatar.roaming,
         x: ownerAvatar.x,

@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.30 — 摄影相册 · Approved photo album · 승인 사진 앨범
+
+- 授权本地横屏照片经私有只读预览缓存，在原可移动三拼 LED 上五秒洗牌、无连续重复；支持暂停当前照片与原布景，断线或撤销安全待机。
+- Same capture capability and office geometry; only a bounded, metadata-free current JPEG is fetched over the existing read-only loopback. No NAS scan or raw photo access in the plugin. Optional macOS user-session producer and explicit settings.
+- 신뢰하는 방송 프로세스의 숫자 및 불투명 세대 호환, 이전 이벤트 재생 방지, 추가 가상 주인 실제 상태 질문. [Release](docs/releases/1.7.30.md)
+
 ## 1.7.29 — 自动感谢与虚拟互动 · Authorized thanks & avatars · 자동 감사 및 가상 상호작용
 
 - 已有直播授权时合并真实进房、点赞、礼物、文字、关注与分享；需可信稳定身份才做本人动作和精确连赞。仅已批准的安全昵称/短答，无平台发言和现实命令。

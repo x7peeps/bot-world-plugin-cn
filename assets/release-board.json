@@ -1,5 +1,5 @@
 {
-  "packagedFor": "1.7.29",
+  "packagedFor": "1.7.30",
   "changes": [
     "advisorGestures",
     "versionBoard",
@@ -42,12 +42,14 @@
     "voiceThanksV3",
     "guestProgression",
     "ownerAvatarReplies",
-    "deliveryCardBatches"
+    "deliveryCardBatches",
+    "nasStudioAlbum",
+    "streamGeneration",
+    "ownerStateQuestions"
   ],
   "currentChanges": [
-    "voiceThanksV3",
-    "guestProgression",
-    "ownerAvatarReplies",
-    "deliveryCardBatches"
+    "nasStudioAlbum",
+    "streamGeneration",
+    "ownerStateQuestions"
   ]
 }

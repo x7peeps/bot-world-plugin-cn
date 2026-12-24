@@ -1,3 +1,4 @@
+import {studioAlbumMarker} from './studio-photo-album.ts';
 import {isStudioCustomScene,photoStudioFrame} from './photo-studio-backdrops.ts';
 import {toCaptureTokenBoard} from './token-board.ts';
 import {safeLocalReaction,safePublishedRoomAnswer,type PublishedRoomAnswer} from './local-reaction-policy.ts';
@@ -45,7 +46,7 @@ export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false,c
     cue={kind:c.kind as ReplyKind,expiresAt:c.expiresAt,scope:c.scope as CaptureCue['scope']};
   }
   const visual=rehearsal?safeVisualState(v.visual):null;
-  const {liveGuests,liveTransfers,ownerVisit,reaction,viewerWelcome,reactionPulse,reactionFeedback,roomVote,tokenBoard,advisor,deliveryShowcase,deliveryPreview,publicDialogueLog,deliveryPreviewReady,photoVisitors,photoMedia,...scene}=safeOfficeScene(v.scene,now,captureWire);
+  const {liveGuests,liveTransfers,ownerVisit,reaction,viewerWelcome,reactionPulse,reactionFeedback,roomVote,tokenBoard,advisor,deliveryShowcase,deliveryPreview,publicDialogueLog,deliveryPreviewReady,photoVisitors,photoMedia,photoAlbum,...scene}=safeOfficeScene(v.scene,now,captureWire);
   const publicBoard=toCaptureTokenBoard(feed==='retrying'?quietTokenRank(tokenBoard):tokenBoard);
   const validated=safeLocalReaction(reaction,now,rehearsal?'preview':'live');
   const effect=feed==='retrying'||validated?.kind==='enter'&&v.rehearsal===true?null:validated;
@@ -56,7 +57,7 @@ export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false,c
     ...(liveGuests&&!v.rehearsal&&feed!=='retrying'?{liveGuests}:{}),
     ...(liveTransfers&&!v.rehearsal&&feed!=='retrying'?{liveTransfers}:{}),
     ...(ownerVisit&&!v.rehearsal&&feed!=='retrying'?{ownerVisit}:{}),
-    ...(effect?{reaction:effect}:{}),...(viewerWelcome&&!v.rehearsal&&feed!=='retrying'?{viewerWelcome}:{}),...(pulse?{reactionPulse:pulse}:{}),...(reactionFeedback&&!v.rehearsal&&feed!=='retrying'?{reactionFeedback}:{}),...(roomVote&&!v.rehearsal&&feed!=='retrying'?{roomVote}:{}),...(advisorVisual?{advisor:advisorVisual}:{}),...(deliveryShowcase&&!v.rehearsal&&feed!=='retrying'?{deliveryShowcase}:{}),...(deliveryPreview&&!v.rehearsal&&feed!=='retrying'?{deliveryPreview}:{}),...(publicDialogueLog&&!v.rehearsal&&feed!=='retrying'?{publicDialogueLog}:{}),...(deliveryPreviewReady&&!v.rehearsal&&feed!=='retrying'?{deliveryPreviewReady}:{}),...(publicBoard?{tokenBoard:publicBoard}:{}),...(photoVisitors&&feed!=='retrying'?{photoVisitors}:{}),...(photoMedia&&feed!=='retrying'?{photoMedia}:{})},feed,cue,rehearsal,...(publicAnswer?{publicAnswer}:{}),...(visual?{visual}:{}),
+    ...(effect?{reaction:effect}:{}),...(viewerWelcome&&!v.rehearsal&&feed!=='retrying'?{viewerWelcome}:{}),...(pulse?{reactionPulse:pulse}:{}),...(reactionFeedback&&!v.rehearsal&&feed!=='retrying'?{reactionFeedback}:{}),...(roomVote&&!v.rehearsal&&feed!=='retrying'?{roomVote}:{}),...(advisorVisual?{advisor:advisorVisual}:{}),...(deliveryShowcase&&!v.rehearsal&&feed!=='retrying'?{deliveryShowcase}:{}),...(deliveryPreview&&!v.rehearsal&&feed!=='retrying'?{deliveryPreview}:{}),...(publicDialogueLog&&!v.rehearsal&&feed!=='retrying'?{publicDialogueLog}:{}),...(deliveryPreviewReady&&!v.rehearsal&&feed!=='retrying'?{deliveryPreviewReady}:{}),...(publicBoard?{tokenBoard:publicBoard}:{}),...(photoVisitors&&feed!=='retrying'?{photoVisitors}:{}),...(photoMedia&&feed!=='retrying'?{photoMedia}:{}),...(photoAlbum&&feed!=='retrying'&&!v.rehearsal?{photoAlbum}:{})},feed,cue,rehearsal,...(publicAnswer?{publicAnswer}:{}),...(visual?{visual}:{}),
     ...(Object.hasOwn(v,'qqMusic')?{qqMusic:publicQqMusic(v.qqMusic,now,rehearsal)}:{})};
 }
 /** Keep existing capture clients' fixed byte ceiling. Only excess optional
@@ -64,6 +65,12 @@ export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false,c
  * An absent tile is drawn as its original scenic fallback by the painter. */
 export function serializeBoundedCaptureState(state:CaptureState,now:number):string{
   const byteLength=(value:string)=>new TextEncoder().encode(value).length;
+  // The full image is fetched separately using the same existing capability.
+  // This does not alter the established scene-state budget.
+  if(state.scene.photoAlbum){
+    const {photoAlbum,...scene}=state.scene,marker=studioAlbumMarker(photoAlbum,now);
+    state={...state,scene:{...scene,...(marker?{photoAlbum:marker}:{})}};
+  }
   let result=JSON.stringify(state),photoMedia=state.scene.photoMedia;
   if(byteLength(result)<=CAPTURE_STATE_MAX_BYTES)return result;
   // Optional public avatar rasters may yield under the existing wire ceiling.
@@ -103,7 +110,7 @@ export function quietTokenRank(board:LiveOfficeScene['tokenBoard']):LiveOfficeSc
 /** Transport loss is never an excuse to show stale work or send again. */
 export function idleOfflineScene(previous:LiveOfficeScene):LiveOfficeScene{
   const owner=previous.owner?.kind==='roam'&&previous.owner.moving?{...previous.owner,moving:false}:previous.owner;
-  const {liveGuests:_guests,liveTransfers:_flights,ownerVisit:_visit,reaction:_stale,viewerWelcome:_expiredWelcome,reactionPulse:_expiredPulse,reactionFeedback:_expiredFeedback,roomVote:_expiredVote,advisor:_expiredAdvisor,deliveryShowcase:_oldBoard,deliveryPreview:_expiredDelivery,publicDialogueLog:_expiredDialogueLog,deliveryPreviewReady:_registryQuiet,helpers:_expiredHelpers,approvedMoviePosters:_expiredPosters,photoVisitors:_expiredPhotoVisits,photoMedia:_expiredPhotoMedia,tokenBoard,...quiet}=previous;
+  const {liveGuests:_guests,liveTransfers:_flights,ownerVisit:_visit,reaction:_stale,viewerWelcome:_expiredWelcome,reactionPulse:_expiredPulse,reactionFeedback:_expiredFeedback,roomVote:_expiredVote,advisor:_expiredAdvisor,deliveryShowcase:_oldBoard,deliveryPreview:_expiredDelivery,publicDialogueLog:_expiredDialogueLog,deliveryPreviewReady:_registryQuiet,helpers:_expiredHelpers,approvedMoviePosters:_expiredPosters,photoVisitors:_expiredPhotoVisits,photoMedia:_expiredPhotoMedia,photoAlbum:_expiredPhotoAlbum,tokenBoard,...quiet}=previous;
   return {...quiet,...(tokenBoard?{tokenBoard:quietTokenRank(tokenBoard)}:{}),...(owner?{owner}:{}),coworkers:previous.coworkers.map(p=>({character:p.character,status:'Idle'}))};
 }
 export class RetryCadence{

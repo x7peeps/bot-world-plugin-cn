@@ -1214,6 +1214,8 @@ export type BotWorldStatePayload = {
   approvedMoviePosters?:import('../shared/movie-poster-store.ts').MoviePosterDisplay|null;
   photoMedia?: PhotoMediaStore;
   photoStudio?: import('../shared/photo-studio-backdrops.ts').PhotoStudioSetting;
+  photoAlbum?: import('../shared/studio-photo-album.ts').StudioAlbumView;
+  photoAlbumConfigured?: boolean;
   showOwnerVisits?:boolean;
   ownerVisit?:import('../shared/owner-visit.ts').OwnerVisit;
   showLiveGuests?:boolean;

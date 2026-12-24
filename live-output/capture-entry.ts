@@ -1,3 +1,4 @@
+import {CaptureStudioAlbum} from './capture-studio-album.ts';
 import {CAPTURE_NOTICE} from '../shared/i18n-office-recovery.ts';
 import {captureDimensions,captureViewportFit,captureSearch,parseCaptureSearch,DEFAULT_CAPTURE_RESOLUTION} from '../shared/capture-resolution.ts';
 import {CAPTURE_POLL_MAX_MS} from '../shared/office-frame-clock.ts';
@@ -50,13 +51,17 @@ let locale:CaptureState['locale']=language.startsWith('ko')?'ko':language.starts
 let ownerSignature='',discardedPublishedAt=-1,discardedCueUntil=0,deliverySince=Date.now();
 let timer:ReturnType<typeof setTimeout>|null=null,hudTimer:ReturnType<typeof setTimeout>|null=null;
 let active:AbortController|null=null;
+const studioAlbum=new CaptureStudioAlbum(()=>!closed&&!suspended&&!waitingForOwner?key:'',()=>{
+  if(previous&&!closed&&!suspended&&!waitingForOwner)paint(previous);
+});
 function fit(){
   main.style.setProperty('--capture-scale',String(captureViewportFit(document.documentElement.clientWidth,document.documentElement.clientHeight,innerWidth,innerHeight,resolution)));
 }
 function paint(state:CaptureState){
-  const {owner,deliveryPreview,...rest}=state.scene;
+  const {owner,deliveryPreview,photoAlbum,...rest}=state.scene;
+  const currentPhoto=studioAlbum.observe(photoAlbum);
   const freshDelivery=deliveryPreview&&deliveryPreview.startsAt>=deliverySince?deliveryPreview:null;
-  const staticScene={...rest,...(freshDelivery?{deliveryPreview:freshDelivery}:{})};
+  const staticScene={...rest,...(freshDelivery?{deliveryPreview:freshDelivery}:{}),...(currentPhoto?{photoAlbum:currentPhoto}:{})};
   const sceneKey=JSON.stringify([staticScene,state.locale]);
   const ownerKey=JSON.stringify(owner??null);
   if(signature!==sceneKey){signature=sceneKey;ownerSignature=ownerKey;painter.render({...staticScene,...(owner?{owner}:{})},state.locale);}
@@ -81,7 +86,7 @@ function paint(state:CaptureState){
 function clearHudTimer(){if(hudTimer!==null)clearTimeout(hudTimer);hudTimer=null;}
 function blackout(){
   clearHudTimer();
-  visuals.close();painter.protect();hud.hidden=true;preview.hidden=true;health.hidden=true;boot.hidden=true;
+  studioAlbum.clear();visuals.close();painter.protect();hud.hidden=true;preview.hidden=true;health.hidden=true;boot.hidden=true;
   question.textContent='';answer.textContent='';
   const c=canvas.getContext('2d');
   if(c){c.resetTransform();c.fillStyle='#070b0e';c.fillRect(0,0,canvas.width,canvas.height);}
@@ -116,6 +121,7 @@ function schedule(ms:number){
   if(!closed&&!suspended&&key)timer=setTimeout(()=>void poll(),ms);
 }
 function unavailable(){
+  studioAlbum.clear();
   const now=Date.now(),old=previous;
   main.dataset.transport='retrying';etag='';deliverySince=now+1;
   visuals.suspend();
@@ -154,6 +160,7 @@ async function poll(){
       if(previous?.scene.deliveryPreviewReady)delay=Math.min(delay,1000);
       if(previous?.scene.reactionFeedback)delay=Math.min(delay,1500);
       if(previous?.scene.photoVisitors)delay=Math.min(delay,900);
+      if(previous?.scene.photoAlbum){paint(previous);delay=Math.min(delay,1000);}
       if((previous?.scene.reaction||previous?.scene.reactionPulse))delay=Math.min(delay,650);
       if(previous?.visual?.candidate)delay=Math.min(delay,300);
       health.hidden=true;boot.hidden=true;main.dataset.transport='ready';return;
@@ -178,6 +185,7 @@ async function poll(){
     if(state.scene.deliveryPreviewReady)delay=Math.min(delay,1000);
     if(state.scene.reactionFeedback)delay=Math.min(delay,1500);
     if(state.scene.photoVisitors)delay=Math.min(delay,900);
+    if(state.scene.photoAlbum)delay=Math.min(delay,1000);
     if((state.scene.reaction||state.scene.reactionPulse))delay=Math.min(delay,650);
     if(state.visual?.candidate)delay=Math.min(delay,300);
   }catch{

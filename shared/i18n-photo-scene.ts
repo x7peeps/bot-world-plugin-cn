@@ -69,3 +69,12 @@ export const PHOTO_STUDIO_COPY={
     sunset:'산의 노을',garden:'초록 정원',city:'도시 야경',snow:'겨울 설경',
   },
 } as const;
+
+export const PHOTO_ALBUM_COPY={
+  'zh-CN':{title:'本地授权摄影相册',note:'配置本地只读相册缓存后，默认每 5 秒随机换一张横屏照片。手动固定原背景仍可使用。',
+    auto:'相册自动轮播',pause:'暂停在当前照片',manual:'使用原有布景',ready:'相册轮播中',paused:'照片已固定',waiting:'等待相册照片',offline:'相册暂不可用',loading:'照片载入中',unconfigured:'未配置授权相册缓存（插件设置）'},
+  en:{title:'Approved local photo album',note:'After the read-only album cache is configured, a landscape photograph changes every five seconds. Manual scenic backdrops are still available.',
+    auto:'Rotate album',pause:'Hold current photo',manual:'Use scenic backdrops',ready:'Album rotating',paused:'Photo held',waiting:'Waiting for photos',offline:'Album unavailable',loading:'Loading photo',unconfigured:'Approved album cache not configured (plugin settings)'},
+  ko:{title:'승인된 로컬 사진 앨범',note:'읽기 전용 앨범 캐시를 설정하면 가로 사진이 기본 5초마다 바뀝니다. 기존 배경도 고정할 수 있습니다.',
+    auto:'앨범 자동 순환',pause:'현재 사진 고정',manual:'기존 배경 사용',ready:'앨범 순환 중',paused:'사진 고정됨',waiting:'사진 대기 중',offline:'앨범 연결 불가',loading:'사진 불러오는 중',unconfigured:'승인 앨범 캐시 미설정 (플러그인 설정)'},
+} as const;
