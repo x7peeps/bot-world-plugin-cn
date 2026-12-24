@@ -51,7 +51,8 @@ function garden(c:Ink){
 }
 function city(c:Ink){
   rows(c,['#28316b','#363879','#554587','#76538f','#956da2','#ad81a6','#9c729e'],0,22);
-  pixelOrb(c,'#ffda90',38,7,4);rect(c,'#ffebaf',36,5,4,2);
+  for(let y=-4;y<=4;y+=.5){const a=Math.floor(Math.sqrt(Math.max(0,17-y*y))*2)/2;rect(c,'#ffda90',38-a,7+y,2*a+.5,.5);}
+  rect(c,'#ffebaf',36,5,4,2);rect(c,'#edba7c',40,8,1.5,.5);rect(c,'#ffe8a6',37,9,3,.5);
   for(const [x,y,w]of [[3,4,11],[17,8,7],[29,9,9],[49,5,6],[51,13,9]] as const){
     rect(c,'#996eac',x,y+1,w,1);rect(c,'#b184b4',x+2,y,w-4,1);
   }
@@ -61,7 +62,8 @@ function city(c:Ink){
     rect(c,i%2?'#363763':'#383665',x,y,w,25-y);
     rect(c,i%3?'#5c5287':'#655584',x,y,w,1);
     for(let a=x+1;a<x+w-1;a+=2)for(let b=y+2;b<24;b+=3)
-      if((i+a+b)%4!==1){rect(c,b%2?'#f0bc8c':'#da99a4',a,b,1,1);}
+      if((i+a+b)%4!==1){rect(c,b%2?'#f0bc8c':'#da99a4',a,b,1.25,.9);rect(c,'#ffe3b2',a,b,.5,.5);}
+    for(let a=x+.5;a<x+w-.5;a+=2)rect(c,'#615288',a,y+.5,.5,.5);
   }
   rect(c,'#463f77',26,7,1,4);rect(c,'#dda1b1',26,6,1,1);
   rect(c,'#4a447a',52,6,1,5);rect(c,'#e8adbd',52,4,1,2);
@@ -71,6 +73,7 @@ function city(c:Ink){
   }
   profile(c,'#2d3d68',[19,21,24,26,30,30,30,30,30,30,30,30,30,30,27,24,21,20,18,17],30);
   rect(c,'#49618b',1,24,2,2);rect(c,'#405b86',5,26,2,2);rect(c,'#435884',56,22,2,2);rect(c,'#48628c',58,20,2,2);
+  for(const [x,y,w]of [[7,26.5,8],[19,27.5,5],[27,26.5,8],[33,28.5,9],[43,27.5,8]] as const)rect(c,'#e5acb4',x,y,w,.5);
 }
 function snow(c:Ink){
   rows(c,['#738ba6','#9db3c7','#c2d5dc','#e3e5df'],0,21);
@@ -90,9 +93,9 @@ const surfaces=new Map<PhotoStudioScene,HTMLCanvasElement>(),imported=new Map<st
 function getSurface(scene:PhotoStudioScene):HTMLCanvasElement|null{
   const old=surfaces.get(scene);if(old)return old;
   if(typeof document==='undefined')return null;
-  const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
+  const canvas=document.createElement('canvas');canvas.width=W*2;canvas.height=H*2;
   const c=canvas.getContext('2d');if(!c)return null;
-  paintPhotoStudioArt(c,scene);surfaces.set(scene,canvas);return canvas;
+  c.scale(2,2);paintPhotoStudioArt(c,scene);surfaces.set(scene,canvas);return canvas;
 }
 function approvedSurface(pixels:string|undefined):HTMLCanvasElement|null{
   if(!pixels||typeof document==='undefined')return null;

@@ -10,11 +10,52 @@ import type {UiLocale} from '../src/types.ts';
 /** Base footprint of the old lower cupboard and the local floor swatch used to restore it. */
 // The cabinet was entirely on the rug. Preserve the authored wood transition
 // beside it, restore only the silhouette, and sample rug pixels at native scale.
-const FRAME=[655,462,843,652] as const;
-const SAMPLE=[655,394,843,464] as const;
-const CABINET=[[659,482],[674,467],[700,464],[721,469],[731,486],[834,484],
-  [842,509],[842,636],[833,648],[662,648],[655,635],[655,509]] as const;
-
+const FRAME=[648,453,843,657] as const;
+const SAMPLE=[651,397,843,458] as const;
+// Feathered texture repair is generated from the bundled room itself, once
+// per day/dusk/night background. Never sample unrelated pixels, user media or
+// external files. Preserve the vertical rug/wood edge and its fine border.
+const floorCache=new WeakMap<HTMLImageElement,HTMLCanvasElement>();
+function rugRepair(bg:HTMLImageElement):HTMLCanvasElement|null{
+  const cached=floorCache.get(bg);if(cached)return cached;
+  if(typeof document==='undefined'||!bg.naturalWidth||!bg.naturalHeight)return null;
+  const [l,t,r,b]=FRAME,[sl,st,sr,sb]=SAMPLE,w=r-l,h=b-t,sw=sr-sl,sh=sb-st;
+  try{
+    const swatch=document.createElement('canvas');swatch.width=215;swatch.height=270;
+    const sc=swatch.getContext('2d',{willReadFrequently:true});if(!sc)return null;
+    const sx=bg.naturalWidth/1376,sy=bg.naturalHeight/768;
+    // one native-scale crop: clean top rug, left aisle, and cabinet's lower edge
+    sc.drawImage(bg,628*sx,388*sy,215*sx,270*sy,0,0,215,270);
+    const src=sc.getImageData(0,0,215,270).data;
+    const pixel=(x:number,y:number,k:number)=>src[((Math.max(0,Math.min(269,y-388))*215)+Math.max(0,Math.min(214,x-628)))*4+k];
+    const mean=(x:number,y:number,k:number,rx:number,ry:number)=>{
+      let sum=0,n=0;for(let j=-ry;j<=ry;j+=2)for(let i=-rx;i<=rx;i+=2){sum+=pixel(x+i,y+j,k);n++;}
+      return sum/n;
+    };
+    const texture=document.createElement('canvas');texture.width=w;texture.height=h;
+    const out=texture.getContext('2d');if(!out)return null;
+    const data=out.createImageData(w,h);
+    // Bound the work (<40k pixels). Preserve fine original texture, but match
+    // its low-frequency illumination to the actual surrounding rug, avoiding a
+    // bright rectangular cloned patch at the studio edge.
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const dx=l+x,dy=t+y,edge=x>=w-5;
+      const rot=y% (sh*2),row=st+(rot<sh?rot:sh*2-rot-1);
+      const col=edge?dx:sl+((x+Math.floor(y/sh)*23)%Math.max(1,sw-7));
+      const a=(y+.5)/h,side=Math.min(.74,Math.max(.18,.92-x/180));
+      const alpha=Math.min(1,(x+1)/7,(y+1)/9,(h-y)/9);
+      const off=(y*w+x)*4;
+      for(let k=0;k<3;k++){
+        const detail=pixel(col,row,k)-mean(col,Math.max(st+4,Math.min(sb-5,row)),k,4,4);
+        const top=mean(dx,448,k,4,3),bottom=mean(dx,652,k,4,2),left=mean(643,dy,k,4,5);
+        const corrected=(top*(1-a)+bottom*a)*(1-side)+left*side+detail*.84;
+        data.data[off+k]=edge?pixel(dx,row,k):Math.max(0,Math.min(255,corrected));
+      }
+      data.data[off+3]=Math.round(255*alpha);
+    }
+    out.putImageData(data,0,0);floorCache.set(bg,texture);return texture;
+  }catch{return null;}
+}
 function pixelLandscape(ctx:CanvasRenderingContext2D,x:number,y:number){
   const box=(color:string,l:number,t:number,w:number,h:number)=>{ctx.fillStyle=color;ctx.fillRect(x+l,y+t,w,h);};
   box('#40536a',0,0,103,48);
@@ -44,18 +85,20 @@ export function paintPhotoExhibit(ctx:CanvasRenderingContext2D,backdrop:HTMLImag
   const oval=(ink:string,x:number,y:number,rx:number,ry:number)=>{
     ctx.fillStyle=ink;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill();
   };
-  // Never paint an opaque replacement rectangle or stretch the carpet weave.
-  // Repeat and mirror the matching rug texture only inside the old cabinet silhouette.
-  ctx.save();ctx.beginPath();CABINET.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.clip();
-  ctx.imageSmoothingEnabled=false;box('#59523a',l,t,r-l,b-t);
-  if(w>0&&h>0){
-    const sx=w/1376,sy=h/768,tw=sr-sl,th=sb-st;
-    for(let y=t,i=0;y<b;y+=th,i++){
-      ctx.save();if(i%2){ctx.translate(0,2*y+th);ctx.scale(1,-1);}
-      ctx.drawImage(backdrop,sl*sx,st*sy,tw*sx,th*sy,l,y,tw,th);ctx.restore();
+  const repair=rugRepair(backdrop);
+  if(repair)ctx.drawImage(repair,l,t,r-l,b-t);
+  else{
+    // Headless painter fallback stays inside the former cabinet footprint.
+    ctx.save();ctx.beginPath();ctx.rect(l,t,r-l,b-t);ctx.clip();ctx.imageSmoothingEnabled=false;
+    if(w>0&&h>0){
+      const sx=w/1376,sy=h/768,tw=sr-sl,th=sb-st;
+      for(let y=t,i=0;y<b;y+=th,i++){
+        ctx.save();if(i%2){ctx.translate(0,2*y+th);ctx.scale(1,-1);}
+        ctx.drawImage(backdrop,sl*sx,st*sy,tw*sx,th*sy,l,y,tw,th);ctx.restore();
+      }
     }
+    ctx.restore();
   }
-  ctx.restore();
   ctx.save();ctx.translate(...anchor);ctx.beginPath();ctx.rect(0,0,205,180);ctx.clip();
   const ink='#221c20',bronze=night?'#957050':'#b99162';
   // A low, beveled modular platform rather than a separate gray carpet.

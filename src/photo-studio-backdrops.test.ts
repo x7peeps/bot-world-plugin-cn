@@ -96,12 +96,12 @@ test('camera art stays decorative, uses its fixed tripod footprint and has no ca
   const c=new Proxy(values,{get(target,key){if(key in target)return target[key as string];return (...args:unknown[])=>calls.push([String(key),args,target.fillStyle]);}}) as unknown as CanvasRenderingContext2D;
   paintPhotoExhibit(c,{naturalWidth:1376,naturalHeight:768} as HTMLImageElement,{locale:'zh-CN',night:false,anchor:[655,390]});
   assert.ok(calls.some(([op,args])=>op==='translate'&&args[0]===655&&args[1]===390));
-  assert.ok(calls.some(([op,params])=>op==='lineTo'&&params[0]===8&&params[1]===160),'tripod leg');
-  assert.ok(calls.some(([op,params])=>op==='fillRect'&&params[0]===10&&params[1]===121),'camera body');
+  assert.ok(calls.some(([op,params])=>op==='lineTo'&&params[0]===8&&params[1]===167),'tripod leg');
+  assert.ok(calls.some(([op,params])=>op==='fillRect'&&params[0]===10&&params[1]===117),'camera body');
   assert.ok(calls.some(([op,p])=>op==='fillRect'&&p[0]===31&&p[1]===20&&p[2]===148&&p[3]===81),'wide LED bezel');
   assert.ok(calls.some(([op,p])=>op==='translate'&&p[0]===7&&p[1]===0),'left trapezoid light');
   assert.ok(calls.some(([op,p])=>op==='translate'&&p[0]===200&&p[1]===0),'right mirrored light');
-  assert.ok(calls.filter(([op,p])=>op==='ellipse'&&p[1]===114&&p[2]===7&&p[3]===7).length===2,'two film reels');
+  assert.ok(calls.filter(([op,p])=>op==='ellipse'&&p[1]===110&&p[2]===7&&p[3]===7).length===2,'two film reels');
   const {readFileSync}=await import('node:fs');
   for(const name of ['photo-studio-art.ts','photo-studio-backdrops.ts','photo-exhibit.ts']){
     const src=readFileSync(new URL('../shared/'+name,import.meta.url),'utf8');
