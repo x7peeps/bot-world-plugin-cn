@@ -26,10 +26,10 @@ const tint:Readonly<Record<OperatorReaction['kind'],string>>={
  wave:'#ffce7a',heart:'#ffa4b2',office:'#9fe3d4',idea:'#ffe58e',music:'#cdbcff',thanks:'#ffe0a8',like:'#ff92ad',gift:'#ffc685',answer:'#a9e3dc',nod:'#acdcca',voiceTest:'#cdbcff',enter:'#ffce7a',question:'#a9e3dc',roomAside:'#9fe3d4',namedWave:'#ffce7a',likeBurst:'#ff89a0',
 };
 export function reactionPlacement(foot:OfficePoint,age:number,reduced:boolean):OfficePoint{
- // Above the owner when practical. Stay clear of the caption strip, title,
- // doorway and outside edges even if the avatar is near an office boundary.
+ // The owner desk is near the upper wall (design y=108). Clamp to
+ // the upper safe strip, not y=109, which painted straight over its face.
  return [Math.max(172,Math.min(1204,foot[0])),
-   Math.max(109,Math.min(598,foot[1]-112))-(reduced?0:Math.min(11,Math.max(0,age)/125))];
+   Math.max(22,Math.min(598,foot[1]-112)-(reduced?0:Math.min(11,Math.max(0,age)/125)))];
 }
 export function roomReactionLines(text:string,measure:(line:string)=>number):string[]{
  const words:string[]=[];let line='';
@@ -48,19 +48,22 @@ export function paintLocalReaction(ctx:CanvasRenderingContext2D,reaction:Operato
    locale:UiLocale,now:number,reduced:boolean,secondary=false):void{
  const age=Math.max(0,now-reaction.startsAt),remaining=reaction.endsAt-now;
  if(remaining<=0)return;
- const [x,anchorY]=reactionPlacement(foot,age,reduced),color=tint[reaction.kind];
- // A reviewed answer and a fixed gift can momentarily overlap in time. Keep
- // both visually anchored to the same anonymous owner, with a separate lane.
- const y=!secondary?anchorY:anchorY+(anchorY>=208?-88:88);
+ const [anchorX,anchorY]=reactionPlacement(foot,age,reduced),color=tint[reaction.kind];
  const text=reaction.kind==='answer'?(reaction.scope==='preview'?PREVIEW_LOCAL_ANSWER[locale]:reaction.answer):
    reaction.kind==='nod'?OWNER_GESTURE_COPY[locale].nodLine:reaction.kind==='voiceTest'?OWNER_VOICE_COPY[locale].line:LOCAL_REACTION_LINES[locale][reaction.kind];
- ctx.save();ctx.translate(Math.round(x),Math.round(y));ctx.textAlign='center';
- // Pixel motion belongs to the ornament, not the real actor, floor or task.
- ctx.globalAlpha*=reduced?1:Math.min(1,.23+age/180,remaining/650);
- ctx.font='600 14px ui-sans-serif, system-ui, sans-serif';
+ ctx.save();ctx.font='600 14px ui-sans-serif, system-ui, sans-serif';
  const lines=roomReactionLines(text,line=>ctx.measureText(line).width);
  const w=Math.min(298,Math.max(85,Math.ceil(Math.max(...lines.map(line=>ctx.measureText(line).width)))+32));
  const h=24+17*(lines.length-1);
+ // At the top desk, many-line/secondary bubbles go beside the head instead
+ // of falling down over the character. One-line welcome stays above it.
+ const side=foot[1]<165&&(secondary||h>24);
+ const shift=secondary?1:-1;
+ const x=side?Math.max(172,Math.min(1204,anchorX+(anchorX<330?1:anchorX>1046?-1:shift)*(w/2+85))):anchorX;
+ const y=side||!secondary?anchorY:anchorY+(anchorY>=208?-88:88);
+ ctx.translate(Math.round(x),Math.round(y));ctx.textAlign='center';
+ // Pixel motion belongs to the ornament, not the real actor, floor or task.
+ ctx.globalAlpha*=reduced?1:Math.min(1,.23+age/180,remaining/650);
  ctx.fillStyle='#273b34';ctx.fillRect(-w/2,13,w,h);
  ctx.fillStyle='#182b23';ctx.fillRect(-w/2+2,11+h,w-4,2);
  ctx.fillStyle=color;ctx.fillRect(-w/2+3,14,13,1);ctx.fillRect(w/2-16,10+h,13,1);

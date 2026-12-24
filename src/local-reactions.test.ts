@@ -2,7 +2,7 @@ import {assert,test} from 'orca/testing';
 import {LocalReactionChannel,readLocalReactionCommand,readReactionBatch,REACTION_POLL_MS,REACTION_COOLDOWN_MS,REACTION_LEASE_MS} from './local-reaction-channel.ts';
 import {classifyLocalReaction,localReactionUrl,safeLocalReaction,safeOperatorReaction,safeRoomAnswer,isRoomQuestionOrRequest,REACTION_DURATION_MS} from '../shared/local-reaction-policy.ts';
 import {readFileSync} from 'node:fs';
-import {paintLocalReaction,roomReactionLines} from '../shared/local-reaction-paint.ts';
+import {paintLocalReaction,roomReactionLines,reactionPlacement} from '../shared/local-reaction-paint.ts';
 import {LOCAL_REACTION_LINES,PREVIEW_LOCAL_ANSWER} from '../shared/i18n-local-reactions.ts';
 const now=1770000800000;
 const url='http://127.0.0.1:29847/danmu';
@@ -774,4 +774,9 @@ test('trusted mode entry automatically requests the persistent live grant; lifec
   assert.equal(c.isLiveArmed,true);c.setOperator(false);assert.equal(calls.at(-1),'suspend');
   c.setOperator(true);await c.read(true);assert.equal(calls.at(-1),'autoRestore');
  }finally{c.setLiveView(false);c.setOperator(false);if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');}
+});
+
+test('upper owner desk reactions anchor above the avatar rather than below its face',()=>{
+ const [x,y]=reactionPlacement([692,108],0,false);
+ assert.equal(x,692);assert.ok(y+37<65);assert.equal(reactionPlacement([692,108],3000,false)[1],y);
 });

@@ -488,7 +488,7 @@ export class StageRenderer {
   private artifactSince=Date.now();
   private artifact(input:StageRenderInput,now:number){
     const d=input.deliveryPreview,v=readPreviewVisual(d,now);
-    return this.windowVisible&&v&&v.startsAt>=this.artifactSince&&input.themeId==='startup_office'&&
+    return (this.windowVisible||this.captureOutput)&&v&&v.startsAt>=this.artifactSince&&input.themeId==='startup_office'&&
       !input.customBackground&&!input.replay?.isReplay&&!input.timelapseActive&&!input.gitTheater?.isActive()&&
       (!input.redactMode||d?.publicCue===true)&&typeof d?.botId==='string'?{...v,botId:d.botId}:null;
   }
@@ -814,7 +814,7 @@ export class StageRenderer {
   }
 
   setPageVisible(visible: boolean): void {
-    if(!visible){this.artifactSince=Date.now()+1;this.artifactPainter.clear();this.broadcastReport.clear();}
+    if(!visible&&!this.captureOutput){this.artifactSince=Date.now()+1;this.artifactPainter.clear();this.broadcastReport.clear();}
     this.windowVisible=visible;
     visible=visible||this.keepOfficeLive||this.ordinaryBackground;
     if (this.pageVisible === visible) return;
