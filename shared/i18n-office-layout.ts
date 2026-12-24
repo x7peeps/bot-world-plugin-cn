@@ -7,8 +7,14 @@ export const LAYOUT_COPY={
   en:{warehouse:'Object stockroom',drag:'Drag a stored item onto free floor, or drag an object already in the room.',emptyStock:'Stock is empty. Select an object in the room to store it.',keyboard:'Arrows move the preview, Enter places, Esc cancels.',open:'Arrange office',stock:'Stored objects',place:'Place from stock',store:'Return to stock',backup:'Restore last layout backup',showcase:'Work showcase',rack:'Display rack',whiteboard:'Whiteboard',done:'Done arranging',hint:'Select an object and drag it onto free floor. Green fits; red does not.',pick:'Choose object',undo:'Undo last move',reset:'Reset selected',invalid:'This does not fit or would block a walkway.',failed:'Cannot move: the object is in use or its position changed.',ready:'Saved to this office.',token:'Token usage board',version:'Plugin notice board',ownerMovie:'Left movie lightbox',cinemaMovie:'Right movie lightbox',photo:'Photo exhibit',records:'Record player',left:'One tile left',right:'One tile right',up:'One tile up',down:'One tile down'},
   ko:{warehouse:'물건 보관함',drag:'보관품을 빈 바닥으로 끌거나 배치된 물건을 직접 끄세요.',emptyStock:'보관함이 비었습니다. 배치된 물건을 선택하여 회수하세요.',keyboard:'방향키로 미리보기 이동, Enter 배치, Esc 취소.',open:'사무실 배치',stock:'보관 중인 물건',place:'보관함에서 배치',store:'보관함으로 회수',backup:'마지막 배치 백업 복원',showcase:'성과 전시판',rack:'전시 선반',whiteboard:'화이트보드',done:'배치 완료',hint:'물건을 골라 빈 바닥으로 끄세요. 초록색은 가능, 빨간색은 불가입니다.',pick:'물건 선택',undo:'마지막 이동 취소',reset:'선택 항목 초기화',invalid:'공간이 부족하거나 통로가 막힙니다.',failed:'사용 중이거나 위치가 바뀐 물건은 이동할 수 없습니다.',ready:'이 사무실에 저장했습니다.',token:'토큰 사용량 보드',version:'플러그인 공지판',ownerMovie:'왼쪽 영화 라이트박스',cinemaMovie:'오른쪽 영화 라이트박스',photo:'사진 전시대',records:'턴테이블',left:'왼쪽 한 칸',right:'오른쪽 한 칸',up:'위쪽 한 칸',down:'아래쪽 한 칸'},
 } as const;
+const DECOR_COPY={
+ 'zh-CN':{'decor.cafe-west':'左咖啡圆桌','decor.cafe-east':'右咖啡圆桌','decor.roll-holder':'健身收纳筒','decor.tree':'圣诞树'},
+ en:{'decor.cafe-west':'Left café table','decor.cafe-east':'Right café table','decor.roll-holder':'Gym roll holder','decor.tree':'Christmas tree'},
+ ko:{'decor.cafe-west':'왼쪽 카페 원탁','decor.cafe-east':'오른쪽 카페 원탁','decor.roll-holder':'운동 매트 보관통','decor.tree':'크리스마스 트리'},
+} as const;
 export function layoutObjectLabel(id:StartupRoomObjectId,locale:UiLocale):string {
   const text=LAYOUT_COPY[locale];
+  if(id in DECOR_COPY[locale])return DECOR_COPY[locale][id as keyof typeof DECOR_COPY.en];
   switch(id){
     case 'token-board':return text.token;
     case 'version-board':return text.version;

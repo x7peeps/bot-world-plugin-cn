@@ -79,7 +79,7 @@ export const LIVE_MAX_COWORKERS=20;
 export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):LiveOfficeScene{
   const row=record(value);
   const theme=isValidThemeId(row?.theme)?row.theme:'startup_office';
-  const photo=theme==='startup_office'?withInventoryFloor(photoOfficeFloorPlan(row?.photoLayout??DEFAULT_PHOTO_LAYOUT,row?.officeFixtures),row?.displayInventory):null;
+  const photo=theme==='startup_office'?withInventoryFloor(photoOfficeFloorPlan(row?.photoLayout??DEFAULT_PHOTO_LAYOUT,row?.officeFixtures,row?.displayInventory),row?.displayInventory):null;
   const owner=safeLiveOwnerPose(row?.owner,theme,photo?.floor,officeThemeWithLayout(getThemeConfig(theme),photo).officeInteractions);
   let reaction=theme==='startup_office'?safeLocalReaction(row?.reaction,now):null;
   const reactionPulse=theme==='startup_office'&&row?.connected===true?safeOwnerReactionPulse(row.reactionPulse,now):null;

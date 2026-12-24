@@ -1,5 +1,5 @@
 import {PETAL_FLOOR_OBSTACLES,petalWalkRoute,type PetalFloorObstacles} from './map-navigation.ts';
-import type {LayoutPoint,LayoutRect} from './office-layout.ts';
+import {ROOM_DECORATION_IDS,officeObjectGeometry,startupRoomObjects,type LayoutPoint,type LayoutRect} from './office-layout.ts';
 import type {OfficeFixtureId} from './office-fixture-placement.ts';
 
 // Only measured architecture remains fixed. Moving a fixture frees its
@@ -13,7 +13,8 @@ export const FIXTURE_FLOOR_CONTACTS:Readonly<Record<OfficeFixtureId,readonly Lay
 };
 export const PHOTO_OLD_CONTACT=[664,507,842,635] as const;
 const same=(a:LayoutRect,b:LayoutRect)=>a.every((n,i)=>n===b[i]);
-const movable=[PHOTO_OLD_CONTACT,...Object.values(FIXTURE_FLOOR_CONTACTS).flat()];
+export const DECOR_HOME_CONTACTS=ROOM_DECORATION_IDS.map(id=>officeObjectGeometry(startupRoomObjects[id],startupRoomObjects[id].anchor).footprint);
+const movable=[PHOTO_OLD_CONTACT,...Object.values(FIXTURE_FLOOR_CONTACTS).flat(),...DECOR_HOME_CONTACTS];
 export const ARCHITECTURE_FLOOR=PETAL_FLOOR_OBSTACLES.filter(r=>!movable.some(m=>same(r,m)));
 // The door must remain usable, including the approach on the left of its
 // threshold. The north/south and two spine rectangles are no longer banned.

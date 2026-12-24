@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.7.30`)
+# Bot World Technical Reference (`v1.7.31`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history. A genuine Live Mode entry in the trusted operator window resumes configured anonymous reactions and the matching saved capture, never steals another owner or starts a broadcast. Configured dedicated local voice credentials support first-entry enrollment, remembered categories, and one verified room welcome. Explicit stop, mute, forget, inactive/hidden window, source loss and room markers remain enforced. Independent capture is silent and has no controls. Public viewer nicknames and chat still require explicit per-stream consent; private chats and tools are never automatically published. See [voice contract](room-owner-voice-contract.md), [live content contract](live-content-source-contract.md) and [release](releases/1.7.29.md).
 
@@ -209,6 +209,7 @@ orca plugin test . --json
 
 ## Release History (`v0.1.0` → `v1.6.8`)
 
+- **`v1.7.31`**: remaining freestanding décor and the private studio album payload repair. Existing photo gallery, selected-office layout and capture link remain. [Release](releases/1.7.31.md).
 - **`v1.7.30`**: approved local photography album, five-second shuffle and private hold in the existing studio; same-key current JPEG route, numeric stream epochs and more owner-state questions. [Album](studio-photo-album.md) · [Release](releases/1.7.30.md).
 - **`v1.7.29`**: verified local thanks, actual virtual avatar state replies, authorized same-engine voice cache and artifact groups. [Voice](live-thanks-v3-contract.md) · [Artifacts](delivery-preview-batches-v2.md) · [Release](releases/1.7.29.md).
 - **`v1.7.28`**: exact authorized public original records, current/next lyric strip, anonymous guests and verified-alias polls, local approved product catalog. [Source contract](live-content-source-contract.md) · [Release](releases/1.7.28.md).
@@ -282,3 +283,6 @@ A real owner click in the foreground enables automatic reactions in the current 
 ### Private office arrangement
 
 The editable Startup Office document may retain numeric placement anchors for registered room objects. Placement is local and requires the private editor; live and independent capture receive only validated final geometry, never the layout toolbar, drafts, document paths, or interaction controls. This feature does not add permissions or change capture credentials. See [Office arrangement](office-layout.md) for controls and fixed features.
+
+### 1.7.31 office inventory
+The four additional freestanding props use the existing selected-office inventory and measured contact/contour, with tree visits and gifts resolving the actual saved tree anchor. The owner can return the tree to stock. See [layout](office-layout.md) and [release](releases/1.7.31.md).

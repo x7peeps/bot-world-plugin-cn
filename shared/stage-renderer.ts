@@ -15,13 +15,14 @@ import {OwnerVisitor,paintOwnerVisitor,paintVisitLabel} from './owner-visit-pain
 import {PUBLIC_WORK_COPY} from './i18n-public-work.ts';
 import type {DeliveryShowcase} from './delivery-showcase.ts';
 import {boardArea,paintShowcase,paintOptionalDisplay} from './showcase-paint.ts';
-import {DISPLAY_IDS,DEFAULT_DISPLAY_INVENTORY,displayAnchor,displayVisible,displayHasImplicitAnchor,isDisplayId,findDisplayPlacement,placeDisplay,readDisplayInventory,snapDisplayPoint,storeDisplay,type DisplayId,type DisplayInventory} from './display-inventory.ts';
+import {DISPLAY_IDS,DEFAULT_DISPLAY_INVENTORY,visibleDecorations,decorationKey,inventoryTreeAnchor,displayAnchor,displayVisible,displayHasImplicitAnchor,isDisplayId,findDisplayPlacement,placeDisplay,readDisplayInventory,snapDisplayPoint,storeDisplay,type DisplayId,type DisplayInventory} from './display-inventory.ts';
 import {photoStudioFrame,type PhotoStudioSetting,type PhotoStudioFrame} from './photo-studio-backdrops.ts';
 import {paintPhotoStudioBackdrop} from './photo-studio-art.ts';
 import {photoVisibleSolidRects} from './photo-studio-depth.ts';
 import {paintMovedFixtures} from './office-fixture-backdrop.ts';
-import {officeObjectGeometry,isOfficeObjectMovable,startupRoomObjects,type StartupRoomObjectId,type LayoutRect} from './office-layout.ts';
-import {DEFAULT_OFFICE_FIXTURES,OFFICE_FIXTURES,fixtureAt,isOfficeFixtureId,withinRect,type OfficeFixturePlacements} from './office-fixture-placement.ts';
+import {paintMovedDecorations} from './office-decor-backdrop.ts';
+import {officeObjectGeometry,isOfficeObjectMovable,isRoomDecorationId,startupRoomObjects,type StartupRoomObjectId,type LayoutRect} from './office-layout.ts';
+import {DEFAULT_OFFICE_FIXTURES,OFFICE_FIXTURES,fixtureAt,fixtureDelta,isOfficeFixtureId,withinRect,type OfficeFixturePlacements} from './office-fixture-placement.ts';
 import {LAYOUT_COPY,layoutObjectLabel} from './i18n-office-layout.ts';
 import {crossedLayoutDragThreshold} from './direct-layout-gesture.ts';
 import {preservesRoomAccess,roomAccessPaths} from './room-physical.ts';
@@ -30,7 +31,7 @@ import {photoVisitPose,safeOfficePhotoFrame,type OfficePhotoFrame} from './offic
 import {paintPhotoLocalCard} from './photo-local-card.ts';
 import {DEFAULT_PHOTO_LAYOUT,photoMovePlacement} from './photo-layout-contract.ts';
 import {paintPhotoExhibit,restorePhotoFloor,paintPhotoGrip,photoGripPart,PHOTO_PLACEMENT_COPY,type PhotoExhibitStyle} from './photo-exhibit.ts';
-import {officeThemeWithLayout,photoOfficeFloorPlan,moveOfficeFixture,movedFixtureBodies,allFixtureBodies,placedInventoryFeet,withInventoryFloor,type PhotoOfficeFloorPlan} from './office-floor-plan.ts';
+import {officeThemeWithLayout,photoOfficeFloorPlan,moveOfficeFixture,movedFixtureBodies,allFixtureBodies,decorationBodies,floorWithoutDecoration,placedInventoryFeet,withInventoryFloor,type PhotoOfficeFloorPlan} from './office-floor-plan.ts';
 import {readAdvisorPublicVisual,type AdvisorPublicVisual} from './advisor-gesture-policy.ts';
 import {publicBotRoleLabel,rosterPublicBotRole} from './i18n-public-bot-roles.ts';
 import {advisorBadgePlacement,advisorPose,paintAdvisorGesture} from './advisor-gesture-paint.ts';
@@ -65,7 +66,7 @@ import { HOLIDAY_ART, type HolidayTheme } from './holiday-art.ts';
 import type { HolidayId } from './holiday-calendar.ts';
 import { paintHolidayRoom } from './holiday-room.ts';
 import {StudioChristmas,type SantaTarget} from './studio-christmas.ts';
-import {paintStudioChristmas,paintChristmasCheer} from './studio-christmas-art.ts';
+import {paintStudioChristmas,paintStudioTree,paintChristmasCheer} from './studio-christmas-art.ts';
 import { paintBotOutfit, paintOwnerOutfit } from './holiday-outfit.ts';
 import { shortToolName } from './i18n-office-canvas.ts';
 import { VerticalWalkFrames, walkFacing, walkFlip } from './walk-facing.ts';
@@ -935,7 +936,7 @@ export class StageRenderer {
     this.publicLines.update(input.publicDialogueReady?[]:input.publicWork??[],Date.now());
     if(!input.liveGuests?.length||!this.allowsStudioDeskProps(input)){this.guestWalk.clear();clearGuestAvatars(this.guestWalk);}
     if(!input.ownerVisit||!this.allowsStudioDeskProps(input))this.ownerVisitor.clear();
-    this.basePhotoFloor=this.allowsStudioDeskProps(input)?photoOfficeFloorPlan(input.photoLayout??DEFAULT_PHOTO_LAYOUT,input.officeFixtures):null;
+    this.basePhotoFloor=this.allowsStudioDeskProps(input)?photoOfficeFloorPlan(input.photoLayout??DEFAULT_PHOTO_LAYOUT,input.officeFixtures,input.displayInventory):null;
     this.photoFloor=withInventoryFloor(this.basePhotoFloor,input.displayInventory);
     if(this.captureOutput||this.liveOnlyControls){
       this.photoVisitors=this.photoFloor?safeOfficePhotoFrame(input.photoVisitors,this.photoFloor,Date.now()):null;
@@ -1404,7 +1405,7 @@ export class StageRenderer {
     if(!input||!this.allowsStudioDeskProps(input))return [];
     const token=this.currentBoard()?.point,version=this.currentVersionPoint(),movies=this.visibleMovieBodies();
     const reserved:LayoutRect[]=[...(token?[officePropBody(STATIC_OFFICE_PROPS.tokenBoard,token)]:[]),
-      ...(version?[versionBoardBody(version)]:[]),...movies,...(this.photoFloor?[this.photoFloor.photo.depth,...allFixtureBodies(this.photoFloor)]:[])];
+      ...(version?[versionBoardBody(version)]:[]),...movies,...(this.photoFloor?[this.photoFloor.photo.depth,...allFixtureBodies(this.photoFloor),...decorationBodies(this.photoFloor)]:[])];
     const key=JSON.stringify([stock,!!input.deliveryShowcase,reserved]);
     if(key===this.optionalCacheKey)return this.optionalCache;
     const found:typeof this.optionalCache=[];
@@ -1472,7 +1473,11 @@ export class StageRenderer {
     for(const hit of this.hitBoxes){if(hit.body)feet.push([hit.body.x,hit.body.y]);}
     for(const o of input?.motion.studioAssistants.actors()??[])feet.push([o.x,o.y]);
     for(const d of input?.motion.layout.botDesks.values()??[])feet.push([d.x,d.y]);
-    return photoMovePlacement(this.photoFloor?.placement,p,blockers,feet,this.photoFloor?.fixtures);
+    // Restoring the exact authored studio may preserve its original
+    // perspective overlap above the tree's physical base. New locations
+    // still test actual current visual bodies, not the vacated legacy bay.
+    const home=startupRoomObjects['photo-corner'].anchor,authored=p===null||p[0]===home[0]&&p[1]===home[1];
+    return photoMovePlacement(this.photoFloor?.placement,p,[...blockers,...decorationBodies(this.photoFloor,undefined,authored)],feet,this.photoFloor?.fixtures,this.displayStock());
   }
   private arranging(){
     const input=this.lastInput;
@@ -1489,6 +1494,7 @@ export class StageRenderer {
     add('token-board',this.currentBoard()?.point);add('version-board',this.currentVersionPoint());
     this.currentMoviePoints().forEach((p,i)=>{if(this.movieVisible(MOVIE_BOARD_IDS[i]))add(MOVIE_BOARD_IDS[i],p);});
     for(const {id,at} of this.optionalDisplayPoints())add(id,at);
+    for(const d of visibleDecorations(this.displayStock()))add(d.id,d.at);
     add('photo-corner',this.photoAnchor());
     for(const id of OFFICE_FIXTURES)add(id,fixtureAt(plan.fixtures,id));
     return found;
@@ -1519,14 +1525,21 @@ export class StageRenderer {
   private displayAccessAllowed(id:DisplayId,point:OfficePoint):boolean{
     const plan=this.basePhotoFloor;if(!plan)return false;
     const foot=officeObjectGeometry(startupRoomObjects[id],point).footprint;
-    const floor=[...plan.floor,...placedInventoryFeet(this.displayStock(),id)];
+    const floor=[...floorWithoutDecoration(plan,id),...placedInventoryFeet(this.displayStock(),id)];
     const targets:OfficePoint[]=[[173,313],[658,186],...plan.photo.seats,...plan.photo.access,
-      ...OFFICE_FIXTURES.flatMap(f=>officeObjectGeometry(startupRoomObjects[f],fixtureAt(plan.fixtures,f)).access)];
+      ...OFFICE_FIXTURES.flatMap(f=>officeObjectGeometry(startupRoomObjects[f],fixtureAt(plan.fixtures,f)).access),
+      ...(plan.treeAnchor&&id!=='decor.tree'?officeObjectGeometry(startupRoomObjects['decor.tree'],plan.treeAnchor).access:[])];
     // Prevent trapping a route to an actual activity or door without reserving
     // arbitrarily wide historical spine rectangles.
     const key=id+'|'+JSON.stringify(floor);
     if(this.accessCache?.plan!==plan||this.accessCache.key!==key)this.accessCache={plan,key,paths:roomAccessPaths(floor,targets)};
-    return preservesRoomAccess(floor,foot,targets,this.accessCache.paths);
+    if(!preservesRoomAccess(floor,foot,targets,this.accessCache.paths))return false;
+    if(isRoomDecorationId(id)){
+      const proposed=placeDisplay(this.displayStock(),id,point,this.displayReservations(id));
+      const actual=proposed?photoOfficeFloorPlan(plan.placement,plan.fixtures,proposed):null;
+      if(!actual||actual.fixtures!==plan.fixtures)return false;
+    }
+    return true;
   }
   private fallbackDisplayAnchor(id:DisplayId):OfficePoint{
     const input=this.lastInput;
@@ -1595,12 +1608,16 @@ export class StageRenderer {
   }
   restoreDisplayStockAllowed(next:DisplayInventory):boolean{
     if(!this.arranging()||!readDisplayInventory(next))return false;
-    const current=this.displayStock();
+    const current=this.displayStock(),plan=this.basePhotoFloor;
+    if(!plan)return false;
+    const nextPlan=photoOfficeFloorPlan(plan.placement,plan.fixtures,next);
+    if(!nextPlan||nextPlan.fixtures!==plan.fixtures)return false;
     const proposed:LayoutRect[]=[];
     const active=this.arrangementObjects();
     const fixed=active.filter(o=>!isDisplayId(o.id)).map(o=>officeObjectGeometry(startupRoomObjects[o.id],o.at).depth);
-    const moving=DISPLAY_IDS.filter(id=>displayVisible(next,id)&&(!displayVisible(current,id)||
-      JSON.stringify(next.positions[id])!==JSON.stringify(current.positions[id])));
+    const changed=DISPLAY_IDS.filter(id=>displayVisible(next,id)!==displayVisible(current,id)||
+      displayVisible(next,id)&&JSON.stringify(next.positions[id])!==JSON.stringify(current.positions[id]));
+    const moving=changed.filter(id=>displayVisible(next,id));
     // Only validate changed/reappearing objects. Unchanged legacy/user
     // positions may use a current dynamic fallback and are not overwritten.
     for(const id of DISPLAY_IDS){
@@ -1615,8 +1632,14 @@ export class StageRenderer {
       const at=displayAnchor(next,id,active.find(o=>o.id===id)?.at??this.fallbackDisplayAnchor(id)),def=startupRoomObjects[id],prop={id,body:def.depth,foot:def.footprint};
       const feet=this.hitBoxes.flatMap(h=>h.body?[[h.body.x-12,h.body.y-8,h.body.x+12,h.body.y+8] as const]:[]);
       const owner=this.lastInput?.ownerAvatar;if(owner?.roaming){const x=owner.x*1376,y=owner.y*768;feet.push([x-12,y-8,x+12,y+8]);}
-      if(!inventoryPropClear(prop,at,[...fixed,...proposed,...feet])||!this.displayAccessAllowed(id,at))return false;
+      if(!inventoryPropClear(prop,at,[...fixed,...proposed,...feet]))return false;
+      if(changed.length===1&&!this.displayAccessAllowed(id,at))return false;
       proposed.push(officeObjectGeometry(def,at).depth);
+    }
+    if(changed.length>1){
+      const endpoints:OfficePoint[]=[[173,313],[658,186],...plan.photo.seats,...plan.photo.access,...OFFICE_FIXTURES.flatMap(f=>officeObjectGeometry(startupRoomObjects[f],fixtureAt(plan.fixtures,f)).access)];
+      const before=roomAccessPaths([...plan.floor,...placedInventoryFeet(current)],endpoints),after=roomAccessPaths([...nextPlan.floor,...placedInventoryFeet(next)],endpoints);
+      if(before.some((route,i)=>route&&!after[i]))return false;
     }
     return true;
   }
@@ -1639,7 +1662,7 @@ export class StageRenderer {
     }
     if(id==='photo-corner'){
       const next=this.photoProposal(point);
-      return next&&photoOfficeFloorPlan(next,plan.fixtures)?.fixtures===plan.fixtures?next.positions[id]:null;
+      return next&&photoOfficeFloorPlan(next,plan.fixtures,this.displayStock())?.fixtures===plan.fixtures?next.positions[id]:null;
     }
     return null;
   }
@@ -2173,7 +2196,7 @@ export class StageRenderer {
     bgW: number,
     bgH: number,
     bgImg: HTMLImageElement | null,
-    isCustomBg: boolean,photoExhibit?:PhotoExhibitStyle,fixtures?:OfficeFixturePlacements
+    isCustomBg: boolean,photoExhibit?:PhotoExhibitStyle,fixtures?:OfficeFixturePlacements,stock?:DisplayInventory
   ): void {
     ctx.fillStyle = '#1c1917';
     ctx.fillRect(0, 0, cssW, cssH);
@@ -2194,12 +2217,14 @@ export class StageRenderer {
         ctx.restore();
       } else {
         ctx.drawImage(bgImg, vt.originX, vt.originY, bgW, bgH);
-        if(photoExhibit||fixtures){
+        if(photoExhibit||fixtures||stock){
           ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
           if(photoExhibit)restorePhotoFloor(ctx,bgImg);
           paintMovedFixtures(ctx,bgImg,fixtures,'restore');
+          paintMovedDecorations(ctx,bgImg,stock,'restore');
           if(photoExhibit)paintPhotoExhibit(ctx,bgImg,{...photoExhibit,floorRestored:true});
           paintMovedFixtures(ctx,bgImg,fixtures,'draw');
+          paintMovedDecorations(ctx,bgImg,stock,'draw');
           ctx.restore();
         }
       }
@@ -2364,9 +2389,11 @@ export class StageRenderer {
     const photoExhibit=petalScene&&!customBgUrl?{locale,night:petalNight,anchor:this.photoAnchor(),artwork:galleryArt}:undefined;
     const photoKey=photoExhibit?[locale,petalNight,photoExhibit.anchor?.[0],photoExhibit.anchor?.[1],galleryArt?.pixels].join(':'):'none';
     const backdropFixtures=petalScene&&!customBgUrl?this.photoFloor?.fixtures:undefined;
+    const backdropStock=petalScene&&!customBgUrl?this.displayStock():undefined;
     const fixtureKey=backdropFixtures?JSON.stringify(backdropFixtures.positions):'';
+    const decorKey=backdropStock?decorationKey(backdropStock):'';
     const bgImgDim = bgImg ? `${bgImg.naturalWidth}x${bgImg.naturalHeight}` : 'none';
-    const bgKey = `${this.canvas.width}x${this.canvas.height}:${dpr}:${input.themeId}:${chosenImg ? chosenBg : 'fallback'}:${customBgUrl ?? ''}:${bgImgDim}:${photoKey}:${fixtureKey}:${vt.originX.toFixed(2)},${vt.originY.toFixed(2)},${vt.scale.toFixed(4)}`;
+    const bgKey = `${this.canvas.width}x${this.canvas.height}:${dpr}:${input.themeId}:${chosenImg ? chosenBg : 'fallback'}:${customBgUrl ?? ''}:${bgImgDim}:${photoKey}:${fixtureKey}:${decorKey}:${vt.originX.toFixed(2)},${vt.originY.toFixed(2)},${vt.scale.toFixed(4)}`;
     const bgCtx = this.getBgCache(this.canvas.width, this.canvas.height);
     if (bgCtx && this.bgCacheCanvas) {
       if (this.bgCacheKey !== bgKey) {
@@ -2381,7 +2408,7 @@ export class StageRenderer {
           bgW,
           bgH,
           bgImg,
-          Boolean(customBgImg),photoExhibit,backdropFixtures
+          Boolean(customBgImg),photoExhibit,backdropFixtures,backdropStock
         );
         bgCtx.restore();
         this.bgCacheKey = bgKey;
@@ -2391,7 +2418,7 @@ export class StageRenderer {
       ctx.drawImage(this.bgCacheCanvas, 0, 0);
       ctx.restore();
     } else {
-      this.paintBackgroundDirect(ctx, cssW, cssH, vt, bgW, bgH, bgImg, Boolean(customBgImg),photoExhibit,backdropFixtures);
+      this.paintBackgroundDirect(ctx, cssW, cssH, vt, bgW, bgH, bgImg, Boolean(customBgImg),photoExhibit,backdropFixtures,backdropStock);
     }
 
     const nowPhoto=Date.now(),reducedPhoto=Boolean(this.reduceStudioMotion?.matches);
@@ -2448,11 +2475,12 @@ export class StageRenderer {
       paintHolidayRoom(ctx, vt, input.themeId, holiday,
         reducedPetal || input.christmasPaused || this.handAnimationsDegraded ? 0 : motion.elapsedSecs);
     }
-    const christmasOn=petalScene&&holiday?.id==='christmas';
+    const christmasOn=petalScene&&holiday?.id==='christmas',treeAnchor=inventoryTreeAnchor(this.displayStock());
+    const shelfDelta=this.photoFloor?fixtureDelta('books',fixtureAt(this.photoFloor.fixtures,'books')):undefined;
     const christmasFrame=this.christmas.step(input.christmasClock?.()??Date.now(),{
       enabled:christmasOn&&!input.christmasPaused&&this.active&&this.pageVisible,
       preview:input.christmasPreview===true,
-      reduced:reducedPetal,
+      reduced:reducedPetal,treeAnchor,shelfDelta,
     },()=>{
       const out:SantaTarget[]=[];
       if(host||seatedOwner||input.ownerAvatar?.roaming){
@@ -2472,9 +2500,9 @@ export class StageRenderer {
       return out;
     });
     if(christmasOn){
-      paintStudioChristmas(ctx,vt,atmospherePhase,christmasFrame);
+      paintStudioChristmas(ctx,vt,atmospherePhase,christmasFrame,treeAnchor);
       if(!this.captureOutput&&!redactMode)paintChristmasCheer(ctx,vt,christmasFrame,locale);
-    }
+    }else if(petalScene&&!customBgUrl)paintStudioTree(ctx,vt,atmospherePhase,treeAnchor);
     this.scheduleChristmas(this.christmas.nextPaintAt,input);
     if(this.captureOutput&&petalScene&&this.captureVisual&&!customBgUrl){
       const {surface,box:[x,y,w,h]}=this.captureVisual;
@@ -4239,7 +4267,7 @@ export class StageRenderer {
     if((visitors.length||royal)&&this.photoFloor){
       const blocked:Rect[]=[...obstacles,...speechScreens,...crewInk.values(),...workerBodies.values(),
         [vt.originX+968*vt.scale,vt.originY+738*vt.scale,361*vt.scale,29*vt.scale]];
-      for(const [x,y,right,bottom] of [...guestSigns,...photoVisibleSolidRects(this.photoFloor.placement.positions['photo-corner'])]){
+      for(const [x,y,right,bottom] of [...guestSigns,...decorationBodies(this.photoFloor),...photoVisibleSolidRects(this.photoFloor.placement.positions['photo-corner'])]){
         blocked.push([vt.originX+x*vt.scale,vt.originY+y*vt.scale,(right-x)*vt.scale,(bottom-y)*vt.scale]);
       }
       for(const a of actors)if(a.isOwner){

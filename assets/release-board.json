@@ -1,5 +1,5 @@
 {
-  "packagedFor": "1.7.30",
+  "packagedFor": "1.7.31",
   "changes": [
     "advisorGestures",
     "versionBoard",
@@ -45,11 +45,14 @@
     "deliveryCardBatches",
     "nasStudioAlbum",
     "streamGeneration",
-    "ownerStateQuestions"
+    "ownerStateQuestions",
+    "remainingDecor",
+    "movingTree",
+    "privateAlbumRecovery"
   ],
   "currentChanges": [
-    "nasStudioAlbum",
-    "streamGeneration",
-    "ownerStateQuestions"
+    "remainingDecor",
+    "movingTree",
+    "privateAlbumRecovery"
   ]
 }

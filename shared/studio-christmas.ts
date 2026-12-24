@@ -22,7 +22,12 @@ export type DeliveryFrame={
   recipient:string|null;
 };
 const giftBody=(opt:Delivery)=>({point:opt.point,at:opt.giftAt,colour:opt.colour});
-type Options=Readonly<{enabled:boolean;preview:boolean;reduced:boolean}>;
+type Options=Readonly<{enabled:boolean;preview:boolean;reduced:boolean;treeAnchor?:Foot|null;shelfDelta?:Foot}>;
+function giftSpots(opt:Options):readonly Point[]{
+ const at=opt.treeAnchor===undefined?[CHRISTMAS_TREE.x,CHRISTMAS_TREE.y]:opt.treeAnchor;
+ const [dx,dy]=opt.shelfDelta??[0,0];
+ return CHRISTMAS_GIFT_SPOTS.flatMap((point,i)=>point.zone==='tree'?(at?[{...point,x:point.x+at[0]-CHRISTMAS_TREE.x,y:point.y+at[1]-CHRISTMAS_TREE.y}]:[]):[i<6?{...point,x:point.x+dx,y:point.y+dy}:point]);
+}
 
 /** A per-stage, visual-only clock; no task, navigation, notification or audio authority. */
 export class StudioChristmas {
@@ -34,6 +39,8 @@ export class StudioChristmas {
   private seen=new Set<string>();
   private lastRecipient:string|null=null;
   private serial=0;
+  private spotKey="";
+  private spots=CHRISTMAS_GIFT_SPOTS;
   constructor(private readonly random=Math.random){}
   private next(now:number){
     const random=this.random();
@@ -53,13 +60,13 @@ export class StudioChristmas {
     const roster=available.filter(p=>p.key!==this.lastRecipient||available.length===1);
     const picked=(roster.filter(p=>!this.seen.has(p.key)).concat(roster))
       .sort((a,b)=>Number(this.seen.has(a.key))-Number(this.seen.has(b.key))||Number(b.visit)-Number(a.visit))[0];
-    const unused=CHRISTMAS_GIFT_SPOTS.filter(p=>!this.gifts.some(g=>g.point===p));
+    const unused=this.spots.filter(p=>!this.gifts.some(g=>g.point===p));
     const tree=unused.filter(p=>p.zone==='tree');
     // Animated drops land only on decorative existing furniture or in the tree recess.
     // They never add a clickable sprite, blocking collider or route.
     const near=picked?unused.filter(v=>distance(v,picked.foot)<225)
       .sort((a,b)=>distance(a,picked.foot)-distance(b,picked.foot))[0]:undefined;
-    const point=near??tree[this.serial%Math.max(1,tree.length)]??CHRISTMAS_GIFT_SPOTS[this.serial%3];
+    const point=near??tree[this.serial%Math.max(1,tree.length)]??unused[this.serial%Math.max(1,unused.length)]??this.spots[this.serial%this.spots.length];
     this.serial++;
     if(picked){this.seen.add(picked.key);this.lastRecipient=picked.key;}
     return {point,born:now,recipient:picked?.key??null,colour:this.serial%4,giftAt:now+FALL_END,deposited:false};
@@ -67,6 +74,8 @@ export class StudioChristmas {
   step(now:number,opt:Options,targets:()=>readonly SantaTarget[]):DeliveryFrame{
     if(!opt.enabled||opt.reduced||!Number.isFinite(now)){if(this.mode!=='off')this.reset();return base;}
     const mode=opt.preview?'preview':'auto';
+    const key=JSON.stringify([opt.treeAnchor===undefined?[CHRISTMAS_TREE.x,CHRISTMAS_TREE.y]:opt.treeAnchor,opt.shelfDelta??[0,0]]);
+    if(this.spotKey!==key){const prior=this.mode;this.reset();this.spotKey=key;this.spots=giftSpots(opt);if(prior==='preview'&&mode==='preview'){this.mode=mode;this.wakeAt=Infinity;}}
     if(this.mode!==mode||now<this.lastAt-1000){
       this.reset();this.mode=mode;this.wakeAt=opt.preview?now:this.next(now);
     }else if(now-this.lastAt>10*60_000&&now>this.wakeAt+15_000&&this.mode==='auto'){

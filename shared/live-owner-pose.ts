@@ -9,7 +9,8 @@ import type {OfficeLife} from './office-life.ts';
 import type {StageOwnerAvatarInput} from './stage-renderer.ts';
 import type {ThemeId,UiLocale} from '../src/types.ts';
 import type {OwnerVirtualFacility} from './owner-virtual-action.ts';
-import {SEASONAL_TREE_FOOT} from './room-physical.ts';
+import {CHRISTMAS_TREE} from './studio-christmas.ts';
+import {officeObjectGeometry,startupRoomObjects} from './office-layout.ts';
 import {ownerIdleRoute} from './owner-idle-roam.ts';
 
 type Facing=StageOwnerAvatarInput['facing'];
@@ -149,6 +150,7 @@ export class LiveOwnerChannel {
   }
   requestVirtualMove(target:OwnerVirtualFacility,theme:ThemeId,now:number,floor?:PetalFloorObstacles,geometry?:OfficeInteractions,persistentSofa=false):VirtualMoveResult{
     if(theme!=='startup_office'||!Number.isSafeInteger(now)||persistentSofa||now-this.manualAt<MANUAL_GUARD)return 'protected';
+    if(target==='tree'&&geometry?.treeAnchor===null)return 'unreachable';
     const current=this.get(theme,now);
     if(target==='stay'){
       if(current?.kind==='roam'&&(current.sofa||current.moving)&&!this.virtual)return 'protected';
@@ -173,7 +175,7 @@ export class LiveOwnerChannel {
       candidate=seats.map((point,slot):{point:OfficePoint;final:LiveOwnerPose}=>({point,final:{kind:'roam',x:point[0],y:point[1],facing:'Left',moving:false,visit:{facility,slot,elapsed:0}}}));
     }else{
       const hints:Partial<Record<OwnerVirtualFacility,readonly OfficePoint[]>>={
-        desk:[OWNER_DESK_FOOT],door:[[1240,621]],tree:[[SEASONAL_TREE_FOOT[0]-35,SEASONAL_TREE_FOOT[1]-30],[SEASONAL_TREE_FOOT[2]+35,SEASONAL_TREE_FOOT[1]-30]],
+        desk:[OWNER_DESK_FOOT],door:[[1240,621]],tree:officeObjectGeometry(startupRoomObjects['decor.tree'],g.treeAnchor??[CHRISTMAS_TREE.x,CHRISTMAS_TREE.y]).access,
       };
       candidate=(hints[target]??[]).flatMap(hint=>{
         const point=petalClosestFloor(hint,floor);if(distance(hint,point)>72)return [];

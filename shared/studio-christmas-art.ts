@@ -157,11 +157,17 @@ function sleigh(c:Brush,progress:number,night:boolean){
   c.beginPath();c.moveTo(-27,14);c.quadraticCurveTo(2,23,17,13);c.quadraticCurveTo(27,8,24,5);c.stroke();
   c.restore();
 }
-export function paintStudioChristmas(c:Brush,vt:ViewportTransform,light:Light,frame:DeliveryFrame){
+/** The tree remains an owner-managed decorative prop even when the seasonal
+ * effects are not running; only snow, sleigh and gift animation are seasonal. */
+export function paintStudioTree(c:Brush,vt:ViewportTransform,light:Light,at:readonly [number,number]|null){
+ if(!at||vt.scale<=0)return;const p=baked(c,light).find(x=>x.y===608);if(!p)return;
+ c.save();c.translate(vt.originX,vt.originY);c.scale(vt.scale,vt.scale);c.drawImage(p.surface,p.x+at[0]-CHRISTMAS_TREE.x,p.y+at[1]-CHRISTMAS_TREE.y);c.restore();
+}
+export function paintStudioChristmas(c:Brush,vt:ViewportTransform,light:Light,frame:DeliveryFrame,at:readonly [number,number]|null=[CHRISTMAS_TREE.x,CHRISTMAS_TREE.y]){
   if(vt.scale<=0)return;
   c.save();c.translate(vt.originX,vt.originY);c.scale(vt.scale,vt.scale);
   const patches=baked(c,light);
-  for(const p of patches)c.drawImage(p.surface,p.x,p.y);
+  for(const p of patches){if(p.y===608){if(at)c.drawImage(p.surface,p.x+at[0]-CHRISTMAS_TREE.x,p.y+at[1]-CHRISTMAS_TREE.y);}else c.drawImage(p.surface,p.x,p.y);}
   if(frame.flight!==null)sleigh(c,frame.flight,light==='night');
   for(const g of frame.gifts)parcel(c,g.point.x,g.point.y,g.colour,1);
   if(frame.drop){
@@ -185,8 +191,8 @@ export function paintChristmasCheer(c:Brush,vt:ViewportTransform,frame:DeliveryF
   c.globalAlpha*=Math.max(0,a);
   c.font='650 11px system-ui';c.textAlign='center';
   c.strokeStyle='#243334';c.lineWidth=3;
-  c.strokeText(CHRISTMAS_DELIVERY_COPY[locale].thanks,msg.point.x,728);
-  c.fillStyle='#fff2c3';c.fillText(CHRISTMAS_DELIVERY_COPY[locale].thanks,msg.point.x,728);
-  star(c,msg.point.x+15,699-msg.progress*14,5,'#ffe3ab');
+  c.strokeText(CHRISTMAS_DELIVERY_COPY[locale].thanks,msg.point.x,msg.point.y+20);
+  c.fillStyle='#fff2c3';c.fillText(CHRISTMAS_DELIVERY_COPY[locale].thanks,msg.point.x,msg.point.y+20);
+  star(c,msg.point.x+15,msg.point.y-8-msg.progress*14,5,'#ffe3ab');
   c.restore();
 }

@@ -18,7 +18,7 @@ type Host={
   moveStock(by:Direction):boolean;finishStock():boolean;cancelStock():void;
 };
 function button(cls:string){const b=document.createElement('button');b.className=cls;b.type='button';return b;}
-const stockGlyph:Record<DisplayId,string>={'token-board':'▦','version-board':'▤','movie.owner':'▣','movie.cinema':'▣','showcase-board':'▧','display-rack':'▥',whiteboard:'▭'};
+const stockGlyph:Partial<Record<DisplayId,string>>={'token-board':'▦','version-board':'▤','movie.owner':'▣','movie.cinema':'▣','showcase-board':'▧','display-rack':'▥',whiteboard:'▭','decor.cafe-west':'◉','decor.cafe-east':'◉','decor.roll-holder':'▤','decor.tree':'♠'};
 /** Private, compact warehouse. No fixed edit bar: normal canvas pointers
  * drag placed objects directly. Inventory uses the same candidate validator
  * and one atomic drop; an invalid release leaves both maps unchanged. */
@@ -137,7 +137,7 @@ export class OfficeLayoutEditor {
   }
   private makeStock(id:DisplayId,locale:UiLocale){
     const b=button('bw-layout-stock-item');b.dataset.stockId=id;
-    const glyph=document.createElement('span');glyph.textContent=stockGlyph[id];glyph.setAttribute('aria-hidden','true');
+    const glyph=document.createElement('span');glyph.textContent=stockGlyph[id]??'□';glyph.setAttribute('aria-hidden','true');
     const label=document.createElement('span');label.textContent=layoutObjectLabel(id,locale);b.append(glyph,label);
     b.title=label.textContent+' · '+LAYOUT_COPY[locale].drag;
     b.addEventListener('pointerdown',ev=>{

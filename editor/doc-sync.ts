@@ -166,8 +166,8 @@ export function mergeBotWorldDocuments(
   // merge that could resurrect a stowed item or combine conflicting positions.
   const baseStock=readDisplayInventory(base.displayInventory),mineStock=readDisplayInventory(mine.displayInventory),outsideStock=readDisplayInventory(outside.displayInventory);
   const stockMine=JSON.stringify(baseStock)!==JSON.stringify(mineStock);
-  const displayInventory=stockMine?mineStock:outsideStock;
-  const displayInventoryBackup=readDisplayInventory(stockMine?mine.displayInventoryBackup:outside.displayInventoryBackup);
+  let displayInventory=stockMine?mineStock:outsideStock;
+  let displayInventoryBackup=readDisplayInventory(stockMine?mine.displayInventoryBackup:outside.displayInventoryBackup);
   const baseToken=exactTokenBoard(base.tokenBoardPlacement),localToken=exactTokenBoard(mine.tokenBoardPlacement);
   const tokenBoardPlacement=JSON.stringify(baseToken)===JSON.stringify(localToken)?exactTokenBoard(outside.tokenBoardPlacement):localToken;
   const oldPlacement=exactVersionBoard(base.versionBoardPlacement);
@@ -196,11 +196,19 @@ export function mergeBotWorldDocuments(
   }
   const safeChoice=safeOfficeFixturePlacements({schema:1,positions:chosenPositions});
   const room=photoLayout??DEFAULT_PHOTO_LAYOUT;
-  let chosenFloor=photoOfficeFloorPlan(room,safeChoice);
+  let chosenFloor=photoOfficeFloorPlan(room,safeChoice,displayInventory);
   if(!chosenFloor||chosenFloor.fixtures!==safeChoice){
-    const sameRoom=photoOfficeFloorPlan(room,mineF);
-    chosenFloor=sameRoom??photoOfficeFloorPlan(localPhoto??DEFAULT_PHOTO_LAYOUT,mineF)??
-      photoOfficeFloorPlan(otherPhoto??DEFAULT_PHOTO_LAYOUT,outF)??photoOfficeFloorPlan(DEFAULT_PHOTO_LAYOUT);
+    // Do not create a mixed snapshot when two independently valid edits
+    // overlap. Prefer the coherent local office over a default/reset that
+    // would erase its already saved inventory positions.
+    const sameRoom=photoOfficeFloorPlan(room,mineF,displayInventory);
+    if(sameRoom?.fixtures===mineF)chosenFloor=sameRoom;
+    else{
+      const coherentMine=photoOfficeFloorPlan(localPhoto??DEFAULT_PHOTO_LAYOUT,mineF,mineStock),coherentOutside=photoOfficeFloorPlan(otherPhoto??DEFAULT_PHOTO_LAYOUT,outF,outsideStock);
+      if(coherentMine?.fixtures===mineF){chosenFloor=coherentMine;displayInventory=mineStock;displayInventoryBackup=readDisplayInventory(mine.displayInventoryBackup);}
+      else if(coherentOutside?.fixtures===outF){chosenFloor=coherentOutside;displayInventory=outsideStock;displayInventoryBackup=readDisplayInventory(outside.displayInventoryBackup);}
+      else{chosenFloor=photoOfficeFloorPlan(DEFAULT_PHOTO_LAYOUT);displayInventory=null;displayInventoryBackup=null;}
+    }
     if(chosenFloor&&chosenFloor.placement!==room)photoLayout=chosenFloor.placement===DEFAULT_PHOTO_LAYOUT?null:chosenFloor.placement;
   }
   const officeFixtures=chosenFloor?.fixtures??DEFAULT_OFFICE_FIXTURES;
@@ -233,8 +241,12 @@ export function decodeBotWorldContent(content: { kind: 'text'; text: string } | 
     };
   }
   const data=validateBotWorldDocument(content.text).data;
-  const plan=photoOfficeFloorPlan(data.photoLayout??DEFAULT_PHOTO_LAYOUT,data.officeFixtures);
-  if(!plan)return {...data,photoLayout:undefined,officeFixtures:photoOfficeFloorPlan(DEFAULT_PHOTO_LAYOUT,data.officeFixtures)?.fixtures};
+  const plan=photoOfficeFloorPlan(data.photoLayout??DEFAULT_PHOTO_LAYOUT,data.officeFixtures,data.displayInventory);
+  if(!plan){
+    const base=photoOfficeFloorPlan(DEFAULT_PHOTO_LAYOUT,data.officeFixtures,data.displayInventory);
+    if(base)return {...data,photoLayout:undefined,officeFixtures:base.fixtures};
+    return {...data,displayInventory:undefined,photoLayout:undefined,officeFixtures:photoOfficeFloorPlan(DEFAULT_PHOTO_LAYOUT,data.officeFixtures)?.fixtures};
+  }
   if(data.officeFixtures&&plan.fixtures!==data.officeFixtures)return {...data,officeFixtures:plan.fixtures};
   return data;
 }
@@ -243,11 +255,13 @@ export function encodeBotWorldContent(data: BotWorldDocumentData): { kind: 'text
   const tokenBoardPlacement=exactTokenBoard(data.tokenBoardPlacement);
   const versionBoardPlacement=exactVersionBoard(data.versionBoardPlacement,tokenBoardPlacement??undefined);
   const movieBoardPlacements=safeMovieBoardPlacements(data.movieBoardPlacements,tokenBoardPlacement??undefined,versionBoardPlacement??undefined);
-  let photoLayout=safePhotoLayout(data.photoLayout);
-  const plan=photoOfficeFloorPlan(photoLayout??DEFAULT_PHOTO_LAYOUT,data.officeFixtures);
-  const officeFixtures=(plan??photoOfficeFloorPlan(DEFAULT_PHOTO_LAYOUT,data.officeFixtures))?.fixtures;
+  let photoLayout=safePhotoLayout(data.photoLayout),displayInventory=readDisplayInventory(data.displayInventory);
+  const plan=photoOfficeFloorPlan(photoLayout??DEFAULT_PHOTO_LAYOUT,data.officeFixtures,displayInventory);
+  const defaultPlan=plan??photoOfficeFloorPlan(DEFAULT_PHOTO_LAYOUT,data.officeFixtures,displayInventory);
+  const officeFixtures=(defaultPlan??photoOfficeFloorPlan(DEFAULT_PHOTO_LAYOUT,data.officeFixtures))?.fixtures;
   if(!plan)photoLayout=null;
-  const displayInventory=readDisplayInventory(data.displayInventory),displayInventoryBackup=readDisplayInventory(data.displayInventoryBackup);
+  if(!defaultPlan)displayInventory=null;
+  const displayInventoryBackup=readDisplayInventory(data.displayInventoryBackup);
   const safeDoc: BotWorldDocumentData = {
     version: 1,
     themeId: isValidThemeId(data.themeId) ? data.themeId : 'startup_office',

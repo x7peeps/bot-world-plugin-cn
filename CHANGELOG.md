@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.31 — 自由摆放补充 · Freestanding décor · 독립 장식 배치
+
+- 两张咖啡圆桌、健身收纳筒、圣诞树进入现有库存注册。真实空地1px摆放/收回/撤销，原地物理占地释放，普通与直播/独立采集保留选定办公室布局。
+- 大型私有状态包先保留当前批准相册的实际JPEG，必要时可信操作窗只读取当前批准图，不再停在载入中。
+- Original asset contours, measured foot contacts and shared route geometry; the moved or returned tree changes actual virtual visits, guest gathering and festive gift anchors. No new external permissions or capture key. [Release](docs/releases/1.7.31.md)
+
 ## 1.7.30 — 摄影相册 · Approved photo album · 승인 사진 앨범
 
 - 授权本地横屏照片经私有只读预览缓存，在原可移动三拼 LED 上五秒洗牌、无连续重复；支持暂停当前照片与原布景，断线或撤销安全待机。

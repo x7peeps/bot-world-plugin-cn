@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.30",
-  "description": "1.7.30 授权摄影相册每五秒自动换景、私有暂停与原背景切换、同链接采集、可信直播进程代际及主人状态问兼容。真实摄影须先配置只读私有缓存。 可选展示已明确许可的公开昵称及弹幕。 / Approved photo album on the studio LED, private hold and scenic switch, same-link capture, trusted stream generation and owner-state question compatibility. Real photographs require an explicit read-only private cache. Optional approved public nicknames and chat. / 승인된 사진 앨범 촬영장 표시, 비공개 고정과 배경 전환, 동일 캡처 링크, 신뢰하는 방송 세대와 주인 상태 질문 호환. 실제 사진은 명시적인 읽기 전용 비공개 캐시가 필요합니다. 승인된 공개 닉네임 및 채팅 선택 표시.",
+  "version": "1.7.31",
+  "description": "1.7.31 咖啡圆桌、健身收纳筒及圣诞树可拖、收回和恢复，主人/访客/礼物随树位置。普通、直播与固定采集链接同步；修复大型私有相册载入；现有互动保持。可选展示已明确许可的公开昵称及弹幕。 / Freestanding café tables, gym roll holder and tree use the existing stockroom, with real visits and gifts following the tree. Saved layout and existing capture link, large private album updates recover without losing live interaction. Optional approved public nicknames and chat. / 카페 원탁, 운동 매트 보관통, 트리의 이동 및 회수와 실제 방문 동기화. 기존 저장 배치, 캡처 링크, 대규모 비공개 앨범 복구와 방송 상호 작용 유지. 승인된 공개 닉네임 및 채팅 선택 표시.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",

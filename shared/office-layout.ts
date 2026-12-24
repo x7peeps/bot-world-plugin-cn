@@ -193,9 +193,27 @@ export const startupRoomObjects={
     seats:[[0,16],[-21,-31]],access:[[0,62],[-26,-58]]},
   dumbbell:{id:'dumbbell',type:'facility',anchor:[1200,157],footprint:[-33,-31,33,30],depth:[-88,-33,36,33],
     seats:[[-65,23],[-147,16]],access:[[-65,45],[-147,38]]},
+  // Authored freestanding props: no new drag, persistence or inventory
+  // branch is needed when another registered decoration is added.
+  'decor.cafe-west':{id:'decor.cafe-west',type:'decor',anchor:[978,520],footprint:[-29,-44,29,26],depth:[-32,-64,32,32]},
+  'decor.cafe-east':{id:'decor.cafe-east',type:'decor',anchor:[1252,520],footprint:[-31,-44,31,26],depth:[-33,-64,32,32]},
+  'decor.roll-holder':{id:'decor.roll-holder',type:'decor',anchor:[956,170],footprint:[-23,-19,24,24],depth:[-27,-47,28,27]},
+  'decor.tree':{id:'decor.tree',type:'decor',anchor:[774,696],footprint:[-41,-21,43,26],depth:[-51,-88,54,26],
+    access:[[-76,-51],[78,-51]],},
   'architecture.coffee':{id:'architecture.coffee',type:'architecture',anchor:[1103,410],
     footprint:[-193,-37,192,61],depth:[-180,-59,194,63],fixedReason:'architecture'},
   'architecture.entry':{id:'architecture.entry',type:'architecture',anchor:[1290,630],footprint:[-35,-37,45,98],depth:[-35,-75,45,98],fixedReason:'threshold'},
   'architecture.owner-desk':{id:'architecture.owner-desk',type:'architecture',anchor:[658,160],footprint:[-48,-48,125,13],depth:[-48,-65,125,13],fixedReason:'assigned-desk'},
 } as const satisfies Readonly<Record<string,OfficeObject>>;
 export type StartupRoomObjectId=keyof typeof startupRoomObjects;
+
+/** Shared registry determines stock capability; future display or decoration
+ * registrations get it without an independent allowlist or invented bay. */
+type Registry=typeof startupRoomObjects;
+export type StockableRoomObjectId={[K in keyof Registry]:Registry[K]['type'] extends 'display'|'decor'?K:never}[keyof Registry];
+export type RoomDecorationId={[K in keyof Registry]:Registry[K]['type'] extends 'decor'?K:never}[keyof Registry];
+export const STOCKABLE_ROOM_IDS=Object.freeze(Object.keys(startupRoomObjects).filter((id):id is StockableRoomObjectId=>{
+ const o:OfficeObject=startupRoomObjects[id as StartupRoomObjectId];return (o.type==='display'||o.type==='decor')&&isOfficeObjectMovable(o);
+}));
+export const ROOM_DECORATION_IDS=Object.freeze(STOCKABLE_ROOM_IDS.filter((id):id is RoomDecorationId=>startupRoomObjects[id].type==='decor'));
+export const isRoomDecorationId=(id:unknown):id is RoomDecorationId=>typeof id==='string'&&(ROOM_DECORATION_IDS as readonly string[]).includes(id);

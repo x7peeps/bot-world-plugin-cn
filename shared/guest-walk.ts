@@ -1,7 +1,6 @@
 import type {OfficePoint} from './assets-catalog.ts';
 import {petalFloorSegmentClear,type PetalFloorObstacles} from './map-navigation.ts';
 import type {PhotoOfficeFloorPlan} from './office-floor-plan.ts';
-import {SEASONAL_TREE_FOOT} from './room-physical.ts';
 import {officeObjectGeometry,startupRoomObjects as room} from './office-layout.ts';
 import {fixtureAt} from './office-fixture-placement.ts';
 import type {LiveGuest} from './live-guests.ts';
@@ -24,7 +23,7 @@ function network(plan:PhotoOfficeFloorPlan,boards:PetalFloorObstacles):Network|n
   const floor:PetalFloorObstacles=[
     ...plan.floor.map(([l,t,r,b])=>[l-7,t-5,r+7,b+5] as const),
     ...boards.map(([l,t,r,b])=>[l-16,t-2,r+16,b+42] as const),
-    [1254,575,1335,744], [704,605,839,722],
+    [1254,575,1335,744],
   ];
   const grid:(Stop|null)[]=[];
   let gate:Stop|null=null;
@@ -46,7 +45,7 @@ function network(plan:PhotoOfficeFloorPlan,boards:PetalFloorObstacles):Network|n
   for(const n of reachable)for(const to of n.edges)reachable.add(to);
   const starts=[...reachable].sort((a,b)=>taxi(door,a.point)-taxi(door,b.point));
   const stops=starts.filter(({point:[x,y]})=>x!==895&&y!==621&&y!==355).sort((a,b)=>a.point[0]-b.point[0]||a.point[1]-b.point[1]);
-  const tree:OfficePoint=[(SEASONAL_TREE_FOOT[0]+SEASONAL_TREE_FOOT[2])/2,SEASONAL_TREE_FOOT[1]];
+  const tree:OfficePoint=plan.treeAnchor??gate.point;
   const collection=[...stops].sort((a,b)=>taxi(a.point,tree)-taxi(b.point,tree));
   return stops.length>=2?{gate,starts,stops,collection,floor}:null;
 }
@@ -87,7 +86,7 @@ function mix(n:number){
 
 type Target={intent:GuestFacilityIntent;point:Stop;enteredAt:number;inbound?:Path;outbound?:Path};
 function facilityGeometry(action:GuestFacilityAction,plan:PhotoOfficeFloorPlan):{access:readonly OfficePoint[];capacity:number}{
- if(action==='tree')return {access:[[(SEASONAL_TREE_FOOT[0]+SEASONAL_TREE_FOOT[2])/2,SEASONAL_TREE_FOOT[1]]],capacity:6};
+ if(action==='tree')return plan.treeAnchor?{access:officeObjectGeometry(room['decor.tree'],plan.treeAnchor).access,capacity:6}:{access:[],capacity:0};
  if(action==='coffee')return {access:[[1028,499],[1066,503]],capacity:2};
  const geometry=officeObjectGeometry(room[action],fixtureAt(plan.fixtures,action));
  return {access:geometry.access,capacity:Math.min(6,geometry.seats.length)};

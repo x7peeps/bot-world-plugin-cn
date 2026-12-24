@@ -4,7 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.7.30](https://img.shields.io/badge/version-1.7.30-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.31](https://img.shields.io/badge/version-1.7.31-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.31** 카페 원탁 두 개, 운동 매트 보관통과 크리스마스 트리를 기존 보관함에서 자유롭게 이동·회수할 수 있습니다. 트리 방문 및 선물 위치가 함께 이동합니다. 저장된 배치는 방송과 캡처에도 적용됩니다. 큰 상태 데이터의 비공개 앨범 사진 로딩도 복구합니다. [배치 안내](docs/office-layout.md) · [릴리스](docs/releases/1.7.31.md)
 
 **1.7.30** 승인된 로컬 가로 사진 앨범의 촬영장 표시, 5초 순환, 비공개 고정과 기존 배경 선택; 동일 캡처 링크, 방송 세대와 주인 상태 질문 호환. [릴리스](docs/releases/1.7.30.md)
 

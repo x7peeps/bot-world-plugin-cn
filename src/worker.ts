@@ -1,5 +1,5 @@
 import {StudioPhotoAlbum} from './studio-photo-album-reader.ts';
-import {studioAlbumMarker} from '../shared/studio-photo-album.ts';
+import {studioAlbumMarker,privateStudioAlbumFrame} from '../shared/studio-photo-album.ts';
 import {formatOwnerStateAnswer,formatOwnerMoveAnswer} from '../shared/owner-virtual-action.ts';
 import {readDisplayInventory,type DisplayInventory} from '../shared/display-inventory.ts';
 import {recentOwnerReceipts} from './owner-receipts.ts';
@@ -1317,10 +1317,6 @@ export class BotWorldWorkerController {
       totalBytes = utf8ByteLength(payload);
     }
 
-    if(totalBytes>MAX_IPC_PAYLOAD_BYTES&&payload.photoAlbum){
-      payload.photoAlbum=studioAlbumMarker(payload.photoAlbum,this.nowMs())??undefined;
-      totalBytes=utf8ByteLength(payload);
-    }
     // If snapshot alone still exceeds MAX_IPC_PAYLOAD_BYTES, trim non-critical snapshot tails
     while (totalBytes > MAX_IPC_PAYLOAD_BYTES && payload.snapshot.recentMessages.length > 0) {
       payload.snapshot.recentMessages.splice(
@@ -1349,6 +1345,16 @@ export class BotWorldWorkerController {
       payload.snapshot.chatIndex = {};
       payload.snapshot.runBotIndex = {};
       totalBytes = utf8ByteLength(payload);
+    }
+
+    // The current approved photograph is an active office scene, not
+    // historical timeline data. Preserve it while trimming stale message,
+    // completed item and invisible-worker tails first. Extreme fleets can
+    // still use the bounded private current-image RPC rather than sacrificing
+    // active bot state or exceeding the host IPC cap.
+    if(totalBytes>MAX_IPC_PAYLOAD_BYTES&&payload.photoAlbum){
+      payload.photoAlbum=studioAlbumMarker(payload.photoAlbum,this.nowMs())??undefined;
+      totalBytes=utf8ByteLength(payload);
     }
 
     // Large-fleet defense (e.g., 40+ bots): strip bot specialties, shorten task titles, and prune remaining items
@@ -2074,7 +2080,7 @@ export class BotWorldWorkerController {
   private applyCaptureOfficeLayout(layout:CaptureOfficeLayout){
     this.captureOfficeLayout=layout;this.captureTokenPoint=layout.tokenPoint;this.captureVersionBoardPoint=layout.versionBoardPlacement;
     this.captureMovieBoardPlacements=layout.movieBoardPlacements;this.captureDisplayInventory=layout.displayInventory;
-    this.capturePhotoLayout=withInventoryFloor(photoOfficeFloorPlan(layout.photoLayout??DEFAULT_PHOTO_LAYOUT,layout.officeFixtures),layout.displayInventory);
+    this.capturePhotoLayout=withInventoryFloor(photoOfficeFloorPlan(layout.photoLayout??DEFAULT_PHOTO_LAYOUT,layout.officeFixtures,layout.displayInventory),layout.displayInventory);
     // A visit trace or roaming pose from the old geometry cannot be replayed.
     this.capturePhotoVisits=null;this.captureOwner.clear();
     if(layout.theme!=='startup_office'){this.roomOwnerVoice.cancel();this.autoOwnerVoice.stop();this.localReactions.clearAutomaticVoice();this.localReactions.clearGuests();}
@@ -2375,6 +2381,10 @@ export class BotWorldWorkerController {
   private registerHandlers(): void {
     this.disposables.push(
       this.orca.panels.handle('botWorld.liveOfficeScene',()=>panelJson(this.currentLiveProjection())),
+      this.orca.panels.handle('botWorld.photoAlbumFrame',(input,ctx)=>{
+        if(this.disposed||this.prefs.redactMode||this.companionTakeover||!canControlCapture(ctx?.panel)||ctx.signal?.aborted||!this.photoAlbum.configured)return null;
+        return privateStudioAlbumFrame(input,this.photoAlbum.view(),this.nowMs());
+      }),
       this.orca.panels.handle('botWorld.photoMediaEdit',(input,ctx)=>{
         const action=readPhotoMediaCommand(input);
         if(!action||!canControlCapture(ctx?.panel)||ctx.signal?.aborted||this.disposed||this.prefs.redactMode)return false;

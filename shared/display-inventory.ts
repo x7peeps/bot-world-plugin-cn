@@ -1,7 +1,7 @@
-import {startupRoomObjects,officeObjectGeometry,type LayoutPoint,type LayoutRect} from './office-layout.ts';
+import {startupRoomObjects,officeObjectGeometry,STOCKABLE_ROOM_IDS,ROOM_DECORATION_IDS,isRoomDecorationId,type StockableRoomObjectId,type RoomDecorationId,type LayoutPoint,type LayoutRect} from './office-layout.ts';
 import {inventoryPropClear} from './office-prop-placement.ts';
-export const DISPLAY_IDS=['token-board','version-board','movie.owner','movie.cinema','showcase-board','display-rack','whiteboard'] as const;
-export type DisplayId=typeof DISPLAY_IDS[number];
+export const DISPLAY_IDS=STOCKABLE_ROOM_IDS;
+export type DisplayId=StockableRoomObjectId;
 export type DisplayInventory=Readonly<{schema:1;stowed:readonly DisplayId[];positions:Readonly<Partial<Record<DisplayId,LayoutPoint>>>}>;
 const optional=['display-rack','whiteboard'] as const;
 export const DEFAULT_DISPLAY_INVENTORY:DisplayInventory=Object.freeze({schema:1,stowed:Object.freeze([...optional]),positions:Object.freeze({})});
@@ -15,6 +15,20 @@ export function displayVisible(v:DisplayInventory|undefined|null,id:DisplayId){r
 export function displayAnchor(v:DisplayInventory|undefined|null,id:DisplayId,fallback:LayoutPoint=startupRoomObjects[id].anchor):LayoutPoint{return v?.positions[id]??fallback;}
 export function displayObjectBody(v:DisplayInventory|undefined|null,id:DisplayId,fallback?:LayoutPoint):LayoutRect|null{
  return displayVisible(v,id)?officeObjectGeometry(startupRoomObjects[id],displayAnchor(v,id,fallback)).depth:null;
+}
+/** Current physical décor is part of the existing per-office inventory.
+ * Stowed means neither body, contact, access nor drawing. */
+export function visibleDecorations(value:DisplayInventory|undefined|null,skip?:RoomDecorationId){
+ return ROOM_DECORATION_IDS.flatMap(id=>id!==skip&&displayVisible(value,id)?[{id,at:displayAnchor(value,id),geometry:officeObjectGeometry(startupRoomObjects[id],displayAnchor(value,id))}]:[]);
+}
+export function decorationKey(value:DisplayInventory|undefined|null){
+ return JSON.stringify(ROOM_DECORATION_IDS.map(id=>displayVisible(value,id)?displayAnchor(value,id):null));
+}
+export function decorationsOnly(value:DisplayInventory|undefined|null):DisplayInventory{
+ return {schema:1,stowed:ROOM_DECORATION_IDS.filter(id=>!displayVisible(value,id)),positions:Object.fromEntries(ROOM_DECORATION_IDS.flatMap(id=>value?.positions[id]?[[id,value.positions[id]]]:[]))};
+}
+export function inventoryTreeAnchor(value:DisplayInventory|undefined|null):LayoutPoint|null{
+ return displayVisible(value,'decor.tree')?displayAnchor(value,'decor.tree'):null;
 }
 // Integer design coordinates are the persisted contract. Historical off-grid
 // anchors and all previous grid-multiple positions remain valid.
@@ -33,9 +47,17 @@ export function readDisplayInventory(raw:unknown):DisplayInventory|null{
  const stowed=DISPLAY_IDS.filter(id=>rawStowed.includes(id));
  const occupied:LayoutRect[]=[];
  for(const id of DISPLAY_IDS){
-  const p=positions[id];if(!p||stowed.includes(id))continue;
-  if(!inventoryPropClear(prop(id),p,occupied))return null;
-  occupied.push(officeObjectGeometry(startupRoomObjects[id],p).depth);
+  const p=positions[id]??(isRoomDecorationId(id)?startupRoomObjects[id].anchor:undefined);if(!p||stowed.includes(id))continue;
+  if(!inventoryPropClear(prop(id),p))return null;
+  const geo=officeObjectGeometry(startupRoomObjects[id],p);
+  // Before these objects were separable, a saved board was allowed to
+  // project above the baked object's floor contact. Preserve that exact old
+  // document on upgrade; all actual new drag proposals use the full body.
+  const implicit=isRoomDecorationId(id)&&!positions[id];
+  const body=implicit?id==='decor.tree'?[732,614,821,722] as const:geo.footprint:geo.depth;
+  const pad=implicit?0:1;
+  if(occupied.some(r=>body[0]<r[2]+pad&&body[2]+pad>r[0]&&body[1]<r[3]+pad&&body[3]+pad>r[1]))return null;
+  occupied.push(body);
  }
  return {schema:1,stowed,positions};
 }

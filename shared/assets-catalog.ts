@@ -61,6 +61,7 @@ export type OfficeInteractions = {
   bossScreen: OfficeScreen;
   keepsakePoints?: readonly OfficePoint[];
   fixtures?: import('./office-fixture-placement.ts').OfficeFixturePlacements;
+  treeAnchor?: OfficePoint|null;
   spots: Readonly<Record<OfficeZoneInteraction, OfficeInteractionSpot>>;
 };
 

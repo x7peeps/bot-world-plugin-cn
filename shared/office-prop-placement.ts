@@ -1,7 +1,7 @@
 import type {OfficePoint} from './assets-catalog.ts';
 import {PETAL_FLOOR_OBSTACLES,petalFloorSegmentClear} from './map-navigation.ts';
 import {CHRISTMAS_GIFT_SPOTS,CHRISTMAS_TREE} from './studio-christmas.ts';
-import {startupRoomObjects as room} from './office-layout.ts';
+import {startupRoomObjects as room,isRoomDecorationId} from './office-layout.ts';
 import {ARCHITECTURE_FLOOR,ROOM_DOOR_CLEAR,SEASONAL_TREE_FOOT} from './room-physical.ts';
 
 export type OfficePropRect=readonly [number,number,number,number];
@@ -52,9 +52,12 @@ export function inventoryPropClear(prop:Prop,point:OfficePoint,reserved:readonly
   const [x,y]=point;if(!Number.isFinite(x)||!Number.isFinite(y))return false;
   const body=officePropBody(prop,point),foot=officePropFoot(prop,point);
   if(body[0]<35||body[2]>1335||body[1]<35||body[3]>744||foot[0]<35||foot[2]>1335||foot[1]<108||foot[3]>744)return false;
-  if(ARCHITECTURE_FLOOR.some(o=>!assertGap(body,o))||!assertGap(foot,ROOM_DOOR_CLEAR)||
-      !assertGap(foot,SEASONAL_TREE_FOOT)||!assertGap(body,[CHRISTMAS_TREE.x-42,CHRISTMAS_TREE.y-82,CHRISTMAS_TREE.x+47,CHRISTMAS_TREE.y+26]))return false;
-  return reserved.every(other=>assertGap(body,other,1));
+  // The original perspective layers above a freestanding prop's own contact
+  // (e.g. a table's plant before the counter) are legal only in its authored
+  // home. Any new position checks the actual body against fixed structure.
+  const authored=isRoomDecorationId(prop.id)&&room[prop.id].anchor[0]===x&&room[prop.id].anchor[1]===y;
+  if(ARCHITECTURE_FLOOR.some(o=>!assertGap(authored?foot:body,o))||!assertGap(foot,ROOM_DOOR_CLEAR))return false;
+  return reserved.every(other=>assertGap(authored?foot:body,other,authored?0:1));
 }
 
 const version=STATIC_OFFICE_PROPS.versionBoard,token=STATIC_OFFICE_PROPS.tokenBoard;

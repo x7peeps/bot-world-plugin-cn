@@ -116,6 +116,13 @@ export function studioAlbumMarker(raw:unknown,now=Date.now()):StudioAlbumView|nu
   if(!hasStudioAlbumImage(v))return v;
   const {jpeg:_privateBytes,...marker}=v;return marker;
 }
+/** Private operator RPC can request only its currently advertised image
+ * digest. No path, list, general file access or previous-image capability. */
+export function privateStudioAlbumFrame(input:unknown,current:unknown,now=Date.now()):StudioAlbumImage|null{
+ const r=rec(input);if(!r||Object.keys(r).length!==1||!isStudioAlbumId(r.id))return null;
+ const view=readStudioAlbumView(current,now);
+ return hasStudioAlbumImage(view)&&view.id===r.id?view:null;
+}
 export function studioAlbumContain(w:number,h:number,boxW:number,boxH:number):readonly [number,number,number,number]|null{
   if([w,h,boxW,boxH].some(x=>!Number.isFinite(x)||x<=0))return null;
   const dw=w/h>=boxW/boxH?boxW:boxH*w/h,dh=w/h>=boxW/boxH?boxW*h/w:boxH;

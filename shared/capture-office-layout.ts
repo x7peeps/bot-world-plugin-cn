@@ -41,7 +41,7 @@ export function readCaptureOfficeLayout(raw:unknown):CaptureOfficeLayout|null{
  if(raw.officeFixtures!=null&&!officeFixtures)return null;
  const displayInventory=raw.displayInventory==null?null:readDisplayInventory(raw.displayInventory);
  if(raw.displayInventory!=null&&!displayInventory)return null;
- const plan=photoOfficeFloorPlan(photoLayout??DEFAULT_PHOTO_LAYOUT,officeFixtures);
+ const plan=photoOfficeFloorPlan(photoLayout??DEFAULT_PHOTO_LAYOUT,officeFixtures,displayInventory);
  if(!plan||plan.fixtures!==(officeFixtures??DEFAULT_OFFICE_FIXTURES))return null;
  // Explicit visible stock points must not collide with the moved studio or
  // fixtures. Historical fallback bays and implicit optional boards retain

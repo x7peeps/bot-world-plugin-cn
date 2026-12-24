@@ -51,7 +51,7 @@ export class LiveScenePainter{
     this.scene={scene:clean,locale};
     this.observedHoliday=currentHoliday(new Date());
     this.motion.setLocale(locale);
-    const plan=withInventoryFloor(photoOfficeFloorPlan(clean.photoLayout??DEFAULT_PHOTO_LAYOUT,clean.officeFixtures),clean.displayInventory);
+    const plan=withInventoryFloor(photoOfficeFloorPlan(clean.photoLayout??DEFAULT_PHOTO_LAYOUT,clean.officeFixtures,clean.displayInventory),clean.displayInventory);
     const {avatar,desk}=captureOwnerPresentation(clean.theme,locale,clean.owner,clean.ownerSofaRest,this.motion.elapsedSecs,
       plan?.floor,officeThemeWithLayout(getThemeConfig(clean.theme,locale),plan).officeInteractions);
     const preview=clean.deliveryPreview?{...clean.deliveryPreview,publicCue:true,botId:'live-'+(clean.deliveryPreview.slot+1)}:null;
@@ -63,7 +63,7 @@ export class LiveScenePainter{
     const envelope=this.scene;if(!envelope)return;
     const clean=safeOfficeScene({...envelope.scene,owner});
     if(JSON.stringify(clean.owner??null)===JSON.stringify(envelope.scene.owner??null))return;
-    const plan=withInventoryFloor(photoOfficeFloorPlan(clean.photoLayout??DEFAULT_PHOTO_LAYOUT,clean.officeFixtures),clean.displayInventory);
+    const plan=withInventoryFloor(photoOfficeFloorPlan(clean.photoLayout??DEFAULT_PHOTO_LAYOUT,clean.officeFixtures,clean.displayInventory),clean.displayInventory);
     const {avatar,desk}=captureOwnerPresentation(clean.theme,envelope.locale,clean.owner,clean.ownerSofaRest,this.motion.elapsedSecs,
       plan?.floor,officeThemeWithLayout(getThemeConfig(clean.theme,envelope.locale),plan).officeInteractions);
     this.scene={...envelope,scene:clean};

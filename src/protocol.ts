@@ -60,6 +60,7 @@ declare module 'orca' {
     'botWorld.companionTestAction':{input:CompanionTestCommand;output:CompanionTestResponse};
     'botWorld.localRoomReaction': {input:LocalReactionCommand;output:{status:LocalReactionStatus;reaction:OperatorReaction|null;pulse?:OwnerReactionPulse;review?:RoomAnswerReview|null;publicReviewEnabled?:boolean;published?:boolean;armBlock?:LocalReactionArmBlock;advisorAssigned?:boolean;advisor?:AdvisorPublicVisual}|null};
     'botWorld.captureVersionBoard':{input:{layout:CaptureOfficeLayout}|{point:readonly [number,number]|null;movieBoardPlacements?:MovieBoardPlacements|null;photoLayout?:OfficeLayout|null;officeFixtures?:OfficeFixturePlacements|null;displayInventory?:DisplayInventory|null;tokenPoint?:readonly [number,number]|null};output:boolean};
+    'botWorld.photoAlbumFrame': {input:{id:string};output:import('../shared/studio-photo-album.ts').StudioAlbumImage|null};
     'botWorld.photoMediaEdit': {input:PhotoMediaCommand;output:boolean};
     'botWorld.capturePhotoVisits':{input:{frame:OfficePhotoFrame|null;roster:readonly string[]};output:boolean};
     'botWorld.captureOwnerPose':{input:{theme:ThemeId;pose:LiveOwnerPose|null};output:boolean};
