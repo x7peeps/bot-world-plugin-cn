@@ -63,7 +63,14 @@ test('the office and live operator share the toolbar toggle, capture contains no
  for(const file of ['panel/main.ts','editor/main.ts']){
   const source=read(file);
   assert.match(source,/new ShowcaseControl\(toolbarChrome\.liveSceneBtn/);
-  assert.equal(source.match(/deliveryShowcase:currentShowcase\(\)/g)?.length,3);
+  if(file==='editor/main.ts')assert.equal(source.match(/deliveryShowcase:currentShowcase\(\)/g)?.length,3);
+  else{
+   assert.equal(source.match(/deliveryShowcase:currentShowcase\(\)/g)?.length,2,'ordinary panel still uses its private feature gate');
+   assert.match(source,/deliveryShowcase:state.payload.showDeliveryShowcase===true&&!state.payload.redactMode&&!companionFestivePaused/,'initial live monitor respects the explicit board preference and privacy');
+   assert.match(source,/const live=await orca.plugin.request\('botWorld.liveOfficeScene'\)/,'live monitor follows the worker-selected office and its public showcase');
+   const worker=read('src/worker.ts');
+   assert.match(worker,/deliveryShowcase:this.lastSettings.showDeliveryShowcase&&!this.prefs.redactMode&&!this.companionTakeover&&theme==='startup_office'/,'worker independently gates the selected public showcase');
+  }
  }
  assert.doesNotMatch(read('live-output/capture-entry.ts')+read('live-output/index.html')+read('live-scene/entry.ts'),/ShowcaseControl|setDeliveryShowcase|showcase-control/);
 });
