@@ -42,17 +42,29 @@ export const PHOTO_MEDIA_COPY={
 
 export const PHOTO_STUDIO_COPY={
   'zh-CN':{
-    backdrop:'摄影棚背景',note:'每 45 秒原创背景柔和换景。相机和三脚架只是像素道具，不会拍照或打开真实摄像头。',
+    backdrop:'全景 LED 背景屏',note:'三拼屏默认每 45 秒柔和换景。可选择原创风景或导入最多四张授权静态图片；相机仅像素道具。',
+    mode:'换景方式',interval:'每幕秒数',applyInterval:'保存间隔',intervalNote:'默认 45 秒，允许 10–300 秒整数。固定或暂停时不自动变化。',badInterval:'请输入 10–300 秒的整数。',
+    order:'勾选轮播背景，使用箭头调整顺序（至少保留一幕）。',include:'加入轮播',up:'上移',down:'下移',restore:'恢复默认轮播（保留已导入图片）',
+    importScene:'导入本地背景图',approveScene:'我有权公开展示此背景图，且图片不含隐私',deleteScene:'删除背景副本',full:'四个背景位已满，请先删除一张。',
+    'custom-1':'自定义 1','custom-2':'自定义 2','custom-3':'自定义 3','custom-4':'自定义 4',
     auto:'自动换景',pause:'停止轮换',fixed:'固定',gallery:'原创展片',
     sunset:'山间日落',garden:'绿意庭院',city:'城市夜景',snow:'冬日雪景',
   },
   en:{
-    backdrop:'Studio backdrop',note:'Original backgrounds rotate every 45 seconds. The pixel camera and tripod are decorative only, with no photography or camera access.',
+    backdrop:'Panoramic LED backdrop',note:'Three panels rotate every 45 seconds by default. Use original art or up to four approved local stills. The camera is a pixel prop only.',
+    mode:'Rotation mode',interval:'Seconds per scene',applyInterval:'Save interval',intervalNote:'Default 45; use a whole number from 10–300. Fixed and paused modes do not rotate.',badInterval:'Enter a whole number from 10–300.',
+    order:'Select a playlist and move items up or down (keep at least one).',include:'Include in rotation',up:'Move up',down:'Move down',restore:'Restore default rotation (keep imported images)',
+    importScene:'Import local backdrop',approveScene:'I may show this backdrop publicly, and it contains no private information',deleteScene:'Delete backdrop copy',full:'All four slots are occupied. Delete one first.',
+    'custom-1':'Custom 1','custom-2':'Custom 2','custom-3':'Custom 3','custom-4':'Custom 4',
     auto:'Rotate scenes',pause:'Pause rotation',fixed:'Fixed',gallery:'Original print',
     sunset:'Mountain sunset',garden:'Garden courtyard',city:'City night',snow:'Winter snow',
   },
   ko:{
-    backdrop:'스튜디오 배경',note:'창작 배경이 45초마다 부드럽게 바뀝니다. 픽셀 카메라와 삼각대는 장식이며 실제 촬영이나 카메라 접근은 없습니다.',
+    backdrop:'파노라마 LED 배경',note:'세 화면은 기본 45초마다 전환됩니다. 창작 풍경 또는 승인된 로컬 정지 이미지 네 장을 사용할 수 있습니다. 카메라는 픽셀 장식입니다.',
+    mode:'전환 방식',interval:'장면당 초',applyInterval:'간격 저장',intervalNote:'기본 45초, 10–300초 정수를 입력합니다. 고정 또는 일시 정지에서는 자동 전환하지 않습니다.',badInterval:'10–300 사이의 정수를 입력하세요.',
+    order:'순환할 배경을 선택하고 화살표로 순서를 바꾸세요(한 장 이상 필요).',include:'순환에 포함',up:'위로 이동',down:'아래로 이동',restore:'기본 순환 복원(가져온 이미지 유지)',
+    importScene:'로컬 배경 가져오기',approveScene:'이 배경의 공개 표시 권한이 있으며 개인정보가 없습니다',deleteScene:'배경 사본 삭제',full:'배경 네 자리가 모두 찼습니다. 먼저 한 장을 삭제하세요.',
+    'custom-1':'사용자 1','custom-2':'사용자 2','custom-3':'사용자 3','custom-4':'사용자 4',
     auto:'자동 배경 전환',pause:'배경 전환 멈춤',fixed:'고정',gallery:'창작 사진',
     sunset:'산의 노을',garden:'초록 정원',city:'도시 야경',snow:'겨울 설경',
   },

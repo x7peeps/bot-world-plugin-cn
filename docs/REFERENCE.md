@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.7.22`)
+# Bot World Technical Reference (`v1.7.23`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history. Anonymous welcomes from the read-only room bridge require the operator’s explicit current-session confirmation in the owning Live Mode window; the separate capture may show a fixed, anonymous welcome after confirmation, and the operator can turn it off. The similarly scoped fixed-action switch controls stock gestures, never private chat or voice. The optional, default-off owner voice synthesis client has its own explicit loopback address and encrypted credential; see [the independent voice contract](room-owner-voice-contract.md). Automatic voice is off until the operator explicitly configures the v2 endpoint and saves a durable choice of allowed categories. A saved choice automatically restores the scoped live authorization in eligible owner windows, including after refresh; a room pause stays in effect until the bridge freshly confirms departure from live (idle). No real voice or external actions occur when unconfigured.
 
@@ -209,6 +209,7 @@ orca plugin test . --json
 
 ## Release History (`v0.1.0` → `v1.6.8`)
 
+- **`v1.7.23`**: [Editable LED studio](releases/1.7.23.md). The existing approved photo store saves up to four 60×30 opaque RGB332 backdrop tiles and bounded ordered scene references. The capture state receives only approved active/next tiles, and retains its fixed 56 KiB limit, stable URL and read-only boundary. Original images, paths and filenames are not persisted or transmitted.
 - **`v1.7.22`**: JSON-safe editor and sidebar snapshots and recovery through subscribed updates after an initial request failure.
 - **`v1.7.21`**: [Session-only guests, public nicknames, chat bubbles and bot sync signals](releases/1.7.21.md)
 - **`v1.7.20`**: [Anonymous office activity and approved board](releases/1.7.20.md)

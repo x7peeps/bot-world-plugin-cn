@@ -13,7 +13,7 @@ const receipt={source:'catalog-confirmed',releaseId:'release-17',version:'1.7.4'
 const exact={runningVersion:'1.7.4',changes:['versionBoard']};
 
 test('the actual plugin manifest and packaged notes load without inventing a release receipt',async()=>{
-  assert.deepEqual(await loadVersionBoardPackage(),{runningVersion:'1.7.22',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout']});
+  assert.deepEqual(await loadVersionBoardPackage(),{runningVersion:'1.7.23',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout','ledStudio']});
   assert.deepEqual(versionBoardFromPackage(running,undefined),{runningVersion:'1.7.4',changes:[]});
   assert.deepEqual(versionBoardFromPackage(running,{...bundled,packagedFor:'1.7.3',receipt}),{runningVersion:'1.7.4',changes:[]});
   assert.equal(versionBoardFromPackage(undefined,bundled),null);
@@ -65,7 +65,8 @@ test('both authored bays clear furniture and never overlap any committed Token b
 
 test('the packaged board keeps the cumulative history and includes the stable link, image-only lightboxes and rhythm game',async()=>{
  const listed=(await loadVersionBoardPackage())?.changes;
- assert.equal(listed?.length,16);
+ assert.equal(listed?.length,17);
+ assert.ok(listed?.includes('ledStudio'));
  assert.ok(listed?.includes('officeLayout'));
  assert.ok(listed?.includes('rhythmPractice'));
  assert.ok(listed?.includes('photoCorner'));
@@ -129,9 +130,9 @@ test('the real board painter lays out four left-aligned numbered rows and no cat
  const {VERSION_BOARD_COPY}=await import('../shared/i18n-version-board.ts');
  const actual=await loadVersionBoardPackage();assert.ok(actual);
  const cases=[
-   ['zh-CN',['参谋动作 · 岗位名 · 主人漫步 · 布置','版本牌 · 灯箱拖放 · 纯图 · 摄影棚','产物浮卡 · 工具提示 · 报告简报 · 节拍','语音授权 · 分辨率 · 固定链接']],
-   ['en',['Advisor · Roles · Stroll · Layout','Board · Lightboxes · Image only · Photo set','Cards · Hints · Briefs · Rhythm','Voice · Size · Stable link']],
-   ['ko',['참모 동작 · 역할표 · 산책 · 배치','버전판 · 포스터 이동 · 이미지만 · 촬영','전달물 · 도구 힌트 · 보고서 · 리듬','음성 승인 · 해상도 · 고정 링크']],
+   ['zh-CN',['参谋动作 · 岗位名 · 主人漫步 · 布置','版本牌 · 灯箱拖放 · 纯图 · LED 换景','产物浮卡 · 工具提示 · 报告简报 · 节拍','语音授权 · 分辨率 · 固定链接']],
+   ['en',['Advisor · Roles · Stroll · Layout','Board · Lightboxes · Image only · LED studio','Cards · Hints · Briefs · Rhythm','Voice · Size · Stable link']],
+   ['ko',['참모 동작 · 역할표 · 산책 · 배치','버전판 · 포스터 이동 · 이미지만 · LED 스튜디오','전달물 · 도구 힌트 · 보고서 · 리듬','음성 승인 · 해상도 · 고정 링크']],
  ] as const;
  for(const [locale,expected] of cases)for(const publishedVersion of [undefined,actual.runningVersion,'8.2.0']){
    type Draw={text:string;x:number;y:number;w:number;align:CanvasTextAlign};
@@ -153,7 +154,7 @@ test('the real board painter lays out four left-aligned numbered rows and no cat
 
 test('a partially populated package lists only features it actually contains, with consecutive numbers',async()=>{
  const {versionBoardSummary}=await import('../shared/version-board-paint.ts');
- assert.deepEqual(versionBoardSummary({runningVersion:'1.7.22',changes:[]},'zh-CN'),[]);
- assert.deepEqual(versionBoardSummary({runningVersion:'1.7.22',changes:['broadcastReports','captureResolution']},'zh-CN'),['报告简报','分辨率']);
- assert.deepEqual(versionBoardSummary({runningVersion:'1.7.22',changes:['movieBillboards']},'zh-CN'),['电影灯箱']);
+ assert.deepEqual(versionBoardSummary({runningVersion:'1.7.23',changes:[]},'zh-CN'),[]);
+ assert.deepEqual(versionBoardSummary({runningVersion:'1.7.23',changes:['broadcastReports','captureResolution']},'zh-CN'),['报告简报','分辨率']);
+ assert.deepEqual(versionBoardSummary({runningVersion:'1.7.23',changes:['movieBillboards']},'zh-CN'),['电影灯箱']);
 });

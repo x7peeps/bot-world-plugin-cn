@@ -1,7 +1,7 @@
 import type {OfficePoint} from './assets-catalog.ts';
 import {exactVersionBoard,releaseBoardBody,VERSION_BOARD_ALT,VERSION_BOARD_HOME} from './office-prop-placement.ts';
 
-const CHANGE_IDS=['versionBoard','advisorGestures','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout'] as const;
+const CHANGE_IDS=['versionBoard','advisorGestures','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout','ledStudio'] as const;
 type VersionChange=typeof CHANGE_IDS[number];
 export const CUMULATIVE_VERSION_BOARD_CHANGES=['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports'] as const satisfies readonly VersionChange[];
 export type VersionBoardDisplay=Readonly<{runningVersion:string;publishedVersion?:string;changes:readonly VersionChange[]}>;
@@ -15,7 +15,7 @@ export function readVersionBoardDisplay(raw:unknown):VersionBoardDisplay|null{
   const row=object(raw),runningVersion=semver(row?.runningVersion);
   if(!row||!runningVersion)return null;
   const publishedVersion=semver(row.publishedVersion);
-  const changes=Array.isArray(row.changes)?Array.from(new Set(row.changes.slice(0,16)
+  const changes=Array.isArray(row.changes)?Array.from(new Set(row.changes.slice(0,CHANGE_IDS.length)
     .filter((x):x is VersionChange=>knownChanges.has(x)))):[];
   return {runningVersion,...(publishedVersion?{publishedVersion}:{}),changes};
 }

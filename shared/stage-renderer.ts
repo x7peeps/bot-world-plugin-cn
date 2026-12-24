@@ -8,7 +8,6 @@ import {OwnerVisitor,paintOwnerVisitor,paintVisitLabel} from './owner-visit-pain
 import {PUBLIC_WORK_COPY} from './i18n-public-work.ts';
 import type {DeliveryShowcase} from './delivery-showcase.ts';
 import {boardArea,paintShowcase} from './showcase-paint.ts';
-import {PHOTO_STUDIO_COPY} from './i18n-photo-scene.ts';
 import {photoStudioFrame,type PhotoStudioSetting,type PhotoStudioFrame} from './photo-studio-backdrops.ts';
 import {paintPhotoStudioBackdrop} from './photo-studio-art.ts';
 import {paintMovedFixtures} from './office-fixture-backdrop.ts';
@@ -2220,8 +2219,7 @@ export class StageRenderer {
     this.schedulePhotoStudio(photoStage);
     if(photoStage&&photoExhibit){
       ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
-      const label=PHOTO_STUDIO_COPY[locale][photoStage.next&&photoStage.mix>=.5?photoStage.next:photoStage.scene];
-      paintPhotoStudioBackdrop(ctx,photoExhibit.anchor??this.photoAnchor()??DEFAULT_PHOTO_LAYOUT.positions['photo-corner'],photoStage,label);
+      paintPhotoStudioBackdrop(ctx,photoExhibit.anchor??this.photoAnchor()??DEFAULT_PHOTO_LAYOUT.positions['photo-corner'],photoStage,undefined,(input.photoMedia??input.publicPhotoMedia)?.studioArt);
       ctx.restore();
     }
 

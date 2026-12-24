@@ -1,5 +1,18 @@
 # 摄影展区 / Photo corner / 사진 전시
 
+## 全景 LED 背景屏 / Panoramic LED backdrop / 파노라마 LED 배경 (1.7.23)
+
+普通办公室按 **U → 创作工坊 → 摄影展示与本地展品 → 全景 LED 背景屏**。保留原展区、三席站位、相机、授权照片和到访后展品图卡。屏幕为独立三拼像素画面，非真实直播视频。
+
+- 默认四种原创宽景每 45 秒换一次，1.4 秒柔和淡入；减少动效时静态切换。可设 10–300 秒整数；勾选轮播幕、上下移动排序，始终至少一幕。可固定任意已选/已导入背景，暂停保持当前幕或恢复默认轮播（已导入图保留）。
+- 本地导入 PNG、JPEG 或 WebP 静态图，每张最高 4 MiB/4096 边长/16.8MP；明确勾选公开权限且无隐私后保存。保持比例，留边而非拉伸/裁切；装入 60×30 不透明 RGB332 像素小画面，最多四张。源文件不修改，删除背景副本不删原图。不得导入私密或无授权图片。
+- 采集读取当前与下一幕的授权像素（严格 56 KiB 原有采集限制，超限优先保当前，否则降级原创景）。路径、文件名、原始数据、编辑控件不出采集；断开或脱敏回退原创，自动轮播按本地时钟同步。无需重新生成采集链接。
+
+**English:** In the ordinary office, open **U → Creator Studio → Photography and local exhibits → Panoramic LED backdrop**. Select and reorder any original or up to four explicitly approved local PNG/JPEG/WebP stills. Use a whole interval of 10–300 seconds (default 45), fix one scene, pause or restore the original playlist without deleting imported tiles. Images retain their aspect ratio inside the 60×30 opaque pixel canvas. Each still must be at most 4 MiB, 4096 px per edge and 16.8 MP. No paths, filenames, EXIF or source bytes are transmitted; capture receives only the approved current and upcoming tiles, yields optional tiles to its existing 56 KiB ceiling, and retains the same link. Redaction or retry hides custom tiles. Existing gallery, visitor positions and exhibit cards remain separate.
+
+**한국어:** 일반 사무실에서 **U → 창작 스튜디오 → 사진과 로컬 전시품 → 파노라마 LED 배경**을 엽니다. 창작 풍경 또는 승인된 로컬 PNG/JPEG/WebP 정지 이미지 네 장까지 선택·정렬하고 10–300초(기본 45초) 간격, 고정, 일시 정지, 기본 순환 복원을 설정합니다. 가져온 이미지는 비율을 유지한 60×30 불투명 픽셀만 저장되며 원본과 경로, 파일명, EXIF는 전달되지 않습니다. 캡처는 승인된 현재/다음 장면만 받으며 기존 56 KiB 제한과 동일한 링크를 유지합니다. 비공개 모드나 재접속 중에는 사용자 이미지를 숨깁니다. 기존 방문 자리, 전시 사진, 전시품 카드 유지.
+
+
 在初创办公室原柜体处找摄影展台。直播摄影棚在原有范围内保留了照片画廊、原三处来访站位和产品卡，并加入朝向背景板的像素三脚架相机；它只是地图道具。在普通可编辑办公室（不是采集页）可拖左上手柄到合法空地、点右下角复位。布局保存在当前办公室文件。现有可移动电子牌、版本牌、电影灯箱仍按各自规则；不是所有旧家具都可拖动。
 
 在普通操作窗口按 **U → 创作工坊 → 摄影展示与本地展品**。选择确实有权公开展示、且无个人隐私的本机 JPEG/PNG/WebP 静态图片，勾选确认并导入。可为展台存一张照片，为三件展品分别存图、短标题、最多 49 字介绍。照片与图卡只保存 36×24 的有界像素，不保存原图、路径、文件名、EXIF、链接或价格字段。不扫描本机照片目录。可清除插件内副本，不会删除原始图片。

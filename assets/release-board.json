@@ -1,5 +1,5 @@
 {
-  "packagedFor": "1.7.22",
+  "packagedFor": "1.7.23",
   "changes": [
     "advisorGestures",
     "versionBoard",
@@ -16,6 +16,7 @@
     "movieImageOnly",
     "rhythmPractice",
     "photoCorner",
-    "officeLayout"
+    "officeLayout",
+    "ledStudio"
   ]
 }

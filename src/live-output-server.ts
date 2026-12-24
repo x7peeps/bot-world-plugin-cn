@@ -3,7 +3,7 @@ import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {createServer,type IncomingMessage,type Server,type ServerResponse} from 'node:http';
 import type {CaptureKeySource,CaptureResumePlan} from './live-capture-key.ts';
 import {prepareCaptureAssets,type CaptureAssets} from './live-output-assets.ts';
-import {CAPTURE_HEIGHT,CAPTURE_WIDTH,CAPTURE_STATE_MAX_BYTES,safeCaptureState} from '../shared/live-output-state.ts';
+import {CAPTURE_HEIGHT,CAPTURE_WIDTH,CAPTURE_STATE_MAX_BYTES,safeCaptureState,serializeBoundedCaptureState} from '../shared/live-output-state.ts';
 
 import {CaptureVisualRevisions} from './live-visual-revisions.ts';
 import {safeVisualAck,VISUAL_ACK_URL,VISUAL_PAYLOAD_MAX} from '../shared/live-visual-contract.ts';
@@ -277,7 +277,7 @@ export class LiveOutputServer{
       // Only the local controller can attach visual directives.
       const {visual:_untrusted,...scene}=safeCaptureState(raw,this.now(),!!this.options.rehearsalFixtures);
       const visual=this.revisions.projection();
-      const projection=JSON.stringify(visual?{...scene,visual}:scene);
+      const projection=serializeBoundedCaptureState(visual?{...scene,visual}:scene,this.now());
       if(this.currentProjection!==projection){
         this.currentProjection=projection;this.currentProjectionBody=encode.encode(projection);
         this.etag='"'+createHash('sha256').update(projection).digest('hex').slice(0,24)+'"';

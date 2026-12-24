@@ -3027,3 +3027,10 @@ canvas[data-office-fallback]{visibility:hidden;}
 .bw-toolbar .bw-showcase-control{background:rgba(218,169,75,.14);border-color:rgba(216,161,65,.72);}
 .bw-toolbar .bw-showcase-control[aria-pressed=true]{border-color:var(--bw-success-border);color:var(--bw-success-fg);background:rgba(36,124,99,.16);}
 .bw-toolbar .bw-showcase-control:hover{background:rgba(218,169,75,.28);}
+
+.bw-photo-led-editor {display:flex;flex-direction:column;gap:8px;min-width:0;}
+.bw-photo-led-editor > div {display:flex;flex-direction:column;gap:6px;}
+.bw-photo-led-editor label {display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.bw-photo-led-editor .bw-creator-row {flex-wrap:wrap;justify-content:flex-start;gap:6px;border-bottom:1px solid var(--bw-input-border);padding:4px 0;}
+.bw-photo-led-editor .bw-creator-row label {flex:1;min-width:90px;}
+.bw-photo-led-editor .bw-creator-row canvas {max-width:90px;flex:none;border-radius:3px;border:1px solid var(--bw-input-border);}

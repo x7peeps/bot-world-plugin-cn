@@ -1,11 +1,10 @@
 import type {OfficePoint} from './assets-catalog.ts';
-import {PHOTO_STUDIO_GEOMETRY,PHOTO_STUDIO_SCENES,type PhotoStudioFrame,type PhotoStudioScene} from './photo-studio-backdrops.ts';
+import {PHOTO_STUDIO_GEOMETRY,PHOTO_STUDIO_SCENES,PHOTO_STUDIO_CUSTOM,STUDIO_PIXELS_W,STUDIO_PIXELS_H,decodeStudioPixels,isStudioCustomScene,type StudioArt,type PhotoStudioFrame,type PhotoStudioScene,type PhotoStudioRef} from './photo-studio-backdrops.ts';
 
-/** Small procedural 60x64 pixel paintings, originally drawn for Bot World.
- * All four can be cached, with no file load, decoding or real camera. */
-export const PHOTO_STUDIO_ART_SIZE=[60,64] as const;
+/** Original panoramic 2:1 pixel paintings; the same aspect as imported tiles. */
+export const PHOTO_STUDIO_ART_SIZE=[STUDIO_PIXELS_W,STUDIO_PIXELS_H] as const;
 type Ink=CanvasRenderingContext2D;
-const W=60,H=64;
+const W=STUDIO_PIXELS_W,H=STUDIO_PIXELS_H;
 type PixelRect=readonly [number,number,number,number];
 const rect=(c:Ink,color:string,x:number,y:number,w:number,h:number)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
 const rows=(c:Ink,colors:readonly string[],top:number,height:number)=>{
@@ -19,111 +18,97 @@ function profile(c:Ink,color:string,points:readonly number[],base:number){
   }
 }
 function pixelOrb(c:Ink,color:string,x:number,y:number,r:number){
-  for(let n=-r;n<=r;n++){
-    const a=Math.floor(Math.sqrt(r*r-n*n));rect(c,color,x-a,y+n,2*a+1,1);
-  }
+  for(let n=-r;n<=r;n++){const a=Math.floor(Math.sqrt(r*r-n*n));rect(c,color,x-a,y+n,2*a+1,1);}
 }
-function spruce(c:Ink,x:number,y:number,scale:number,color:string,light:string){
-  const h=14*scale;
-  rect(c,'#62504a',x-scale,y-h+10*scale,2*scale,6*scale);
-  for(let tier=0;tier<3;tier++){
-    const t=y-h+tier*4*scale;
-    for(let i=0;i<6*scale;i+=scale){
-      const w=Math.floor(i/(2*scale))*scale+scale+tier*scale;
-      rect(c,color,x-w,t+i,w*2+scale,scale);
-      if((i/scale+tier)%3===2)rect(c,light,x-w,t+i,Math.max(scale,w),scale);
-    }
-  }
+function spruce(c:Ink,x:number,y:number,color:string,light:string){
+  rect(c,'#62504a',x,y-3,1,3);
+  for(let i=0;i<7;i++){const w=1+Math.floor(i/2);rect(c,color,x-w,y-9+i,w*2+1,1);if(i%2===1)rect(c,light,x-w,y-9+i,w,1);}
 }
-function stars(c:Ink,points:readonly (readonly [number,number])[],color:string){
-  for(const [x,y] of points){rect(c,color,x,y,1,1);}
-}
+function stars(c:Ink,points:readonly (readonly [number,number])[],color:string){for(const [x,y] of points)rect(c,color,x,y,1,1);}
 function sunset(c:Ink){
-  rows(c,['#6b789a','#8d8aa8','#c391a4','#ddab95','#f3c896'],0,32);
-  pixelOrb(c,'#ffe6ae',42,18,7);rect(c,'#fff1ce',40,13,5,2);
-  for(const [x,y,w] of [[4,9,13],[10,15,10],[33,6,18],[45,27,10]] as const)rect(c,'#dfb1a5',x,y,w,1);
-  profile(c,'#788097',[31,25,21,26,18,13,21,26,20,15,23,28,22,17,28],44);
-  profile(c,'#535c72',[34,32,27,22,28,31,32,36,31,30,34,24,21,27,31],46);
-  profile(c,'#34485a',[38,35,33,39,35,36,42,41,43,38,34,33,39,37,34],48);
-  rows(c,['#779894','#6f9086','#527c77','#4e716a'],46,18);
-  for(const [x,y,w]of [[39,47,14],[31,51,20],[38,54,14],[24,57,13],[32,61,18],[7,52,9]] as const)
-    rect(c,'#d3b69b',x,y,w,1);
-  profile(c,'#304b4a',[50,53,54,58,64,64,64,64,64,64,64,64,64,58,54],64);
-  spruce(c,3,56,1,'#203f43','#47705c');spruce(c,56,61,1,'#284847','#52715a');
+  rows(c,['#616692','#837fa3','#a786a4','#d0a198','#efb88b'],0,20);
+  pixelOrb(c,'#ffe6ae',41,9,5);
+  for(const [x,y,w] of [[4,5,13],[10,9,10],[28,3,15],[45,14,10]] as const)rect(c,'#ddaba5',x,y,w,1);
+  profile(c,'#77819a',[17,14,12,10,14,11,8,12,15,11,14,17,13,9,15],22);
+  profile(c,'#535c76',[20,18,15,13,16,19,17,18,17,13,15,16,17,18,19],24);
+  rows(c,['#7d9997','#688d89','#587c77'],22,8);
+  for(const [x,y,w]of [[39,22,8],[31,24,18],[37,26,15],[28,28,22],[3,25,11]] as const)rect(c,'#d3b69b',x,y,w,1);
+  profile(c,'#304b4a',[22,24,26,28,30,30,30,30,30,30,30,29,26,25,23],30);
+  spruce(c,3,28,'#203f43','#47705c');spruce(c,54,29,'#284847','#52715a');
 }
 function garden(c:Ink){
-  rows(c,['#9ac9b2','#b5d8bc','#dae5c9','#dfe2b7'],0,47);
-  rect(c,'#bad4b1',7,5,46,38);
-  rect(c,'#6b8b71',8,3,2,40);rect(c,'#6b8b71',50,3,2,40);
-  rect(c,'#789d82',10,7,40,2);rect(c,'#a0ae8b',29,7,2,38);
-  for(const [x,y]of [[0,10],[9,30],[44,5],[50,27],[57,13]] as const){
-    for(let i=0;i<4;i++){pixelOrb(c,i%2?'#488568':'#4f9466',x+(i%2?2:-1),y+i*4,4-i%2);}
-    rect(c,'#517153',x+1,y,1,18);
+  rows(c,['#94beac','#bed5b6','#e9dfba'],0,22);
+  rect(c,'#b7d3b0',10,2,40,21);rect(c,'#789b7b',11,3,1,21);rect(c,'#789b7b',48,3,1,21);
+  rect(c,'#a3b79a',12,4,36,1);rect(c,'#97ad8e',28,4,2,20);
+  for(const [x,y]of [[2,4],[13,10],[44,3],[52,10],[58,4]] as const){
+    for(let i=0;i<4;i++)pixelOrb(c,i%2?'#488568':'#4f9466',x+(i%2?1:-1),y+i*3,2+i%2);
   }
-  for(const [x,y]of [[13,16],[43,21],[7,35],[51,31],[18,11],[40,12]] as const){
-    rect(c,'#f5de92',x,y,2,2);rect(c,'#fcf0c9',x+1,y,2,1);
-  }
-  rect(c,'#80947d',0,45,60,19);
-  for(let y=46;y<64;y+=5)for(let x=0;x<60;x+=8)rect(c,((x/8+y)%2?'#a8b69b':'#b5c3a4'),x,y,7,4);
-  rect(c,'#637e63',3,42,10,6);rect(c,'#c98b70',4,47,9,7);
-  rect(c,'#825846',5,52,7,2);pixelOrb(c,'#537b57',8,39,7);
-  rect(c,'#a7805b',47,47,10,8);rect(c,'#755f4d',48,53,8,2);pixelOrb(c,'#537b57',52,40,7);
+  stars(c,[[4,6],[11,9],[13,12],[45,9],[50,10],[55,8],[17,6],[43,5]],'#ead4de');
+  rect(c,'#879b80',0,22,60,8);
+  for(let y=22;y<30;y+=3)for(let x=0;x<60;x+=7)rect(c,((x/7+y)%2?'#b1b69a':'#d0c6a4'),x,y,6,2);
+  rect(c,'#9a624e',4,24,7,4);pixelOrb(c,'#5b835d',8,21,4);
+  rect(c,'#a7805b',47,24,8,4);pixelOrb(c,'#4c7859',51,20,4);
 }
 function city(c:Ink){
-  rows(c,['#283044','#343747','#53506a','#926c83','#c5989a'],0,38);
-  pixelOrb(c,'#f2c9a6',44,13,6);pixelOrb(c,'#f7d8b6',44,13,4);
-  stars(c,[[4,4],[13,7],[25,2],[32,17],[57,5],[19,20]],'#edd8b8');
-  const buildings=[[0,7,26],[8,6,20],[15,8,29],[24,7,16],[32,6,30],[40,9,24],[50,10,19]] as const;
+  rows(c,['#272b50','#353b68','#55457f','#82649a','#ad779e'],0,22);
+  pixelOrb(c,'#f8d8ac',43,7,5);rect(c,'#fae7bd',41,4,4,2);
+  stars(c,[[4,4],[13,3],[25,2],[33,6],[57,3],[19,10]],'#edd8b8');
+  const buildings=[[0,5,16],[6,6,13],[13,7,19],[21,6,10],[28,5,15],[34,8,17],[43,7,12],[51,9,16]] as const;
   for(const [i,[x,w,y]]of buildings.entries()){
-    rect(c,i%2?'#39475d':'#303d53',x,y,w,50-y);
-    rect(c,'#56657e',x,y,w,1);
-    for(let a=x+2;a<x+w-1;a+=3)for(let b=y+4;b<48;b+=5)
-      if((i+a+b)%4!==1)rect(c,(a+b)%3?'#e1be8c':'#91b6b2',a,b,2,2);
+    rect(c,i%2?'#354063':'#2e395d',x,y,w,26-y);rect(c,'#586487',x,y,w,1);
+    for(let a=x+1;a<x+w-1;a+=2)for(let b=y+2;b<25;b+=3)
+      if((i+a+b)%4!==1)rect(c,(a+b)%3?'#e7bd8c':'#9ec7db',a,b,1,1);
   }
-  rect(c,'#283a49',25,12,1,4);rect(c,'#edc296',25,11,1,1);
-  rect(c,'#423f55',0,50,60,14);
-  for(let y=52;y<64;y+=4)rect(c,'#535166',0,y,60,1);
-  for(const [x,y,w] of [[4,52,10],[8,57,9],[30,54,14],[37,61,15]] as const)rect(c,'#a5878d',x,y,w,1);
-  for(const x of [3,56]){rect(c,'#6a6572',x,37,1,22);rect(c,'#e6c49f',x-2,37,5,3);rect(c,'#fff1b7',x-1,38,3,1);}
+  rect(c,'#343957',23,7,1,4);rect(c,'#f1ba99',23,6,1,1);
+  rows(c,['#4f507b','#464c70','#373d5d'],26,4);
+  for(const [x,y,w] of [[4,26,10],[8,28,9],[31,27,11],[40,29,15]] as const)rect(c,'#b08c9a',x,y,w,1);
 }
 function snow(c:Ink){
-  rows(c,['#718997','#95adbe','#c1d4db','#e6e7dc'],0,42);
-  pixelOrb(c,'#fff1d1',16,13,5);
-  profile(c,'#819baa',[36,28,24,29,16,21,32,26,14,21,29,24,22,31,34],49);
-  profile(c,'#c3d2d1',[39,32,29,34,30,32,38,36,32,35,41,37,34,43,40],51);
-  rows(c,['#e6e6dc','#d7dcdb','#c6d4d7'],48,16);
-  for(const [x,y] of [[4,43],[9,47],[48,44],[55,48]] as const)spruce(c,x,y+6,1,'#54787c','#d5e0d9');
-  rect(c,'#725e5f',38,42,11,10);rect(c,'#c28b76',39,44,9,8);rect(c,'#d8c3ba',37,41,13,2);
-  rect(c,'#e4ded1',39,39,9,2);rect(c,'#f4d49b',44,45,3,3);
-  stars(c,[[2,11],[7,4],[26,9],[30,17],[54,10],[47,25],[22,28],[10,31]],'#f4f2e8');
-  for(const [x,y,w] of [[12,54,9],[18,58,16],[36,55,9],[40,62,10]] as const)rect(c,'#b6c7cf',x,y,w,1);
+  rows(c,['#738ba6','#9db3c7','#c2d5dc','#e3e5df'],0,21);
+  pixelOrb(c,'#fff1d1',15,6,4);
+  profile(c,'#819baa',[18,15,12,7,11,14,16,12,8,12,17,14,12,17,18],25);
+  profile(c,'#c3d2d1',[20,16,15,13,17,16,19,17,18,19,21,18,19,22,20],26);
+  rows(c,['#e6e6dc','#d7dcdb','#c5d3d6'],23,7);
+  for(const [x,y] of [[4,25],[9,27],[49,25],[55,28]] as const)spruce(c,x,y,'#54787c','#b8ced1');
+  rect(c,'#886962',37,22,8,4);rect(c,'#c9947e',38,23,6,3);rect(c,'#e3dbcb',36,21,10,1);
+  rect(c,'#e4ded1',38,20,6,1);rect(c,'#f4d49b',42,23,2,2);
+  stars(c,[[2,6],[7,4],[26,3],[30,8],[54,4],[47,10],[22,12],[10,13]],'#f4f2e8');
+  for(const [x,y,w] of [[12,26,9],[18,28,16],[36,27,9],[40,29,10]] as const)rect(c,'#b6c7cf',x,y,w,1);
 }
 const art:Readonly<Record<PhotoStudioScene,(c:Ink)=>void>>={sunset,garden,city,snow};
-export function paintPhotoStudioArt(c:Ink,scene:PhotoStudioScene){
-  art[scene]?.(c);
-}
-const surfaces=new Map<PhotoStudioScene,HTMLCanvasElement>();
+export function paintPhotoStudioArt(c:Ink,scene:PhotoStudioScene){art[scene]?.(c);}
+const surfaces=new Map<PhotoStudioScene,HTMLCanvasElement>(),imported=new Map<string,HTMLCanvasElement>();
 function getSurface(scene:PhotoStudioScene):HTMLCanvasElement|null{
   const old=surfaces.get(scene);if(old)return old;
-  if(typeof document==='undefined'||!PHOTO_STUDIO_SCENES.includes(scene))return null;
+  if(typeof document==='undefined')return null;
   const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
   const c=canvas.getContext('2d');if(!c)return null;
   paintPhotoStudioArt(c,scene);surfaces.set(scene,canvas);return canvas;
 }
-const draw=(c:Ink,scene:PhotoStudioScene,[l,t,r,b]:PixelRect)=>{
-  const image=getSurface(scene);
+function approvedSurface(pixels:string|undefined):HTMLCanvasElement|null{
+  if(!pixels||typeof document==='undefined')return null;
+  const old=imported.get(pixels);if(old)return old;
+  const rgba=decodeStudioPixels(pixels);if(!rgba)return null;
+  const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
+  const c=canvas.getContext('2d');if(!c)return null;
+  const data=c.createImageData(W,H);data.data.set(rgba);c.putImageData(data,0,0);
+  if(imported.size>=6)imported.delete(imported.keys().next().value!);
+  imported.set(pixels,canvas);return canvas;
+}
+const draw=(c:Ink,ref:PhotoStudioRef,[l,t,r,b]:PixelRect,custom?:StudioArt)=>{
+  const customRef=isStudioCustomScene(ref),fallback=customRef?PHOTO_STUDIO_SCENES[PHOTO_STUDIO_CUSTOM.indexOf(ref)]:ref;
+  const image=(customRef?approvedSurface(custom?.[ref]?.pixels):null)??getSurface(fallback);
   if(image)c.drawImage(image,l,t,r-l,b-t);
-  else{c.save();c.translate(l,t);c.scale((r-l)/W,(b-t)/H);paintPhotoStudioArt(c,scene);c.restore();}
+  else{c.save();c.translate(l,t);c.scale((r-l)/W,(b-t)/H);paintPhotoStudioArt(c,fallback);c.restore();}
 };
-/** Draw over the empty fixed frame, before actor sprites. Crossfade only
- * the four bounded paintings, never approved photographs or product cards. */
-export function paintPhotoStudioBackdrop(c:Ink,anchor:OfficePoint,frame:PhotoStudioFrame,sceneLabel?:string){
+/** Paint only the LED aperture. No gallery, product card, input UI or camera feed in this layer. */
+export function paintPhotoStudioBackdrop(c:Ink,anchor:OfficePoint,frame:PhotoStudioFrame,_sceneLabel?:string,custom?:StudioArt){
   const [l,t,r,b]=PHOTO_STUDIO_GEOMETRY.backdrop;
   c.save();c.translate(...anchor);c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
-  c.imageSmoothingEnabled=false;draw(c,frame.scene,[l,t,r,b]);
-  if(frame.next&&frame.mix>0){c.globalAlpha*=frame.mix;draw(c,frame.next,[l,t,r,b]);}
+  c.imageSmoothingEnabled=false;draw(c,frame.scene,[l,t,r,b],custom);
+  if(frame.next&&frame.mix>0){c.save();c.globalAlpha*=frame.mix;draw(c,frame.next,[l,t,r,b],custom);c.restore();}
+  // Discreet mullions remain physically fixed while all three panels share the scene.
+  for(const x of [l+(r-l)/3,l+(r-l)*2/3])rect(c,'#171927a0',x,t,1,b-t);
+  rect(c,'#b8d6ff28',l,t,r-l,1);
   c.restore();
-  if(sceneLabel){c.save();c.translate(...anchor);rect(c,'#2f303bd9',l+3,t+3,Math.min(72,r-l-6),11);
-    c.fillStyle='#f9e6ca';c.font='600 7.5px system-ui,sans-serif';c.textAlign='left';c.textBaseline='middle';
-    c.fillText(sceneLabel,l+6,t+8.5,Math.min(66,r-l-12));c.restore();}
 }

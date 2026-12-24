@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.23 — 全景 LED 摄影棚 · Editable LED studio · 편집 가능한 LED 스튜디오
+
+- 中文：现有可拖摄影棚换为三拼 LED 背景屏、双摄影灯与装饰相机。四套原创全景可和最多四张授权本地 PNG/JPEG/WebP 静态背景混合排序轮播；默认 45 秒，允许 10–300 秒、固定、暂停及恢复默认。保留三席来访、照片、展品图卡及摆放。减少动效时静态换景；独立采集只收批准的小像素图，不读取拍摄设备或原始文件，保留采集链接。
+- English: Upgrades the movable photo studio to three-panel LED scenery, twin lights and a decorative camera. Combine and order four original panoramic paintings and up to four approved local PNG/JPEG/WebP stills; rotate every 45 seconds by default, set 10–300 s, fix, pause or restore the preset. Visits, gallery, exhibit cards and layout are preserved. Capture receives only approved bounded display pixels; no device access or original file transfer, and the capture link is unchanged.
+- 한국어: 이동식 촬영 스튜디오에 3분할 LED 화면, 조명 두 개, 장식 카메라를 추가했습니다. 창작 파노라마 네 장과 승인된 로컬 정지 이미지(PNG/JPEG/WebP) 네 장까지 선택·정렬하여 순환합니다. 기본 45초, 10–300초 설정, 고정, 일시 정지, 기본 복원 지원. 방문객 세 자리, 사진, 전시품 카드와 배치를 유지합니다. 캡처는 승인된 작은 픽셀만 받으며 실제 장치나 원본 파일에 접근하지 않습니다.
+
 ## 1.7.22 — 办公室连接修复 · Office connection fix · 사무실 연결 수정
 
 - 主人从桌面聊天窗向 bot 发送消息后，办公室可再次显示皇冠交谈动效。仅匹配已接受的桌面发送回执，不读取聊天正文。

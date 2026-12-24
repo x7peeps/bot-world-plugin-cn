@@ -4,7 +4,9 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.7.22](https://img.shields.io/badge/version-1.7.22-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.23](https://img.shields.io/badge/version-1.7.23-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.23** The existing movable photo studio now has a panoramic three-panel LED screen, twin studio lights and a local backdrop playlist. In Creator Studio choose four original scenes or import up to four approved local stills, reorder, fix, pause or set a 10–300 second interval (45 default). The camera remains decorative. [Studio guide](docs/photo-visits.md) · [1.7.23](docs/releases/1.7.23.md)
 
 **1.7.22** The sidebar and editor now receive JSON-safe snapshots. The editor can recover on a later update if its first request fails. [1.7.22](docs/releases/1.7.22.md)
 

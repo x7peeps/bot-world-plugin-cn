@@ -1,3 +1,4 @@
+import {isStudioCustomScene,photoStudioFrame} from './photo-studio-backdrops.ts';
 import {toCaptureTokenBoard} from './token-board.ts';
 import {safeLocalReaction,safePublishedRoomAnswer,type PublishedRoomAnswer} from './local-reaction-policy.ts';
 import {publicQqMusic,type QqMusicCaptureDisplay} from './qq-music.ts';
@@ -57,6 +58,22 @@ export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false,c
     ...(ownerVisit&&!v.rehearsal&&feed!=='retrying'?{ownerVisit}:{}),
     ...(effect?{reaction:effect}:{}),...(pulse?{reactionPulse:pulse}:{}),...(advisorVisual?{advisor:advisorVisual}:{}),...(deliveryShowcase&&!v.rehearsal&&feed!=='retrying'?{deliveryShowcase}:{}),...(deliveryPreview&&!v.rehearsal&&feed!=='retrying'?{deliveryPreview}:{}),...(deliveryPreviewReady&&!v.rehearsal&&feed!=='retrying'?{deliveryPreviewReady}:{}),...(publicBoard?{tokenBoard:publicBoard}:{}),...(photoVisitors&&feed!=='retrying'?{photoVisitors}:{}),...(photoMedia&&feed!=='retrying'?{photoMedia}:{})},feed,cue,rehearsal,...(publicAnswer?{publicAnswer}:{}),...(visual?{visual}:{}),
     ...(Object.hasOwn(v,'qqMusic')?{qqMusic:publicQqMusic(v.qqMusic,now,rehearsal)}:{})};
+}
+/** Keep existing capture clients' fixed byte ceiling. Only excess optional
+ * LED artwork yields; never rewrite the token, route, gallery or approved posters.
+ * An absent tile is drawn as its original scenic fallback by the painter. */
+export function serializeBoundedCaptureState(state:CaptureState,now:number):string{
+  const byteLength=(value:string)=>new TextEncoder().encode(value).length;
+  let result=JSON.stringify(state),photoMedia=state.scene.photoMedia;
+  if(byteLength(result)<=CAPTURE_STATE_MAX_BYTES||!photoMedia?.studioArt)return result;
+  const {studioArt,...remaining}=photoMedia;
+  const active=photoStudioFrame(state.scene.photoStudio,now,true).scene;
+  const frame=isStudioCustomScene(active)?studioArt[active]:undefined;
+  if(frame&&Object.keys(studioArt).length>1){
+    result=JSON.stringify({...state,scene:{...state.scene,photoMedia:{...remaining,studioArt:{[active]:frame}}}});
+    if(byteLength(result)<=CAPTURE_STATE_MAX_BYTES)return result;
+  }
+  return JSON.stringify({...state,scene:{...state.scene,photoMedia:remaining}});
 }
 export function publicHud(cue:CaptureCue,locale:UiLocale){
   return {question:LIVE_REVIEW_COPY[locale].publicQuestions[cue.kind],answer:approvedLivePreset(locale,cue.kind)??''};

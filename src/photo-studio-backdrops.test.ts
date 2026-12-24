@@ -82,7 +82,7 @@ test('each of the four original pixel paintings is distinct; only the backdrop r
   const frame=photoStudioFrame(null,PHOTO_STUDIO_ROTATE_MS-PHOTO_STUDIO_FADE_MS/2,false);
   paintPhotoStudioBackdrop(c,[655,470],frame);
   assert.deepEqual(calls.find(([op])=>op==='translate')?.[1],[655,470]);
-  assert.deepEqual(calls.find(([op])=>op==='rect')?.[1],[12,22,113,120]);
+  assert.deepEqual(calls.find(([op])=>op==='rect')?.[1],[16,26,108,54]);
   assert.equal(values.globalAlpha,1,'fade is not applied outside its clip');
   assert.equal(calls.filter(([op])=>op==='clip').length,1);
 });
@@ -96,6 +96,9 @@ test('camera art stays decorative, uses its fixed tripod footprint and has no ca
   assert.deepEqual(calls.find(([op])=>op==='translate')?.[1],[655,390]);
   assert.ok(calls.some(([op,params])=>op==='lineTo'&&params[0]===146&&params[1]===161),'tripod leg');
   assert.ok(calls.some(([op,params])=>op==='fillRect'&&params[0]===154&&params[1]===126),'camera body');
+  assert.ok(calls.some(([op,p])=>op==='fillRect'&&p[0]===12&&p[1]===22&&p[2]===116&&p[3]===62),'wide LED bezel');
+  assert.ok(calls.some(([op,p])=>op==='fillRect'&&p[0]===3&&p[1]===84&&p[2]===13&&p[3]===10),'left floor light');
+  assert.ok(calls.some(([op,p])=>op==='fillRect'&&p[0]===113&&p[1]===84&&p[2]===13&&p[3]===10),'right floor light');
   const {readFileSync}=await import('node:fs');
   for(const name of ['photo-studio-art.ts','photo-studio-backdrops.ts','photo-exhibit.ts']){
     const src=readFileSync(new URL('../shared/'+name,import.meta.url),'utf8');

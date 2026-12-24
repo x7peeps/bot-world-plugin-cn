@@ -6,7 +6,7 @@ import type {UiLocale} from '../src/types.ts';
 type Phase='day'|'sunset'|'night';
 const summaryGroups=[
   ['advisorGestures','coworkerRoleNames','ownerIdleRoam','officeLayout'],
-  ['versionBoard','movieBillboards','movieLightboxControls','movieImageOnly','photoCorner'],
+  ['versionBoard','movieBillboards','movieLightboxControls','movieImageOnly','photoCorner','ledStudio'],
   ['deliveryPreview','toolbarHints','broadcastReports','rhythmPractice'],
   ['ownerVoiceDefault','captureResolution','stableCaptureLink'],
 ] as const satisfies readonly (readonly VersionBoardDisplay['changes'][number][])[];
@@ -14,6 +14,7 @@ export function versionBoardSummary(board:VersionBoardDisplay,locale:UiLocale):r
   const keys=new Set(board.changes),copy=VERSION_BOARD_COPY[locale].summary;
   // The detailed local-poster feature already represents the same two movie props.
   if(keys.has('movieLightboxControls'))keys.delete('movieBillboards');
+  if(keys.has('ledStudio'))keys.delete('photoCorner');
   return summaryGroups.map(group=>group.filter(change=>keys.has(change)).map(change=>copy[change]).join(' · ')).filter(Boolean);
 }
 /** One prop: private editing paints no controls onto the capture plane. */

@@ -50,22 +50,38 @@ export function paintPhotoExhibit(ctx:CanvasRenderingContext2D,backdrop:HTMLImag
     ctx.beginPath();for(const [i,p]of points.entries())i?ctx.lineTo(...p):ctx.moveTo(...p);ctx.stroke();
   };
   const studio=PHOTO_STUDIO_COPY[locale],metal=night?'#665d63':'#8a7a73';
-  // Low stage deck; visitors already use the three front-row floor points.
-  box('#302b2945',7,134,191,33);box(wood[0],7,134,190,29);
-  box(wood[1],8,134,188,24);box(wood[2],9,135,186,2);
-  for(let x=12;x<192;x+=22)box(night?'#716052':'#88694f',x,143,1,13);
-  box('#272520',9,158,186,4);box(wood[2],10,161,184,2);
-  // Freestanding backdrop rail and roller, not a solid monitor or TV.
-  box('#302823',8,15,121,132);box(wood[2],9,17,119,127);
-  box(wood[0],10,20,117,123);box('#2a3542',12,22,113,120);
-  box('#392e29',7,14,123,6);box('#c5a473',10,14,117,2);
-  box('#6d5240',10,20,4,3);box('#6d5240',123,20,4,3);
-  box(metal,9,22,2,124);box(metal,126,22,2,124);
-  box('#42372f',7,145,8,4);box('#42372f',123,145,8,4);
-  // Compact hanging lights at top corners. No animated flash.
-  stroke('#514038',[[7,11],[7,16]],2);stroke('#514038',[[129,11],[129,16]],2);
-  box('#3b3733',3,11,8,7);box('#b78d61',3,16,8,2);box('#f4d59b',5,16,5,1);
-  box('#3b3733',126,11,8,7);box('#b78d61',126,16,8,2);box('#f4d59b',128,16,5,1);
+  // Matte raised stage, dark modular deck and a warm trim. Existing visitor
+  // floor marks and card footprint stay outside the equipment.
+  const dark=night?'#25242b':'#3d353f',edge=night?'#65505a':'#78606c',deck=night?'#39303d':'#5c505a';
+  box('#221e2848',7,112,121,53);box('#292630',9,108,117,51);
+  box(dark,8,105,119,50);box(deck,10,106,115,45);box(edge,11,107,113,1);
+  for(let x=21;x<=124;x+=26){stroke('#302d37',[[x,110],[x-10,150]],1);}
+  box('#302d36',10,130,115,1);box('#302e36',9,150,117,3);
+  box('#c89c62',9,153,117,2);box('#332832',9,156,117,3);
+  // Panoramic flat LED panel in a graphite plum frame, with two steel feet.
+  box('#211d28',12,22,116,62);box(edge,13,23,114,60);
+  box('#242531',14,24,112,58);box('#1b2031',16,26,108,54);
+  box('#aa8792',13,23,114,1);box('#74c8d5',119,81,4,1);
+  for(const x of [22,108]){
+    box('#24232c',x,84,8,11);box(metal,x+1,85,2,8);
+    box('#302a33',x-2,93,14,7);box('#77666b',x-1,93,12,2);
+  }
+  // Symmetric studio panel lights on floor stands with warm, static highlights.
+  const light=(x:number,right:boolean)=>{
+    box('#2b242d',x,84,13,10);box(edge,x+1,85,11,8);
+    box('#ffca78',x+2,86,9,6);box('#ffe4a2',x+3,87,7,4);
+    for(let a=x+3;a<x+10;a+=3)box('#d9a769',a,87,1,4);
+    box('#38323b',x+5,94,3,5);stroke('#27252d',[[x+6,99],[x+6,123]],2.5);
+    stroke('#2a2730',[[x+6,120],[x+1,129]],2);stroke('#2a2730',[[x+6,120],[x+12,129]],2);
+    stroke(metal,[[x+6,101],[x+6,120]],1);box('#b3885b',x+5,116,2,1);
+    // No animated flashing or full-screen overlay; this is part of the cached prop.
+    box(right?'#c8a16d28':'#f3c98c28',right?x-6:x+8,106,12,8);
+  };
+  light(3,false);light(113,true);
+  for(const x of [15,52,89]){
+    box('#dec58d',x-7,171,5,1);box('#dec58d',x-7,171,1,3);
+    box('#dec58d',x+2,171,5,1);box('#dec58d',x+6,171,1,3);
+  }
   label(words.title,15,8,10.5,'#fff0cf',700);
   // Keep the authorised photography as its own side gallery. It never
   // becomes part of the rotating set or disappears behind the product card.

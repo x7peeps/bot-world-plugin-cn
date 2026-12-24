@@ -1,4 +1,4 @@
-import {readPhotoStudioSetting,type PhotoStudioSetting} from './photo-studio-backdrops.ts';
+import {DEFAULT_PHOTO_STUDIO,isStudioCustomScene,isPhotoStudioScene,readPhotoStudioSetting,readStudioArt,readStudioArtwork,studioWithAvailable,studioPlaylist,studioVisibleRefs,type StudioArtwork,type StudioArt,type StudioCustomScene,type PhotoStudioSetting} from './photo-studio-backdrops.ts';
 import {isSafeLiveDisplayText,LIVE_REPLY_MAX} from './live-reply-policy.ts';
 
 /** Small opaque pixels, not a file path, URL, filename, raw photo or image metadata. */
@@ -10,10 +10,10 @@ export type PhotoProductSlot=typeof PHOTO_PRODUCT_SLOTS[number];
 export type PhotoMediaMode='demo'|'custom'|'off';
 export type PhotoArtwork=Readonly<{approved:true;pixels:string}>;
 export type PhotoProduct=PhotoArtwork&Readonly<{title:string;intro:string}>;
-export type PhotoMediaStore=Readonly<{version:1;mode:PhotoMediaMode;gallery:PhotoArtwork|null;products:readonly [PhotoProduct|null,PhotoProduct|null,PhotoProduct|null];studio?:PhotoStudioSetting}>;
-export type PhotoMediaView=Readonly<{mode:PhotoMediaMode;gallery?:PhotoArtwork;product?:PhotoProduct}>;
+export type PhotoMediaStore=Readonly<{version:1;mode:PhotoMediaMode;gallery:PhotoArtwork|null;products:readonly [PhotoProduct|null,PhotoProduct|null,PhotoProduct|null];studio?:PhotoStudioSetting;studioArt?:StudioArt}>;
+export type PhotoMediaView=Readonly<{mode:PhotoMediaMode;gallery?:PhotoArtwork;product?:PhotoProduct;studioArt?:StudioArt}>;
 export type PhotoMediaCommand=Readonly<
-  {op:'studio';setting:PhotoStudioSetting}|{op:'mode';mode:PhotoMediaMode}|{op:'gallery';image:PhotoArtwork|null}|{op:'product';slot:PhotoProductSlot;value:PhotoProduct|null}>;
+  {op:'studio';setting:PhotoStudioSetting}|{op:'studioArt';slot:StudioCustomScene;image:StudioArtwork|null}|{op:'mode';mode:PhotoMediaMode}|{op:'gallery';image:PhotoArtwork|null}|{op:'product';slot:PhotoProductSlot;value:PhotoProduct|null}>;
 const rec=(v:unknown):Record<string,unknown>|null=>v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
 const mode=(v:unknown):v is PhotoMediaMode=>v==='demo'||v==='custom'||v==='off';
 const pixels=(v:unknown):v is string=>typeof v==='string'&&v.length===PHOTO_PIXELS_BASE64&&/^[A-Za-z0-9+/]+$/.test(v);
@@ -31,14 +31,18 @@ export function readPhotoMedia(v:unknown):PhotoMediaStore{
   const r=rec(v);
   if(r?.version!==1)return blank();
   const products=Array.isArray(r.products)?r.products:[];
-  const studio=readPhotoStudioSetting(r.studio);
+  const studioArt=readStudioArt(r.studioArt),setting=readPhotoStudioSetting(r.studio);
+  const studio=setting?studioWithAvailable(setting,studioArt):null;
   return {version:1,mode:mode(r.mode)?r.mode:'demo',gallery:readArtwork(r.gallery),
-    products:[readProduct(products[0]),readProduct(products[1]),readProduct(products[2])],...(studio?{studio}:{})};
+    products:[readProduct(products[0]),readProduct(products[1]),readProduct(products[2])],...(studio?{studio}:{}),...(studioArt?{studioArt}:{})};
 }
 export function readPhotoMediaCommand(v:unknown):PhotoMediaCommand|null{
   const r=rec(v);if(!r)return null;
   const count=Object.keys(r).length;
   if(r.op==='studio'&&count===2){const setting=readPhotoStudioSetting(r.setting);return setting?{op:'studio',setting}:null;}
+  if(r.op==='studioArt'&&count===3&&isStudioCustomScene(r.slot)){
+    const image=readStudioArtwork(r.image);return r.image===null?{op:'studioArt',slot:r.slot,image:null}:image?{op:'studioArt',slot:r.slot,image}:null;
+  }
   if(r.op==='mode'&&count===2&&mode(r.mode))return {op:'mode',mode:r.mode};
   if(r.op==='gallery'&&count===2){
     const image=readArtwork(r.image);
@@ -52,22 +56,47 @@ export function readPhotoMediaCommand(v:unknown):PhotoMediaCommand|null{
   }
   return null;
 }
+export function photoMediaCommandAllowed(before:PhotoMediaStore,action:PhotoMediaCommand):boolean{
+  if(action.op!=='studio')return true;
+  const refs=[...studioPlaylist(action.setting),...(action.setting.mode==='auto'?[]:[action.setting.scene])];
+  return refs.every(x=>isPhotoStudioScene(x)||!!before.studioArt?.[x]);
+}
+export function visibleStudioSetting(store:PhotoMediaStore,allowImported:boolean):PhotoStudioSetting|undefined{
+  if(!store.studio)return undefined;
+  return studioWithAvailable(store.studio,allowImported?store.studioArt:undefined);
+}
 export function applyPhotoMedia(before:PhotoMediaStore,action:PhotoMediaCommand):PhotoMediaStore{
-  if(action.op==='studio')return {...before,studio:action.setting};
+  if(action.op==='studio')return photoMediaCommandAllowed(before,action)?{...before,studio:action.setting}:before;
+  if(action.op==='studioArt'){
+    const images={...before.studioArt},base=before.studio??DEFAULT_PHOTO_STUDIO;
+    let setting:PhotoStudioSetting=base;
+    if(action.image){
+      images[action.slot]=action.image;
+      const list=studioPlaylist(base);
+      if(!list.includes(action.slot))setting={...base,playlist:[...list,action.slot]};
+    }else delete images[action.slot];
+    const {studioArt:_previous,...rest}=before;
+    return {...rest,studio:studioWithAvailable(setting,images),...(Object.keys(images).length?{studioArt:images}:{})};
+  }
   if(action.op==='mode')return {...before,mode:action.mode};
   if(action.op==='gallery')return {...before,gallery:action.image};
   const products=[...before.products] as [PhotoProduct|null,PhotoProduct|null,PhotoProduct|null];
   products[action.slot]=action.value;return {...before,products};
 }
-export function publicPhotoMedia(store:PhotoMediaStore,index?:number):PhotoMediaView{
+export function publicPhotoMedia(store:PhotoMediaStore,index?:number,now=Date.now()):PhotoMediaView{
   const items=store.products.filter((item):item is PhotoProduct=>!!item);
   const product=store.mode==='custom'&&typeof index==='number'&&Number.isSafeInteger(index)&&index>=0&&items.length?items[index%items.length]:null;
-  return {mode:store.mode,...(store.gallery?{gallery:store.gallery}:{}),...(product?{product}:{})};
+  const frames:Partial<Record<StudioCustomScene,StudioArtwork>>={};
+  for(const key of studioVisibleRefs(store.studio,now))if(isStudioCustomScene(key)&&store.studioArt?.[key])frames[key]=store.studioArt[key];
+  return {mode:store.mode,...(store.gallery?{gallery:store.gallery}:{}),...(product?{product}:{}),...(Object.keys(frames).length?{studioArt:frames}:{})};
 }
-export function readPublicPhotoMedia(v:unknown,showProduct:boolean):PhotoMediaView|null{
+export function readPublicPhotoMedia(v:unknown,showProduct:boolean,studio?:PhotoStudioSetting|null,now=Date.now()):PhotoMediaView|null{
   const r=rec(v);if(!r||!mode(r.mode))return null;
   const gallery=readArtwork(r.gallery),product=showProduct&&r.mode==='custom'?readProduct(r.product):null;
-  return {mode:r.mode,...(gallery?{gallery}:{}),...(product?{product}:{})};
+  const filtered:Partial<Record<StudioCustomScene,StudioArtwork>>={},received=readStudioArt(r.studioArt,2);
+  for(const key of studioVisibleRefs(studio,now))if(isStudioCustomScene(key)&&received?.[key])filtered[key]=received[key];
+  const studioArt=Object.keys(filtered).length?filtered:undefined;
+  return {mode:r.mode,...(gallery?{gallery}:{}),...(product?{product}:{}),...(studioArt?{studioArt}:{})};
 }
 export function encodePhotoPixels(rgba:Uint8ClampedArray):string|null{
   if(rgba.length!==PHOTO_PIXELS_W*PHOTO_PIXELS_H*4)return null;

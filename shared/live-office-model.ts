@@ -133,7 +133,7 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
     ...(photoTraces.some(t=>t.phase==='out'&&t.slot===requestedPhotos.cardSlot)?{cardSlot:requestedPhotos.cardSlot,productIndex:requestedPhotos.productIndex}:{}),
   }:null;
   const photoStudio=theme==='startup_office'?readPhotoStudioSetting(row?.photoStudio):null;
-  const photoMedia=theme==='startup_office'&&connected?readPublicPhotoMedia(row?.photoMedia,!!photoVisitors?.cardSlot):null;
+  const photoMedia=theme==='startup_office'&&connected?readPublicPhotoMedia(row?.photoMedia,!!photoVisitors?.cardSlot,photoStudio,now):null;
   return {
     theme,
     atmosphere:isValidAtmosphereMode(row?.atmosphere)?row.atmosphere:'auto',
