@@ -57,6 +57,7 @@ export class LiveCaptureMenu{
       this.configTrigger.setAttribute('aria-label',text);setTooltip(this.configTrigger,text+(this.entrySummary.tooltip?' · '+this.entrySummary.tooltip:''));
     }
     this.modeButton.textContent=this.liveStatusContext?LIVE_COPY[this.locale].leave:c.enter;
+    setTooltip(this.modeButton,this.liveStatusContext?LIVE_COPY[this.locale].leave:LIVE_INTERACTION_COPY[this.locale].enterAction);
     this.collapseButton.textContent='×';this.collapseButton.setAttribute('aria-label',c.collapse);setTooltip(this.collapseButton,c.collapse);
     this.featureHeader.textContent=parts.slice(0,2).join(' · ');
     this.featureRoot.hidden=!f.guests&&(!this.liveStatusContext||!f.confirmed);

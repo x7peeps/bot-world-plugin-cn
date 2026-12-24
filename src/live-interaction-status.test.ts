@@ -36,7 +36,7 @@ test('the existing private toolbar button and attached menu summarize ownership 
   m.status={...capture,canManage:false,canAdopt:false};m.paint();
   assert.match(button.textContent,/非采集操作窗/);
   m.status={...capture,canManage:true,canAdopt:false};m.paint();
-  assert.match(button.textContent,/待本场确认/);
+  assert.match(button.textContent,/互动待恢复/);
   assert.deepEqual(actions,[]);
   m.opened=false;m.clearStatus();
  }finally{menu.dispose();for(const [i,k] of ['document','window'].entries())if(prev[i])Object.defineProperty(globalThis,k,prev[i]!);else Reflect.deleteProperty(globalThis,k);}
