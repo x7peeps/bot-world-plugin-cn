@@ -179,6 +179,13 @@ const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
 const LOCALE_TAG_RE = /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{1,8}){0,6}$/;
 const utf8Encoder = new TextEncoder();
 
+// Orca validates the structured-clone result as strict JSON before delivering
+// it to the editor. Optional own properties with undefined fail that check.
+// Use the same wire representation as the byte budget, after privacy filtering.
+function panelJson<T>(payload:T):T {
+  return JSON.parse(JSON.stringify(payload));
+}
+
 function utf8ByteLength(value: unknown): number {
   return utf8Encoder.encode(JSON.stringify(value)).byteLength;
 }
@@ -1234,7 +1241,7 @@ export class BotWorldWorkerController {
 
     this.trimPayloadToBudget(payload);
 
-    return payload;
+    return panelJson(payload);
   }
 
   private trimPayloadToBudget(payload: BotWorldStatePayload): void {
@@ -2098,7 +2105,7 @@ export class BotWorldWorkerController {
 
   private registerHandlers(): void {
     this.disposables.push(
-      this.orca.panels.handle('botWorld.liveOfficeScene',()=>this.currentLiveProjection()),
+      this.orca.panels.handle('botWorld.liveOfficeScene',()=>panelJson(this.currentLiveProjection())),
       this.orca.panels.handle('botWorld.photoMediaEdit',(input,ctx)=>{
         const action=readPhotoMediaCommand(input);
         if(!action||!canControlCapture(ctx?.panel)||ctx.signal?.aborted||this.disposed||this.prefs.redactMode)return false;

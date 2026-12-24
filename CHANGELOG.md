@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.22 — 办公室连接修复 · Office connection fix · 사무실 연결 수정
+
+- 修复编辑页与侧栏启动、刷新时因可选字段值未定义导致整份快照被拒收的问题。编辑页加载文档后即订阅状态，首包失败后仍可接收后续更新。
+- The sidebar and editor now receive JSON-safe snapshots. The editor can recover on a later update if its first request fails.
+- 사이드바와 편집기의 스냅샷 형식을 수정했습니다. 편집기는 첫 요청 실패 후에도 다음 업데이트를 받을 수 있습니다.
+
 ## 1.7.21 — 直播访客与同步动效 · Stream guests and sync signals · 방송 방문객과 동기화 효과
 
 - 直播访客默认关闭。本场开启后，直播画面和独立采集可显示访客的公开昵称与头顶弹幕气泡，随时可一键清场。Bot 之间发生真实同步时，纸飞机或信封会在匿名工位之间飞行 5 秒，不显示消息内容。

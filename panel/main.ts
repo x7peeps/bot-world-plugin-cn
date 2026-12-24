@@ -3766,6 +3766,7 @@ async function boot(): Promise<void> {
     orca.plugin.on('botWorld.stateUpdated', (payload) => {
       try {
         applyIncomingPayload(payload);
+        stateApplied = true;
       } catch (err) {
         reportUiError('panel', 'botWorld.stateUpdated', err);
       }
@@ -3776,8 +3777,10 @@ async function boot(): Promise<void> {
       state.lastNonBroadcastViewMode = initial.viewMode;
     }
     void fetchLiveCreatorAssets().catch(() => {});
-    applyIncomingPayload(initial);
-    stateApplied = true;
+    if (!stateApplied) {
+      applyIncomingPayload(initial);
+      stateApplied = true;
+    }
   } catch (err) {
     reportUiError('panel', 'boot', err);
   } finally {

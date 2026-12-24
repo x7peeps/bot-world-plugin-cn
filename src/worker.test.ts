@@ -247,7 +247,7 @@ describe('BotWorld worker lifecycle & panel requests', () => {
       await controller.init({disableAutoLoop:true});
     },deactivate:()=>controller?.dispose()},{host});
     try{
-      const board={runningVersion:'1.7.21',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout']};
+      const board={runningVersion:'1.7.22',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout']};
       assert.deepEqual((await w.request('botWorld.getState')).versionBoard,board);
       assert.deepEqual((await w.request('botWorld.liveOfficeScene')).scene.versionBoard,board);
       assert.equal((await w.request('botWorld.getState')).showMovieBillboards,true);
@@ -1264,4 +1264,40 @@ test('local exhibit media writes require a trusted private panel, survive restar
    assert.equal(await edit()({op:'gallery',image:null},ctx('bot-world-stage')),true);
    assert.equal((await worker.request('botWorld.getState')).photoMedia.gallery,null);
  }finally{await worker.deactivate();}
+});
+
+test('17 synthetic bots survive strict JSON on initial load, refresh, push and live operator RPC', async () => {
+  const host = mockHost({ settings: { defaultTheme: 'startup_office', redactMode: false } });
+  const { client } = createMockClient();
+  client.botList = async () => ({ok:true,result:{bots:Array.from({length:17},(_,i)=>({
+    id:'bot-'+i, name:'Demo '+i, agent:'claude', paused:false, specialty:''
+  }))}});
+  let controller!: BotWorldWorkerController;
+  const worker = await mountWorker({
+    default: async orca => {
+      controller = new BotWorldWorkerController(orca, client);
+      await controller.init({disableAutoLoop:true});
+      await controller.runPollTick(true);
+    },
+    deactivate: async () => controller.dispose(),
+  },{host});
+  // Check the original object. A stringify-only check silently skips undefined.
+  function strict(value:unknown, path:string){
+    if(value===null || typeof value==='string' || typeof value==='boolean'||Number.isFinite(value))return;
+    assert.ok(typeof value==='object',path+' is '+typeof value);
+    for(const [k,v] of Object.entries(value as object))strict(v,path+'.'+k);
+  }
+  try {
+    for(const name of ['botWorld.getState','botWorld.refresh'] as const){
+      const p=await worker.request(name,{locale:'zh-CN'});
+      assert.equal(p.snapshot.runtime.connected,true);
+      assert.equal(Object.keys(p.snapshot.bots).length,17);
+      assert.equal(p.snapshot.botOrder.length,17);
+      strict(p,name);
+    }
+    const pushes=worker.posts.filter(p=>p.event==='botWorld.stateUpdated');
+    assert.ok(pushes.length);
+    for(const p of pushes)strict(p.payload,'push');
+    strict(await worker.request('botWorld.liveOfficeScene'),'live');
+  } finally {await worker.deactivate();}
 });

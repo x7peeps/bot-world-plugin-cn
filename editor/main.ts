@@ -4403,7 +4403,7 @@ async function triggerRefresh(): Promise<void> {
   refreshBtn.disabled = true;
   try {
     const next = await orca.plugin.request('botWorld.refresh', { locale: getHostLocale() });
-    applyIncomingPayload(next);
+    if (!state.docData.redactMode || next.redactMode) applyIncomingPayload(next);
   } catch {
     // Keep existing state when refresh fails
   } finally {
@@ -4446,6 +4446,17 @@ async function boot(): Promise<void> {
       renderUi(true);
     });
 
+    orca.plugin.on('botWorld.stateUpdated', (payload) => {
+      // Never expose an unredacted update while document privacy is pending.
+      if (state.docData.redactMode && !payload.redactMode) return;
+      try {
+        applyIncomingPayload(payload);
+        stateApplied = true;
+      } catch (err) {
+        reportUiError('editor', 'botWorld.stateUpdated', err);
+      }
+    });
+
     let initial = await orca.plugin.request('botWorld.getState', { locale: getHostLocale() });
     // Only turn ON worker redactMode when document requests it; never auto-disable global redactMode=true
     if (state.docData.redactMode && !initial.redactMode) {
@@ -4457,16 +4468,10 @@ async function boot(): Promise<void> {
     }
     void fetchLiveCreatorAssets().catch(() => {});
 
-    orca.plugin.on('botWorld.stateUpdated', (payload) => {
-      try {
-        applyIncomingPayload(payload);
-      } catch (err) {
-        reportUiError('editor', 'botWorld.stateUpdated', err);
-      }
-    });
-
-    applyIncomingPayload(initial);
-    stateApplied = true;
+    if (!stateApplied && (!state.docData.redactMode || initial.redactMode)) {
+      applyIncomingPayload(initial);
+      stateApplied = true;
+    }
   } catch (err) {
     reportUiError('editor', 'boot', err);
   } finally {

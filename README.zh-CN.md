@@ -4,7 +4,9 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.7.21](https://img.shields.io/badge/version-1.7.21-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.22](https://img.shields.io/badge/version-1.7.22-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.22** 修复编辑页与侧栏启动、刷新时因可选字段值未定义导致整份快照被拒收的问题。编辑页加载文档后即订阅状态，首包失败后仍可接收后续更新。 [1.7.22](docs/releases/1.7.22.md)
 
 **1.7.21** 直播访客默认关闭。本场开启后，直播画面和独立采集可显示访客的公开昵称与头顶弹幕气泡，随时可一键清场。Bot 之间发生真实同步时，纸飞机或信封会在匿名工位之间飞行 5 秒，不显示消息内容。 [1.7.21](docs/releases/1.7.21.md)
 

@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.21",
-  "description": "1.7.21 可选本场展示公开昵称及弹幕。昵称缺失用短码，没有公开弹幕则不显示气泡。 / Optional public nicknames and chat this stream only. Missing names use short codes. No message, no bubble. / 이번 방송만 공개 닉네임 및 채팅 표시 선택 가능. 닉네임이 없으면 단축 코드를 표시하고 공개 채팅이 없으면 말풍선을 표시하지 않습니다.",
+  "version": "1.7.22",
+  "description": "1.7.22 修复办公室编辑页与侧栏因快照校验失败而误显示离线的问题。本场可选展示公开昵称及弹幕。 / Fix false offline status in the editor and sidebar. Optional public nicknames and chat this stream. / 편집기와 사이드바의 잘못된 오프라인 표시 수정. 이번 방송 공개 닉네임 및 채팅 선택 표시.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",
