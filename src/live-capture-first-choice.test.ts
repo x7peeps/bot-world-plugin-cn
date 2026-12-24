@@ -5,7 +5,7 @@ import type {CaptureOutputStatus} from './live-output-server.ts';
 class ElementStub{
  children:ElementStub[]=[];hidden=false;open=false;disabled=false;textContent='';value='';dataset:Record<string,string>={};style={};isConnected=true;
  append(...children:ElementStub[]){this.children.push(...children);}
- addEventListener(..._args:unknown[]){}removeEventListener(..._args:unknown[]){}setAttribute(..._args:unknown[]){}
+ addEventListener(..._args:unknown[]){}removeEventListener(..._args:unknown[]){}setAttribute(..._args:unknown[]){}removeAttribute(..._args:unknown[]){}
  focus(){}remove(){}
 }
 test('actual private menu mounts the first migration control outside collapsed details and requires two clicks for new key creation',async()=>{
@@ -19,11 +19,11 @@ test('actual private menu mounts the first migration control outside collapsed d
  const menu=new LiveCaptureMenu({status:async()=>status,
   start:async(rehearsal,createNew)=>{calls.push([rehearsal,createNew]);return {...status,phase:'ready',canImport:false};},
   stop:async()=>status,importLink:async url=>{imports.push(url);return {...status,phase:'ready',canImport:false,imported:true};},adopt:async()=>status,resetLink:async()=>status},()=>{});
- const m=menu as unknown as {root:ElementStub;firstChoice:ElementStub;importButton:ElementStub;linkOptions:ElementStub;buttons:ElementStub[];
+ const m=menu as unknown as {root:ElementStub;firstChoice:ElementStub;importButton:ElementStub;linkOptions:ElementStub;advanced:ElementStub;buttons:ElementStub[];
   opened:boolean;trigger:ElementStub|null;status:CaptureOutputStatus;paint:()=>void;action:(a:string,e:unknown)=>Promise<void>;clearStatus:()=>void;confirmNewAction:string|null;migrationInput:ElementStub;linkAction:(kind:string,event:unknown)=>Promise<void>};
  try{
   m.status=status;m.opened=true;m.trigger=new ElementStub();m.paint();
-  assert.ok(m.root.children.includes(m.linkOptions),'private management details must be connected to the actual menu root');
+  assert.ok(m.root.children.includes(m.advanced)&&m.advanced.children.includes(m.linkOptions),'reset management remains available in collapsed advanced options');
   assert.ok(m.root.children.includes(m.importButton),'import button must be connected directly, not hidden by a collapsed details');
   assert.equal(m.linkOptions.open,false);assert.equal(m.importButton.hidden,false);assert.equal(m.firstChoice.hidden,false);
   assert.match(m.importButton.textContent,/保留旧采集链接/);assert.match(m.buttons[0].textContent,/新建采集链接/);

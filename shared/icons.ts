@@ -6,8 +6,10 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 export type IconName =
   | 'paw'
   | 'building'
+  | 'warehouse'
   | 'walk'
   | 'tv'
+  | 'live'
   | 'sun'
   | 'sunset'
   | 'moon'
@@ -64,6 +66,10 @@ const ICON_SHAPES: Readonly<Record<IconName, readonly SvgShape[]>> = Object.free
     { tag: 'path', attrs: { d: 'M8 11h2' } },
     { tag: 'path', attrs: { d: 'M14 11h2' } },
   ],
+  warehouse: [
+    { tag: 'path', attrs: { d: 'M3 10 12 4l9 6v11H3Z' } },
+    { tag: 'path', attrs: { d: 'M7 21v-7h10v7M7 10h10M12 14v7' } },
+  ],
   walk: [
     { tag: 'circle', attrs: { cx: '13', cy: '4.5', r: '1.8' } },
     { tag: 'path', attrs: { d: 'M13.5 9.5 11 14l3 3 1 4' } },
@@ -73,6 +79,11 @@ const ICON_SHAPES: Readonly<Record<IconName, readonly SvgShape[]>> = Object.free
   tv: [
     { tag: 'rect', attrs: { x: '2', y: '7', width: '20', height: '14', rx: '2' } },
     { tag: 'polyline', attrs: { points: '17 2 12 7 7 2' } },
+  ],
+  live: [
+    { tag: 'circle', attrs: { cx: '12', cy: '12', r: '2' } },
+    { tag: 'path', attrs: { d: 'M8 8a5.7 5.7 0 0 0 0 8M16 8a5.7 5.7 0 0 1 0 8' } },
+    { tag: 'path', attrs: { d: 'M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14' } },
   ],
   sun: [
     { tag: 'circle', attrs: { cx: '12', cy: '12', r: '4' } },

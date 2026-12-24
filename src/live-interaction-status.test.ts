@@ -10,7 +10,7 @@ class El{
  children:El[]=[];textContent='';hidden=false;disabled=false;open=false;value='';dataset:Record<string,string>={};style={};isConnected=true;attrs:Record<string,string>={};
  append(...elements:El[]){this.children.push(...elements);}
  addEventListener(..._args:unknown[]){}removeEventListener(..._args:unknown[]){}
- setAttribute(k:string,v:string){this.attrs[k]=v;}removeAttribute(k:string){delete this.attrs[k];}
+ getAttribute(k:string){return this.attrs[k]??null;}setAttribute(k:string,v:string){this.attrs[k]=v;}removeAttribute(k:string){delete this.attrs[k];}
  focus(){}remove(){}
 }
 const file=(name:string)=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
@@ -132,6 +132,34 @@ test('menu positioning stays below the original toolbar during its live reveal t
  try{
   m.opened=true;m.trigger={getBoundingClientRect:()=>({right:440,bottom:-3}),closest:()=>({offsetHeight:67})};
   m.position();assert.equal(m.root.style.top,'74px');assert.equal(m.root.style.maxHeight,'518px');
-  assert.match(file('shared/styles.css'),/bw-live-interaction-status\{position:sticky/);
+  assert.match(file('shared/styles.css'),/bw-live-interaction-status\{position:static/);
  }finally{m.opened=false;menu.dispose();for(const [i,k] of Object.keys(values).entries())if(old[i])Object.defineProperty(globalThis,k,old[i]!);else Reflect.deleteProperty(globalThis,k);}
+});
+
+test('compact live configuration keeps the original icon and shows only applicable primary actions',()=>{
+ const values={document:{hidden:false,hasFocus:()=>true,createElement:()=>new El(),addEventListener(){},removeEventListener(){}},
+   window:{addEventListener(){},removeEventListener(){}}};
+ const old=Object.keys(values).map(k=>Object.getOwnPropertyDescriptor(globalThis,k));
+ for(const [key,value] of Object.entries(values))Object.defineProperty(globalThis,key,{configurable:true,value});
+ const stopped:CaptureOutputStatus={phase:'stopped',width:1920,height:1080,seenAt:null,startedAt:null,canManage:true};
+ let confirmed=false;const actions:string[]=[];
+ const menu=new LiveCaptureMenu({status:async()=>stopped,start:async()=>{actions.push('start');return stopped;},
+   stop:async()=>{actions.push('stop');return stopped;},ownerLink:async()=>null},()=>{});
+ const button=new El();button.setAttribute('data-live-icon','true');button.textContent='original icon';
+ const m=menu as unknown as {attachConfiguration:(b:El,s:()=>void,f:()=>{guests:boolean;showcase:boolean;confirmed:boolean})=>void;opened:boolean;status:CaptureOutputStatus|null;paint:()=>void;buttons:El[];advanced:El;linkOptions:El;optionalFeatureRoot:El;featureRoot:El;clearStatus:()=>void;};
+ try{
+  m.attachConfiguration(button,()=>actions.push('mode'),()=>({guests:false,showcase:false,confirmed}));
+  m.opened=true;m.status=stopped;m.paint();
+  assert.equal(button.textContent,'original icon');assert.equal(button.attrs['data-live-confirmed'],'false');
+  assert.equal(button.attrs['aria-expanded'],'false');
+  assert.equal(m.buttons[0].hidden,false);assert.equal(m.buttons[1].hidden,true);assert.equal(m.buttons[2].hidden,true);
+  assert.equal(m.advanced.open,false);assert.ok(m.advanced.children.includes(m.linkOptions));assert.ok(m.advanced.children.includes(m.optionalFeatureRoot));
+  menu.setLiveStatusContext(true);m.status={...stopped,phase:'ready'};m.paint();
+  assert.equal(m.buttons[0].hidden,true);assert.equal(m.buttons[1].hidden,false);assert.equal(m.buttons[2].hidden,false);
+  assert.equal(m.featureRoot.hidden,true);
+  confirmed=true;menu.setLiveStatusContext(true);m.paint();
+  assert.equal(m.featureRoot.hidden,false);assert.equal(button.attrs['data-live-confirmed'],'true');assert.equal(button.textContent,'original icon');
+  m.status=null;m.paint();assert.equal(m.buttons[0].disabled,true);assert.equal(m.buttons[3].disabled,true);
+  assert.deepEqual(actions,[]);
+ }finally{m.opened=false;m.clearStatus();menu.dispose();for(const [i,k] of Object.keys(values).entries())if(old[i])Object.defineProperty(globalThis,k,old[i]!);else Reflect.deleteProperty(globalThis,k);}
 });

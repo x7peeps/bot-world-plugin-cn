@@ -14,10 +14,10 @@ test('the room floor and hit depth share one validated photo placement, with no 
   assert.ok(petalFloorSegmentClear([740,621],[740,621],live.floor));
   assert.equal(petalFloorSegmentClear([740,621],[740,621],old.floor),false);
   assert.equal(petalFloorSegmentClear([740,450],[740,450],live.floor),false);
-  assert.equal(behindPetalFurniture(740,610,740,590,old.masks),true);
-  assert.equal(behindPetalFurniture(740,610,740,590,live.masks),false);
-  assert.equal(behindPetalFurniture(740,500,740,450,live.masks),true);
-  assert.equal(behindPetalFurniture(740,500,740,450,old.masks),false);
+  assert.equal(behindPetalFurniture(740,561,740,540,old.masks),true); // actual LED, behind its feet
+  assert.equal(behindPetalFurniture(740,561,740,540,live.masks),false);
+  assert.equal(behindPetalFurniture(740,481,740,450,live.masks),true);
+  assert.equal(behindPetalFurniture(740,481,740,450,old.masks),false);
   assert.equal(live.photo.seats[0][1],old.photo.seats[0][1]-80);
   assert.equal(live.photo.card![1],old.photo.card![1]-80);
   const dynamic=officeThemeWithLayout(getThemeConfig('startup_office'),live);
@@ -55,9 +55,9 @@ test('the actual actor picker no longer blocks the restored floor yet clips agai
  const viewport={originX:0,originY:0,scale:1,designW:1376,designH:768};
  const actor=(footY:number,boundsY:number)=>[{botId:'test',rect:[720,boundsY,40,40] as const,body:{
    x:740,y:footY,viewport,flip:false,turn:0,pivot:.5,squash:1,fit:1}}];
- assert.equal(actorAt(actor(610,570),740,590,old.masks),null);
- assert.equal(actorAt(actor(610,570),740,590,now.masks)?.botId,'test');
- assert.equal(actorAt(actor(500,430),740,450,now.masks),null);
+ assert.equal(actorAt(actor(561,520),740,540,old.masks),null);
+ assert.equal(actorAt(actor(561,520),740,540,now.masks)?.botId,'test');
+ assert.equal(actorAt(actor(481,430),740,450,now.masks),null);
 });
 
 test('committed photo placement survives its office document and mirrors as coordinates only',async()=>{

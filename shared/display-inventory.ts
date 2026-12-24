@@ -1,5 +1,5 @@
 import {startupRoomObjects,officeObjectGeometry,type LayoutPoint,type LayoutRect} from './office-layout.ts';
-import {officePropClear} from './office-prop-placement.ts';
+import {inventoryPropClear} from './office-prop-placement.ts';
 export const DISPLAY_IDS=['token-board','version-board','movie.owner','movie.cinema','showcase-board','display-rack','whiteboard'] as const;
 export type DisplayId=typeof DISPLAY_IDS[number];
 export type DisplayInventory=Readonly<{schema:1;stowed:readonly DisplayId[];positions:Readonly<Partial<Record<DisplayId,LayoutPoint>>>}>;
@@ -26,7 +26,7 @@ export function readDisplayInventory(raw:unknown):DisplayInventory|null{
    Object.keys(raw.positions).length>DISPLAY_IDS.length)return null;
  const positions:Partial<Record<DisplayId,LayoutPoint>>={};
  for(const [id,p] of Object.entries(raw.positions)){
-  if(!isDisplayId(id)||!validPoint(p)||!acceptedGrid(id,p)||!officePropClear(prop(id),p))return null;
+  if(!isDisplayId(id)||!validPoint(p)||!acceptedGrid(id,p)||!inventoryPropClear(prop(id),p))return null;
   positions[id]=[...p];
  }
  // Reject overlapping visible explicit anchors. Other legacy anchors are
@@ -36,18 +36,18 @@ export function readDisplayInventory(raw:unknown):DisplayInventory|null{
  const occupied:LayoutRect[]=[];
  for(const id of DISPLAY_IDS){
   const p=positions[id];if(!p||stowed.includes(id))continue;
-  if(!officePropClear(prop(id),p,occupied))return null;
+  if(!inventoryPropClear(prop(id),p,occupied))return null;
   occupied.push(officeObjectGeometry(startupRoomObjects[id],p).depth);
  }
  return {schema:1,stowed,positions};
 }
 export function storeDisplay(v:DisplayInventory,id:DisplayId,at?:LayoutPoint):DisplayInventory{
  if(!isDisplayId(id))return v;
- const keep=at&&validPoint(at)&&acceptedGrid(id,at)&&officePropClear(prop(id),at)?{...v.positions,[id]:at}:v.positions;
+ const keep=at&&validPoint(at)&&acceptedGrid(id,at)&&inventoryPropClear(prop(id),at)?{...v.positions,[id]:at}:v.positions;
  return {schema:1,stowed:DISPLAY_IDS.filter(k=>k===id||v.stowed.includes(k)),positions:keep};
 }
 export function placeDisplay(v:DisplayInventory,id:DisplayId,p:LayoutPoint,reserved:readonly LayoutRect[]):DisplayInventory|null{
- if(!isDisplayId(id)||!validPoint(p)||!acceptedGrid(id,p)||!officePropClear(prop(id),p,reserved))return null;
+ if(!isDisplayId(id)||!validPoint(p)||!acceptedGrid(id,p)||!inventoryPropClear(prop(id),p,reserved))return null;
  return readDisplayInventory({schema:1,stowed:v.stowed.filter(k=>k!==id),positions:{...v.positions,[id]:p}});
 }
 export function snapDisplayPoint(id:DisplayId,p:LayoutPoint,exact=false):LayoutPoint{
@@ -67,7 +67,7 @@ export function findDisplayPlacement(v:DisplayInventory,id:DisplayId,preferred:L
  // remaining legal tile in the room once, nearest first, instead of failing
  // when a valid empty place exists elsewhere. Bounded to ~11k points.
  const candidates:LayoutPoint[]=[];
- for(let yy=160;yy<=736;yy+=8)for(let xx=80;xx<=1288;xx+=8)
+ for(let yy=112;yy<=736;yy+=8)for(let xx=40;xx<=1336;xx+=8)
   if(Math.max(Math.abs(xx-x),Math.abs(yy-y))>240)candidates.push([xx,yy]);
  candidates.sort((a,b)=>Math.abs(a[0]-x)+Math.abs(a[1]-y)-Math.abs(b[0]-x)-Math.abs(b[1]-y));
  for(const candidate of candidates){const found=placeDisplay(v,id,candidate,reserved);if(found)return found;}

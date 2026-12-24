@@ -2,6 +2,7 @@ import {captureResolutionLink,DEFAULT_CAPTURE_RESOLUTION,readCaptureResolution,t
 import {CaptureResolutionPicker} from './capture-resolution-picker.ts';
 import {CAPTURE_RESOLUTION_COPY} from './i18n-live-capture-menu.ts';
 import {LIVE_COPY,LIVE_CONFIG_COPY} from './i18n-live-office.ts';
+import {LIVE_INTERACTION_COPY} from './i18n-live-interaction.ts';
 import {setTooltip} from './tooltip.ts';
 import type {AdvisorPublicVisual} from './advisor-gesture-policy.ts';
 import {LocalReactionControls,type LocalReactionClient} from './local-reaction-controls.ts';
@@ -28,6 +29,15 @@ export class LiveCaptureMenu{
   private liveStatusContext=false;
   /** All private controls share a single mounted, dismissible configuration. */
   readonly featureRoot=e('div');
+  readonly optionalFeatureRoot=e('div');
+  private readonly header=e('div');
+  private readonly captureActions=e('div');
+  private readonly advanced=e('details');
+  private readonly advancedLabel=e('summary');
+  private readonly advancedNote=e('small');
+  private readonly advancedLinkProof=e('p');
+  private readonly sceneLabel=e('strong');
+  private readonly audioNote=e('small');
   private readonly modeButton=e('button');
   private readonly collapseButton=e('button');
   private readonly featureHeader=e('p');
@@ -41,24 +51,30 @@ export class LiveCaptureMenu{
     const text=LIVE_COPY[this.locale].live+' · '+parts.join(' · ');
     if(this.configTrigger){
       const label=LIVE_COPY[this.locale].live+' · '+parts.join(' · ');
-      if(this.configTrigger.textContent!==label)this.configTrigger.textContent=label;
-      this.configTrigger.setAttribute('aria-label',text);setTooltip(this.configTrigger,text);
+      if(this.configTrigger.getAttribute?.('data-live-icon')!=='true'&&this.configTrigger.textContent!==label)this.configTrigger.textContent=label;
+      this.configTrigger.setAttribute('data-live-active',String(this.liveStatusContext));
+      this.configTrigger.setAttribute('data-live-confirmed',String(f.confirmed));
+      this.configTrigger.setAttribute('aria-label',text);setTooltip(this.configTrigger,text+(this.entrySummary.tooltip?' · '+this.entrySummary.tooltip:''));
     }
     this.modeButton.textContent=this.liveStatusContext?LIVE_COPY[this.locale].leave:c.enter;
-    this.collapseButton.textContent=c.collapse;this.featureHeader.textContent=parts.join(' · ');
+    this.collapseButton.textContent='×';this.collapseButton.setAttribute('aria-label',c.collapse);setTooltip(this.collapseButton,c.collapse);
+    this.featureHeader.textContent=parts.slice(0,2).join(' · ');
+    this.featureRoot.hidden=!f.guests&&(!this.liveStatusContext||!f.confirmed);
+    this.advancedLabel.textContent=c.more;this.advancedNote.textContent=c.advancedNote;this.sceneLabel.textContent=c.scene;
+    this.audioNote.textContent=LIVE_INTERACTION_COPY[this.locale].audioNote;
   }
   attachConfiguration(trigger:HTMLButtonElement,modeSwitch:()=>void,featureState:()=>{guests:boolean;showcase:boolean;confirmed:boolean}){
     this.configTrigger=trigger;this.modeSwitch=modeSwitch;this.featureState=featureState;
-    trigger.setAttribute('data-live-configuration','true');
+    trigger.setAttribute('data-live-configuration','true');trigger.setAttribute('aria-controls',popoverID);trigger.setAttribute('aria-expanded','false');
     this.attachStatus(trigger,modeSwitch);this.configSummary();
   }
   private enterLive:()=>void=()=>{};
   private readonly entrySummary=new LiveInteractionEntry((action,event)=>{
     if(!this.opened||!event.isTrusted||document.hidden||!document.hasFocus())return;
     if(action==='enter'&&!this.liveStatusContext){this.close();this.enterLive();return;}
-    if(action==='adopt'&&this.status?.canAdopt){this.linkOptions.open=true;this.adoptButton.focus({preventScroll:false});}
+    if(action==='adopt'&&this.status?.canAdopt)this.adoptButton.focus({preventScroll:false});
     if(action==='confirm')this.reactions?.revealAutomaticConfirmation();
-    if(action==='voice')this.reactions?.revealVoice();
+    if(action==='voice'){this.advanced.open=true;this.reactions?.revealVoice();}
     if(action==='unlock')this.reactions?.unlockVoice(event);
     if(action==='inspect')this.buttons[0].focus({preventScroll:false});
   });
@@ -69,6 +85,8 @@ export class LiveCaptureMenu{
     const observed=d?.voice?.gate??'checking';
     const gate:CaptureGate=observed==='blocked'?'blocked':this.opened&&this.status?captureGate(this.status):observed;
     this.entrySummary.paint(this.locale,this.liveStatusContext,gate,d);
+    // No duplicate enter action or wall of diagnostics in an ordinary office.
+    this.entrySummary.root.hidden=!!this.configTrigger&&!this.liveStatusContext;
     this.configSummary();
   }
 
@@ -135,33 +153,44 @@ export class LiveCaptureMenu{
     this.adoptButton.addEventListener('click',ev=>void this.linkAction('adopt',ev));
     this.importButton.addEventListener('click',ev=>void this.linkAction('import',ev));
     this.resetButton.addEventListener('click',ev=>void this.linkAction('reset',ev));
-    this.linkOptions.append(this.linkOptionsLabel,this.adoptButton,this.resetButton);
+    this.linkOptions.append(this.linkOptionsLabel,this.resetButton);
     this.linkOptions.addEventListener('toggle',()=>{if(!this.linkOptions.open){this.clearLinkAction();this.paint();}});
 
     this.actions.forEach((action,i)=>this.buttons[i].addEventListener('click',ev=>void this.action(action,ev)));
     this.modeButton.type=this.collapseButton.type='button';
     this.modeButton.dataset.liveConfigAction='mode';this.collapseButton.dataset.liveConfigAction='collapse';
-    this.featureRoot.className='bw-live-config-features';this.featureHeader.setAttribute('role','status');
+    this.featureRoot.className='bw-live-config-features';this.optionalFeatureRoot.className='bw-live-config-features bw-live-scene-options';
+    this.header.className='bw-live-config-header';this.captureActions.className='bw-live-capture-actions';
+    this.advanced.className='bw-live-advanced';this.featureHeader.className='bw-live-config-state';this.featureHeader.setAttribute('role','status');
     this.modeButton.addEventListener('click',event=>{
       if(!event.isTrusted||!this.opened||document.hidden||!document.hasFocus())return;
       this.close();this.modeSwitch();
     });
     this.collapseButton.addEventListener('click',event=>{if(event.isTrusted)this.close(true);});
-    this.root.append(this.modeButton,this.collapseButton,this.featureHeader,this.featureRoot);
-    // Always mount private link actions. First migration is not hidden in
-    // the collapsed settings details and must precede ordinary Start.
+    this.header.append(this.modeButton,this.collapseButton);
+    this.captureActions.append(this.buttons[0],this.buttons[1],this.buttons[2],this.adoptButton);
+    this.root.append(this.header,this.featureHeader,this.state,this.captureActions);
+    // Critical first-run link recovery remains directly visible, never hidden
+    // by the compact design or skipped automatically.
+    this.root.append(this.firstChoice,this.importButton,this.migrationInput,this.securityNotice,this.lockProof,this.feedback,this.manualLink);
     this.root.append(this.entrySummary.root);
     if(this.reactions)this.root.append(this.reactions.fixedBar);
-    this.root.append(this.state,this.black,this.lockProof,this.firstChoice,this.importButton,this.migrationInput,this.securityNotice,this.picker.root,...this.buttons,this.linkOptions,this.privateHint,this.hint,this.feedback,this.manualLink);
-    if(this.reactions){this.root.append(this.reactions.root);this.reactions.observeStatus(()=>this.paintEntry());}
+    this.root.append(this.featureRoot);
+    this.advanced.append(this.advancedLabel,this.sceneLabel,this.optionalFeatureRoot,this.picker.root,this.black,this.advancedLinkProof,
+      this.buttons[3],this.buttons[4],this.linkOptions,this.privateHint,this.hint,this.audioNote,this.advancedNote);
+    if(this.reactions){this.advanced.append(this.reactions.root);this.reactions.observeStatus(()=>this.paintEntry());}
     this.conversation.className='bw-live-conversation-tool';this.conversation.hidden=true;
     this.conversation.append(this.conversationLabel);
-    if(this.conversationTool)this.root.append(this.conversation);
+    if(this.conversationTool)this.advanced.append(this.conversation);
     this.conversation.addEventListener('toggle',()=>{
       if(this.opened&&!this.conversation.hidden&&this.conversation.open)this.relocateConversation();
       else this.restoreConversation();
       this.refreshConversation();
     });
+    this.advanced.addEventListener('toggle',()=>{
+      if(!this.advanced.open){this.linkOptions.open=false;this.conversation.open=false;this.restoreConversation();this.reactions?.root&&(this.reactions.root.open=false);this.clearLinkAction();this.paint();}
+    });
+    this.root.append(this.advanced);
     this.root.addEventListener('keydown',ev=>{
       if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();this.close(true);}
     });
@@ -189,7 +218,7 @@ export class LiveCaptureMenu{
   private readonly privateBlur=()=>{this.privateConversation?.clear();this.clearLinkAction();if(this.opened)this.paint();};
   close(focus=false){
     if(!this.opened)return;
-    this.opened=false;this.clearLinkAction();this.linkOptions.open=false;this.conversation.open=false;this.privateConversation?.clear();this.restoreConversation();this.epoch++;this.clearStatus();this.previewText=false;this.manualLink.value='';this.manualLink.hidden=true;
+    this.opened=false;this.clearLinkAction();this.advanced.open=false;this.linkOptions.open=false;this.conversation.open=false;this.privateConversation?.clear();this.restoreConversation();this.epoch++;this.clearStatus();this.previewText=false;this.manualLink.value='';this.manualLink.hidden=true;
     this.trigger?.setAttribute('aria-expanded','false');this.root.hidden=true;this.root.remove();
     this.reactions?.setMenu(this.locale,false);this.visibleChange?.(false);const anchor=this.trigger;this.trigger=null;
     if(focus&&anchor?.isConnected)anchor.focus({preventScroll:true});
@@ -282,7 +311,7 @@ export class LiveCaptureMenu{
   }
   private clearLinkAction(){this.confirmLinkAction=null;this.confirmNewAction=null;this.migrationInput.value='';}
   private async linkAction(kind:'adopt'|'import'|'reset',event:MouseEvent){
-    if(!event.isTrusted||document.hidden||!document.hasFocus()||!this.opened||kind!=='import'&&!this.linkOptions.open||this.working)return;
+    if(!event.isTrusted||document.hidden||!document.hasFocus()||!this.opened||kind==='reset'&&!this.linkOptions.open||this.working)return;
     const status=this.status;
     if(kind==='adopt'&&(!status?.canAdopt||!this.client.adopt)||
        kind==='import'&&(!status?.canImport||!this.client.importLink)||
@@ -324,27 +353,32 @@ export class LiveCaptureMenu{
     this.conversationLabel.textContent=c.botConversation;
     this.root.setAttribute('aria-label',c.title);this.reactions?.setMenu(this.locale,this.opened);
     this.reactions?.setFixedReady(phase==='ready'&&this.status?.canManage===true&&!this.rehearsal);
-    this.state.textContent=phase==='ready'?this.status?.canAdopt?c.restored:c.running:c.stopped;
+    this.state.textContent=!this.status?c.offline:phase==='ready'?this.status.canAdopt?c.restored:this.status.canManage===false?c.occupied:c.running:c.stopped;
     this.picker.paint(this.locale,this.resolution,this.working||this.resolutionSaving||phase==='closing'||this.status?.canManage===false||!this.client.setResolution);
     this.black.textContent=phase==='ready'&&this.rehearsal?c.test:c.black;
     this.black.hidden=phase==='ready'&&!this.rehearsal;
     this.privateHint.textContent=c.onlyYou;this.hint.textContent=c.note;
     const msg=this.resolutionFailed?CAPTURE_RESOLUTION_COPY[this.locale].failed:this.message?c[this.message]:this.status?.error==='key-unavailable'?c.keyUnavailable:this.status?.error==='stop-unconfirmed'?c.stopUnconfirmed:this.status?.error==='occupied'?c.occupied:this.status?.error==='choose-link'?c.chooseLink:phase==='closing'?c.closing:this.status===null?c.offline:'';
     this.feedback.textContent=msg;this.feedback.hidden=!msg;
-    const disabled=[phase==='ready'||phase==='closing',phase!=='ready'&&this.status?.error!=='stop-unconfirmed'||this.status?.canManage===false&&!this.status?.canAdopt,
-      phase!=='ready'||(!this.link&&!this.client.ownerLink)||this.status?.canManage===false||this.resolutionSaving,phase==='ready'||phase==='closing',false];
+    const disabled=[!this.status||phase==='ready'||phase==='closing',phase!=='ready'&&this.status?.error!=='stop-unconfirmed'||this.status?.canManage===false&&!this.status?.canAdopt,
+      phase!=='ready'||(!this.link&&!this.client.ownerLink)||this.status?.canManage===false||this.resolutionSaving,!this.status||phase==='ready'||phase==='closing',false];
     for(let i=0;i<this.actions.length;i++){
       const action=this.actions[i];
       this.buttons[i].textContent=this.status?.canImport&&(action==='start'||action==='test')?
         this.confirmNewAction===action?c.newConfirm:action==='start'?c.newStart:c.newTest:c[action];
       this.buttons[i].disabled=this.working||disabled[i];
     }
+    this.buttons[0].hidden=phase==='ready'||phase==='closing';
+    this.buttons[1].hidden=phase!=='ready'&&this.status?.error!=='stop-unconfirmed'||this.status?.canManage===false&&!this.status?.canAdopt;
+    this.buttons[2].hidden=phase!=='ready'||this.status?.canManage===false;
     this.linkOptionsLabel.textContent=c.linkOptions;
     this.adoptButton.hidden=!this.status?.canAdopt||!this.client.adopt;
     this.importButton.hidden=!this.status?.canImport||!this.client.importLink;
     this.resetButton.hidden=!this.client.resetLink||!this.status||this.status.canImport===true||this.status.canManage===false&&!this.status.canAdopt;
-    this.linkOptions.hidden=this.adoptButton.hidden&&this.resetButton.hidden;
-    this.lockProof.hidden=phase!=='ready'||typeof this.status?.linkVerified!=='boolean';this.lockProof.textContent=this.status?.linkVerified?c.locked:c.lockWarning;
+    this.linkOptions.hidden=this.resetButton.hidden;
+    this.lockProof.hidden=phase!=='ready'||this.status?.linkVerified!==false;this.lockProof.textContent=c.lockWarning;
+    this.advancedLinkProof.hidden=phase!=='ready'||typeof this.status?.linkVerified!=='boolean';
+    this.advancedLinkProof.textContent=this.status?.linkVerified?c.locked:c.lockWarning;
     this.firstChoice.hidden=!this.status?.canImport;this.firstChoice.textContent=this.confirmNewAction?c.newWarning:c.chooseLink;
     this.adoptButton.textContent=c.adopt;this.importButton.textContent=this.confirmLinkAction==='import'?c.importConfirm:c.importLink;
     this.resetButton.textContent=this.confirmLinkAction==='reset'?c.resetConfirm:c.reset;

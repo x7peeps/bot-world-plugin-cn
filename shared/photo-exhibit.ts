@@ -10,24 +10,40 @@ import type {UiLocale} from '../src/types.ts';
 /** Base footprint of the old lower cupboard and the local floor swatch used to restore it. */
 // The cabinet was entirely on the rug. Preserve the authored wood transition
 // beside it, restore only the silhouette, and sample rug pixels at native scale.
-const FRAME=[648,453,843,657] as const;
+const FRAME=[640,449,844,676] as const;
 const SAMPLE=[651,397,843,458] as const;
-// Feathered texture repair is generated from the bundled room itself, once
-// per day/dusk/night background. Never sample unrelated pixels, user media or
-// external files. Preserve the vertical rug/wood edge and its fine border.
+// Local, irregular silhouette including the old cabinet's cast shadow.
+// The green carpet has a distinct gold border at x=834..842; only the
+// occluded part of that border is reconstructed, at the original x coords.
+const DAMAGE:readonly OfficePoint[]=[[642,509],[648,488],[661,472],[681,463],[700,451],[722,453],
+  [746,474],[759,480],[777,474],[826,475],[838,490],[843,510],[843,647],
+  [831,666],[799,672],[682,672],[650,659],[641,640]];
 const floorCache=new WeakMap<HTMLImageElement,HTMLCanvasElement>();
+function smooth(a:number){a=Math.max(0,Math.min(1,a));return a*a*(3-2*a);}
+function damageOpacity(x:number,y:number){
+  let inside=false,nearest=Infinity;
+  for(let i=0,j=DAMAGE.length-1;i<DAMAGE.length;j=i++){
+    const [a,b]=DAMAGE[i],[c,d]=DAMAGE[j];
+    if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)inside=!inside;
+    const dx=c-a,dy=d-b,m=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy)));
+    nearest=Math.min(nearest,Math.hypot(x-a-dx*m,y-b-dy*m));
+  }
+  return inside?smooth(nearest/11):0;
+}
+const reflect=(n:number,size:number)=>{const t=((n%(2*size))+2*size)%(2*size);return t<size?t:2*size-t-1;};
 function rugRepair(bg:HTMLImageElement):HTMLCanvasElement|null{
   const cached=floorCache.get(bg);if(cached)return cached;
   if(typeof document==='undefined'||!bg.naturalWidth||!bg.naturalHeight)return null;
-  const [l,t,r,b]=FRAME,[,st,,sb]=SAMPLE,w=r-l,h=b-t,sh=sb-st;
+  const [l,t,r,b]=FRAME,w=r-l,h=b-t;
   try{
-    const swatch=document.createElement('canvas');swatch.width=215;swatch.height=270;
+    const swatch=document.createElement('canvas');swatch.width=240;swatch.height=319;
     const sc=swatch.getContext('2d',{willReadFrequently:true});if(!sc)return null;
     const sx=bg.naturalWidth/1376,sy=bg.naturalHeight/768;
-    // one native-scale crop: clean top rug, left aisle, and cabinet's lower edge
-    sc.drawImage(bg,628*sx,388*sy,215*sx,270*sy,0,0,215,270);
-    const src=sc.getImageData(0,0,215,270).data;
-    const pixel=(x:number,y:number,k:number)=>src[((Math.max(0,Math.min(269,y-388))*215)+Math.max(0,Math.min(214,x-628)))*4+k];
+    // Native carpet donors and the intact edge above/below the cabinet. No
+    // scaled replacement artwork and no external file are involved.
+    sc.drawImage(bg,612*sx,389*sy,240*sx,319*sy,0,0,240,319);
+    const src=sc.getImageData(0,0,240,319).data;
+    const pixel=(x:number,y:number,k:number)=>src[(Math.max(0,Math.min(318,y-389))*240+Math.max(0,Math.min(239,x-612)))*4+k];
     const mean=(x:number,y:number,k:number,rx:number,ry:number)=>{
       let sum=0,n=0;for(let j=-ry;j<=ry;j+=2)for(let i=-rx;i<=rx;i+=2){sum+=pixel(x+i,y+j,k);n++;}
       return sum/n;
@@ -35,23 +51,33 @@ function rugRepair(bg:HTMLImageElement):HTMLCanvasElement|null{
     const texture=document.createElement('canvas');texture.width=w;texture.height=h;
     const out=texture.getContext('2d');if(!out)return null;
     const data=out.createImageData(w,h);
-    // Bound the work (<40k pixels). Preserve fine original texture, but match
-    // its low-frequency illumination to the actual surrounding rug, avoiding a
-    // bright rectangular cloned patch at the studio edge.
+    // Precompute smoothly varying local lighting and native carpet detail.
+    // Keep motif scale constant; reflected donor strips avoid hard tile joins.
+    // The rectangular output has an irregular, feathered alpha silhouette,
+    // so clean green floor pixels and the transition on the right stay put.
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-      const dx=l+x,dy=t+y,edge=x>=w-5;
-      const rot=y% (sh*2),row=st+(rot<sh?rot:sh*2-rot-1);
-      // Exclude the carpet border from the interior texture sample; otherwise
-      // the reflected stripe would be copied into the centre of the room.
-      const col=edge?dx:660+((x+Math.floor(y/sh)*23)%150);
-      const a=(y+.5)/h,side=Math.min(.74,Math.max(.18,.92-x/180));
-      const alpha=Math.min(1,(x+1)/7,(y+1)/9,(h-y)/9);
+      const dx=l+x,dy=t+y,edge=smooth((dx-827)/5);
+      const row=410+reflect(dy-451,43),col=650+reflect(dx-650,176);
+      const v=smooth((dy-453)/217),u=smooth((dx-645)/180);
+      const blend=smooth((dy-499)/12)*(1-smooth((dy-648)/16));
+      const alpha=Math.max(damageOpacity(dx,dy)*(1-edge),blend*edge);
+      if(alpha<=0)continue;
       const off=(y*w+x)*4;
       for(let k=0;k<3;k++){
-        const detail=pixel(col,row,k)-mean(col,Math.max(st+4,Math.min(sb-5,row)),k,4,4);
-        const top=mean(dx,448,k,4,3),bottom=mean(dx,652,k,4,2),left=mean(643,dy,k,4,5);
-        const corrected=(top*(1-a)+bottom*a)*(1-side)+left*side+detail*.84;
-        data.data[off+k]=edge?pixel(dx,row,k):Math.max(0,Math.min(255,corrected));
+        const top=mean(dx,445,k,5,5),
+          bottom=mean(dx,675,k,5,5),
+          left=mean(638,Math.max(453,Math.min(675,dy)),k,4,7);
+        const topLeft=mean(651,445,k,6,5),bottomLeft=mean(651,675,k,6,5);
+        const detail=pixel(col,row,k)-mean(col,row,k,5,5);
+        // Match the original diagonal light gradient at the side; its
+        // boundary values are already contained in the vertical blend.
+        const base=top*(1-v)+bottom*v+(left-(topLeft*(1-v)+bottomLeft*v))*(1-u)*.86;
+        const inner=Math.max(0,Math.min(255,base+detail*.98));
+        // Rebuild the actual stripe luminance from that same column. A 2D
+        // blurred crop would smear the gold line and leave a discontinuity.
+        const lineTop=mean(dx,492,k,0,4),lineBottom=mean(dx,667,k,0,4);
+        const vertical=smooth((dy-499)/165),stripe=lineTop*(1-vertical)+lineBottom*vertical;
+        data.data[off+k]=Math.max(0,Math.min(255,inner*(1-edge)+stripe*edge));
       }
       data.data[off+3]=Math.round(255*alpha);
     }
@@ -69,24 +95,13 @@ function pixelLandscape(ctx:CanvasRenderingContext2D,x:number,y:number){
   box('#b1a280',22,44,10,1);box('#b0b499',61,42,20,1);
 }
 
-export type PhotoExhibitStyle=Readonly<{locale:UiLocale;night:boolean;anchor?:OfficePoint;artwork?:PhotoArtwork}>;
+export type PhotoExhibitStyle=Readonly<{locale:UiLocale;night:boolean;anchor?:OfficePoint;artwork?:PhotoArtwork;floorRestored?:boolean}>;
 
-/** Local pixel art and the existing map's rug. Called when the backdrop
- * cache is rebuilt, not by a per-actor or per-frame animation. */
-export function paintPhotoExhibit(ctx:CanvasRenderingContext2D,backdrop:HTMLImageElement,{night,anchor=PHOTO_HOME,artwork}:PhotoExhibitStyle){
+/** Restore the original floor before painting any relocated prop, so a
+ * later fixture repair can never erase a moved studio. */
+export function restorePhotoFloor(ctx:CanvasRenderingContext2D,backdrop:HTMLImageElement){
   const [l,t,r,b]=FRAME,[sl,st,sr,sb]=SAMPLE;
   const w=backdrop.naturalWidth,h=backdrop.naturalHeight;
-  const box=(color:string,x:number,y:number,wide:number,tall:number)=>{ctx.fillStyle=color;ctx.fillRect(x,y,wide,tall);};
-  const poly=(ink:string|CanvasGradient,points:readonly (readonly [number,number])[])=>{
-    ctx.fillStyle=ink;ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fill();
-  };
-  const stroke=(ink:string,points:readonly (readonly [number,number])[],width=1)=>{
-    ctx.strokeStyle=ink;ctx.lineWidth=width;ctx.lineJoin='round';ctx.lineCap='round';
-    ctx.beginPath();for(const [i,p]of points.entries())i?ctx.lineTo(...p):ctx.moveTo(...p);ctx.stroke();
-  };
-  const oval=(ink:string,x:number,y:number,rx:number,ry:number)=>{
-    ctx.fillStyle=ink;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill();
-  };
   const repair=rugRepair(backdrop);
   if(repair)ctx.drawImage(repair,l,t,r-l,b-t);
   else{
@@ -101,6 +116,23 @@ export function paintPhotoExhibit(ctx:CanvasRenderingContext2D,backdrop:HTMLImag
     }
     ctx.restore();
   }
+}
+
+/** Local pixel art and the existing map's rug. Called when the backdrop
+ * cache is rebuilt, not by a per-actor or per-frame animation. */
+export function paintPhotoExhibit(ctx:CanvasRenderingContext2D,backdrop:HTMLImageElement,{night,anchor=PHOTO_HOME,artwork,floorRestored=false}:PhotoExhibitStyle){
+  const box=(color:string,x:number,y:number,wide:number,tall:number)=>{ctx.fillStyle=color;ctx.fillRect(x,y,wide,tall);};
+  const poly=(ink:string|CanvasGradient,points:readonly (readonly [number,number])[])=>{
+    ctx.fillStyle=ink;ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fill();
+  };
+  const stroke=(ink:string,points:readonly (readonly [number,number])[],width=1)=>{
+    ctx.strokeStyle=ink;ctx.lineWidth=width;ctx.lineJoin='round';ctx.lineCap='round';
+    ctx.beginPath();for(const [i,p]of points.entries())i?ctx.lineTo(...p):ctx.moveTo(...p);ctx.stroke();
+  };
+  const oval=(ink:string,x:number,y:number,rx:number,ry:number)=>{
+    ctx.fillStyle=ink;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill();
+  };
+  if(!floorRestored)restorePhotoFloor(ctx,backdrop);
   ctx.save();ctx.translate(...anchor);ctx.beginPath();ctx.rect(0,0,205,180);ctx.clip();
   const ink='#221c20',bronze=night?'#957050':'#b99162';
   // A low, beveled modular platform rather than a separate gray carpet.

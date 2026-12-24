@@ -15,12 +15,14 @@ import {paintMovedFixtures} from './office-fixture-backdrop.ts';
 import {officeObjectGeometry,isOfficeObjectMovable,startupRoomObjects,type StartupRoomObjectId,type LayoutRect} from './office-layout.ts';
 import {DEFAULT_OFFICE_FIXTURES,OFFICE_FIXTURES,fixtureAt,isOfficeFixtureId,withinRect,type OfficeFixturePlacements} from './office-fixture-placement.ts';
 import {LAYOUT_COPY,layoutObjectLabel} from './i18n-office-layout.ts';
+import {crossedLayoutDragThreshold} from './direct-layout-gesture.ts';
+import {preservesRoomAccess,roomAccessPaths} from './room-physical.ts';
 import {publicPhotoMedia,type PhotoMediaStore,type PhotoMediaView} from './photo-media.ts';
 import {photoVisitPose,safeOfficePhotoFrame,type OfficePhotoFrame} from './office-photo-visits.ts';
 import {paintPhotoLocalCard} from './photo-local-card.ts';
 import {DEFAULT_PHOTO_LAYOUT,photoMovePlacement} from './photo-layout-contract.ts';
-import {paintPhotoExhibit,paintPhotoGrip,photoGripPart,PHOTO_PLACEMENT_COPY,type PhotoExhibitStyle} from './photo-exhibit.ts';
-import {officeThemeWithLayout,photoOfficeFloorPlan,moveOfficeFixture,movedFixtureBodies,type PhotoOfficeFloorPlan} from './office-floor-plan.ts';
+import {paintPhotoExhibit,restorePhotoFloor,paintPhotoGrip,photoGripPart,PHOTO_PLACEMENT_COPY,type PhotoExhibitStyle} from './photo-exhibit.ts';
+import {officeThemeWithLayout,photoOfficeFloorPlan,moveOfficeFixture,movedFixtureBodies,allFixtureBodies,placedInventoryFeet,withInventoryFloor,type PhotoOfficeFloorPlan} from './office-floor-plan.ts';
 import {readAdvisorPublicVisual,type AdvisorPublicVisual} from './advisor-gesture-policy.ts';
 import {publicBotRoleLabel,rosterPublicBotRole} from './i18n-public-bot-roles.ts';
 import {advisorBadgePlacement,advisorPose,paintAdvisorGesture} from './advisor-gesture-paint.ts';
@@ -30,7 +32,7 @@ import {ownerGestureNod,paintLocalReaction,paintOwnerReactionBeat} from './local
 import {safeLocalReaction,safeOperatorReaction,safeOwnerReactionPulse,safePublishedRoomAnswer,type LocalReaction,type OperatorReaction,type OwnerReactionPulse,type PublishedRoomAnswer} from './local-reaction-policy.ts';
 import {tokenBoardDisplay,exactTokenBoard,snapTokenBoard,type TokenBoardDisplay} from './token-board.ts';
 import {paintTokenBoard,tokenBoardPart} from './token-board-paint.ts';
-import {officePropBody,officePropClear,exactVersionBoard,releaseBoardPart,snapVersionBoard,STATIC_OFFICE_PROPS} from './office-prop-placement.ts';
+import {officePropBody,officePropClear,inventoryPropClear,exactVersionBoard,releaseBoardPart,snapVersionBoard,STATIC_OFFICE_PROPS} from './office-prop-placement.ts';
 import {VERSION_BOARD_COPY} from './i18n-version-board.ts';
 import {readVersionBoardDisplay,versionBoardBody,versionBoardPoint,type VersionBoardDisplay} from './version-board.ts';
 import {MOVIE_BOARD_IDS,movieBillboardBody,movieBillboardPositions,movieBoardPart,paintMovieBoardGrip,snapMovieBoard,type MovieBoardId,type MovieBoardPlacements} from './movie-billboards.ts';
@@ -455,6 +457,7 @@ export class StageRenderer {
   private readonly onMoveBot?: (botId: string, pos: DeskCoordinate, clearOverride?: boolean, swap?: DeskPlacement['swap']) => void;
   private readonly onCameraChange?: () => void;
   private photoFloor:PhotoOfficeFloorPlan|null=null;
+  private basePhotoFloor:PhotoOfficeFloorPlan|null=null;
   private readonly photoArrival?: (slot:number)=>void;
   private photoVisitors:OfficePhotoFrame|null=null;
   private photoRoster:readonly string[]=[];
@@ -501,9 +504,11 @@ export class StageRenderer {
   private projectedOwnerWalk:{from:readonly [number,number];to:readonly [number,number];since:number}|null=null;
   private lastViewport: ViewportTransform | null = null;
   private lastStageViewport: StageViewport | null = null;
-  private readonly arrange?:{change:(id:StartupRoomObjectId,point:OfficePoint|null)=>boolean;select?:(id:StartupRoomObjectId)=>void;result?:(ok:boolean)=>void};
+  private readonly arrange?:{change:(id:StartupRoomObjectId,point:OfficePoint|null)=>boolean;select?:(id:StartupRoomObjectId|null)=>void;anchor?:(at:OfficePoint|null)=>void;result?:(ok:boolean)=>void};
   private arrangementSelection:StartupRoomObjectId|null=null;
-  private arrangementDrag:{pointerId:number;id:StartupRoomObjectId;pointer:OfficePoint;from:OfficePoint;raw:OfficePoint;target:OfficePoint|null;key:string;changed:boolean}|null=null;
+  private arrangementDrag:{pointerId:number;id:StartupRoomObjectId;pointer:OfficePoint;start:OfficePoint;from:OfficePoint;raw:OfficePoint;target:OfficePoint|null;key:string;changed:boolean}|null=null;
+  private accessCache:{plan:PhotoOfficeFloorPlan;key:string;paths:ReturnType<typeof roomAccessPaths>}|null=null;
+  private stockDrag:{id:DisplayId;raw:OfficePoint;target:OfficePoint|null;key:string}|null=null;
   private hitBoxes: HitBox[] = [];
   private studioAssistantHoverBoxes:ReadonlyMap<string,Rect>=new Map();
   private studioCrewHover:StudioCrewSelection|undefined;
@@ -769,7 +774,7 @@ export class StageRenderer {
 
   private readonly handleVisibilityChange = (): void => {
     if (typeof document !== 'undefined') {
-      if(document.hidden){this.abortGesture();this.qqStatusHelp?.hide();}
+      if(document.hidden){this.abortGesture();this.selectArrangement(null);this.arrange?.anchor?.(null);this.qqStatusHelp?.hide();}
       this.setPageVisible(!document.hidden);
     }
   };
@@ -906,10 +911,12 @@ export class StageRenderer {
     }
     if(previous?.themeId!==input.themeId||!input.ownerAvatar?.isMoving)this.projectedOwnerWalk=null;
     this.lastInput = input;
+    if(!this.arranging()&&(this.arrangementDrag||this.stockDrag||this.arrangementSelection))this.cancelArrangement();
     this.publicLines.update(input.publicWork??[],Date.now());
     if(!input.liveGuests?.length||!this.allowsStudioDeskProps(input))this.guestWalk.clear();
     if(!input.ownerVisit||!this.allowsStudioDeskProps(input))this.ownerVisitor.clear();
-    this.photoFloor=this.allowsStudioDeskProps(input)?photoOfficeFloorPlan(input.photoLayout??DEFAULT_PHOTO_LAYOUT,input.officeFixtures):null;
+    this.basePhotoFloor=this.allowsStudioDeskProps(input)?photoOfficeFloorPlan(input.photoLayout??DEFAULT_PHOTO_LAYOUT,input.officeFixtures):null;
+    this.photoFloor=withInventoryFloor(this.basePhotoFloor,input.displayInventory);
     if(this.captureOutput||this.liveOnlyControls){
       this.photoVisitors=this.photoFloor?safeOfficePhotoFrame(input.photoVisitors,this.photoFloor,Date.now()):null;
       this.photoRoster=this.photoVisitors?input.snapshot.botOrder.slice(0,20):[];
@@ -1377,14 +1384,14 @@ export class StageRenderer {
     if(!input||!this.allowsStudioDeskProps(input))return [];
     const token=this.currentBoard()?.point,version=this.currentVersionPoint(),movies=this.visibleMovieBodies();
     const reserved:LayoutRect[]=[...(token?[officePropBody(STATIC_OFFICE_PROPS.tokenBoard,token)]:[]),
-      ...(version?[versionBoardBody(version)]:[]),...movies,...(this.photoFloor?[this.photoFloor.photo.depth,...movedFixtureBodies(this.photoFloor)]:[])];
+      ...(version?[versionBoardBody(version)]:[]),...movies,...(this.photoFloor?[this.photoFloor.photo.depth,...allFixtureBodies(this.photoFloor)]:[])];
     const key=JSON.stringify([stock,!!input.deliveryShowcase,reserved]);
     if(key===this.optionalCacheKey)return this.optionalCache;
     const found:typeof this.optionalCache=[];
     for(const id of ['showcase-board','display-rack','whiteboard'] as const){
       if(!displayVisible(stock,id)||id==='showcase-board'&&input.deliveryShowcase===undefined)continue;
       const def=startupRoomObjects[id],pref=displayAnchor(stock,id),prop={id,body:def.depth,foot:def.footprint};
-      let at:OfficePoint|undefined=officePropClear(prop,pref,reserved)?pref:undefined;
+      let at:OfficePoint|undefined=inventoryPropClear(prop,pref,reserved)?pref:undefined;
       if(!at){
         const safe=findDisplayPlacement(stock,id,pref,reserved);at=safe?.positions[id];
       }
@@ -1394,7 +1401,7 @@ export class StageRenderer {
   }
   private optionalDisplayBodies(skip?:DisplayId){return this.optionalDisplayPoints().filter(x=>x.id!==skip).map(x=>officeObjectGeometry(startupRoomObjects[x.id],x.at).depth);}
   private allowVersionDrag(){
-    return !!this.versionBoardMove&&!this.lastInput?.displayInventory&&displayVisible(this.displayStock(),'version-board')&&!this.liveOnlyControls&&!this.captureOutput&&!this.lastInput?.publishRecordPlayer&&this.lastInput?.versionBoardEditable!==false&&!this.versionSaving;
+    return !this.arrange&&!!this.versionBoardMove&&!this.lastInput?.displayInventory&&displayVisible(this.displayStock(),'version-board')&&!this.liveOnlyControls&&!this.captureOutput&&!this.lastInput?.publishRecordPlayer&&this.lastInput?.versionBoardEditable!==false&&!this.versionSaving;
   }
   private snapPendingVersion(p:readonly [number,number]){
     const token=this.currentBoard()?.point,version=this.currentVersionPoint();
@@ -1402,7 +1409,7 @@ export class StageRenderer {
     return snapVersionBoard(p,token,[...reserved,...(this.photoFloor?[this.photoFloor.photo.depth]:[]),...movedFixtureBodies(this.photoFloor)]);
   }
   private allowMovieDrag(){
-    return !!this.movieBoardMove&&!this.lastInput?.displayInventory&&!this.liveOnlyControls&&!this.captureOutput&&!this.lastInput?.publishRecordPlayer&&
+    return !this.arrange&&!!this.movieBoardMove&&!this.lastInput?.displayInventory&&!this.liveOnlyControls&&!this.captureOutput&&!this.lastInput?.publishRecordPlayer&&
       this.lastInput?.versionBoardEditable!==false&&!this.movieSaving;
   }
   private currentMoviePoints(){
@@ -1431,21 +1438,21 @@ export class StageRenderer {
     return officePropClear(STATIC_OFFICE_PROPS.tokenBoard,next,other)?next:null;
   }
   private allowPhotoDrag(){
-    return !!this.photoMove&&!!this.photoFloor&&!this.liveOnlyControls&&!this.captureOutput&&!this.lastInput?.publishRecordPlayer&&
+    return !this.arrange&&!!this.photoMove&&!!this.photoFloor&&!this.liveOnlyControls&&!this.captureOutput&&!this.lastInput?.publishRecordPlayer&&
       this.lastInput?.versionBoardEditable!==false&&!this.lastInput?.officeLife?.party&&!this.photoSaving;
   }
   private photoAnchor(){return this.photoFloor?.placement.positions['photo-corner'];}
   private photoProposal(p:readonly [number,number]|null){
     const token=this.currentBoard()?.point,version=this.currentVersionPoint();
     const blockers=[...(token?[officePropBody(STATIC_OFFICE_PROPS.tokenBoard,token)]:[]),
-      ...(version?[versionBoardBody(version)]:[]),...this.visibleMovieBodies(),...this.optionalDisplayBodies(),...movedFixtureBodies(this.photoFloor)];
+      ...(version?[versionBoardBody(version)]:[]),...this.visibleMovieBodies(),...this.optionalDisplayBodies(),...allFixtureBodies(this.photoFloor)];
     const feet:OfficePoint[]=[];
     const input=this.lastInput,avatar=input?.ownerAvatar;
     if(avatar?.roaming)feet.push([avatar.x*1376,avatar.y*768]);
     for(const hit of this.hitBoxes){if(hit.body)feet.push([hit.body.x,hit.body.y]);}
     for(const o of input?.motion.studioAssistants.actors()??[])feet.push([o.x,o.y]);
     for(const d of input?.motion.layout.botDesks.values()??[])feet.push([d.x,d.y]);
-    return photoMovePlacement(this.photoFloor?.placement,p,blockers,feet);
+    return photoMovePlacement(this.photoFloor?.placement,p,blockers,feet,this.photoFloor?.fixtures);
   }
   private arranging(){
     const input=this.lastInput;
@@ -1469,12 +1476,12 @@ export class StageRenderer {
   selectArrangement(id:StartupRoomObjectId|null){
     if(this.arrangementSelection===id)return;
     this.arrangementSelection=id;
-    if(id)this.arrange?.select?.(id);
+    this.arrange?.select?.(id);
     if(this.active&&this.pageVisible)this.renderNow();
   }
   cancelArrangement(){
     if(this.arrangementDrag){const id=this.arrangementDrag.pointerId;this.arrangementDrag=null;this.releaseCapture(id);}
-    this.arrangementSelection=null;this.canvas.style.cursor='default';
+    this.stockDrag=null;this.selectArrangement(null);this.arrange?.anchor?.(null);this.canvas.style.cursor='default';
   }
   private fixtureUsage(id:StartupRoomObjectId){
     const input=this.lastInput;
@@ -1488,6 +1495,18 @@ export class StageRenderer {
     const owner=this.lastInput?.ownerAvatar;
     if(owner?.roaming){const x=owner.x*1376,y=owner.y*768;actors.push([x-12,y-9,x+12,y+9]);}
     return [...active,...actors,...(plan?[plan.photo.depth,...movedFixtureBodies(plan)]:[])];
+  }
+  private displayAccessAllowed(id:DisplayId,point:OfficePoint):boolean{
+    const plan=this.basePhotoFloor;if(!plan)return false;
+    const foot=officeObjectGeometry(startupRoomObjects[id],point).footprint;
+    const floor=[...plan.floor,...placedInventoryFeet(this.displayStock(),id)];
+    const targets:OfficePoint[]=[[173,313],[658,186],...plan.photo.seats,...plan.photo.access,
+      ...OFFICE_FIXTURES.flatMap(f=>officeObjectGeometry(startupRoomObjects[f],fixtureAt(plan.fixtures,f)).access)];
+    // Prevent trapping a route to an actual activity or door without reserving
+    // arbitrarily wide historical spine rectangles.
+    const key=id+'|'+JSON.stringify(floor);
+    if(this.accessCache?.plan!==plan||this.accessCache.key!==key)this.accessCache={plan,key,paths:roomAccessPaths(floor,targets)};
+    return preservesRoomAccess(floor,foot,targets,this.accessCache.paths);
   }
   private fallbackDisplayAnchor(id:DisplayId):OfficePoint{
     const input=this.lastInput;
@@ -1513,14 +1532,46 @@ export class StageRenderer {
     const at=this.arrangementObjects().find(o=>o.id===id)?.at;
     return at?storeDisplay(this.displayStock(),id,at):null;
   }
-  placeArrangement(id:DisplayId):DisplayInventory|null{
+  private stockDrop(id:DisplayId,raw:OfficePoint):OfficePoint|null{
     if(!this.arranging()||!this.stockItems().includes(id))return null;
-    const stock=this.displayStock();
-    return findDisplayPlacement(stock,id,displayAnchor(stock,id,this.fallbackDisplayAnchor(id)),this.displayReservations(id));
+    const p=snapDisplayPoint(id,raw);
+    return placeDisplay(this.displayStock(),id,p,this.displayReservations(id))&&this.displayAccessAllowed(id,p)?p:null;
   }
+  /** A warehouse card is dragged directly from private DOM to design
+   * coordinates. The pointer stays captured by the card until release. */
+  previewStockArrangement(id:DisplayId,client?:OfficePoint):boolean{
+    if(!this.arranging()||!this.stockItems().includes(id))return false;
+    const stock=this.displayStock();
+    let raw:OfficePoint|null=null;
+    if(client){const norm=this.screenClientToNormalized(client[0],client[1]),v=this.lastViewport;
+      if(norm&&v)raw=[norm[0]*v.designW,norm[1]*v.designH];
+    }else{
+      const nearest=findDisplayPlacement(stock,id,displayAnchor(stock,id,this.fallbackDisplayAnchor(id)),this.displayReservations(id));
+      raw=nearest?.positions[id]??null;
+    }
+    if(!raw){this.cancelStockArrangement();return false;}
+    const key=JSON.stringify(snapDisplayPoint(id,raw));
+    const current=this.stockDrag;
+    const target=current?.id===id&&current.key===key?current.target:this.stockDrop(id,raw);
+    this.stockDrag={id,raw,target,key};this.renderNow();return !!target;
+  }
+  moveStockArrangement(by:OfficePoint):boolean{
+    const d=this.stockDrag;if(!d||!this.arranging())return false;
+    const raw:OfficePoint=[d.raw[0]+by[0],d.raw[1]+by[1]];
+    const target=this.stockDrop(d.id,raw);
+    this.stockDrag={id:d.id,raw,target,key:''};this.renderNow();return !!target;
+  }
+  finishStockArrangement():DisplayInventory|null{
+    const d=this.stockDrag;this.stockDrag=null;
+    if(!d||!this.arranging())return null;
+    const p=this.stockDrop(d.id,d.raw);
+    if(!p){this.renderNow();return null;}
+    return placeDisplay(this.displayStock(),d.id,p,this.displayReservations(d.id));
+  }
+  cancelStockArrangement(){if(!this.stockDrag)return;this.stockDrag=null;if(this.active&&this.pageVisible)this.renderNow();}
   commitDisplayMove(id:DisplayId,at:OfficePoint):DisplayInventory|null{
     if(!this.arranging()||!this.arrangementObjects().some(o=>o.id===id))return null;
-    return placeDisplay(this.displayStock(),id,at,this.displayReservations(id));
+    return this.displayAccessAllowed(id,at)?placeDisplay(this.displayStock(),id,at,this.displayReservations(id)):null;
   }
   restoreDisplayStockAllowed(next:DisplayInventory):boolean{
     if(!this.arranging()||!readDisplayInventory(next))return false;
@@ -1544,7 +1595,7 @@ export class StageRenderer {
       const at=displayAnchor(next,id,active.find(o=>o.id===id)?.at??this.fallbackDisplayAnchor(id)),def=startupRoomObjects[id],prop={id,body:def.depth,foot:def.footprint};
       const feet=this.hitBoxes.flatMap(h=>h.body?[[h.body.x-12,h.body.y-8,h.body.x+12,h.body.y+8] as const]:[]);
       const owner=this.lastInput?.ownerAvatar;if(owner?.roaming){const x=owner.x*1376,y=owner.y*768;feet.push([x-12,y-8,x+12,y+8]);}
-      if(!officePropClear(prop,at,[...fixed,...proposed,...feet]))return false;
+      if(!inventoryPropClear(prop,at,[...fixed,...proposed,...feet])||!this.displayAccessAllowed(id,at))return false;
       proposed.push(officeObjectGeometry(def,at).depth);
     }
     return true;
@@ -1555,7 +1606,7 @@ export class StageRenderer {
     if(!point){point=startupRoomObjects[id].anchor;exact=true;}
     if(isDisplayId(id)){
       const target=snapDisplayPoint(id,point,exact);
-      return placeDisplay(this.displayStock(),id,target,this.displayReservations(id))?target:null;
+      return placeDisplay(this.displayStock(),id,target,this.displayReservations(id))&&this.displayAccessAllowed(id,target)?target:null;
     }
     if(isOfficeFixtureId(id)){
       const props=this.arrangementObjects().filter(o=>!isOfficeFixtureId(o.id)&&o.id!=='photo-corner')
@@ -1584,9 +1635,9 @@ export class StageRenderer {
     const exact=this.arrangementPoint(id,point,true);
     return !!exact&&exact[0]===point[0]&&exact[1]===point[1]&&this.arrange.change(id,point);
   }
-  private updateArrangementDrag(point:OfficePoint){
+  private updateArrangementDrag(point:OfficePoint,client:OfficePoint){
     const d=this.arrangementDrag;if(!d)return;
-    d.changed||=Math.hypot(point[0]-d.pointer[0],point[1]-d.pointer[1])>4;
+    d.changed||=crossedLayoutDragThreshold(d.start,client);
     if(!d.changed)return;
     d.raw=[d.from[0]+point[0]-d.pointer[0],d.from[1]+point[1]-d.pointer[1]];
     const cell=Math.round((d.raw[0]-d.from[0])/8)+':'+Math.round((d.raw[1]-d.from[1])/8);
@@ -1594,25 +1645,24 @@ export class StageRenderer {
     this.renderNow();
   }
   private paintArrangement(ctx:CanvasRenderingContext2D,vt:ViewportTransform,locale:UiLocale){
-    if(!this.arranging())return;
+    if(!this.arranging()){this.arrange?.anchor?.(null);return;}
+    const drag=this.arrangementDrag?.changed?this.arrangementDrag:this.stockDrag;
+    const selected=!drag&&this.arrangementSelection?this.arrangementObjects().find(o=>o.id===this.arrangementSelection):null;
+    if(!selected&&!drag){this.arrange?.anchor?.(null);return;}
     ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
-    ctx.fillStyle='#fff0cf27';
-    for(let y=112;y<=744;y+=24)for(let x=48;x<=1328;x+=24)ctx.fillRect(x,y,1.5,1.5);
-    for(const {id,at} of this.arrangementObjects()){
-      const [l,t,r,b]=officeObjectGeometry(startupRoomObjects[id],at).depth,selected=id===this.arrangementSelection;
-      ctx.strokeStyle=selected?'#ffe5a6':'#ffedd077';ctx.lineWidth=selected?2:1;
-      ctx.strokeRect(l,t,r-l,b-t);
-      ctx.fillStyle=selected?'#f6d28a':'#ead1aa';ctx.fillRect(l+3,t+3,8,3);ctx.fillRect(l+3,t+8,8,3);
-      if(selected){ctx.fillStyle='#262025ee';ctx.fillRect(l,t-15,Math.min(140,r-l+20),15);ctx.fillStyle='#ffe6b5';
-        ctx.font='600 10px system-ui,sans-serif';ctx.textAlign='left';ctx.fillText(layoutObjectLabel(id,locale),l+4,t-4,Math.min(132,r-l+12));}
-    }
-    const drag=this.arrangementDrag;
-    if(drag?.changed){
+    if(selected){
+      const [l,t,r,b]=officeObjectGeometry(startupRoomObjects[selected.id],selected.at).depth;
+      ctx.strokeStyle='#ffe5a6c0';ctx.lineWidth=1.4;ctx.setLineDash([5,3]);ctx.strokeRect(l-2,t-2,r-l+4,b-t+4);ctx.setLineDash([]);
+      this.arrange?.anchor?.([vt.originX+r*vt.scale,vt.originY+t*vt.scale]);
+    }else this.arrange?.anchor?.(null);
+    if(drag){
       const [l,t,r,b]=officeObjectGeometry(startupRoomObjects[drag.id],drag.target??drag.raw).depth;
-      ctx.strokeStyle=drag.target?'#b4ec9c':'#ff9d8c';ctx.fillStyle=drag.target?'#a6dc8434':'#ef776738';ctx.lineWidth=2;
+      ctx.strokeStyle=drag.target?'#c0f3a8':'#ff9d8c';ctx.fillStyle=drag.target?'#a6dc8434':'#ef776738';ctx.lineWidth=2;
       ctx.fillRect(l,t,r-l,b-t);ctx.strokeRect(l,t,r-l,b-t);
-      if(!drag.target){ctx.font='600 10px system-ui,sans-serif';ctx.textAlign='left';ctx.fillStyle='#ffd1c5';
-        ctx.fillText(LAYOUT_COPY[locale].invalid,l+3,b+13,160);}
+      ctx.font='600 11px system-ui,sans-serif';ctx.textAlign='left';ctx.fillStyle=drag.target?'#e8ffd5':'#ffd1c5';
+      const label=drag.target?layoutObjectLabel(drag.id,locale):LAYOUT_COPY[locale].invalid;
+      ctx.fillStyle='#272322dd';ctx.fillRect(l,t-16,Math.max(r-l,Math.min(162,ctx.measureText(label).width+9)),16);
+      ctx.fillStyle=drag.target?'#e8ffd5':'#ffd1c5';ctx.fillText(label,l+4,t-4,Math.max(80,Math.min(156,r-l+35)));
     }
     ctx.restore();
   }
@@ -1678,7 +1728,7 @@ export class StageRenderer {
   }
 
   private readonly handleDoubleClick = (ev: MouseEvent): void => {
-    if (this.arranging()||!this.onDoubleClickFloor || !this.lastInput?.ownerAvatar?.roaming) return;
+    if (this.arrangementDrag?.changed||!this.onDoubleClickFloor || !this.lastInput?.ownerAvatar?.roaming) return;
     const norm = this.screenClientToNormalized(ev.clientX, ev.clientY);
     if (norm) {
       this.onDoubleClickFloor(norm[0], norm[1]);
@@ -1686,7 +1736,7 @@ export class StageRenderer {
   };
 
   private readonly handleClick = (ev: MouseEvent): void => {
-    if (this.arranging()||this.dragCandidate || this.panDrag) return;
+    if (this.arrangementDrag||this.dragCandidate || this.panDrag) return;
     const pressed = this.pressedBot;
     this.pressedBot = undefined;
     if (this.suppressNextClick) {
@@ -1740,20 +1790,21 @@ export class StageRenderer {
         !this.active || !this.pageVisible || ev.isPrimary === false) return;
     this.suppressNextClick = false;
     this.pressedBot = undefined;
-    if(this.arranging()){
-      if(!ev.isTrusted||this.arrangementDrag)return;
-      const point=this.boardPoint(ev);if(!point)return;
+    if(this.arranging()&&ev.isTrusted&&!this.arrangementDrag&&!this.stockDrag){
+      const point=this.boardPoint(ev),bot=this.findHitBotId(ev.clientX,ev.clientY);
       const items=this.arrangementObjects();
-      const target=items.find(({id,at})=>id===this.arrangementSelection&&withinRect(officeObjectGeometry(startupRoomObjects[id],at).depth,point))??
-        items.find(({id,at})=>withinRect(officeObjectGeometry(startupRoomObjects[id],at).depth,point));
-      if(target){
-        this.selectArrangement(target.id);
-        this.arrangementDrag={pointerId:ev.pointerId,id:target.id,pointer:point,from:target.at,raw:target.at,target:null,key:'',changed:false};
-        this.canvas.style.cursor='grabbing';try{this.canvas.setPointerCapture?.(ev.pointerId);}catch{}
+      // Actors and their existing click/drag interactions win over furniture.
+      const target=point&&!bot&&!ev.altKey&&!this.hitTestBoss(ev.clientX,ev.clientY)?
+        (items.find(({id,at})=>id===this.arrangementSelection&&withinRect(officeObjectGeometry(startupRoomObjects[id],at).depth,point))??
+          items.find(({id,at})=>withinRect(officeObjectGeometry(startupRoomObjects[id],at).depth,point))):undefined;
+      if(target&&point){
+        this.arrangementDrag={pointerId:ev.pointerId,id:target.id,pointer:point,start:[ev.clientX,ev.clientY],from:target.at,raw:target.at,target:null,key:'',changed:false};
+        this.canvas.style.cursor='grab';try{this.canvas.setPointerCapture?.(ev.pointerId);}catch{}
+        return;
       }
-      return;
+      this.selectArrangement(null);
     }
-    if(ev.isTrusted&&!this.boardDrag&&!this.boardPending){
+    if(ev.isTrusted&&!this.arranging()&&!this.boardDrag&&!this.boardPending){
       const p=this.boardPoint(ev),version=this.allowVersionDrag()?this.currentVersionPoint():null;
       const vPart=version&&p?releaseBoardPart(version,p):null;
       const photo=!vPart&&this.allowPhotoDrag()?this.photoAnchor():undefined;
@@ -1832,11 +1883,20 @@ export class StageRenderer {
   }
 
   private readonly handlePointerMove = (ev: PointerEvent): void => {
-    if(this.arranging()){
+    if(this.arrangementDrag){
       const drag=this.arrangementDrag,point=this.boardPoint(ev);
-      if(drag&&point&&ev.pointerId===drag.pointerId)this.updateArrangementDrag(point);
-      else if(!drag&&point)this.canvas.style.cursor=this.arrangementObjects().some(({id,at})=>withinRect(officeObjectGeometry(startupRoomObjects[id],at).depth,point))?'grab':'default';
+      if(this.arranging()&&point&&ev.pointerId===drag.pointerId){
+        this.updateArrangementDrag(point,[ev.clientX,ev.clientY]);
+        if(drag.changed)this.canvas.style.cursor='grabbing';
+      }
       return;
+    }
+    if(this.arranging()&&!this.dragCandidate&&!this.panDrag&&!this.boardDrag){
+      const point=this.boardPoint(ev);
+      if(point&&!this.findHitBotId(ev.clientX,ev.clientY)&&this.arrangementObjects().some(({id,at})=>withinRect(officeObjectGeometry(startupRoomObjects[id],at).depth,point))){
+        this.canvas.style.cursor='grab';this.canvas.title=LAYOUT_COPY[this.lastInput?.locale??'en'].drag;return;
+      }
+      this.canvas.removeAttribute('title');
     }
     if(this.boardDrag){this.moveBoardGesture(ev);return;}
     const photoPoint=this.boardPoint(ev),anchor=this.allowPhotoDrag()?this.photoAnchor():undefined;
@@ -1945,7 +2005,7 @@ export class StageRenderer {
 
   private abortGesture():void {
     const gesture = this.arrangementDrag ?? this.boardDrag ?? this.dragCandidate ?? this.panDrag;
-    this.boardDrag=null;this.arrangementDrag=null;
+    this.boardDrag=null;this.arrangementDrag=null;this.stockDrag=null;
     this.pressedBot = undefined;
     if (!gesture) return;
     this.dragCandidate = null;
@@ -1959,7 +2019,7 @@ export class StageRenderer {
     if(!this.captureOutput){
       this.reportSince=Date.now()+1;this.broadcastReport.clear();
     }
-    this.abortGesture();
+    this.abortGesture();this.selectArrangement(null);this.arrange?.anchor?.(null);
     this.studioCrewHover = undefined;
     if (this.active && this.pageVisible && !this.destroyed) this.renderNow();
   };
@@ -1968,15 +2028,19 @@ export class StageRenderer {
     const edit=this.arrangementDrag;
     if(edit?.pointerId===ev.pointerId){
       const p=this.boardPoint(ev);
-      if(this.arranging()&&p)this.updateArrangementDrag(p);
-      this.arrangementDrag=null;this.suppressNextClick=true;this.canvas.style.cursor='default';this.releaseCapture(ev.pointerId);
-      if(this.arranging()&&edit.changed){
-        const validated=this.arrangementPoint(edit.id,edit.raw);
-        this.arrange?.result?.(!!validated&&this.arrange.change(edit.id,validated));
-      }
+      if(this.arranging()&&ev.isTrusted&&p)this.updateArrangementDrag(p,[ev.clientX,ev.clientY]);
+      this.arrangementDrag=null;this.canvas.style.cursor='default';this.releaseCapture(ev.pointerId);
+      if(this.arranging()&&ev.isTrusted){
+        if(edit.changed){
+          this.suppressNextClick=true;
+          const validated=this.arrangementPoint(edit.id,edit.raw);
+          const ok=!!validated&&!!this.arrange?.change(edit.id,validated);
+          this.selectArrangement(null);this.arrange?.result?.(ok);
+        }else{this.selectArrangement(edit.id);this.suppressNextClick=false;}
+      }else this.suppressNextClick=true;
       this.renderNow();return;
     }
-    if(this.arranging()||this.finishBoardGesture(ev)||this.liveOnlyControls)return;
+    if(this.finishBoardGesture(ev)||this.liveOnlyControls)return;
     if (this.panDrag?.pointerId === ev.pointerId) {
       this.suppressNextClick = this.panDrag.moved;
       this.panDrag = null;
@@ -2045,7 +2109,7 @@ export class StageRenderer {
   };
 
   private readonly handleWheel = (ev: WheelEvent): void => {
-    if (this.arranging() || this.dragCandidate || !this.lastInput || !this.lastStageViewport) return;
+    if (this.arrangementDrag || this.stockDrag || this.dragCandidate || !this.lastInput || !this.lastStageViewport) return;
     if (Math.abs(ev.deltaY) < 0.01) return;
     ev.preventDefault();
     const rect = this.canvas.getBoundingClientRect();
@@ -2111,8 +2175,10 @@ export class StageRenderer {
         ctx.drawImage(bgImg, vt.originX, vt.originY, bgW, bgH);
         if(photoExhibit||fixtures){
           ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
-          if(photoExhibit)paintPhotoExhibit(ctx,bgImg,photoExhibit);
-          paintMovedFixtures(ctx,bgImg,fixtures);
+          if(photoExhibit)restorePhotoFloor(ctx,bgImg);
+          paintMovedFixtures(ctx,bgImg,fixtures,'restore');
+          if(photoExhibit)paintPhotoExhibit(ctx,bgImg,{...photoExhibit,floorRestored:true});
+          paintMovedFixtures(ctx,bgImg,fixtures,'draw');
           ctx.restore();
         }
       }
@@ -3224,7 +3290,7 @@ export class StageRenderer {
       const inFrame=raw&&raw[0]>42&&raw[0]<theme.designSize[0]-42&&raw[1]>60&&raw[1]<theme.designSize[1]-5;
       if(drag&&inFrame)paintTokenBoard(ctx,{...displayBoard,point:raw},atmospherePhase,locale,Date.now(),elapsedSecs,reducedPetal,true,drag.snap?'valid':'invalid');
       else if(!drag)paintTokenBoard(ctx,this.boardPending?{...displayBoard,point:this.boardPending}:displayBoard,
-        atmospherePhase,locale,Date.now(),elapsedSecs,reducedPetal,!!this.tokenBoardMove&&!input.displayInventory&&!this.captureOutput);
+        atmospherePhase,locale,Date.now(),elapsedSecs,reducedPetal,!this.arrange&&!!this.tokenBoardMove&&!input.displayInventory&&!this.captureOutput);
       ctx.restore();
     }
     const photoAnchor=this.photoAnchor();
@@ -4123,7 +4189,7 @@ export class StageRenderer {
     if((visitors.length||royal)&&this.photoFloor){
       const blocked:Rect[]=[...obstacles,...speechScreens,...crewInk.values(),...workerBodies.values(),
         [vt.originX+968*vt.scale,vt.originY+738*vt.scale,361*vt.scale,29*vt.scale]];
-      for(const [x,y,right,bottom] of [...guestSigns,this.photoFloor.photo.depth]){
+      for(const [x,y,right,bottom] of [...guestSigns,...photoVisibleSolidRects(this.photoFloor.placement.positions['photo-corner'])]){
         blocked.push([vt.originX+x*vt.scale,vt.originY+y*vt.scale,(right-x)*vt.scale,(bottom-y)*vt.scale]);
       }
       for(const a of actors)if(a.isOwner){

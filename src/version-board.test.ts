@@ -13,7 +13,7 @@ const receipt={source:'catalog-confirmed',releaseId:'release-17',version:'1.7.4'
 const exact={runningVersion:'1.7.4',changes:['versionBoard']};
 
 test('the actual plugin manifest and packaged notes load without inventing a release receipt',async()=>{
-  assert.deepEqual(await loadVersionBoardPackage(),{runningVersion:'1.7.24',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout','ledStudio','mapLivePolish','liveConfiguration','cleanBotLabels','displayStock'],currentChanges:['mapLivePolish','liveConfiguration','cleanBotLabels','displayStock']});
+  assert.deepEqual(await loadVersionBoardPackage(),{runningVersion:'1.7.25',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout','ledStudio','mapLivePolish','liveConfiguration','cleanBotLabels','displayStock','directStockroom','freeFloorPlacement','studioRugRepair','studioOcclusion','compactLiveConfig'],currentChanges:['directStockroom','freeFloorPlacement','studioRugRepair','studioOcclusion','compactLiveConfig']});
   assert.deepEqual(versionBoardFromPackage(running,undefined),{runningVersion:'1.7.4',changes:[]});
   assert.deepEqual(versionBoardFromPackage(running,{...bundled,packagedFor:'1.7.3',receipt}),{runningVersion:'1.7.4',changes:[]});
   assert.equal(versionBoardFromPackage(undefined,bundled),null);
@@ -65,7 +65,7 @@ test('both authored bays clear furniture and never overlap any committed Token b
 
 test('the packaged board keeps the cumulative history and includes the stable link, image-only lightboxes and rhythm game',async()=>{
  const listed=(await loadVersionBoardPackage())?.changes;
- assert.equal(listed?.length,21);
+ assert.equal(listed?.length,26);
  assert.ok(listed?.includes('ledStudio'));
  assert.ok(listed?.includes('officeLayout'));
  assert.ok(listed?.includes('rhythmPractice'));
@@ -130,9 +130,9 @@ test('the real board painter lays out four left-aligned numbered rows and no cat
  const {VERSION_BOARD_COPY}=await import('../shared/i18n-version-board.ts');
  const actual=await loadVersionBoardPackage();assert.ok(actual);
  const cases=[
-   ['zh-CN',['库存摆放','直播融入地图','精简状态牌','统一直播设置']],
-   ['en',['Display stock','Live scene','Clean labels','Live settings']],
-   ['ko',['전시물 배치','라이브 공간','간결한 이름표','라이브 설정']],
+   ['zh-CN',['仓库直拖','地毯修复 · 人物遮挡','空地摆放','精简直播菜单']],
+   ['en',['Drag stock','Rug repair · Solid depth','Free floor','Live menu']],
+   ['ko',['바로 배치','카펫 수정 · 인물 가림','빈 바닥','라이브 메뉴']],
  ] as const;
  for(const [locale,expected] of cases)for(const publishedVersion of [undefined,actual.runningVersion,'8.2.0']){
    type Draw={text:string;x:number;y:number;w:number;align:CanvasTextAlign};

@@ -2,6 +2,7 @@ import type {OfficePoint} from './assets-catalog.ts';
 import {PETAL_FLOOR_OBSTACLES,petalFloorSegmentClear} from './map-navigation.ts';
 import {CHRISTMAS_GIFT_SPOTS,CHRISTMAS_TREE} from './studio-christmas.ts';
 import {startupRoomObjects as room} from './office-layout.ts';
+import {ARCHITECTURE_FLOOR,ROOM_DOOR_CLEAR,SEASONAL_TREE_FOOT} from './room-physical.ts';
 
 export type OfficePropRect=readonly [number,number,number,number];
 type Prop=Readonly<{id:string;body:OfficePropRect;foot:OfficePropRect}>;
@@ -41,6 +42,19 @@ export function officePropClear(prop:Prop,point:OfficePoint,reserved:readonly Of
   if(!assertGap(body,[CHRISTMAS_TREE.x-42,CHRISTMAS_TREE.y-82,CHRISTMAS_TREE.x+47,CHRISTMAS_TREE.y+26]))return false;
   return CHRISTMAS_GIFT_SPOTS.every(p=>assertGap(body,[p.x-14,p.y-15,p.x+14,p.y+10]))&&
     reserved.every(other=>assertGap(body,other,4));
+}
+
+/** Modern drag/inventory validation. The historical token/movie bay codecs
+ * still call officePropClear to read their old exact coordinates. Inventory
+ * can use any actual empty floor: current movable bodies are passed by the
+ * renderer, so the old footprint of something moved away is not a keepout. */
+export function inventoryPropClear(prop:Prop,point:OfficePoint,reserved:readonly OfficePropRect[]=[]):boolean{
+  const [x,y]=point;if(!Number.isFinite(x)||!Number.isFinite(y))return false;
+  const body=officePropBody(prop,point),foot=officePropFoot(prop,point);
+  if(body[0]<35||body[2]>1335||body[1]<35||body[3]>744||foot[0]<35||foot[2]>1335||foot[1]<108||foot[3]>744)return false;
+  if(ARCHITECTURE_FLOOR.some(o=>!assertGap(body,o))||!assertGap(foot,ROOM_DOOR_CLEAR)||
+      !assertGap(foot,SEASONAL_TREE_FOOT)||!assertGap(body,[CHRISTMAS_TREE.x-42,CHRISTMAS_TREE.y-82,CHRISTMAS_TREE.x+47,CHRISTMAS_TREE.y+26]))return false;
+  return reserved.every(other=>assertGap(body,other,1));
 }
 
 const version=STATIC_OFFICE_PROPS.versionBoard,token=STATIC_OFFICE_PROPS.tokenBoard;

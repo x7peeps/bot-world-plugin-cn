@@ -9,7 +9,7 @@ import {MOVIE_POSTER_STORE,readMoviePosterStore,moviePosterDisplay,readMoviePost
 import {type OfficePhotoFrame,safeOfficePhotoFrame} from '../shared/office-photo-visits.ts';
 import {DEFAULT_PHOTO_LAYOUT} from '../shared/photo-layout-contract.ts';
 import {idleForOfficeBreak,officeWorkItemOwners} from '../shared/office-breaks.ts';
-import {officeThemeWithLayout,photoOfficeFloorPlan,type PhotoOfficeFloorPlan} from '../shared/office-floor-plan.ts';
+import {officeThemeWithLayout,photoOfficeFloorPlan,withInventoryFloor,type PhotoOfficeFloorPlan} from '../shared/office-floor-plan.ts';
 import {DeliveryPreviewBridge} from './delivery-preview-bridge.ts';
 import {safeMovieBoardPlacements,type MovieBoardPlacements} from '../shared/movie-billboards.ts';
 import {exactVersionBoard,officePropClear,STATIC_OFFICE_PROPS} from '../shared/office-prop-placement.ts';
@@ -2420,7 +2420,7 @@ export class BotWorldWorkerController {
         this.captureDisplayInventory=stock;
         this.captureVersionBoardPoint=point;
         this.captureMovieBoardPlacements=safeMovieBoardPlacements(input.movieBoardPlacements,tokenPoint??undefined,point??undefined);
-        this.capturePhotoLayout=photoOfficeFloorPlan(input.photoLayout??DEFAULT_PHOTO_LAYOUT,input.officeFixtures);
+        this.capturePhotoLayout=withInventoryFloor(photoOfficeFloorPlan(input.photoLayout??DEFAULT_PHOTO_LAYOUT,input.officeFixtures),stock);
         return true;
       }),
       this.orca.panels.handle('botWorld.capturePhotoVisits',(input,ctx)=>{

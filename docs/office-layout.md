@@ -21,3 +21,6 @@ This release covers the token display, release board, two movie lightboxes, phot
 편집 가능한 스타트업 사무실 `.botworld`에서 **사무실 배치**를 누릅니다. 빈 바닥으로 끌거나 목록에서 물건을 골라 화살표로 옮깁니다. 초록색은 이동 가능, 빨간색은 이동 불가입니다. **마지막 이동 취소**, **선택 항목 초기화**, **배치 완료**를 사용할 수 있습니다. 일반 화면, 라이브, 읽기 전용 캡처가 저장 위치를 공유하지만 캡처에는 편집 도구가 보이지 않습니다.
 
 토큰 보드, 공지판, 영화 라이트박스 두 개, 사진 전시대, 오락기, 턴테이블, 자전거, 소파, 책장, 요가 및 스트레칭 매트, 덤벨 배치를 지원합니다. 사용 중인 시설, 벽과 출입구, 고정 책상, 벽에 연결된 카운터, 계절 장식, 다른 테마 또는 사용자 배경은 이동할 수 없습니다. 가구가 크면 접근로와 좌석에 맞는 공간이 필요합니다.
+
+## 1.7.25 stockroom and direct placement
+In an ordinary editable startup office, drag placed objects directly (a short click still selects or uses the original interaction). The stockroom icon beside Creator Studio in the existing top toolbar opens the private compact drawer: drag a stock card straight onto the floor. Selected storable objects reveal one contextual recall action; click away or Esc to hide it. Undo/reset/backup and accessible keyboard placement remain in the drawer. A stored board retains its material and previous anchor. The modern inventory validates actual physical shapes, boundary and door access, not historical broad lane keepouts. A moved fixture frees its former position. Committed inventory feet also participate in navigation. The capture viewer and Live Mode never show these editing controls.

@@ -1,5 +1,5 @@
 {
-  "packagedFor": "1.7.24",
+  "packagedFor": "1.7.25",
   "changes": [
     "advisorGestures",
     "versionBoard",
@@ -21,12 +21,18 @@
     "mapLivePolish",
     "liveConfiguration",
     "cleanBotLabels",
-    "displayStock"
+    "displayStock",
+    "directStockroom",
+    "freeFloorPlacement",
+    "studioRugRepair",
+    "studioOcclusion",
+    "compactLiveConfig"
   ],
   "currentChanges": [
-    "mapLivePolish",
-    "liveConfiguration",
-    "cleanBotLabels",
-    "displayStock"
+    "directStockroom",
+    "freeFloorPlacement",
+    "studioRugRepair",
+    "studioOcclusion",
+    "compactLiveConfig"
   ]
 }

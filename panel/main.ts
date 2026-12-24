@@ -485,14 +485,14 @@ function currentOwnerVisit(){
 }
 const ownerVisitControl=new OwnerVisitControl(toolbarChrome.liveSceneBtn,()=>({
   locale:currentLocale(),visible:showcaseVisible(),enabled:livePayload.showOwnerVisits!==false,
-}),enabled=>orca.plugin.request('botWorld.setOwnerVisits',{enabled}),captureMenu.featureRoot);
+}),enabled=>orca.plugin.request('botWorld.setOwnerVisits',{enabled}),captureMenu.optionalFeatureRoot);
 function currentShowcase(){
   return showcaseVisible()&&state.payload.showDeliveryShowcase===true?state.payload.deliveryShowcase:undefined;
 }
 const showcaseControl=new ShowcaseControl(toolbarChrome.liveSceneBtn,()=>({
   locale:currentLocale(),visible:showcaseVisible(),enabled:state.payload.showDeliveryShowcase===true,
   hasCards:!!state.payload.deliveryShowcase?.length,
-}),enabled=>orca.plugin.request('botWorld.setDeliveryShowcase',{enabled}),captureMenu.featureRoot);
+}),enabled=>orca.plugin.request('botWorld.setDeliveryShowcase',{enabled}),captureMenu.optionalFeatureRoot);
 const liveScene=new OfficeLiveSceneOverlay(async()=>({locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),scene:projectOfficeForLive(state.payload.snapshot,{
   theme:state.payload.activeTheme,atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
   showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,

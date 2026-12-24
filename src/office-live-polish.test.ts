@@ -41,7 +41,8 @@ test('one private Live Mode configuration contains existing feature controls and
  for(const file of ['editor/main.ts','panel/main.ts']){
   const src=read(file);
   assert.match(src,/captureMenu\.attachConfiguration\(toolbarChrome\.liveSceneBtn/);
-  assert.equal(src.match(/captureMenu\.featureRoot/g)?.length,3);
+  assert.equal(src.match(/captureMenu\.featureRoot/g)?.length,1);
+  assert.equal(src.match(/captureMenu\.optionalFeatureRoot/g)?.length,2);
   assert.doesNotMatch(src,/onLiveConsole:\s*\(/);
  }
  assert.doesNotMatch(read('live-output/capture-entry.ts')+read('live-output/index.html'),/featureRoot|OfficeLayoutEditor|displayInventoryBackup|setLiveGuests|ownerVoice/);

@@ -2867,8 +2867,13 @@ html.light .bw-rpg-level-pill {
 @media(forced-colors:active){.bw-delivery-pin svg,.bw-delivery-dialog{border:1px solid CanvasText;color:CanvasText;background:Canvas}}
 
 /* Live mode is a separate frame-sized scene. The private moderation surface is never a child of it. */
-.bw-live-toolbar-btn { flex:none;white-space:nowrap;border:1px solid rgba(85,202,161,.32);background:rgba(36,124,99,.16);color:inherit;border-radius:6px;padding:2px 6px;font-weight:650;min-height:24px;cursor:pointer;font-size:11px; }
-.bw-live-toolbar-btn:hover,.bw-live-console-btn:hover { background:rgba(65,156,128,.29); }
+.bw-live-toolbar-btn:not(.bw-icon-btn) { flex:none;white-space:nowrap;border:1px solid rgba(85,202,161,.32);background:rgba(36,124,99,.16);color:inherit;border-radius:6px;padding:2px 6px;font-weight:650;min-height:24px;cursor:pointer;font-size:11px; }
+.bw-live-toolbar-btn:not(.bw-icon-btn):hover,.bw-live-console-btn:hover { background:rgba(65,156,128,.29); }
+.bw-live-scene-control{position:relative;}
+.bw-live-scene-control::after{content:'';position:absolute;right:3px;bottom:3px;width:5px;height:5px;border-radius:50%;background:var(--bw-muted);box-shadow:0 0 0 1px var(--bw-card);}
+.bw-live-scene-control[data-live-active=true]{border-color:var(--bw-accent-border);}
+.bw-live-scene-control[data-live-active=true]::after{background:var(--bw-warn);}
+.bw-live-scene-control[data-live-active=true][data-live-confirmed=true]::after{background:var(--bw-success);}
 .bw-live-toolbar-btn[hidden],.bw-live-console-btn[hidden] { display:none!important; }
 .bw-live-scene { box-sizing:border-box;position:fixed;inset:0;max-width:none;max-height:none;width:100%;height:100%;margin:0;border:0;padding:0;overflow:hidden;background:#05070b;color:#f0f6f3; }
 .bw-live-scene::backdrop { background:#05070b; }
@@ -2933,16 +2938,31 @@ canvas[data-office-fallback]{visibility:hidden;}
 .bw-live-quiet-toolbar{position:absolute;z-index:7;inset:0 0 auto;transform:translateY(calc(-100% - 2px));transition:transform 190ms ease-out;pointer-events:none;}
 .bw-live-quiet-toolbar[data-open=true]{transform:translateY(0);pointer-events:auto;}
 .bw-live-quiet-toolbar>.bw-toolbar{width:100%;margin:0;}
-.bw-office-capture-menu{position:fixed;z-index:9000;display:flex;width:min(316px,calc(100vw - 16px));flex-direction:column;gap:5px;overflow:auto;padding:11px;border:1px solid #467264;border-radius:10px;background:#112421;color:#e8f7ed;box-shadow:0 12px 28px #0009;font:500 12px/1.42 system-ui,sans-serif;}
-.bw-office-capture-menu p{margin:1px 2px;}
-.bw-office-capture-menu p:first-child{font-weight:750;}
-.bw-office-capture-menu small{margin:0 5px 4px;color:#c5dacf;}
-.bw-office-capture-menu button{min-height:34px;padding:5px 8px;text-align:left;border:1px solid #477568;border-radius:6px;background:#1b3a33;color:#effff5;touch-action:manipulation;cursor:pointer;}
+/* Original toolbar palette and normal-size controls. Only the essential
+ * operations occupy the initial popup; optional settings are collapsed. */
+.bw-office-capture-menu{position:fixed;z-index:9000;display:flex;width:min(316px,calc(100vw - 16px));box-sizing:border-box;flex-direction:column;gap:7px;overflow:auto;padding:10px;border:1px solid var(--bw-border);border-radius:10px;background:var(--bw-popover);color:var(--bw-popover-fg);box-shadow:var(--bw-shadow-floating);font:500 12px/1.4 system-ui,sans-serif;}
+.bw-office-capture-menu p{margin:0 2px;}
+.bw-office-capture-menu small{margin:2px;color:var(--bw-muted);}
+.bw-office-capture-menu button{min-height:28px;padding:4px 8px;text-align:center;border:1px solid var(--bw-border);border-radius:6px;background:var(--bw-card);color:var(--bw-fg);font:600 11.5px/1.35 system-ui,sans-serif;touch-action:manipulation;cursor:pointer;}
+.bw-office-capture-menu button:hover:not(:disabled){background:var(--bw-hover-fill);color:var(--bw-hover-fg);border-color:var(--bw-border-strong);}
 .bw-office-capture-menu button:disabled{cursor:default;opacity:.5;}
-.bw-office-capture-menu :focus-visible{outline:2px solid #baf6db;outline-offset:1px;}
-.bw-office-capture-menu input{width:100%;min-width:0;color:#effff5;background:#142724;border:1px solid #477568;}
+.bw-office-capture-menu :focus-visible{outline:2px solid var(--bw-accent);outline-offset:1px;}
+.bw-office-capture-menu input,.bw-office-capture-menu select{width:100%;min-width:0;color:var(--bw-fg);background:var(--bw-input-bg);border:1px solid var(--bw-input-border);border-radius:5px;}
 .bw-office-capture-menu details button{display:block;width:100%;margin-top:4px;}
 .bw-office-capture-menu details input{box-sizing:border-box;margin-top:4px;padding:6px;}
+.bw-live-config-header,.bw-live-capture-actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap;}
+.bw-live-config-header [data-live-config-action=mode]{flex:1;text-align:left;border-color:var(--bw-accent-border);background:var(--bw-accent-bg);}
+.bw-live-config-header [data-live-config-action=collapse]{width:28px;padding:0;font-size:18px;flex:none;}
+.bw-live-capture-actions button{flex:1;}
+.bw-live-config-state{font-size:11px;color:var(--bw-muted);}
+.bw-live-advanced{border-top:1px solid var(--bw-border);padding-top:5px;}
+.bw-live-advanced>summary{cursor:pointer;padding:4px 2px;color:var(--bw-muted);font-weight:650;}
+.bw-live-advanced[open]>summary{color:var(--bw-fg);}
+.bw-live-advanced>strong{display:block;margin-top:7px;}
+.bw-live-advanced>small{display:block;}
+.bw-live-advanced .bw-live-scene-options button{width:auto;}
+.bw-office-capture-menu .bw-live-automatic-core{border-top:0;padding:0;margin:0;}
+.bw-live-automatic-core button{width:100%;border-color:var(--bw-accent-border);margin:0;}
 @media(pointer:coarse){.bw-live-toolbar-hotzone{height:28px;}.bw-office-capture-menu button{min-height:42px;}}
 @media(prefers-reduced-motion:reduce){.bw-live-quiet-toolbar{transition:none;}}
 
@@ -2994,35 +3014,45 @@ canvas[data-office-fallback]{visibility:hidden;}
 
 .bw-capture-resolution-picker{margin:4px 0;}
 .bw-capture-resolution-picker label{display:grid;gap:4px;margin:0 0 3px;}
-.bw-capture-resolution-picker select{width:100%;min-width:0;padding:5px 7px;background:#142724;color:#effff5;border:1px solid #477568;border-radius:5px;}
+.bw-capture-resolution-picker select{width:100%;min-width:0;padding:5px 7px;background:var(--bw-input-bg);color:var(--bw-fg);border:1px solid var(--bw-input-border);border-radius:5px;}
 .bw-capture-resolution-picker small{display:block;font-size:11px;color:#c5dacf;line-height:1.4;}
 
-/* Private .botworld layout controls. No capture renderer imports this UI. */
-.bw-layout-editor { position:absolute; left:12px; bottom:12px; z-index:10; max-width:calc(100% - 24px); display:flex; flex-wrap:wrap; align-items:flex-end; gap:5px; }
-.bw-layout-editor[hidden], .bw-layout-bar[hidden] { display:none; }
-.bw-layout-editor button,.bw-layout-editor select {
-  padding:4px 8px; border:1px solid #907a595e; border-radius:7px;
-  color:#f5e8cf; background:#2f2931; font:inherit; cursor:pointer;
+/* Private compact stockroom. The wrapper never intercepts map pointers. */
+.bw-layout-editor {position:absolute;inset:0;z-index:10;pointer-events:none;}
+.bw-layout-toggle[hidden],.bw-layout-editor[hidden],.bw-layout-warehouse[hidden],.bw-layout-store[hidden],.bw-layout-stock-grid[hidden],.bw-layout-hint[hidden]{display:none!important;}
+.bw-layout-editor button,.bw-layout-warehouse button,.bw-layout-warehouse select {
+  pointer-events:auto;padding:5px 9px;border:1px solid #907a597c;border-radius:8px;
+  color:#f5e8cf;background:#2f2931;font:inherit;cursor:pointer;
 }
-.bw-layout-editor button[aria-pressed="true"] { border-color:#d6b478; background:#4a3b31; }
-.bw-layout-editor button:disabled { opacity:.45; cursor:default; }
-.bw-layout-editor button:focus-visible,.bw-layout-editor select:focus-visible { outline:2px solid #f0ca83; outline-offset:1px; }
-.bw-layout-bar {
-  display:flex; flex-wrap:wrap; align-items:center; gap:5px; padding:6px;
-  background:#221e25ed; border:1px solid #a18c6e67; border-radius:8px;
-}
-.bw-layout-bar small { color:#ead6b3; font-size:11px; max-width:16em; }
-.bw-layout-bar small:empty { display:none; }
+.bw-layout-editor button:disabled,.bw-layout-warehouse button:disabled {opacity:.45;cursor:default;}
+.bw-layout-editor button:focus-visible,.bw-layout-warehouse button:focus-visible,.bw-layout-warehouse select:focus-visible {outline:2px solid #f0ca83;outline-offset:2px;}
+/* The original 26px toolbar icon; popover sits below its trigger, just
+ * like the existing private live configuration popup. */
+.bw-layout-warehouse{pointer-events:auto;position:fixed;z-index:8900;width:min(295px,calc(100vw - 16px));max-height:calc(100vh - 52px);overflow:auto;display:grid;gap:9px;padding:12px;box-sizing:border-box;border-radius:10px;border:1px solid var(--bw-border);background:var(--bw-surface);box-shadow:0 12px 26px #0007;color:var(--bw-fg);}
+.bw-layout-warehouse strong{font-size:14px;}
+.bw-layout-hint{font-size:11px;line-height:1.45;color:#d8bf98;}
+.bw-layout-stock-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+.bw-layout-stock-item{touch-action:none;user-select:none;display:grid;place-items:center;gap:3px;min-height:58px;padding:5px 3px!important;background:#3d3032!important;cursor:grab!important;text-align:center;font-size:11px!important;}
+.bw-layout-stock-item>span:first-child{font-size:21px;color:#e8bd7f;line-height:1;}
+.bw-layout-stock-item:hover{border-color:#e7bd77;}
+.bw-layout-controls{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;border-top:1px solid #ad916257;padding-top:7px;}
+.bw-layout-controls select,.bw-layout-restore{grid-column:1/-1;}
+.bw-layout-controls .bw-layout-undo,.bw-layout-controls .bw-layout-reset{grid-column:span 2;}
+.bw-layout-store{position:absolute;white-space:nowrap;font-size:12px!important;box-shadow:0 4px 12px #0008;z-index:1;}
+.bw-layout-warehouse[data-dragging=true]{opacity:0;pointer-events:none;}
+.bw-layout-editor[data-dragging=true] .bw-layout-store{display:none!important;}
+.bw-layout-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+@media(max-width:480px){.bw-layout-stock-item{min-height:64px;}}
 
 /* 1.7.18: a readable status on the original private toolbar, not another overlay. */
 .bw-live-console-btn{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .bw-live-console-btn[data-interaction-status=active],.bw-live-console-btn[data-interaction-status=played]{border-color:var(--bw-success-border);color:var(--bw-success-fg);}
-.bw-office-capture-menu .bw-live-interaction-status{position:sticky;top:0;z-index:2;flex:none;display:grid;gap:4px;padding:9px;border:1px solid #5d9382;border-radius:7px;background:#1a3830;}
+.bw-office-capture-menu .bw-live-interaction-status{position:static;flex:none;display:grid;gap:3px;padding:5px 2px;border-top:1px solid var(--bw-border);background:transparent;}
 .bw-live-interaction-status p{overflow-wrap:anywhere;}
-.bw-live-interaction-status small{margin:2px 0!important;line-height:1.4;}
-.bw-live-interaction-status button{margin-top:4px;}
-
-@media(max-height:520px){.bw-office-capture-menu .bw-live-interaction-status{position:static;}}
+.bw-live-interaction-status .bw-live-status-title,.bw-live-interaction-status .bw-live-status-note{display:none;}
+.bw-live-interaction-status .bw-live-status-voice,.bw-live-interaction-status .bw-live-status-result{color:var(--bw-muted);font-size:11px;}
+.bw-live-interaction-status button[data-entry-action=enter],.bw-live-interaction-status button[data-entry-action=inspect],.bw-live-interaction-status button[data-entry-action=adopt],.bw-live-interaction-status button[data-entry-action=confirm]{display:none;}
+.bw-live-interaction-status button{margin-top:3px;}
 
 .bw-toolbar .bw-showcase-control{background:rgba(218,169,75,.14);border-color:rgba(216,161,65,.72);}
 .bw-toolbar .bw-showcase-control[aria-pressed=true]{border-color:var(--bw-success-border);color:var(--bw-success-fg);background:rgba(36,124,99,.16);}
@@ -3036,8 +3066,8 @@ canvas[data-office-fallback]{visibility:hidden;}
 .bw-photo-led-editor .bw-creator-row canvas {max-width:90px;flex:none;border-radius:3px;border:1px solid var(--bw-input-border);}
 
 /* Private, collapsible live configuration. Capture never loads these controls. */
-.bw-live-config-features { display:flex; flex-wrap:wrap; gap:5px; padding:6px 0; border-top:1px solid #bea57844; border-bottom:1px solid #bea57844; }
+.bw-live-config-features { display:flex; flex-wrap:wrap; gap:4px; padding:4px 0; border-top:1px solid var(--bw-border); }
 .bw-live-config-features [hidden] {display:none!important;}
 .bw-live-config-features select {width:auto;}
+.bw-live-config-features button { flex:1;text-align:left; white-space:normal; }
 .bw-office-capture-menu [data-live-config-action] {display:inline-block;}
-.bw-layout-bar .bw-layout-stock {min-width:92px;}

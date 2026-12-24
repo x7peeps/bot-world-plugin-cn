@@ -9,7 +9,7 @@ import type {OfficeFixturePlacements} from './office-fixture-placement.ts';
 import {readPublicPhotoMedia,type PhotoMediaView} from './photo-media.ts';
 import {type OfficePhotoFrame,safeOfficePhotoFrame} from './office-photo-visits.ts';
 import {DEFAULT_PHOTO_LAYOUT} from './photo-layout-contract.ts';
-import {officeThemeWithLayout,photoOfficeFloorPlan} from './office-floor-plan.ts';
+import {officeThemeWithLayout,photoOfficeFloorPlan,withInventoryFloor} from './office-floor-plan.ts';
 import {getThemeConfig} from './assets-catalog.ts';
 import type {OfficeLayout} from './office-layout.ts';
 import {safeMovieBoardPlacements,type MovieBoardPlacements} from './movie-billboards.ts';
@@ -71,7 +71,7 @@ export const LIVE_MAX_COWORKERS=20;
 export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):LiveOfficeScene{
   const row=record(value);
   const theme=isValidThemeId(row?.theme)?row.theme:'startup_office';
-  const photo=theme==='startup_office'?photoOfficeFloorPlan(row?.photoLayout??DEFAULT_PHOTO_LAYOUT,row?.officeFixtures):null;
+  const photo=theme==='startup_office'?withInventoryFloor(photoOfficeFloorPlan(row?.photoLayout??DEFAULT_PHOTO_LAYOUT,row?.officeFixtures),row?.displayInventory):null;
   const owner=safeLiveOwnerPose(row?.owner,theme,photo?.floor,officeThemeWithLayout(getThemeConfig(theme),photo).officeInteractions);
   let reaction=theme==='startup_office'?safeLocalReaction(row?.reaction,now):null;
   const reactionPulse=theme==='startup_office'&&row?.connected===true?safeOwnerReactionPulse(row.reactionPulse,now):null;

@@ -15,6 +15,7 @@ const e=<K extends keyof HTMLElementTagNameMap>(tag:K)=>document.createElement(t
 export class LocalReactionControls{
  readonly root=e('details');
  readonly fixedBar=e('section');
+ private readonly fixedTools=e('section');
  private readonly fixedPicker=e('select');
  private readonly fixedShow=e('button');
  private readonly fixedResult=e('p');
@@ -82,20 +83,22 @@ export class LocalReactionControls{
    this.manualCue=cue;this.emit();this.schedule();
   },voice.auto,()=>{if(this.automaticView&&this.liveView&&!document.hidden){this.setOperator(true);void this.read(true);}}):null;
   this.root.className='bw-local-reactions';
-  this.fixedBar.className='bw-local-reactions';
+  this.fixedBar.className='bw-local-reactions bw-live-automatic-core';
+  this.fixedTools.className='bw-live-fixed-tools';
   this.fixedBar.hidden=true;
   this.fixedShow.type='button';this.fixedResult.setAttribute('role','status');
   for(const action of PUBLIC_FIXED_ACTIONS){
     const option=e('option');option.value=action;this.fixedPicker.append(option);
   }
-  this.automatic.type='button';this.automaticState.setAttribute('role','status');
+  this.automatic.type='button';this.automatic.dataset.localReaction='auto';this.automaticState.setAttribute('role','status');
   this.automatic.addEventListener('click',ev=>void this.action(this.status.automatic?'pause':'autoArm',ev));
   this.automatic.setAttribute('aria-describedby','bw-auto-reaction-session-note');
   this.automaticNote.id='bw-auto-reaction-session-note';
   this.advisorButton.type='button';this.advisorButton.dataset.localReaction='advisor';
   this.advisorStatus.setAttribute('role','status');
   this.advisorButton.addEventListener('click',ev=>void this.toggleAdvisor(ev));
-  this.fixedBar.append(this.automatic,this.automaticNote,this.automaticState,this.fixedPicker,this.fixedShow,this.fixedResult,
+  this.fixedBar.append(this.automatic);
+  this.fixedTools.append(this.automaticNote,this.automaticState,this.fixedPicker,this.fixedShow,this.fixedResult,
     this.advisorButton,this.advisorHint,this.advisorStatus);
   this.fixedShow.addEventListener('click',ev=>void this.showFixed(ev));
   this.stateLine.setAttribute('role','status');
@@ -113,7 +116,7 @@ export class LocalReactionControls{
    const button=this.gestureButtons[i];button.type='button';button.dataset.ownerPreview=kind;
    button.addEventListener('click',ev=>this.manualPreview(kind,ev));
   });
-  this.root.append(this.summary,this.stateLine,this.enable,this.cancel,this.pause,this.test,this.note,this.approval,this.gestures);
+  this.root.append(this.summary,this.stateLine,this.enable,this.cancel,this.pause,this.test,this.note,this.approval,this.fixedTools,this.gestures);
   if(this.voice)this.root.append(this.voice.root);
   this.publish.addEventListener('click',ev=>void this.publishAnswer(ev));
   this.root.addEventListener('toggle',()=>{if(this.root.open)void this.read(true);else{this.confirming=false;this.reviewing=null;this.publication=null;this.clearManual();this.paint();}});
@@ -139,6 +142,7 @@ export class LocalReactionControls{
  private paintFixed(){
   const c=PUBLIC_FIXED_COPY[this.locale];
   this.fixedBar.hidden=!this.privateMenu||!this.operator||!this.fixedReady;
+  this.fixedTools.hidden=this.fixedBar.hidden;
   this.fixedPicker.setAttribute('aria-label',c.title);
   PUBLIC_FIXED_ACTIONS.forEach((action,i)=>{
     const option=this.fixedPicker.options?.item(i);
@@ -147,8 +151,10 @@ export class LocalReactionControls{
   this.fixedShow.textContent=c.show;this.fixedShow.disabled=this.fixedPending;
   const a=AUTO_ROOM_COPY[this.locale],s=this.status;
   this.automatic.hidden=!this.liveView||s.armed&&!s.automatic;
+  this.fixedBar.hidden=this.fixedTools.hidden||this.automatic.hidden;
   this.automatic.textContent=s.automatic?a.pause:a.enable;
   this.automaticNote.hidden=this.automatic.hidden;this.automaticNote.textContent=a.continuity;
+  this.automatic.title=a.continuity;
   this.automatic.disabled=this.pending||!s.automatic&&(!s.configured||this.armBlock!==null);
   this.automaticState.hidden=!this.liveView||!s.automatic&&!this.autoStopped&&!this.armBlock;
   this.automaticState.textContent=s.automatic?(s.mode==='live'?a.active:a.waiting):

@@ -30,8 +30,12 @@ export class LiveInteractionEntry{
  private trigger:HTMLButtonElement|null=null;
  private next:EntryAction|null=null;
  private lastPaint='';
+ private fullTooltip='';
+ get tooltip(){return this.fullTooltip;}
  constructor(private readonly act:(action:EntryAction,event:MouseEvent)=>void){
-  this.root.className='bw-live-interaction-status';this.root.setAttribute('role','group');
+  this.root.className='bw-live-interaction-status';
+  this.title.className='bw-live-status-title';this.visual.className='bw-live-status-visual';this.voice.className='bw-live-status-voice';
+  this.result.className='bw-live-status-result';this.note.className='bw-live-status-note';this.root.setAttribute('role','group');
   this.visual.setAttribute('role','status');this.voice.setAttribute('role','status');this.result.setAttribute('role','status');
   this.action.type='button';this.action.addEventListener('click',event=>{if(event.isTrusted&&this.next&&!document.hidden&&document.hasFocus())this.act(this.next,event);});
   this.root.append(this.title,this.visual,this.voice,this.result,this.hint,this.action,this.note);
@@ -69,7 +73,7 @@ export class LiveInteractionEntry{
   this.result.hidden=!v?.last;this.result.textContent=v?.last?new Date(v.last.at).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit'})+' · '+c[v.last.kind]:'';
   this.hint.hidden=gate!=='other'||!live;this.hint.textContent=c.otherHint;
   this.note.textContent=c.audioNote;
-  this.next=next;this.action.hidden=!next;this.action.textContent=next?c[({enter:'enterAction',adopt:'adoptAction',confirm:'confirmAction',voice:'voiceAction',unlock:'unlockAction',inspect:'inspectAction'} as const)[next]]:'';
+  this.next=next;this.action.dataset.entryAction=next??'';this.action.hidden=!next;this.action.textContent=next?c[({enter:'enterAction',adopt:'adoptAction',confirm:'confirmAction',voice:'voiceAction',unlock:'unlockAction',inspect:'inspectAction'} as const)[next]]:'';
   if(this.trigger){
    // Compact text stays in the original scrolling/hover toolbar.
    this.trigger.setAttribute('data-interaction-status',String(label));
@@ -78,9 +82,10 @@ export class LiveInteractionEntry{
     label==='wave-invalid'||label==='wave-incomplete'?c.badgeWave:
     label==='service-busy'||label==='service-timeout'||label==='service-rejected'||label==='service-unavailable'?c.badgeService:c[label];
    const badge=c.badgeTitle+' · '+compact,accessible=c.title+' · '+c[label];
-   if(this.trigger.textContent!==badge)this.trigger.textContent=badge;
+   if(this.trigger.getAttribute?.('data-live-icon')!=='true'&&this.trigger.textContent!==badge)this.trigger.textContent=badge;
    this.trigger.setAttribute('aria-label',accessible);
-   setTooltip(this.trigger,accessible+(label!==status?' · '+c[status]:'')+' · '+c[voice]);
+   this.fullTooltip=accessible+(label!==status?' · '+c[status]:'')+' · '+c[voice];
+   setTooltip(this.trigger,this.fullTooltip);
   }
  }
 }

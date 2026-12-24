@@ -185,7 +185,7 @@ export function mergeBotWorldDocuments(
   const movieBoardPlacements=safeMovieBoardPlacements(mergedMovies,tokenBoardPlacement??undefined,versionBoardPlacement??undefined);
   const basePhoto=safePhotoLayout(base.photoLayout),localPhoto=safePhotoLayout(mine.photoLayout);
   const otherPhoto=safePhotoLayout(outside.photoLayout);
-  const photoLayout=JSON.stringify(basePhoto)===JSON.stringify(localPhoto)?otherPhoto:localPhoto;
+  let photoLayout=JSON.stringify(basePhoto)===JSON.stringify(localPhoto)?otherPhoto:localPhoto;
   const baseF=safeOfficeFixturePlacements(base.officeFixtures)??DEFAULT_OFFICE_FIXTURES;
   const mineF=safeOfficeFixturePlacements(mine.officeFixtures)??DEFAULT_OFFICE_FIXTURES;
   const outF=safeOfficeFixturePlacements(outside.officeFixtures)??DEFAULT_OFFICE_FIXTURES;
@@ -196,9 +196,14 @@ export function mergeBotWorldDocuments(
   }
   const safeChoice=safeOfficeFixturePlacements({schema:1,positions:chosenPositions});
   const room=photoLayout??DEFAULT_PHOTO_LAYOUT;
-  const chosenFloor=photoOfficeFloorPlan(room,safeChoice);
-  const officeFixtures=chosenFloor?.fixtures===safeChoice?safeChoice:
-    photoOfficeFloorPlan(room,mineF)?.fixtures??DEFAULT_OFFICE_FIXTURES;
+  let chosenFloor=photoOfficeFloorPlan(room,safeChoice);
+  if(!chosenFloor||chosenFloor.fixtures!==safeChoice){
+    const sameRoom=photoOfficeFloorPlan(room,mineF);
+    chosenFloor=sameRoom??photoOfficeFloorPlan(localPhoto??DEFAULT_PHOTO_LAYOUT,mineF)??
+      photoOfficeFloorPlan(otherPhoto??DEFAULT_PHOTO_LAYOUT,outF)??photoOfficeFloorPlan(DEFAULT_PHOTO_LAYOUT);
+    if(chosenFloor&&chosenFloor.placement!==room)photoLayout=chosenFloor.placement===DEFAULT_PHOTO_LAYOUT?null:chosenFloor.placement;
+  }
+  const officeFixtures=chosenFloor?.fixtures??DEFAULT_OFFICE_FIXTURES;
   return {
     version: 1,
     themeId,
@@ -229,7 +234,8 @@ export function decodeBotWorldContent(content: { kind: 'text'; text: string } | 
   }
   const data=validateBotWorldDocument(content.text).data;
   const plan=photoOfficeFloorPlan(data.photoLayout??DEFAULT_PHOTO_LAYOUT,data.officeFixtures);
-  if(data.officeFixtures&&plan?.fixtures!==data.officeFixtures)return {...data,officeFixtures:plan?.fixtures};
+  if(!plan)return {...data,photoLayout:undefined,officeFixtures:photoOfficeFloorPlan(DEFAULT_PHOTO_LAYOUT,data.officeFixtures)?.fixtures};
+  if(data.officeFixtures&&plan.fixtures!==data.officeFixtures)return {...data,officeFixtures:plan.fixtures};
   return data;
 }
 
@@ -237,8 +243,10 @@ export function encodeBotWorldContent(data: BotWorldDocumentData): { kind: 'text
   const tokenBoardPlacement=exactTokenBoard(data.tokenBoardPlacement);
   const versionBoardPlacement=exactVersionBoard(data.versionBoardPlacement,tokenBoardPlacement??undefined);
   const movieBoardPlacements=safeMovieBoardPlacements(data.movieBoardPlacements,tokenBoardPlacement??undefined,versionBoardPlacement??undefined);
-  const photoLayout=safePhotoLayout(data.photoLayout);
-  const officeFixtures=photoOfficeFloorPlan(photoLayout??DEFAULT_PHOTO_LAYOUT,data.officeFixtures)?.fixtures;
+  let photoLayout=safePhotoLayout(data.photoLayout);
+  const plan=photoOfficeFloorPlan(photoLayout??DEFAULT_PHOTO_LAYOUT,data.officeFixtures);
+  const officeFixtures=(plan??photoOfficeFloorPlan(DEFAULT_PHOTO_LAYOUT,data.officeFixtures))?.fixtures;
+  if(!plan)photoLayout=null;
   const displayInventory=readDisplayInventory(data.displayInventory),displayInventoryBackup=readDisplayInventory(data.displayInventoryBackup);
   const safeDoc: BotWorldDocumentData = {
     version: 1,

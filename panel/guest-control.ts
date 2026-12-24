@@ -13,7 +13,7 @@ export class GuestControl{
  private previous:GuestView|null=null;
  constructor(anchor:HTMLButtonElement,private view:()=>GuestView,save:(cmd:GuestCommand)=>Promise<boolean>,confirmRoom:()=>void,mount?:HTMLElement){
   const button=this.action,limit=this.limit;
-  button.type='button';button.className='bw-live-toolbar-btn bw-showcase-control';
+  button.type='button';button.setAttribute('data-live-guest-action','consent');limit.setAttribute('data-live-guest-action','limit');button.className='bw-live-toolbar-btn bw-showcase-control';
   limit.className='bw-live-toolbar-btn';
   for(const value of ['20','30']){
    const option=document.createElement('option');option.value=value;option.textContent=value;limit.append(option);

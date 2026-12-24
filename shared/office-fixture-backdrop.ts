@@ -41,16 +41,16 @@ function restore(c:CanvasRenderingContext2D,img:CanvasImageSource,poly:readonly 
   for(let y=t;y<b;y+=h)for(let x=l;x<r;x+=w)c.drawImage(img,sx,sy,w,h,x,y,w,h);
   c.restore();
 }
-export function paintMovedFixtures(c:CanvasRenderingContext2D,img:CanvasImageSource,placement?:OfficeFixturePlacements){
+export function paintMovedFixtures(c:CanvasRenderingContext2D,img:CanvasImageSource,placement?:OfficeFixturePlacements,phase:'restore'|'draw'|'both'='both'){
   if(!placement)return;
   const active=Object.entries(ART).filter(([key])=>fixtureMoved(placement,key as OfficeFixtureId)) as [OfficeFixtureId,Artwork][];
-  for(const [,art] of active){
+  if(phase!=='draw')for(const [,art] of active){
     // Both the shape and repairs clip to the vacated silhouette.
     c.save();contour(c,art.outline);c.clip();
     for(const {clip,sample} of art.background)restore(c,img,clip,sample);
     c.restore();
   }
-  for(const [id,art] of active){
+  if(phase!=='restore')for(const [id,art] of active){
     const offset=fixtureDelta(id,fixtureAt(placement,id));
     const xx=art.outline.map(p=>p[0]),yy=art.outline.map(p=>p[1]);
     const src:LayoutRect=[Math.min(...xx),Math.min(...yy),Math.max(...xx),Math.max(...yy)];

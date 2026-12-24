@@ -1,7 +1,11 @@
 import {isDisplayId,type DisplayId} from './display-inventory.ts';
 import type {UiLocale} from '../src/types.ts';
-import type {StartupRoomObjectId} from './office-layout.ts';
+import type {StartupRoomObjectId,LayoutPoint} from './office-layout.ts';
+import {crossedLayoutDragThreshold} from './direct-layout-gesture.ts';
 import {LAYOUT_COPY,layoutObjectLabel} from './i18n-office-layout.ts';
+import {svgIcon} from './icons.ts';
+import {setTooltip} from './tooltip.ts';
+import {TOOLBAR_HINT_STATE} from './i18n-toolbar-hint.ts';
 
 type Direction=readonly [number,number];
 type Host={
@@ -9,98 +13,199 @@ type Host={
   select(id:StartupRoomObjectId|null):void;current():StartupRoomObjectId|null;
   move(id:StartupRoomObjectId,by:Direction|null):boolean;
   canUndo():boolean;undo():boolean;
-  stock?():readonly DisplayId[];store?(id:DisplayId):boolean;place?(id:DisplayId):boolean;canRestore?():boolean;restore?():boolean;
+  stock?():readonly DisplayId[];store?(id:DisplayId):boolean;canRestore?():boolean;restore?():boolean;
+  previewStock(id:DisplayId,client?:LayoutPoint):boolean;
+  moveStock(by:Direction):boolean;finishStock():boolean;cancelStock():void;
 };
-/** Private document controls. This module is not imported by the capture
- * entry or worker. Pointer and keyboard edits share the renderer's validator. */
+function button(cls:string){const b=document.createElement('button');b.className=cls;b.type='button';return b;}
+const stockGlyph:Record<DisplayId,string>={'token-board':'▦','version-board':'▤','movie.owner':'▣','movie.cinema':'▣','showcase-board':'▧','display-rack':'▥',whiteboard:'▭'};
+/** Private, compact warehouse. No fixed edit bar: normal canvas pointers
+ * drag placed objects directly. Inventory uses the same candidate validator
+ * and one atomic drop; an invalid release leaves both maps unchanged. */
 export class OfficeLayoutEditor {
   readonly root=document.createElement('div');
-  private readonly toggle=document.createElement('button');
-  private readonly row=document.createElement('div');
-  private readonly list=document.createElement('select');
+  readonly trigger=button('bw-btn bw-icon-btn bw-layout-toggle');
+  private readonly drawer=document.createElement('div');
+  private readonly heading=document.createElement('strong');
+  private readonly stockGrid=document.createElement('div');
+  private readonly empty=document.createElement('small');
   private readonly hint=document.createElement('small');
+  private readonly controls=document.createElement('div');
+  private readonly list=document.createElement('select');
   private readonly status=document.createElement('small');
-  private readonly undo=document.createElement('button');
-  private readonly reset=document.createElement('button');
-  private readonly stockList=document.createElement('select');
-  private readonly place=document.createElement('button');
-  private readonly store=document.createElement('button');
-  private readonly backup=document.createElement('button');
+  private readonly undo=button('bw-layout-undo');
+  private readonly reset=button('bw-layout-reset');
+  private readonly store=button('bw-layout-store');
+  private readonly backup=button('bw-layout-restore');
   private readonly arrows:Array<[HTMLButtonElement,'left'|'right'|'up'|'down']>=[];
   private locale:UiLocale='en';
-  private itemKey='';
+  private stockKey='';private itemKey='';
+  private selectedAnchor:LayoutPoint|null=null;
+  private pointer:{id:DisplayId;pointerId:number;start:LayoutPoint;button:HTMLButtonElement;dragged:boolean}|null=null;
+  private keyboard:DisplayId|null=null;
+  private suppressClick=false;
   constructor(private readonly host:Host){
     this.root.className='bw-layout-editor';
-    this.toggle.type='button';this.toggle.className='bw-layout-toggle';
-    this.row.className='bw-layout-bar';
-    this.status.setAttribute('role','status');this.status.setAttribute('aria-live','polite');
-    this.list.addEventListener('change',()=>{
-      const id=this.host.items().find(v=>v===this.list.value)??null;
-      this.host.select(id);this.sync(this.locale);
+    this.trigger.append(svgIcon('warehouse'));this.trigger.hidden=true;
+    this.trigger.setAttribute('aria-controls','bw-office-stockroom');this.trigger.setAttribute('aria-expanded','false');
+    this.drawer.className='bw-layout-warehouse';this.drawer.id='bw-office-stockroom';this.drawer.setAttribute('role','group');
+    this.stockGrid.className='bw-layout-stock-grid';
+    this.hint.className=this.empty.className='bw-layout-hint';
+    this.controls.className='bw-layout-controls';
+    this.status.className='bw-layout-status';this.status.setAttribute('role','status');this.status.setAttribute('aria-live','polite');
+    this.list.addEventListener('change',()=>{this.host.select(this.host.items().find(v=>v===this.list.value)??null);this.sync(this.locale);});
+    this.trigger.addEventListener('click',e=>{
+      if(!e.isTrusted||!this.host.allowed())return;
+      const on=!this.host.active();if(!on)this.abortStock();
+      this.host.toggle(on);this.status.textContent='';this.sync(this.locale);
+      if(on&&e.detail===0)(this.stockGrid.querySelector('button')??this.list).focus({preventScroll:true});
     });
-    this.toggle.addEventListener('click',()=>{
-      if(!this.host.allowed())return;
-      this.host.toggle(!this.host.active());
-      this.status.textContent='';this.sync(this.locale);
-      if(this.host.active())this.list.focus();
+    const allowed=(e:Event)=>e.isTrusted&&this.host.allowed()&&!document.hidden&&document.hasFocus();
+    this.undo.addEventListener('click',e=>{if(allowed(e))this.result(this.host.undo());});
+    this.reset.addEventListener('click',e=>{if(allowed(e))this.perform(null);});
+    this.store.addEventListener('click',e=>{
+      const id=this.host.current();
+      if(allowed(e)&&isDisplayId(id)){
+        const ok=!!this.host.store?.(id);if(ok)this.host.select(null);this.result(ok);
+      }
     });
-    this.undo.type='button';this.undo.addEventListener('click',()=>this.result(this.host.undo()));
-    this.reset.type='button';this.reset.addEventListener('click',()=>this.perform(null));
-    this.stockList.className='bw-layout-stock';
-    this.place.type=this.store.type=this.backup.type='button';
-    this.place.className='bw-layout-place';this.store.className='bw-layout-store';this.backup.className='bw-layout-restore';
-    const allowed=(e:MouseEvent)=>e.isTrusted&&this.host.active()&&this.host.allowed()&&!document.hidden&&document.hasFocus();
-    this.place.addEventListener('click',event=>{const id=this.stockList.value;if(allowed(event)&&isDisplayId(id))this.result(!!this.host.place?.(id));});
-    this.store.addEventListener('click',event=>{const id=this.host.current();if(allowed(event)&&isDisplayId(id))this.result(!!this.host.store?.(id));});
-    this.backup.addEventListener('click',event=>{if(allowed(event))this.result(!!this.host.restore?.());});
+    this.backup.addEventListener('click',e=>{if(allowed(e))this.result(!!this.host.restore?.());});
     const directions=[['left','←',[-8,0]],['up','↑',[0,-8]],['down','↓',[0,8]],['right','→',[8,0]]] as const;
     for(const [name,glyph,change] of directions){
-      const b=document.createElement('button');b.type='button';b.textContent=glyph;
-      b.addEventListener('click',()=>this.perform(change));this.arrows.push([b,name]);
+      const b=button('bw-layout-arrow');b.textContent=glyph;
+      b.addEventListener('click',e=>{if(allowed(e))this.perform(change);});this.arrows.push([b,name]);
     }
-    this.root.addEventListener('keydown',ev=>{
-      if(ev.key!=='Escape'||!this.host.active())return;
-      ev.preventDefault();ev.stopPropagation();this.host.toggle(false);this.sync(this.locale);this.toggle.focus();
-    });
-    this.row.append(this.hint,this.list,...this.arrows.map(([b])=>b),this.undo,this.reset,this.store,this.stockList,this.place,this.backup,this.status);
-    this.root.append(this.toggle,this.row);this.root.hidden=true;this.row.hidden=true;
+    const escape=(ev:KeyboardEvent)=>{
+      if(ev.key!=='Escape')return;
+      if(!this.host.active()&&!this.host.current()&&!this.pointer&&!this.keyboard)return;
+      ev.preventDefault();ev.stopPropagation();this.dismiss();this.trigger.focus({preventScroll:true});
+    };
+    this.root.addEventListener('keydown',escape);this.drawer.addEventListener('keydown',escape);this.trigger.addEventListener('keydown',escape);
+    document.addEventListener('pointerdown',ev=>{if(this.host.active()&&ev.target instanceof Node&&!this.contains(ev.target))this.dismiss();},true);
+    window.addEventListener('resize',()=>this.positionPopover());
+    document.addEventListener('scroll',()=>this.positionPopover(),true);
+    window.addEventListener('blur',()=>this.dismiss());
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)this.dismiss();});
+    this.controls.append(this.list,...this.arrows.map(([b])=>b),this.reset,this.undo,this.backup);
+    this.drawer.append(this.heading,this.hint,this.stockGrid,this.empty,this.controls);
+    this.root.append(this.store,this.status);document.body.append(this.drawer);
+    this.root.hidden=this.drawer.hidden=this.store.hidden=true;
+  }
+  contains(target:Node|null){return !!target&&(this.root.contains(target)||this.drawer.contains(target)||this.trigger.contains(target));}
+  private positionPopover(){
+    if(this.drawer.hidden||!this.host.active()||!this.host.allowed())return;
+    const r=this.trigger.getBoundingClientRect(),w=Math.min(295,innerWidth-16);
+    this.drawer.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px';
+    this.drawer.style.top=Math.max(8,r.bottom+6)+'px';
+    this.drawer.style.maxHeight=Math.max(80,innerHeight-r.bottom-14)+'px';
+  }
+  dismiss(){
+    this.abortStock();this.host.select(null);if(this.host.active())this.host.toggle(false);this.sync(this.locale);
   }
   result(ok:boolean){
-    this.status.textContent=LAYOUT_COPY[this.locale][ok?'ready':'failed'];
-    this.sync(this.locale);
+    this.status.textContent=LAYOUT_COPY[this.locale][ok?'ready':'failed'];this.sync(this.locale);
+  }
+  setSelectedAnchor(at:LayoutPoint|null){
+    if((!at&&!this.selectedAnchor)||at&&this.selectedAnchor&&at[0]===this.selectedAnchor[0]&&at[1]===this.selectedAnchor[1])return;
+    this.selectedAnchor=at;this.positionStore();
+  }
+  private positionStore(){
+    const enabled=!!this.selectedAnchor&&!this.pointer&&!this.keyboard&&this.host.allowed()&&isDisplayId(this.host.current());
+    this.store.hidden=!enabled;
+    if(!enabled||!this.selectedAnchor)return;
+    const [x,y]=this.selectedAnchor,w=this.root.clientWidth,h=this.root.clientHeight;
+    // Keep the small contextual action near the upper corner of the selected
+    // object, but never outside the visible editor or under the pointer.
+    if(x<0||x>w||y<0||y>h){this.store.hidden=true;return;}
+    this.store.style.left=Math.max(4,Math.min(w-108,x+5))+'px';
+    this.store.style.top=Math.max(4,Math.min(h-30,y-28))+'px';
   }
   private perform(by:Direction|null){
     const id=this.host.current();
-    if(id&&this.host.active()&&this.host.allowed())this.result(this.host.move(id,by));
+    if(id&&this.host.allowed()){const ok=this.host.move(id,by);this.result(ok);if(ok&&by===null)this.host.select(null);}
+  }
+  private stockAllowed(){return this.host.active()&&this.host.allowed()&&!document.hidden&&document.hasFocus();}
+  private abortStock(){
+    const old=this.pointer;this.pointer=null;this.keyboard=null;
+    if(old)try{old.button.releasePointerCapture(old.pointerId);}catch{}
+    this.root.removeAttribute('data-dragging');this.drawer.removeAttribute('data-dragging');this.host.cancelStock();
+  }
+  private finishStock(){
+    const ok=this.host.finishStock();
+    this.abortStock();if(ok){this.host.select(null);this.host.toggle(false);}this.result(ok);
+    this.trigger.focus({preventScroll:true});
+  }
+  private makeStock(id:DisplayId,locale:UiLocale){
+    const b=button('bw-layout-stock-item');b.dataset.stockId=id;
+    const glyph=document.createElement('span');glyph.textContent=stockGlyph[id];glyph.setAttribute('aria-hidden','true');
+    const label=document.createElement('span');label.textContent=layoutObjectLabel(id,locale);b.append(glyph,label);
+    b.title=label.textContent+' · '+LAYOUT_COPY[locale].drag;
+    b.addEventListener('pointerdown',ev=>{
+      if(!ev.isTrusted||ev.button!==0||ev.isPrimary===false||!this.stockAllowed()||this.pointer)return;
+      ev.preventDefault();b.focus({preventScroll:true});this.abortStock();this.host.select(null);this.suppressClick=false;
+      this.pointer={id,pointerId:ev.pointerId,start:[ev.clientX,ev.clientY],button:b,dragged:false};
+      try{b.setPointerCapture(ev.pointerId);}catch{}
+    });
+    b.addEventListener('pointermove',ev=>{
+      const p=this.pointer;if(!p||p.pointerId!==ev.pointerId||!ev.isTrusted)return;
+      if(!this.stockAllowed()){this.abortStock();return;}
+      p.dragged||=crossedLayoutDragThreshold(p.start,[ev.clientX,ev.clientY]);
+      if(!p.dragged)return;
+      this.root.dataset.dragging='true';this.drawer.dataset.dragging='true';this.host.previewStock(id,[ev.clientX,ev.clientY]);ev.preventDefault();
+    });
+    b.addEventListener('pointerup',ev=>{
+      const p=this.pointer;if(!p||p.pointerId!==ev.pointerId)return;
+      if(!ev.isTrusted||!this.stockAllowed()){this.abortStock();return;}
+      const dragged=p.dragged||crossedLayoutDragThreshold(p.start,[ev.clientX,ev.clientY]);
+      this.pointer=null;this.suppressClick=dragged;
+      try{b.releasePointerCapture(ev.pointerId);}catch{}
+      if(dragged){this.host.previewStock(id,[ev.clientX,ev.clientY]);this.finishStock();ev.preventDefault();}
+      else {this.abortStock();this.sync(this.locale);}
+    });
+    b.addEventListener('pointercancel',()=>{this.abortStock();this.sync(this.locale);});
+    b.addEventListener('lostpointercapture',ev=>{if(this.pointer?.pointerId===ev.pointerId){this.abortStock();this.sync(this.locale);}});
+    // Accessible alternative: focus the card, press Enter to preview, arrows
+    // choose an adjacent legal position, Enter again commits. No deployment
+    // is required for ordinary pointer drag from the inventory card.
+    const begin=()=>{this.abortStock();this.host.select(null);this.keyboard=id;this.host.previewStock(id);this.status.textContent=LAYOUT_COPY[this.locale].keyboard;};
+    b.addEventListener('click',ev=>{
+      if(this.suppressClick){this.suppressClick=false;return;}
+      if(!ev.isTrusted||!this.stockAllowed())return;
+      if(this.keyboard===id)this.finishStock();else begin();
+    });
+    b.addEventListener('keydown',ev=>{
+      const change=({ArrowLeft:[-8,0],ArrowRight:[8,0],ArrowUp:[0,-8],ArrowDown:[0,8]} as Record<string,Direction>)[ev.key];
+      if(!change||!this.stockAllowed()||!ev.isTrusted)return;
+      ev.preventDefault();ev.stopPropagation();if(this.keyboard!==id)begin();this.host.moveStock(change);
+    });
+    b.addEventListener('blur',()=>{if(this.keyboard===id&&!this.pointer)this.abortStock();});
+    return b;
   }
   sync(locale:UiLocale){
-    this.locale=locale;
-    const text=LAYOUT_COPY[locale],enabled=this.host.allowed(),active=enabled&&this.host.active();
-    this.root.hidden=!enabled;this.row.hidden=!active;
-    this.toggle.textContent=active?text.done:text.open;
-    this.toggle.setAttribute('aria-pressed',String(active));
+    this.locale=locale;const copy=LAYOUT_COPY[locale],enabled=this.host.allowed(),active=enabled&&this.host.active();
+    this.root.hidden=!enabled;this.trigger.hidden=!enabled;this.drawer.hidden=!active;
+    this.trigger.classList.toggle('bw-btn-active',active);
+    this.trigger.setAttribute('aria-expanded',String(active));this.trigger.setAttribute('aria-label',copy.warehouse);
+    setTooltip(this.trigger,copy.warehouse+' · '+(active?TOOLBAR_HINT_STATE[locale].open:TOOLBAR_HINT_STATE[locale].closed));
+    if(active)this.positionPopover();
+    if(!enabled){this.abortStock();this.store.hidden=true;this.selectedAnchor=null;return;}
+    this.store.textContent=copy.store;this.store.setAttribute('aria-label',copy.store);this.positionStore();
     if(!active)return;
-    this.hint.textContent=text.hint;this.list.setAttribute('aria-label',text.pick);
-    this.undo.textContent=text.undo;this.undo.disabled=!this.host.canUndo();
-    this.reset.textContent=text.reset;
-    this.store.textContent=text.store;this.stockList.setAttribute('aria-label',text.stock);
-    this.place.textContent=text.place;this.backup.textContent=text.backup;
-    this.backup.disabled=!this.host.canRestore?.();
-    const stocked=this.host.stock?.()??[],oldStock=this.stockList.value;
-    this.stockList.replaceChildren(...stocked.map(id=>{const o=document.createElement('option');o.value=id;o.textContent=layoutObjectLabel(id,locale);return o;}));
-    if(stocked.includes(oldStock as DisplayId))this.stockList.value=oldStock;
-    this.stockList.disabled=this.place.disabled=!stocked.length;
-    this.stockList.hidden=this.place.hidden=this.store.hidden=this.backup.hidden=!this.host.stock;
-    for(const [b,dir] of this.arrows){b.setAttribute('aria-label',text[dir]);b.title=text[dir];}
+    this.heading.textContent=copy.warehouse;this.drawer.setAttribute('aria-label',copy.warehouse);
+    this.hint.textContent=copy.drag;this.empty.textContent=copy.emptyStock;
+    this.undo.textContent=copy.undo;this.undo.disabled=!this.host.canUndo();this.reset.textContent=copy.reset;
+    this.backup.textContent=copy.backup;this.backup.disabled=!this.host.canRestore?.();
+    const stocked=this.host.stock?.()??[],stockKey=locale+'|'+stocked.join(',');
+    if(!this.pointer&&stockKey!==this.stockKey){this.stockKey=stockKey;this.stockGrid.replaceChildren(...stocked.map(id=>this.makeStock(id,locale)));}
+    this.empty.hidden=stocked.length!==0;this.stockGrid.hidden=!stocked.length;
+    this.list.setAttribute('aria-label',copy.pick);
     const items=this.host.items(),key=locale+'|'+items.join(',');
     if(key!==this.itemKey){
-      this.itemKey=key;this.list.replaceChildren(...items.map(id=>{
-        const option=document.createElement('option');option.value=id;option.textContent=layoutObjectLabel(id,locale);return option;
-      }));
+      this.itemKey=key;const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent=copy.pick;
+      this.list.replaceChildren(placeholder,...items.map(id=>{const o=document.createElement('option');o.value=id;o.textContent=layoutObjectLabel(id,locale);return o;}));
     }
-    const id=items.includes(this.host.current() as StartupRoomObjectId)?this.host.current():items[0]??null;
-    if(id&&this.host.current()!==id)this.host.select(id);
-    this.list.value=id??'';this.reset.disabled=!id;this.store.disabled=!isDisplayId(id);
-    for(const [b] of this.arrows)b.disabled=!id;
+    const id=items.includes(this.host.current() as StartupRoomObjectId)?this.host.current():null;
+    this.list.value=id??'';this.reset.disabled=!id;
+    for(const [b,dir] of this.arrows){b.setAttribute('aria-label',copy[dir]);b.title=copy[dir];b.disabled=!id;}
   }
 }

@@ -220,8 +220,9 @@ export function createToolbarChrome(
     svgIcon('tv')
   ) as HTMLButtonElement;
 
-  const liveSceneBtn=el('button',{type:'button',className:'bw-live-toolbar-btn',
-    tooltip:LIVE_COPY[initialLocale].tip,onClick:()=>handlers.onLiveScene?.()},LIVE_COPY[initialLocale].live) as HTMLButtonElement;
+  const liveSceneBtn=el('button',{type:'button',className:'bw-btn bw-icon-btn bw-live-toolbar-btn bw-live-scene-control',
+    tooltip:LIVE_COPY[initialLocale].tip,ariaLabel:LIVE_COPY[initialLocale].live,onClick:()=>handlers.onLiveScene?.()},svgIcon('live')) as HTMLButtonElement;
+  liveSceneBtn.setAttribute('data-live-icon','true');
   const liveConsoleBtn=el('button',{type:'button',className:'bw-live-toolbar-btn bw-live-console-btn',
     tooltip:LIVE_CAPTURE_MENU_COPY[initialLocale].title,ariaLabel:LIVE_CAPTURE_MENU_COPY[initialLocale].title,
     onClick:()=>handlers.onLiveConsole?.()},LIVE_CAPTURE_MENU_COPY[initialLocale].title) as HTMLButtonElement;
