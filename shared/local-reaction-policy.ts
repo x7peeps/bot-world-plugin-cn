@@ -8,6 +8,7 @@ export type OperatorAnswer=Readonly<{kind:'answer';scope:'live';answer:string;st
 export type OperatorReaction=LocalReaction|OperatorAnswer|Readonly<{kind:'nod'|'voiceTest';scope:'preview';startsAt:number;endsAt:number}>;
 
 export const REACTION_DURATION_MS=5000;
+export function reactionDuration(kind:unknown){return kind==='namedWave'||kind==='likeBurst'?7000:REACTION_DURATION_MS;}
 export const OWNER_PULSE_MS=2450;
 export const OWNER_PREVIEW_GESTURES=['thanks','heart','nod','wave','enter','answer'] as const;
 export type OwnerPreviewGesture=typeof OWNER_PREVIEW_GESTURES[number];
@@ -51,10 +52,10 @@ export function localReactionUrl(raw:unknown):string|null{
 }
 function reactionTiming(raw:unknown,now:number,scope?:LocalReactionScope):ReactionTiming|null{
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
- const r=raw as Record<string,unknown>,s=r.scope,t=r.startsAt,e=r.endsAt;
+ const r=raw as Record<string,unknown>,s=r.scope,t=r.startsAt,e=r.endsAt,limit=reactionDuration(r.kind);
  if(s!=='preview'&&s!=='live'||scope&&scope!==s||
    typeof t!=='number'||typeof e!=='number'||!Number.isSafeInteger(t)||!Number.isSafeInteger(e)||
-   t>now+1000||t<now-REACTION_DURATION_MS||e<=now||e<=t||e-t>REACTION_DURATION_MS)return null;
+   t>now+1000||t<now-limit||e<=now||e<=t||e-t>limit)return null;
  return {scope:s,startsAt:t,endsAt:e};
 }
 
@@ -64,7 +65,7 @@ export function safeLocalReaction(raw:unknown,now:number,scope?:LocalReactionSco
  const timing=reactionTiming(raw,now,scope);
  if(!timing)return null;
  const r=raw as Record<string,unknown>,kind=r.kind as LocalReactionKind,speaker=r.speaker;
- if(!LOCAL_REACTION_KINDS.includes(kind)||kind==='namedWave'&&speaker===undefined)return null;
+ if(!LOCAL_REACTION_KINDS.includes(kind)||kind==='namedWave'&&speaker===undefined||(kind==='namedWave'||kind==='likeBurst')&&timing.scope!=='live')return null;
  if(speaker!==undefined&&(kind!=='office'&&kind!=='roomAside'&&kind!=='namedWave'||timing.scope!=='live'||typeof speaker!=='number'||!Number.isSafeInteger(speaker)||speaker<0||speaker>=20))return null;
  return {kind,...timing,...(typeof speaker==='number'?{speaker}:{})};
 }

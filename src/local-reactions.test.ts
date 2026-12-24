@@ -752,6 +752,7 @@ test('exact safe Bot name gives only a fixed greeting; burst is five fresh disti
  assert.equal(channel.read(),null);
  assert.equal((await next(at=>[event(++seq,'@赚钱参谋',at)]))?.kind,'namedWave');
  assert.equal((channel.read() as {speaker?:number})?.speaker,0);
+ assert.equal(channel.read()!.endsAt-channel.read()!.startsAt,7000);
  assert.doesNotMatch(JSON.stringify(channel.read()),/PRIVATE_BOT|赚钱参谋/);
  await next(()=>[]);await next(()=>[]);
  assert.equal((await next(at=>Array.from({length:5},()=>event(++seq,'',at,'like'))))?.kind,'likeBurst');

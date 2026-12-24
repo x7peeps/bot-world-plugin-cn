@@ -4,7 +4,7 @@ import type {AdvisorRoomProof} from './advisor-live-controller.ts';
 import type {AdvisorSignal} from '../shared/advisor-gesture-policy.ts';
 import {isSafeKey} from './types.ts';
 import {AutoVoiceInbox,type AutoVoiceKind} from '../shared/auto-owner-voice.ts';
-import {PUBLIC_FIXED_ACTIONS,type PublicFixedAction,type LocalReaction,classifyLocalReaction,LOCAL_REACTION_KINDS,localReactionUrl,REACTION_DURATION_MS,OWNER_PULSE_MS,safeOwnerReactionPulse,safeOperatorReaction,safeRoomAnswer,isRoomQuestionOrRequest,ROOM_ANSWER_REVIEW_MS,PUBLIC_ROOM_ANSWER_MS,safeRoomAnswerReview,safePublishedRoomAnswer,
+import {PUBLIC_FIXED_ACTIONS,type PublicFixedAction,type LocalReaction,classifyLocalReaction,LOCAL_REACTION_KINDS,localReactionUrl,REACTION_DURATION_MS,reactionDuration,OWNER_PULSE_MS,safeOwnerReactionPulse,safeOperatorReaction,safeRoomAnswer,isRoomQuestionOrRequest,ROOM_ANSWER_REVIEW_MS,PUBLIC_ROOM_ANSWER_MS,safeRoomAnswerReview,safePublishedRoomAnswer,
  safeReactionFeedback,type ReactionFeedback,type OperatorReaction,type LocalReactionKind,type RoomAnswerReview,type PublishedRoomAnswer,type OwnerReactionPulse} from '../shared/local-reaction-policy.ts';
 
 const BODY_LIMIT=36_864, EVENT_LIMIT=50, KNOWN_IDS=512, FRESH_MS=6500, FUTURE_MS=1500;
@@ -454,7 +454,7 @@ export class LocalReactionChannel{
   }
   if(best){this.pulse=Object.freeze({startsAt:now,endsAt:now+OWNER_PULSE_MS});this.hasFreshEffect=true;}
   if(best&&now>=this.nextCue){
-   const timing={scope:'live' as const,startsAt:now,endsAt:now+REACTION_DURATION_MS};
+   const timing={scope:'live' as const,startsAt:now,endsAt:now+reactionDuration(best.kind)};
    this.targetBotId=best.kind==='namedWave'?best.botId:null;
    const speaker=this.targetBotId?this.roster().findIndex(b=>b.id===this.targetBotId):-1;
    this.cue=Object.freeze(best.kind==='answer'?{kind:best.kind,answer:best.answer,...timing}:best.kind==='namedWave'?{kind:best.kind,speaker,...timing}:{kind:best.kind,...timing});
