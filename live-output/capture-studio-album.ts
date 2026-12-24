@@ -9,7 +9,7 @@ export class CaptureStudioAlbum{
   private pending:AbortController|null=null;
   private retryAt=0;
   private authority='';
-  constructor(private readonly token:()=>string,private readonly changed:()=>void,private readonly transport:Fetch=fetch,private readonly clock=Date.now){}
+  constructor(private readonly token:()=>string,private readonly changed:()=>void,private readonly transport:Fetch=(input,init)=>fetch(input,init),private readonly clock=Date.now){}
   clear(){
     this.pending?.abort();this.pending=null;this.wanted=null;this.image=null;this.retryAt=0;this.authority='';
   }

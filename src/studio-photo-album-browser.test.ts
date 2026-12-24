@@ -40,3 +40,21 @@ test('wrong digest, oversized length or wrong dimensions are never decoded',asyn
  assert.equal(changes,0);assert.equal(hasStudioAlbumImage(reader.observe({...marker,id:miss})),false);assert.equal(calls,1);
  reader.clear();
 });
+
+test('default browser fetch is invoked without an accidental class receiver',async()=>{
+ const old=globalThis.fetch;
+ let called=0,loaded!:()=>void;
+ const arrived=new Promise<void>(resolve=>{loaded=resolve;});
+ globalThis.fetch=(function(this:unknown){
+   // Browser Web IDL global methods must not receive the loader instance as this.
+   if(this!==undefined&&this!==globalThis)throw new TypeError('Illegal invocation');
+   called++;
+   return Promise.resolve(new Response(image,{headers:{'content-type':'image/jpeg','content-length':String(image.length)}}));
+ }) as typeof fetch;
+ const reader=new CaptureStudioAlbum(()=> 'fixture-authorized',()=>loaded());
+ try{
+  reader.observe({...marker,expiresAt:Date.now()+10_000});
+  await Promise.race([arrived,new Promise<void>((_,reject)=>setTimeout(()=>reject(new Error('default browser fetch did not complete')),1000))]);
+  assert.equal(called,1);
+ }finally{reader.clear();globalThis.fetch=old;}
+});
