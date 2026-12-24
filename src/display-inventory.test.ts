@@ -1,5 +1,5 @@
 import {assert,test} from 'orca/testing';
-import {DEFAULT_DISPLAY_INVENTORY,displayAnchor,displayVisible,readDisplayInventory,storeDisplay,placeDisplay,findDisplayPlacement,displayObjectBody} from '../shared/display-inventory.ts';
+import {DEFAULT_DISPLAY_INVENTORY,displayAnchor,displayVisible,readDisplayInventory,storeDisplay,placeDisplay,findDisplayPlacement,displayHasImplicitAnchor,displayObjectBody} from '../shared/display-inventory.ts';
 import {safeOfficeScene} from '../shared/live-office-model.ts';
 const base=DEFAULT_DISPLAY_INVENTORY;
 test('new optional props start in stock, existing and showcase are placed; old docs keep defaults',()=>{
@@ -90,4 +90,15 @@ test('full bottom-row arrangement still allows placing a stowed board on legal e
  assert.ok(placed,'there is legal open floor outside the crowded local radius');
  assert.ok(placed.positions.whiteboard!.every(n=>n%8===0));
  assert.equal(displayVisible(placed,'whiteboard'),true);
+});
+
+test('an implicit showcase reflows to a free original bay when a recalled legacy movie returns; a saved anchor is not implicit',()=>{
+ const oldMovie=[252,650,308,732] as const,other=[332,650,388,732] as const,version=[457,667,571,735] as const;
+ const returned=storeDisplay(base,'movie.owner',[280,728]);
+ const whileStored=findDisplayPlacement(returned,'showcase-board',[312,732],[other,version]);
+ assert.ok(whileStored);assert.equal(displayHasImplicitAnchor(returned,'showcase-board'),true);
+ const oldAnchor=whileStored!.positions['showcase-board']!;
+ const after=findDisplayPlacement(base,'showcase-board',[312,732],[oldMovie,other,version]);
+ assert.ok(after);assert.notDeepEqual(after.positions['showcase-board'],oldAnchor);
+ assert.equal(displayHasImplicitAnchor(after,'showcase-board'),false);
 });

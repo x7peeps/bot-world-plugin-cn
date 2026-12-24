@@ -8,7 +8,7 @@ import {OwnerVisitor,paintOwnerVisitor,paintVisitLabel} from './owner-visit-pain
 import {PUBLIC_WORK_COPY} from './i18n-public-work.ts';
 import type {DeliveryShowcase} from './delivery-showcase.ts';
 import {boardArea,paintShowcase,paintOptionalDisplay} from './showcase-paint.ts';
-import {DISPLAY_IDS,DEFAULT_DISPLAY_INVENTORY,displayAnchor,displayVisible,isDisplayId,findDisplayPlacement,placeDisplay,readDisplayInventory,snapDisplayPoint,storeDisplay,type DisplayId,type DisplayInventory} from './display-inventory.ts';
+import {DISPLAY_IDS,DEFAULT_DISPLAY_INVENTORY,displayAnchor,displayVisible,displayHasImplicitAnchor,isDisplayId,findDisplayPlacement,placeDisplay,readDisplayInventory,snapDisplayPoint,storeDisplay,type DisplayId,type DisplayInventory} from './display-inventory.ts';
 import {photoStudioFrame,type PhotoStudioSetting,type PhotoStudioFrame} from './photo-studio-backdrops.ts';
 import {paintPhotoStudioBackdrop} from './photo-studio-art.ts';
 import {paintMovedFixtures} from './office-fixture-backdrop.ts';
@@ -1534,6 +1534,9 @@ export class StageRenderer {
     // positions may use a current dynamic fallback and are not overwritten.
     for(const id of DISPLAY_IDS){
       if(!displayVisible(next,id)||moving.includes(id))continue;
+      // An automatically resolved default showcase can yield back when a
+      // stored legacy poster returns. Explicitly saved placements never yield.
+      if(displayHasImplicitAnchor(next,id))continue;
       const at=active.find(o=>o.id===id)?.at;
       if(at)proposed.push(officeObjectGeometry(startupRoomObjects[id],at).depth);
     }

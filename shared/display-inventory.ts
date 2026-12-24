@@ -5,6 +5,8 @@ export type DisplayId=typeof DISPLAY_IDS[number];
 export type DisplayInventory=Readonly<{schema:1;stowed:readonly DisplayId[];positions:Readonly<Partial<Record<DisplayId,LayoutPoint>>>}>;
 const optional=['display-rack','whiteboard'] as const;
 export const DEFAULT_DISPLAY_INVENTORY:DisplayInventory=Object.freeze({schema:1,stowed:Object.freeze([...optional]),positions:Object.freeze({})});
+// An unsaved auto-placement may yield to an explicit restored legacy bay.
+export const displayHasImplicitAnchor=(v:DisplayInventory,id:DisplayId)=>['showcase-board','display-rack','whiteboard'].includes(id)&&!v.positions[id];
 export const isDisplayId=(v:unknown):v is DisplayId=>typeof v==='string'&&(DISPLAY_IDS as readonly string[]).includes(v);
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const validPoint=(v:unknown):v is LayoutPoint=>Array.isArray(v)&&v.length===2&&v.every(Number.isSafeInteger);
