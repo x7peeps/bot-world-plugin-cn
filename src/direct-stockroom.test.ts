@@ -116,3 +116,31 @@ test('stockroom entry is in the original editor toolbar, with one standard icon 
  assert.doesNotMatch(css,/\.bw-layout-toggle\{position:absolute/);
  for(const locale of ['zh-CN','en','ko'] as const)assert.ok(LAYOUT_COPY[locale].warehouse.length);
 });
+
+test('trusted Enter and Space on a focused stock card preview then commit without relying on browser-generated clicks',async()=>{
+ const {OfficeLayoutEditor}=await import('../shared/office-layout-editor.ts');
+ class El{
+  textContent='';dataset:Record<string,string>={};events:Record<string,(event:any)=>void>={};
+  append(..._children:El[]){}setAttribute(..._args:unknown[]){}
+  addEventListener(name:string,fn:(event:unknown)=>void){this.events[name]=fn;}
+ }
+ const old=Object.getOwnPropertyDescriptor(globalThis,'document');
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>new El()}});
+ const calls:string[]=[];
+ const editor=Object.create(OfficeLayoutEditor.prototype) as any;
+ Object.assign(editor,{stockAllowed:()=>true,locale:'zh-CN',keyboard:null,pointer:null,suppressClick:true,status:new El(),
+  abortStock:()=>{editor.keyboard=null;},finishStock:()=>{calls.push('placed');editor.keyboard=null;},
+  host:{select:()=>{},previewStock:()=>{calls.push('preview');return true;},moveStock:()=>{calls.push('move');return true;}}});
+ try{
+  const card=editor.makeStock('display-rack','zh-CN') as El;
+  let prevented=0;
+  const send=(key:string,isTrusted=true,repeat=false)=>card.events.keydown({key,isTrusted,repeat,preventDefault:()=>prevented++,stopPropagation(){}});
+  send('Enter',false);assert.deepEqual(calls,[]);
+  send('Enter');assert.deepEqual(calls,['preview']);
+  send('Enter',true,true);assert.deepEqual(calls,['preview'],'a held key must not commit');
+  send('ArrowRight');assert.deepEqual(calls,['preview','move']);
+  send('Enter');assert.deepEqual(calls,['preview','move','placed']);
+  send(' ');send(' ');assert.deepEqual(calls,['preview','move','placed','preview','placed']);
+  assert.equal(prevented,6);
+ }finally{if(old)Object.defineProperty(globalThis,'document',old);else Reflect.deleteProperty(globalThis,'document');}
+});

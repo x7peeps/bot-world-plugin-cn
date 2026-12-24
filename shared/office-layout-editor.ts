@@ -169,11 +169,21 @@ export class OfficeLayoutEditor {
     // is required for ordinary pointer drag from the inventory card.
     const begin=()=>{this.abortStock();this.host.select(null);this.keyboard=id;this.host.previewStock(id);this.status.textContent=LAYOUT_COPY[this.locale].keyboard;};
     b.addEventListener('click',ev=>{
-      if(this.suppressClick){this.suppressClick=false;return;}
+      // A pointer drag can suppress its trailing pointer click, never an
+      // assistive-technology activation (detail 0) or the next keyboard input.
+      if(this.suppressClick){this.suppressClick=false;if(ev.detail>0)return;}
       if(!ev.isTrusted||!this.stockAllowed())return;
       if(this.keyboard===id)this.finishStock();else begin();
     });
     b.addEventListener('keydown',ev=>{
+      // Do not depend on the webview synthesizing a click from a key. Consume
+      // one trusted activation, suppress its default click and ignore repeats.
+      if(ev.key==='Enter'||ev.key===' '){
+        if(!ev.isTrusted||!this.stockAllowed())return;
+        ev.preventDefault();ev.stopPropagation();if(ev.repeat)return;
+        this.suppressClick=false;if(this.keyboard===id)this.finishStock();else begin();
+        return;
+      }
       const change=({ArrowLeft:[-8,0],ArrowRight:[8,0],ArrowUp:[0,-8],ArrowDown:[0,8]} as Record<string,Direction>)[ev.key];
       if(!change||!this.stockAllowed()||!ev.isTrusted)return;
       ev.preventDefault();ev.stopPropagation();if(this.keyboard!==id)begin();this.host.moveStock(change);
