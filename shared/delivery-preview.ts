@@ -1,9 +1,10 @@
+import {publicDialogueDuration,readPublicDialogue,type PublicDialogue} from './approved-public-content.ts';
 import {broadcastReportDuration,readBroadcastReport,type BroadcastReport} from './broadcast-report.ts';
 
 export const PREVIEW_W=24,PREVIEW_H=16,PREVIEW_PIXEL_COUNT=PREVIEW_W*PREVIEW_H;
 export const DELIVERY_PREVIEW_MS=5000;
 export type PreviewKind='image'|'report'|'audio'|'video'|'text'|'file';
-export type PreviewVisual=Readonly<{kind:PreviewKind;startsAt:number;until:number;pixels?:string;report?:BroadcastReport}>;
+export type PreviewVisual=Readonly<{kind:PreviewKind;startsAt:number;until:number;pixels?:string;report?:BroadcastReport;dialogue?:PublicDialogue}>;
 export type DeliveryPreview=PreviewVisual&Readonly<{botId:string;publicCue:boolean}>;
 export type PublicDeliveryPreview=PreviewVisual&Readonly<{slot:number}>;
 
@@ -21,9 +22,10 @@ export function readPreviewVisual(v:unknown,now:number):PreviewVisual|null{
     typeof r.until!=='number'||!Number.isSafeInteger(r.until)||r.startsAt<0||r.startsAt>now||
     r.until<=now)return null;
  const report=r.kind==='report'?readBroadcastReport(r.report):null;
- const duration=report?broadcastReportDuration(report):DELIVERY_PREVIEW_MS;
+ const dialogue=r.kind==='text'?readPublicDialogue(r.dialogue):null;
+ const duration=dialogue?publicDialogueDuration(dialogue):report?broadcastReportDuration(report):DELIVERY_PREVIEW_MS;
  if(r.until!==r.startsAt+duration)return null;
- return {kind:r.kind,startsAt:r.startsAt,until:r.until,...(report?{report}:{}),...(previewPixels(r.pixels)?{pixels:r.pixels}:{})};
+ return {kind:r.kind,startsAt:r.startsAt,until:r.until,...(report?{report}:{}),...(dialogue?{dialogue}:{}),...(previewPixels(r.pixels)?{pixels:r.pixels}:{})};
 }
 export function deliveryPreviewEffect(v:PreviewVisual,now:number,reduced:boolean){
  if(now<v.startsAt||now>=v.until)return null;

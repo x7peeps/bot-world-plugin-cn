@@ -9,7 +9,7 @@ export function isRecordPlayerPoint(x:number,y:number,layout?:OfficeFixturePlace
 }
 export type LyricCue=Readonly<{ms:number;text:string}>;
 export type RecordLyricBubble=LyricCue&{progress:number;opacity:number;rise?:number};
-export type RecordPresentation=Readonly<{title:string;brand:string;artist?:string;notice:string|null;rehearsal:boolean;spinning:boolean;cue:RecordLyricBubble|null;priorCue?:RecordLyricBubble|null}>;
+export type RecordPresentation=Readonly<{title:string;brand:string;artist?:string;notice:string|null;rehearsal:boolean;spinning:boolean;cue:RecordLyricBubble|null;priorCue?:RecordLyricBubble|null;lyricStrip?:Readonly<{current:string;next?:string;age:number;progress:number}>}>;
 const textUnsafe=/[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>]|(?:[a-z]+:\/\/)|(?:^|\s)\/(?:Users|home|tmp)\/|\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/iu;
 export function recordText(value:unknown,max:number){
   if(typeof value!=='string'||value.length>max*2||textUnsafe.test(value))return '';

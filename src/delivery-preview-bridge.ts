@@ -1,10 +1,11 @@
+import {publicDialogueDuration,readPublicDialogue,type PublicDialogue} from '../shared/approved-public-content.ts';
 import {safeShowcase,type DeliveryShowcase} from '../shared/delivery-showcase.ts';
 import {broadcastReportDuration,readBroadcastReport,type BroadcastReport} from '../shared/broadcast-report.ts';
 import {DELIVERY_PREVIEW_MS,previewKind,previewObject,previewPixels,type DeliveryPreview,type PreviewKind} from '../shared/delivery-preview.ts';
 import {deliveryPreviewUrl} from '../shared/local-integration-settings.ts';
 
 type RegisteredDelivery=Readonly<{seq:number;at:number;eventId:string;botId:string;kind:PreviewKind;
-  scope:'public'|'type'|'private';expiresAt?:number;pixels?:string;report?:BroadcastReport}>;
+  scope:'public'|'type'|'private';expiresAt?:number;pixels?:string;report?:BroadcastReport;dialogue?:PublicDialogue}>;
 type Batch=Readonly<{epoch:string;cursor:number;events:readonly RegisteredDelivery[]}>;
 type Scope=Readonly<{runtimeId:string;member?:(botId:string)=>boolean;eligible:(botId:string)=>boolean}>;
 type Fetch=(url:string,options:RequestInit)=>Promise<Response>;
@@ -33,8 +34,13 @@ export function decodePreviewBatch(value:unknown,runtimeId:string,showReports=tr
   if(ids.has(e.eventId))return null;
   ids.add(e.eventId);
   if(e.revoked!==undefined&&e.revoked!==false||e.expiresAt!==undefined&&(!natural(e.expiresAt)||e.expiresAt<=e.at))continue;
-  const report=showReports&&e.kind==='report'&&e.scope==='public'&&e.reportApproved===true?readBroadcastReport(e.report):null;
-  events.push({seq:e.seq,at:e.at,eventId:e.eventId,botId:e.botId,kind:e.kind,scope:e.scope,...(natural(e.expiresAt)?{expiresAt:e.expiresAt}:{}),...(report?{report}:{}),
+  let report=showReports&&e.kind==='report'&&e.scope==='public'&&e.reportApproved===true?
+    readBroadcastReport({...previewObject(e.report),original:e.reportOriginalApproved===true}):null;
+  let dialogue=e.kind==='text'&&e.scope==='public'&&e.dialogueApproved===true?readPublicDialogue(e.dialogue):null;
+  const noIds=(text:string)=>![e.eventId,e.botId,runtimeId].some(v=>v.length>=8&&text.toLowerCase().includes(v.toLowerCase()));
+  if(report?.original&&![report.title,...report.lines].every(noIds))report=null;
+  if(dialogue&&!noIds(dialogue.text))dialogue=null;
+  events.push({seq:e.seq,at:e.at,eventId:e.eventId,botId:e.botId,kind:e.kind,scope:e.scope,...(natural(e.expiresAt)?{expiresAt:e.expiresAt}:{}),...(report?{report}:{}),...(dialogue?{dialogue}:{}),
     ...(e.scope==='public'&&e.previewApproved===true&&previewPixels(e.pixels)?{pixels:e.pixels}:{})});
  }
  events.sort((a,b)=>a.seq-b.seq);
@@ -73,7 +79,7 @@ export class DeliveryPreviewQueue{
   for(const e of batch.events){
    if(e.seq<=this.cursor||this.oldIds.has(e.eventId))continue;
    this.remember(e.eventId);
-   if(e.at>now||now-e.at>FRESH_MS||!eligible(e.botId)||e.botId===this.active?.botId||
+   if(e.at>now||now-e.at>(e.dialogue||e.report?.original?30_000:FRESH_MS)||!eligible(e.botId)||!e.dialogue&&e.botId===this.active?.botId||
       this.waiting.some(q=>q.botId===e.botId)||this.waiting.length+(this.active?1:0)>=QUEUE_LIMIT)continue;
    this.waiting.push(e);
   }
@@ -86,11 +92,11 @@ export class DeliveryPreviewQueue{
   this.activeEvent=null;
   while(this.waiting.length){
    const e=this.waiting.shift()!;
-   if(now-e.at>FRESH_MS||now<e.at||!eligible(e.botId))continue;
-   const until=now+(e.report?broadcastReportDuration(e.report):DELIVERY_PREVIEW_MS);
+   if(now-e.at>(e.dialogue||e.report?.original?30_000:FRESH_MS)||now<e.at||!eligible(e.botId))continue;
+   const until=now+(e.dialogue?publicDialogueDuration(e.dialogue):e.report?broadcastReportDuration(e.report):DELIVERY_PREVIEW_MS);
    if(e.expiresAt!==undefined&&until>e.expiresAt)continue;
    this.activeEvent=e;
-   return this.active={botId:e.botId,kind:e.kind,publicCue:e.scope!=='private',startsAt:now,until,...(e.report?{report:e.report}:{}),...(e.pixels?{pixels:e.pixels}:{})};
+   return this.active={botId:e.botId,kind:e.kind,publicCue:e.scope!=='private',startsAt:now,until,...(e.report?{report:e.report}:{}),...(e.dialogue?{dialogue:e.dialogue}:{}),...(e.pixels?{pixels:e.pixels}:{})};
   }
   return null;
  }
@@ -132,7 +138,7 @@ function boardItem(e:RegisteredDelivery):DeliveryShowcase[number]|undefined{
   const lower=text.normalize('NFKC').toLowerCase();
   if([e.botId,e.eventId].some(id=>id.length>=3&&lower.includes(id.toLowerCase())))return undefined;
  }
- return safeShowcase([{kind:'report',title,lines:lines.slice(0,2)}])?.[0];
+ return safeShowcase([{kind:'report',title,lines:e.report.original?lines:lines.slice(0,2),...(e.report.original?{original:true}: {})}])?.[0];
 }
 
 export class DeliveryPreviewBridge{
@@ -258,7 +264,7 @@ export class DeliveryPreviewBridge{
     if(batch&&!(this.watermark?.epoch===batch.epoch&&batch.cursor<this.watermark.cursor)){
      this.watermark={epoch:batch.epoch,cursor:batch.cursor};
      // A persistent card replaces its popup; private/type cues stay on the original path.
-     const cues=this.count?{...batch,events:batch.events.filter(e=>!approvedKind(e))}:batch;
+     const cues=this.count?{...batch,events:batch.events.filter(e=>!approvedKind(e)||e.report?.original===true)}:batch;
      this.feed.reconcile(cues);
      this.feed.consume(cues,at,current.eligible);
      if(this.count){

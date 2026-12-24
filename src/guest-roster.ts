@@ -2,8 +2,8 @@ import {GUEST_EXIT,GUEST_IDLE,GUEST_FX,safeLiveGuests,type GuestEffect,type Live
 
 // Address validation stays in localReactionUrl; no additional endpoint or default.
 export const GUEST_PORT=18_793;
-export type GuestSignal={key:string;kind:'enter'|GuestEffect;nickname?:string|null;speech?:string};
-type Pending={at:number;speech?:string;speechAt?:number;nickname?:string;effect?:GuestEffect;effectAt?:number};
+export type GuestSignal={key:string;kind:'enter'|GuestEffect;nickname?:string|null;avatar?:string|null;speech?:string};
+type Pending={at:number;speech?:string;speechAt?:number;nickname?:string;avatar?:string;effect?:GuestEffect;effectAt?:number};
 function look(alias:string){
   let n=2166136261;
   for(const c of alias)n=Math.imul(n^c.charCodeAt(0),16777619);
@@ -27,9 +27,9 @@ export class GuestRoster{
   }
   accept(event:GuestSignal,at:number,now:number){
     if(this.since===null||at<=this.since||!/^[a-f0-9]{12}$/iu.test(event.key))return;
-    const key=event.key.toLowerCase(),{kind,nickname,speech}=event;
+    const key=event.key.toLowerCase(),{kind,nickname,avatar,speech}=event;
     const p=this.present.get(key);
-    const name=nickname===undefined?{}:{nickname:nickname??undefined};
+    const name={...(nickname===undefined?{}:{nickname:nickname??undefined}),...(avatar===undefined?{}:{avatar:avatar??undefined})};
     if(p&&p.expiresAt+GUEST_EXIT>now){
       this.present.delete(key);
       const say=kind==='danmu'&&speech&&now-(p.speechAt??-Infinity)>=2000;
@@ -58,7 +58,7 @@ export class GuestRoster{
       const {style,tag}=look(key);
       let code=tag.toString(16).padStart(3,'0'),step=0;
       while(used.some(g=>g.code===code))code=((tag+(++step))%4096).toString(16).padStart(3,'0');
-      this.present.set(key,{slot,style,code,enteredAt:now,expiresAt:now+GUEST_IDLE,nickname:p.nickname,
+      this.present.set(key,{slot,style,code,enteredAt:now,expiresAt:now+GUEST_IDLE,nickname:p.nickname,avatar:p.avatar,
         ...(p.speech&&p.speechAt!==undefined&&now-p.speechAt<2000?{speech:p.speech,speechAt:now}:{}),
         ...(p.effect&&p.effectAt!==undefined&&now-p.effectAt<GUEST_FX?{effect:p.effect,effectAt:now}:{})});
       this.nextAt=now+550;

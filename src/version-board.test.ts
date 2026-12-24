@@ -13,7 +13,7 @@ const receipt={source:'catalog-confirmed',releaseId:'release-17',version:'1.7.4'
 const exact={runningVersion:'1.7.4',changes:['versionBoard']};
 
 test('the actual plugin manifest and packaged notes load without inventing a release receipt',async()=>{
-  assert.deepEqual(await loadVersionBoardPackage(),{runningVersion:'1.7.27',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout','ledStudio','mapLivePolish','liveConfiguration','cleanBotLabels','displayStock','directStockroom','freeFloorPlacement','studioRugRepair','studioOcclusion','compactLiveConfig','captureLayoutSync','captureLayoutRestore','captureOfficeSelection','preciseFloorPlacement','liveAutoEntry','roomPlay','helperTransfers','approvedLongReports'],currentChanges:['liveAutoEntry','roomPlay','helperTransfers','approvedLongReports']});
+  assert.deepEqual(await loadVersionBoardPackage(),{runningVersion:'1.7.28',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout','ledStudio','mapLivePolish','liveConfiguration','cleanBotLabels','displayStock','directStockroom','freeFloorPlacement','studioRugRepair','studioOcclusion','compactLiveConfig','captureLayoutSync','captureLayoutRestore','captureOfficeSelection','preciseFloorPlacement','liveAutoEntry','roomPlay','helperTransfers','approvedLongReports','publicOriginals','twoLineLyrics','visitorPoll','localCatalog'],currentChanges:['publicOriginals','twoLineLyrics','visitorPoll','localCatalog']});
   assert.deepEqual(versionBoardFromPackage(running,undefined),{runningVersion:'1.7.4',changes:[]});
   assert.deepEqual(versionBoardFromPackage(running,{...bundled,packagedFor:'1.7.3',receipt}),{runningVersion:'1.7.4',changes:[]});
   assert.equal(versionBoardFromPackage(undefined,bundled),null);
@@ -65,7 +65,7 @@ test('both authored bays clear furniture and never overlap any committed Token b
 
 test('the packaged board keeps the cumulative history and includes the stable link, image-only lightboxes and rhythm game',async()=>{
  const listed=(await loadVersionBoardPackage())?.changes;
- assert.equal(listed?.length,34);
+ assert.equal(listed?.length,38);
  assert.ok(listed?.includes('ledStudio'));
  assert.ok(listed?.includes('officeLayout'));
  assert.ok(listed?.includes('rhythmPractice'));
@@ -130,9 +130,9 @@ test('the real board painter lays out the current left-aligned numbered rows and
  const {VERSION_BOARD_COPY}=await import('../shared/i18n-version-board.ts');
  const actual=await loadVersionBoardPackage();assert.ok(actual);
  const cases=[
-   ['zh-CN',['自动恢复','互动彩蛋','助手·传递','真实汇报']],
-   ['en',['Auto entry','Room play','Helpers & mail','Real reports']],
-   ['ko',['자동 반응','인사·하트','보조·전달','실제 보고서']],
+   ['zh-CN',['公开原话','双行歌词','访客·投票','本地商品']],
+   ['en',['Original words','Two lyrics','Guest polls','Local catalog']],
+   ['ko',['공개 원문','두 줄 가사','방문·투표','로컬 상품']],
  ] as const;
  for(const [locale,expected] of cases)for(const publishedVersion of [undefined,actual.runningVersion,'8.2.0']){
    type Draw={text:string;x:number;y:number;w:number;align:CanvasTextAlign};

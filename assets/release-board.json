@@ -1,5 +1,5 @@
 {
-  "packagedFor": "1.7.27",
+  "packagedFor": "1.7.28",
   "changes": [
     "advisorGestures",
     "versionBoard",
@@ -34,12 +34,16 @@
     "liveAutoEntry",
     "roomPlay",
     "helperTransfers",
-    "approvedLongReports"
+    "approvedLongReports",
+    "publicOriginals",
+    "twoLineLyrics",
+    "visitorPoll",
+    "localCatalog"
   ],
   "currentChanges": [
-    "liveAutoEntry",
-    "roomPlay",
-    "helperTransfers",
-    "approvedLongReports"
+    "publicOriginals",
+    "twoLineLyrics",
+    "visitorPoll",
+    "localCatalog"
   ]
 }

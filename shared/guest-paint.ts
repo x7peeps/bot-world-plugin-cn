@@ -62,7 +62,30 @@ function celebration(c:Ctx,{guest,age,beat,pose}:Sprite,reduced:boolean){
 
 // A round face, scarf and interchangeable headpiece at the helper's ~35px scale.
 // No image requests, DOM nodes, interactive hit targets, or chat access.
-function traveller(c:Ctx,s:Sprite,reduced:boolean){
+const avatarCaches=new WeakMap<GuestWalk,Map<string,OffscreenCanvas>>();
+export function clearGuestAvatars(walk:GuestWalk){avatarCaches.delete(walk);}
+function publicAvatar(c:Ctx,pixels:string,avatarCache:Map<string,OffscreenCanvas>){
+  // Cache one tiny raster per guest identity picture, not remote data or raw image files.
+  if(typeof OffscreenCanvas==='function'){
+    try{
+      let art=avatarCache.get(pixels);
+      if(!art){
+        art=new OffscreenCanvas(12,12);const ac=art.getContext('2d');
+        if(ac){const image=ac.createImageData(12,12),bytes=atob(pixels);
+          for(let n=0;n<144;n++){const b=bytes.charCodeAt(n);image.data[n*4]=Math.round((b>>5)*255/7);image.data[n*4+1]=Math.round(((b>>2)&7)*255/7);image.data[n*4+2]=(b&3)*85;image.data[n*4+3]=255;}
+          ac.putImageData(image,0,0);if(avatarCache.size>=32)avatarCache.delete(avatarCache.keys().next().value!);avatarCache.set(pixels,art);
+        }
+      }
+      c.save();c.imageSmoothingEnabled=false;c.drawImage(art,-6,-28);c.restore();return;
+    }catch{/* Compatibility with a minimal canvas implementation. */}
+  }
+  const bytes=atob(pixels);
+  for(let y=0;y<12;y++)for(let x=0;x<12;x++){
+    const b=bytes.charCodeAt(y*12+x);
+    block(c,'rgb('+Math.round((b>>5)*255/7)+','+Math.round(((b>>2)&7)*255/7)+','+((b&3)*85)+')',x-6,y-28,1,1);
+  }
+}
+function traveller(c:Ctx,s:Sprite,reduced:boolean,avatarCache:Map<string,OffscreenCanvas>){
   const {guest,age,pose,lift}=s;
   const [light,shade,accent]=palette(guest);
   const hat=(guest.style>>3)&3,step=pose.moving&&!reduced?Math.floor(age/140)%2:0;
@@ -98,11 +121,18 @@ function traveller(c:Ctx,s:Sprite,reduced:boolean){
   }
   block(c,ink,-1,-17,2,1);block(c,'#fffef0',-6,-29,4,2);
   if(guest.style&32){block(c,shade,-6,-22,12,1);block(c,ink,-6,-23,5,4);block(c,ink,1,-23,5,4);}
+  if(guest.avatar){
+    // Only publisher-approved tiny raster; use it as the character's badge.
+    block(c,ink,-7,-29,14,14);publicAvatar(c,guest.avatar,avatarCache);
+  }
   celebration(c,s,reduced);
 }
 
 export function paintGuests(c:Ctx,walk:GuestWalk,guests:readonly LiveGuest[],plan:PhotoOfficeFloorPlan,
   vt:ViewportTransform,width:number,height:number,now:number,reduced:boolean):Sprite[]{
+  let avatarCache=avatarCaches.get(walk);if(!avatarCache){avatarCache=new Map();avatarCaches.set(walk,avatarCache);}
+  const activeArt=new Set(guests.flatMap(g=>g.avatar?[g.avatar]:[]));
+  for(const key of avatarCache.keys())if(!activeArt.has(key))avatarCache.delete(key);
   const sprites:Sprite[]=[];
   for(const guest of guests.slice(0,30)){
     const age=now-guest.enteredAt,left=guest.expiresAt+GUEST_EXIT-now;
@@ -121,7 +151,7 @@ export function paintGuests(c:Ctx,walk:GuestWalk,guests:readonly LiveGuest[],pla
   for(const s of sprites){
     c.save();clipPetalFurniture(c,vt,...s.pose.point,width,height,plan.masks);
     c.translate(Math.round(s.x),Math.round(s.y));c.scale(vt.scale,vt.scale);c.globalAlpha*=s.alpha;
-    traveller(c,s,reduced);
+    traveller(c,s,reduced,avatarCache);
     c.restore();
   }
   c.restore();

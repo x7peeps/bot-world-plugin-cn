@@ -2,7 +2,11 @@ import {isSafeLiveDisplayText} from './live-reply-policy.ts';
 export const GUEST_IDLE=360000,GUEST_EXIT=15000,GUEST_FX=2500,SPEECH_MS=4000;
 export type GuestEffect='like'|'gift'|'danmu';
 export type LiveGuest=Readonly<{slot:number;enteredAt:number;expiresAt:number;style:number;code:string;
-  nickname?:string;effect?:GuestEffect;effectAt?:number;speech?:string;speechAt?:number}>;
+  nickname?:string;avatar?:string;effect?:GuestEffect;effectAt?:number;speech?:string;speechAt?:number}>;
+// A bounded, already-public 12x12 RGB332 avatar thumbnail; no URL/metadata.
+export function guestAvatarPixels(raw:unknown):string|undefined{
+ return typeof raw==='string'&&/^[A-Za-z0-9+/]{192}$/u.test(raw)?raw:undefined;
+}
 const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 export function guestGraphemes(s:string){return Array.from(segmenter.segment(s),p=>p.segment);}
 // Second check after the public bridge. Normalize a comparison copy only.
@@ -31,10 +35,10 @@ export function safeLiveGuests(raw:unknown,now:number):readonly LiveGuest[]|unde
     codes.add(code);slots.add(slot);
     if(expiresAt+GUEST_EXIT<=now)continue;
     const valid=(effect==='like'||effect==='gift')&&Number.isSafeInteger(effectAt)&&effectAt>=enteredAt&&effectAt<=now+250&&effectAt+GUEST_FX>now;
-    const nickname=guestText(r.nickname,16);
+    const nickname=guestText(r.nickname,16),avatar=guestAvatarPixels(r.avatar);
     const speech=Number.isSafeInteger(speechAt)&&speechAt>=enteredAt&&speechAt<=now+250&&speechAt+SPEECH_MS>now&&bubbles<6?guestText(r.speech,48):undefined;
     if(speech)bubbles++;
-    out.push({slot,enteredAt,expiresAt,style,code,...(nickname?{nickname}:{}),
+    out.push({slot,enteredAt,expiresAt,style,code,...(nickname?{nickname}:{}),...(avatar?{avatar}:{}),
       ...(valid?{effect,effectAt}:{}),...(speech?{speech,speechAt}:{})});
   }
   return out.length?out:undefined;

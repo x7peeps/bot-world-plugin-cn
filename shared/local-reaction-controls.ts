@@ -1,3 +1,5 @@
+import {LIVE_CONTENT_COPY} from './i18n-live-content.ts';
+import {safeVoteView,type VoteView} from './room-vote.ts';
 import {readAdvisorPublicVisual,type AdvisorPublicVisual} from './advisor-gesture-policy.ts';
 import {ADVISOR_ROOM_COPY,LOCAL_ANSWER_REVIEW_COPY,LOCAL_REACTION_ARM_COPY,LOCAL_REACTION_MENU_COPY,OWNER_GESTURE_COPY,PUBLIC_FIXED_COPY,AUTO_ROOM_COPY,QUICK_VOICE_COPY} from './i18n-local-reactions.ts';
 import {ownerPreviewReaction,PUBLIC_FIXED_ACTIONS,type PublicFixedAction,OWNER_PREVIEW_GESTURES,safeOperatorReaction,safeOwnerReactionPulse,safeRoomAnswerReview,type OperatorReaction,type OwnerPreviewGesture,type OwnerReactionPulse,type RoomAnswerReview} from './local-reaction-policy.ts';
@@ -7,7 +9,7 @@ import {OwnerVoiceControls,type OwnerVoiceClient} from './room-owner-voice-contr
 import type {AutoOwnerVoiceClient} from './auto-owner-voice-controls.ts';
 import type {CredentialsUiHost} from './live-companion-credentials.ts';
 
-type Reply={status:LocalReactionStatus;reaction:OperatorReaction|null;pulse?:OwnerReactionPulse;review?:RoomAnswerReview|null;publicReviewEnabled?:boolean;published?:boolean;armBlock?:LocalReactionArmBlock;advisorAssigned?:boolean;advisor?:AdvisorPublicVisual};
+type Reply={status:LocalReactionStatus;reaction:OperatorReaction|null;pulse?:OwnerReactionPulse;review?:RoomAnswerReview|null;publicReviewEnabled?:boolean;published?:boolean;armBlock?:LocalReactionArmBlock;advisorAssigned?:boolean;advisor?:AdvisorPublicVisual;voteSupported?:boolean;vote?:VoteView};
 export type LocalReactionClient=(request:LocalReactionCommand)=>Promise<Reply|null>;
 const e=<K extends keyof HTMLElementTagNameMap>(tag:K)=>document.createElement(tag);
 
@@ -21,6 +23,9 @@ export class LocalReactionControls{
  private readonly quickActions=['enter','thanks','heart','wave'] as const;
  private readonly quickButtons=this.quickActions.map(()=>e('button'));
  private readonly fixedResult=e('p');
+ private readonly voteButton=e('button');
+ private readonly voteNote=e('small');
+ private voteSupported=false;private vote:VoteView|undefined;
  private readonly automatic=e('button');
  private readonly quickMute=e('button');
  private readonly automaticState=e('p');
@@ -112,9 +117,14 @@ export class LocalReactionControls{
   });
   const quick=e('div');quick.className='bw-live-capture-actions';quick.append(...this.quickButtons);
   this.quickMute.type='button';this.quickMute.dataset.liveQuickAction='mute';this.quickMute.addEventListener('click',ev=>void this.voice?.toggleFromGesture(ev));
-  this.fixedBar.append(this.automatic,this.quickMute,quick);
+  this.voteButton.type='button';this.voteButton.dataset.localReaction='vote';
+  this.voteButton.addEventListener('click',async ev=>{
+   if(!ev.isTrusted||!this.privateMenu||!this.operator||!this.liveView||document.hidden||!document.hasFocus()||this.pending||!this.voteSupported||!this.status.automatic||this.status.mode!=='live')return;
+   const gen=this.epoch;this.pending=true;try{const r=await this.request({op:this.vote?'voteStop':'voteStart'});if(gen===this.epoch&&this.operator&&this.liveView)this.adopt(r);}catch{}finally{if(gen===this.epoch){this.pending=false;this.paint();}}
+  });
+  this.fixedBar.append(this.automatic,this.quickMute,quick,this.voteButton);
   this.fixedTools.append(this.automaticNote,this.automaticState,this.fixedPicker,this.fixedShow,this.fixedResult,
-    this.advisorButton,this.advisorHint,this.advisorStatus);
+    this.advisorButton,this.advisorHint,this.advisorStatus,this.voteNote);
   this.fixedShow.addEventListener('click',ev=>void this.showFixed(ev));
   this.stateLine.setAttribute('role','status');
   [this.test,this.enable,this.pause,this.cancel].forEach(b=>b.type='button');
@@ -177,6 +187,12 @@ export class LocalReactionControls{
   this.automaticNote.hidden=this.automatic.hidden;this.automaticNote.textContent=a.continuity;
   this.automatic.title=a.continuity;
   this.automatic.disabled=this.pending||!s.automatic&&(!s.configured||this.armBlock!==null);
+  const poll=LIVE_CONTENT_COPY[this.locale];
+  this.voteButton.hidden=!this.liveView||!s.automatic||s.mode!=='live'||!this.voteSupported;
+  this.voteNote.hidden=!this.liveView||!s.automatic||s.mode!=='live'||this.voteSupported;this.voteNote.textContent=poll.voteWaiting;
+  this.voteButton.disabled=this.pending||!this.voteSupported;
+  this.voteButton.textContent=this.voteSupported?(this.vote?poll.voteStop+' · A '+this.vote.a+' / B '+this.vote.b:poll.voteStart):poll.voteWaiting;
+  this.voteButton.setAttribute('aria-label',this.voteButton.textContent);
   this.automaticState.hidden=!this.liveView||!s.automatic&&!this.autoStopped&&!this.armBlock;
   this.automaticState.textContent=s.automatic?(s.mode==='live'?a.active:a.waiting):
    this.armBlock?LOCAL_REACTION_ARM_COPY[this.locale][this.armBlock]:this.autoStopped?a.stop:'';
@@ -323,6 +339,7 @@ export class LocalReactionControls{
  private adopt(reply:Reply|null){
   const wasAuto=this.status.automatic;
   if(reply)this.statusKnown=true;
+  this.voteSupported=reply?.voteSupported===true;this.vote=safeVoteView(reply?.vote,Date.now());
   this.status=reply?.status??{configured:this.status.configured,armed:false,mode:'off'};
   if(wasAuto&&!this.status.automatic)this.autoStopped=true;
   this.armBlock=reply?.armBlock??null;

@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.28 — 2026-12-24
+
+- 中文：可信公开原话与汇报原文、当前和真实下一句歌词、匿名访客与稳定身份 A/B 投票、授权本地商品清单。无源不编造，不擅自公开私聊或凭据。
+- English: Exact approved public originals, readable current and next lyrics, anonymous visitors and stable-identity polling, and approved local catalog. No fake source data.
+- 한국어: 승인 공개 원문, 두 줄 가사, 익명 손님과 투표, 승인된 로컬 상품 목록. 데이터가 없으면 표시하지 않습니다.
+
 ## 1.7.27 — 直播自动互动与真实传递 · Live reaction entry · 라이브 반응 복구
 
 - 可信直播模式入口自动恢复已配置的匿名互动、同一选定办公室采集和本机语音；持久暂停、固定链接、真实房间欢迎去重及公开访客许可保留。

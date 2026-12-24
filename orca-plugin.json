@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.27",
-  "description": "1.7.27 直播模式恢复已配置互动与语音、点名招呼和点赞彩蛋、子助理标识、真实传递与已审报告。本场可选展示公开昵称及弹幕。 / Resume configured live reactions and voice, named greetings and like celebrations, marked helpers, real transfers and approved reports. Optional public nicknames and chat this stream. / 설정한 라이브 반응·음성 복구, 동료 인사와 하트 이벤트, 보조 봇, 실제 전달과 승인 보고서. 이번 방송 공개 닉네임 및 채팅 선택 표시.",
+  "version": "1.7.28",
+  "description": "1.7.28 直播模式恢复已配置互动与语音、点名招呼和点赞彩蛋、子助理标识、真实传递与公开原话；双行歌词、匿名访客、可信身份投票、本地展品目录。本场可选展示公开昵称及弹幕。 / Resume configured live reactions and voice, named greetings and like celebrations, marked helpers, real transfers and approved original words; current/next lyrics, guest characters, verified voter polls and local catalogs. Optional public nicknames and chat this stream. / 설정한 라이브 반응·음성 복구, 동료 인사와 하트 이벤트, 보조 봇, 실제 전달과 공개 원문, 두 줄 가사, 방문객, 투표 및 로컬 상품. 이번 방송 공개 닉네임 및 채팅 선택 표시.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",

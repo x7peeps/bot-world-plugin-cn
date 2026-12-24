@@ -515,7 +515,7 @@ const liveScene=new OfficeLiveSceneOverlay(async()=>{
 },document.body,{toolbar,closeMenu:()=>captureMenu.close(),initialScene:monitorOfficeScene,visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});
 const guestControl=new GuestControl(toolbarChrome.liveSceneBtn,()=>({
   locale:currentLocale(),visible:showcaseVisible(),
-  enabled:livePayload.showLiveGuests===true,capacity:livePayload.liveGuestCapacity,
+  enabled:livePayload.showLiveGuests===true,anonymous:livePayload.showAnonymousLiveGuests===true,capacity:livePayload.liveGuestCapacity,
   confirmed:captureMenu.reactions?.isLiveArmed===true,
 }),cmd=>orca.plugin.request('botWorld.setLiveGuests',cmd),()=>{
   if(!captureMenu.isOpen)captureMenu.toggle(currentLocale(),toolbarChrome.liveSceneBtn);
@@ -523,7 +523,7 @@ const guestControl=new GuestControl(toolbarChrome.liveSceneBtn,()=>({
 },captureMenu.featureRoot);
 captureMenu.attachConfiguration(toolbarChrome.liveSceneBtn,()=>{
   liveConsole.close();liveScene.toggle(currentLocale(),toolbarChrome.liveSceneBtn);syncReactionOperator();
-},()=>({guests:livePayload.showLiveGuests===true,showcase:state.payload.showDeliveryShowcase===true,confirmed:captureMenu.reactions?.isLiveArmed===true}));
+},()=>({guests:livePayload.showLiveGuests===true||livePayload.showAnonymousLiveGuests===true,showcase:state.payload.showDeliveryShowcase===true,confirmed:captureMenu.reactions?.isLiveArmed===true}));
 function syncReactionOperator(){
   showcaseControl.sync();guestControl.sync();ownerVisitControl.sync();
   captureMenu.setLiveStatusContext(liveScene.dialog.open);

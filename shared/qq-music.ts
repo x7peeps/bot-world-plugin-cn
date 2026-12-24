@@ -13,7 +13,7 @@ const isoStamp=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}
 type LyricTrail=Readonly<{text:string;at:number;opacity:number;rise:number}>;
 export type QqMusicDisplay=
   | Readonly<{state:'offline'|'idle'|'paused'|'unconfigured'}>
-  | Readonly<{state:'playing';title:string;artist:string;line:string|null;lineAt:number|null;until:number;fixture:boolean;trail?:LyricTrail}>;
+  | Readonly<{state:'playing';title:string;artist:string;line:string|null;lineAt:number|null;until:number;fixture:boolean;nextLine?:string;trail?:LyricTrail}>;
 export type QqMusicCaptureDisplay=Readonly<{state:'idle'}>|Extract<QqMusicDisplay,{state:'playing'}>;
 const unconfigured=Object.freeze({state:'unconfigured'} as const);
 const offline:QqMusicDisplay=Object.freeze({state:'offline'});
@@ -52,11 +52,12 @@ export function parseQqMusic(raw:unknown,now:number,expectedSource:string,fixtur
   const title=field(x.title,48);
   if(!title)return offline;
   const line=qqLyricText(x.lyricsCurrentLine)||null;
+  const next=line?qqLyricText(x.lyricsNextLine):'';
   return {state:'playing',title,artist:field(x.artist,30),line,lineAt:line?Math.min(now,stamp):null,
-    until:Math.min(now,stamp)+QQ_MUSIC_TTL,fixture};
+    until:Math.min(now,stamp)+QQ_MUSIC_TTL,fixture,...(next&&next!==line?{nextLine:next}:{})};
 }
 
-/** Only title, artist and one current line cross the local capture boundary;
+/** Only title, artist and the authorized current/optional next display lines cross the local capture boundary;
  * no URL, private account, full lyrics, path, album, timing or source handle. */
 export function safeQqMusic(raw:unknown,now:number,allowFixture=false):QqMusicDisplay{
   const x=row(raw);
@@ -72,13 +73,14 @@ export function safeQqMusic(raw:unknown,now:number,allowFixture=false):QqMusicDi
   // across heartbeats lets a genuinely unchanged current line drift again.
   const lineAt=typeof x.lineAt==='number'&&Number.isSafeInteger(x.lineAt)&&x.lineAt<=now&&x.lineAt>now-LINE_HISTORY?x.lineAt:null;
   const line=lineAt===null?null:qqLyricText(x.line)||null;
+  const next=line?qqLyricText(x.nextLine):'';
   const prior=row(x.trail),text=qqLyricText(prior?.text);
   const trail=line&&text&&text!==line&&typeof prior?.at==='number'&&Number.isSafeInteger(prior.at)&&
     prior.at<=now&&prior.at>now-TRAIL_MS&&typeof prior.opacity==='number'&&prior.opacity>0&&prior.opacity<=1&&
     typeof prior.rise==='number'&&prior.rise>=0&&prior.rise<=24
     ?{text,at:prior.at,opacity:prior.opacity,rise:prior.rise}:null;
   return {state:'playing',title,artist:field(x.artist,30),line,lineAt:line?lineAt:null,until:x.until,fixture:x.fixture,
-    ...(trail?{trail}:{})};
+    ...(trail?{trail}:{}),...(next&&next!==line?{nextLine:next}:{})};
 }
 function plume(lineAt:number,now:number,reduced:boolean){
   if(reduced)return {progress:0,opacity:1,rise:0};
@@ -105,9 +107,10 @@ export function qqMusicLook(raw:unknown,locale:UiLocale,now:number,reduced:boole
   const phase=r.line&&r.lineAt!==null?plume(r.lineAt,now,reduced):null;
   const old=!reduced?r.trail:undefined;
   const oldProgress=old?Math.min(1,(now-old.at)/TRAIL_MS):0;
+  const lyricStrip=r.line?{current:r.line,...(r.nextLine?{next:r.nextLine}:{}),age:Math.max(0,now-(r.lineAt??now)),progress:reduced?1:Math.max(0,Math.min(1,(now-(r.lineAt??now))/2200))}:undefined;
   return {
     brand:q.brand,title:r.title,artist:r.artist,notice:r.fixture?q.fixture:null,
-    rehearsal:r.fixture,spinning:!reduced,
+    rehearsal:r.fixture,spinning:!reduced,...(lyricStrip?{lyricStrip}:{}),
     cue:phase&&r.line?{ms:r.lineAt??0,text:r.line,...phase}:null,
     priorCue:old?{ms:old.at,text:old.text,progress:oldProgress,
       opacity:old.opacity*(1-oldProgress)*.86,rise:Math.min(35,old.rise+12*oldProgress)}:null,

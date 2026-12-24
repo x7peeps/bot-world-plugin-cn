@@ -1263,7 +1263,7 @@ test('a moved photo exhibit also blocks subsequent drags of the smaller office b
  },false,{onMoveMovieBoard:(_id,p)=>{recorded.push(p);return true;}});
 });
 
-test('actual editor paint acknowledges a real-layout seat before the baked local demo card; capture never acknowledges',async()=>{
+test('actual editor acknowledges a seat before the local demo; live shows a truthful pending catalog and never acknowledges',async()=>{
  const {DEFAULT_PHOTO_LAYOUT}=await import('../shared/photo-layout-contract.ts');
  const {photoOfficeFloorPlan}=await import('../shared/office-floor-plan.ts');
  const {PHOTO_LOCAL_CARD}=await import('../shared/photo-local-card.ts');
@@ -1283,7 +1283,8 @@ test('actual editor paint acknowledges a real-layout seat before the baked local
  withStage(stage=>{
    stage.render(snapshot,{photoVisitors:{...frame,cardSlot:1},publishRecordPlayer:true});
    assert.deepEqual(seen,[1]);
-   assert.ok(stage.texts.some(t=>t.text===PHOTO_LOCAL_CARD.en.label));
+   assert.ok(!stage.texts.some(t=>t.text===PHOTO_LOCAL_CARD.en.label));
+   assert.ok(stage.texts.some(t=>t.text==='Product catalog pending'));
  },false,{onPhotoArrival:slot=>seen.push(slot),liveOnlyControls:true});
 });
 

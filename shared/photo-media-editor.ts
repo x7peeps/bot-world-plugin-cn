@@ -1,10 +1,11 @@
 import {DEFAULT_PHOTO_STUDIO,PHOTO_STUDIO_SCENES,PHOTO_STUDIO_CUSTOM,STUDIO_PIXELS_W,STUDIO_PIXELS_H,STUDIO_MIN_INTERVAL,STUDIO_MAX_INTERVAL,freezePhotoStudio,isPhotoStudioRef,studioStillContain,studioInterval,studioIntervalValid,studioPlaylist,encodeStudioPixels,decodeStudioPixels,type PhotoStudioRef,type PhotoStudioSetting,type StudioArtwork} from './photo-studio-backdrops.ts';
 import type {UiLocale} from '../src/types.ts';
 import {el} from './dom.ts';
+import {LIVE_CONTENT_COPY} from './i18n-live-content.ts';
 import {PHOTO_MEDIA_COPY,PHOTO_STUDIO_COPY} from './i18n-photo-scene.ts';
 import {withLocalStillImage} from './movie-poster-import.ts';
 import {LIVE_REPLY_MAX} from './live-reply-policy.ts';
-import {PHOTO_PIXELS_W,PHOTO_PIXELS_H,PHOTO_PRODUCT_SLOTS,PHOTO_PRODUCT_TITLE_MAX,encodePhotoPixels,validPhotoDescription,readPhotoMedia,applyPhotoMedia,
+import {PHOTO_PIXELS_W,PHOTO_PIXELS_H,PHOTO_PRODUCT_SLOTS,PHOTO_PRODUCT_TITLE_MAX,encodePhotoPixels,validPhotoDescription,readPhotoMedia,applyPhotoMedia,readPhotoCatalog,PHOTO_CATALOG_LIMIT,
   type PhotoMediaMode,type PhotoMediaCommand,type PhotoMediaStore,type PhotoProductSlot} from './photo-media.ts';
 
 export function photographLocalStill(file:Blob):Promise<string|null>{
@@ -40,7 +41,7 @@ function artworkThumbnail(art:StudioArtwork,name:string){
 
 /** Private Creator Studio only. Capture imports only the shared validated pixel web view. */
 export function photoMediaEditor(locale:UiLocale,initial:PhotoMediaStore|undefined,send:(action:PhotoMediaCommand)=>Promise<boolean>):HTMLElement{
-  const copy=PHOTO_MEDIA_COPY[locale],store=readPhotoMedia(initial);
+  const copy=PHOTO_MEDIA_COPY[locale];let store=readPhotoMedia(initial);
   const section=el('section',{className:'bw-creator-section'},el('div',{className:'bw-modal-title'},copy.title),el('p',null,copy.note));
   const status=el('div',{role:'status'});
   const modes=el('select',{className:'bw-input',ariaLabel:copy.display});
@@ -49,7 +50,7 @@ export function photoMediaEditor(locale:UiLocale,initial:PhotoMediaStore|undefin
   let busy=false;
   async function commit(command:PhotoMediaCommand){
     if(!section.isConnected)return false;
-    try{const ok=await send(command);status.textContent=ok?copy.status:copy.failure;return ok;}
+    try{const ok=await send(command);if(ok)store=applyPhotoMedia(store,command);status.textContent=ok?copy.status:copy.failure;return ok;}
     catch{status.textContent=copy.failure;return false;}
   }
   modes.addEventListener('change',ev=>{
@@ -159,6 +160,22 @@ export function photoMediaEditor(locale:UiLocale,initial:PhotoMediaStore|undefin
     row.append(el('label',null,approved,copy.approval),el('div',{className:'bw-creator-row'},save,old?remove:null));
     return row;
   };
-  section.append(field(null),...PHOTO_PRODUCT_SLOTS.map(field),status);
+  const catalog=LIVE_CONTENT_COPY[locale];
+  const json=el('input',{type:'file',accept:'.json,application/json',ariaLabel:catalog.catalog});
+  const catalogApprove=el('input',{type:'checkbox',ariaLabel:copy.approval});
+  const saveCatalog=el('button',{type:'button',className:'bw-btn',onClick:ev=>{
+    if(!ev.isTrusted||busy)return;
+    const picked=json.files?.[0];
+    if(!picked||picked.size>PHOTO_CATALOG_LIMIT||!catalogApprove.checked){status.textContent=catalog.catalogFailure;return;}
+    busy=true;void picked.text().then(async text=>{
+      if(!section.isConnected||!catalogApprove.checked||json.files?.[0]!==picked)return;
+      const products=readPhotoCatalog(JSON.parse(text));
+      if(products===null){status.textContent=catalog.catalogFailure;return;}
+      if(await commit({op:'catalog',products})){json.value='';catalogApprove.checked=false;modes.value='custom';productRows.replaceChildren(...PHOTO_PRODUCT_SLOTS.map(field));}
+    }).catch(()=>{status.textContent=catalog.catalogFailure;}).finally(()=>{busy=false;});
+  }},catalog.catalog);
+  const catalogField=el('fieldset',null,el('legend',null,catalog.catalog),el('small',null,catalog.catalogNote),json,el('label',null,catalogApprove,copy.approval),saveCatalog);
+  const productRows=el('div',null,...PHOTO_PRODUCT_SLOTS.map(field));
+  section.append(field(null),catalogField,productRows,status);
   return section;
 }

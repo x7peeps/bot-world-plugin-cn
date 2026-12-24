@@ -779,6 +779,7 @@ export class BotWorldWorkerController {
     // Guest content travels only through the live projection, never panel state or replay.
     return {...controls,liveGuests:capture?liveGuests:undefined,liveTransfers:this.transfers.read(ids,now),
       reactionFeedback:visible?this.localReactions.feedback()??undefined:undefined,
+      roomVote:visible&&capture?this.localReactions.voteView().view:undefined,
       ownerVisit:this.visits.read(capture?ids:s.botOrder,now)};
   }
   private recordOwnerContact(id: string): void {
@@ -2130,11 +2131,11 @@ export class BotWorldWorkerController {
     const photoVisitors=this.publicPhotoVisits(this.nowMs());
     const theme=this.captureTheme(),sharedToken=this.currentTokenBoard(theme),tokenBoard=captureLayoutToken(this.captureOfficeLayout,sharedToken);
     const photoMedia=!this.prefs.redactMode&&!this.companionTakeover?publicPhotoMedia(this.photoMedia,photoVisitors?.productIndex,this.nowMs()):undefined;
-    const {liveGuests,liveTransfers,ownerVisit,reactionFeedback}=this.visualState(true);
+    const {liveGuests,liveTransfers,ownerVisit,reactionFeedback,roomVote}=this.visualState(true);
     return {locale:this.currentLocale(),qqMusic:publicQqMusic(this.integrations.music(),this.nowMs()),scene:projectOfficeForLive(this.session.snapshot,{
       theme,atmosphere:this.captureOfficeLayout?.atmosphere??this.prefs.atmosphereMode,weather:this.captureOfficeLayout?.weather??this.prefs.weatherMode,appearances:this.prefs.botAppearances,
       showBotLevels:this.lastSettings.showBotLevels,rpgProfiles:this.rpgStore.profiles,
-      liveGuests,liveTransfers,ownerVisit,reactionFeedback,festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
+      liveGuests,liveTransfers,ownerVisit,reactionFeedback,roomVote,festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
       owner:this.captureOwner.get(theme,this.nowMs()),tokenBoard,versionBoard:this.visibleVersionBoard(),versionBoardPlacement:this.captureVersionBoardPoint,movieBoardPlacements:this.captureMovieBoardPlacements,photoLayout:this.capturePhotoLayout?.placement,officeFixtures:this.capturePhotoLayout?.fixtures,displayInventory:this.captureDisplayInventory,photoVisitors,photoMedia,photoStudio:visibleStudioSetting(this.photoMedia,!this.prefs.redactMode&&!this.companionTakeover),showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),deliveryPreview:this.deliveryPreviews.read(),
       deliveryShowcase:this.lastSettings.showDeliveryShowcase&&this.deliveryPreviews.showcase!==undefined&&!this.prefs.redactMode&&!this.companionTakeover&&theme==='startup_office'&&this.prefs.viewMode==='office'?(this.deliveryPreviews.showcase??[]):undefined,
       deliveryPreviewReady:this.deliveryPreviews.enabled&&!this.prefs.redactMode&&!this.companionTakeover,reaction,
@@ -2431,6 +2432,9 @@ export class BotWorldWorkerController {
           if(owns&&status.armed)this.localReactions.stop();
           return denied(armBlock);
         }
+        if(cmd.op==='voteStart'||cmd.op==='voteStop'){
+          if(!allowed||!this.liveReactionAllowed(phase,true)||!this.localReactions.setVote(owner,cmd.op==='voteStart'))return null;
+        }
         if(cmd.op==='autoEnter'||cmd.op==='autoRestore'){
           const epoch=this.voiceCaptureEpoch;
           const stillAllowed=()=>!!epoch&&epoch===this.voiceCaptureEpoch&&owner===this.capturePanelId&&!ctx.signal?.aborted&&
@@ -2460,7 +2464,8 @@ export class BotWorldWorkerController {
         const reaction=this.currentReaction(),pulse=allowed?this.localReactions.ownerPulse():null;
         const observation=this.advisorContext();
         const advisor=owns?this.liveAdvisor.read(observation):null;
-        return {reaction,status:this.localReactions.status(),...(pulse?{pulse}:{}),...(armBlock?{armBlock}:{}),
+        const poll=owns?this.localReactions.voteView():null;
+        return {reaction,status:this.localReactions.status(),...(poll?.supported?{voteSupported:true,...(poll.view?{vote:poll.view}:{})}:{}),...(pulse?{pulse}:{}),...(armBlock?{armBlock}:{}),
           ...(owns?{advisorAssigned:this.liveAdvisor.assigned(observation),...(advisor?{advisor}:{})}:{}),
           ...(owns?{review:this.localReactions.review(owner),publicReviewEnabled:this.localReactions.publicReviewEnabled}:{}),
           ...(cmd.op==='publishAnswer'?{published}:{})};

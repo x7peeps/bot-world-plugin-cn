@@ -1,5 +1,6 @@
 import {GuestRoster,GUEST_PORT,type GuestSignal} from './guest-roster.ts';
-import {guestText} from '../shared/live-guests.ts';
+import {guestAvatarPixels,guestText} from '../shared/live-guests.ts';
+import {RoomVote,decodeRoomVote,type VerifiedBallot} from '../shared/room-vote.ts';
 import type {AdvisorRoomProof} from './advisor-live-controller.ts';
 import type {AdvisorSignal} from '../shared/advisor-gesture-policy.ts';
 import {isSafeKey} from './types.ts';
@@ -15,14 +16,14 @@ export const WELCOME_COOLDOWN_MS=15_000;
 export const AUTO_IDLE_STOCK_MS=50_000;
 type Fetch=(url:string,init:RequestInit)=>Promise<Response>;
 type Effect={kind:Exclude<LocalReactionKind,'namedWave'>}|{kind:'namedWave';botId:string}|{kind:'answer';answer:string;publicSafe?:true;fallback?:LocalReactionKind};
-type DecodedItem={id:string;seq:number;at:number;effect:Effect|null;guest?:GuestSignal};
+type DecodedItem={id:string;seq:number;at:number;effect:Effect|null;guest?:GuestSignal;ballot?:VerifiedBallot};
 const priorities:Record<Effect['kind'],number>={gift:4,answer:3,like:2,wave:1,heart:1,office:1,idea:1,music:1,thanks:1,enter:0,nod:0,question:0,roomAside:0,namedWave:2,likeBurst:2};
-type DecodedBatch={mode:'waiting'|'live';at:number;items:DecodedItem[];ended?:true};
+type DecodedBatch={mode:'waiting'|'live';at:number;items:DecodedItem[];ended?:true;stableVoters?:true;publicViewer?:true};
 export type VerifiedRoomObservation=Readonly<{mode:'live'|'ended'|'unavailable';at:number}>;
 export type LocalReactionStatus=Readonly<{configured:boolean;armed:boolean;mode:'off'|'waiting'|'live'|'preview';hasFreshEffect?:true;automatic?:true}>;
 export type LocalReactionArmBlock='capture-not-ready'|'different-capture-owner'|'rehearsal'|'takeover'|'office-required'|'bridge-not-configured';
 export type LocalReactionCommand={op:'status'|'preview'|'lease'|'autoLease'|'pause'|'suspend'|'autoRestore'}|{op:'arm';confirmLive:true}|{op:'autoArm'|'autoEnter';confirmLive:true}|
-  {op:'setAdvisor';botId:string|null;confirmVisuals:true}|{op:'publishAnswer';reviewId:number;confirm:true}|{op:'showFixed';action:PublicFixedAction;botId?:string}|{op:'clearFixed'};
+  {op:'setAdvisor';botId:string|null;confirmVisuals:true}|{op:'publishAnswer';reviewId:number;confirm:true}|{op:'showFixed';action:PublicFixedAction;botId?:string}|{op:'clearFixed'}|{op:'voteStart'|'voteStop'};
 const obj=(raw:unknown):Record<string,unknown>|null=>raw&&typeof raw==='object'&&!Array.isArray(raw)?raw as Record<string,unknown>:null;
 const clockPattern=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/u;
 const eventPattern=/^ax-(dm|gift|like|enter)-\d{5,12}$/u;
@@ -60,7 +61,7 @@ function namedBot(raw:unknown,roster:NamedRoster):string|null{
   /^[\p{L}\p{N} ·_-]+$/u.test(b.name)&&safeRoomAnswer(b.name)&&text===b.name.normalize('NFKC'));
  return matches.length===1?matches[0].id:null;
 }
-function parse(raw:unknown,now:number,withGuests=false,roster:NamedRoster=[]):DecodedBatch|null{
+function parse(raw:unknown,now:number,withGuests=false,roster:NamedRoster=[],publicIdentity=withGuests,legacyIdentity=false):DecodedBatch|null{
  const r=obj(raw);if(!r||r.ok!==true||typeof r.updatedAt!=='string'||!clockPattern.test(r.updatedAt)||
    !Array.isArray(r.items)||r.items.length>EVENT_LIMIT)return null;
  const at=Date.parse(r.updatedAt);
@@ -69,6 +70,8 @@ function parse(raw:unknown,now:number,withGuests=false,roster:NamedRoster=[]):De
  if(r.roomStatus==='idle')return {mode:'waiting',at,items:[],ended:true};
  if(r.roomStatus==='not_running'||r.roomStatus==='permission_denied'||r.roomStatus==='unavailable')return {mode:'waiting',at,items:[]};
  if(r.roomStatus!=='live'||r.reason!==null||r.isPreview===true||r.mode==='preview_offline')return null;
+ const stableVoters=r.voteIdentity==='stable-room-person-v1',publicViewer=r.guestIdentity==='public-viewer-v1';
+ publicIdentity=publicIdentity&&(legacyIdentity||publicViewer);
  const items:DecodedItem[]=[];
  for(const rawItem of r.items){
   const i=obj(rawItem);if(!i||typeof i.eventId!=='string'||!eventPattern.test(i.eventId)||
@@ -96,13 +99,15 @@ function parse(raw:unknown,now:number,withGuests=false,roster:NamedRoster=[]):De
   }else{
    const kind=classifyLocalReaction(i.text);if(kind&&kind!=='namedWave')effect={kind};
   }
-  const guest:GuestSignal|undefined=withGuests&&typeof i.aliasHash==='string'&&aliasHash.test(i.aliasHash)&&
+  const guest:GuestSignal|undefined=withGuests&&!(i.type==='enter'&&typeof i.count==='number'&&i.count>1)&&typeof i.aliasHash==='string'&&aliasHash.test(i.aliasHash)&&
     (i.riskTags===undefined||Array.isArray(i.riskTags)&&!i.riskTags.length)?
-    {key:i.aliasHash,kind:i.type,...(Object.hasOwn(i,'nickname')?{nickname:guestText(i.nickname,16)??null}:{}),
-      ...(i.type==='danmu'?{speech:guestText(i.text,48)}:{})}:undefined;
-  items.push({id:i.eventId,seq:i.seq,at:i.tsMs,effect,...(guest?{guest}:{})});
+    {key:i.aliasHash,kind:i.type,...(publicIdentity&&Object.hasOwn(i,'nickname')?{nickname:guestText(i.nickname,16)??null}:{}),
+      ...(publicIdentity&&(Object.hasOwn(i,'avatarPixels')||i.avatarApproved===false)?{avatar:i.avatarApproved===true?guestAvatarPixels(i.avatarPixels)??null:null}:{}),
+      ...(publicIdentity&&i.type==='danmu'?{speech:guestText(i.text,48)}:{})}:undefined;
+  const ballot=i.type==='danmu'&&(i.riskTags===undefined||Array.isArray(i.riskTags)&&!i.riskTags.length)?decodeRoomVote(i,stableVoters):null;
+  items.push({id:i.eventId,seq:i.seq,at:i.tsMs,effect,...(guest?{guest}:{}),...(ballot?{ballot}:{})});
  }
- return {mode:'live',at,items:items.sort((a,b)=>a.seq-b.seq)};
+ return {mode:'live',at,items:items.sort((a,b)=>a.seq-b.seq),...(stableVoters?{stableVoters:true}:{}),...(publicViewer?{publicViewer:true}:{})};
 }
 export function readLocalReactionCommand(raw:unknown):LocalReactionCommand|null{
  const x=obj(raw);
@@ -121,26 +126,46 @@ export function readLocalReactionCommand(raw:unknown):LocalReactionCommand|null{
    typeof x.reviewId==='number'&&Number.isSafeInteger(x.reviewId)&&x.reviewId>0)
     return {op:'publishAnswer',reviewId:x.reviewId,confirm:true};
  return (x.op==='arm'||x.op==='autoArm'||x.op==='autoEnter')&&Object.keys(x).length===2&&x.confirmLive===true?{op:x.op,confirmLive:true}:
-  Object.keys(x).length===1&&(x.op==='status'||x.op==='preview'||x.op==='lease'||x.op==='autoLease'||x.op==='pause'||x.op==='suspend'||x.op==='autoRestore')?{op:x.op}:null;
+  Object.keys(x).length===1&&(x.op==='status'||x.op==='preview'||x.op==='lease'||x.op==='autoLease'||x.op==='pause'||x.op==='suspend'||x.op==='autoRestore'||x.op==='voteStart'||x.op==='voteStop')?{op:x.op}:null;
 }
 
 /** Manual, single-panel activation. At most one GET is pending, no output queue.
  * New windows after disconnection/restart are always seeded, never replayed. */
 export class LocalReactionChannel{
  private readonly guests=new GuestRoster();
- private guestSource(){return !!this.address&&Number(new URL(this.address).port)===GUEST_PORT;}
+ private readonly vote=new RoomVote();
+ private stableVoters=false;
+ private publicViewer=false;
+ private publicGuests=false;
+ private hideAutoGuests=false;
+ private legacyGuestSource(){return !!this.address&&Number(new URL(this.address).port)===GUEST_PORT;}
+ private guestSource(){return !!this.address&&(this.legacyGuestSource()||this.publicViewer);}
  private address:string|null=null;
  setGuests(owner:string,enabled:boolean,capacity:20|30=20){
   const now=this.now();this.expire(now);
-  if(!owner||this.holder!==owner||!this.guestSource())return false;
-  if(!enabled){this.guests.close();return true;}
-  return this.bridgeReady&&now-this.lastPacket<=FRESH_MS&&this.guests.open(now,capacity);
+  if(!owner||this.holder!==owner)return false;
+  if(!enabled){this.guests.close();this.publicGuests=false;this.hideAutoGuests=true;return true;}
+  if(!this.guestSource()||!this.bridgeReady||now-this.lastPacket>FRESH_MS)return false;
+  if(!this.publicGuests)this.guests.close(); // never reveal a prior anonymous visitor retroactively
+  this.publicGuests=this.guests.open(now,capacity);this.hideAutoGuests=false;
+  return this.publicGuests;
  }
- clearGuests(){this.guests.close();}
+ clearGuests(){this.guests.close();this.publicGuests=false;}
+ setVote(owner:string,enabled:boolean){
+  const now=this.now();this.expire(now);
+  if(!owner||this.holder!==owner)return false;
+  if(!enabled){this.vote.stop();return true;}
+  return this.autoRoom&&this.allowPublicFixed&&this.bridgeReady&&this.stableVoters&&now-this.lastPacket<=FRESH_MS&&this.vote.start(now);
+ }
+ voteView(){
+  const now=this.now();this.expire(now);
+  if(!this.holder||!this.bridgeReady||!this.autoRoom||!this.allowPublicFixed||now-this.lastPacket>FRESH_MS){this.vote.stop();return {supported:false};}
+  return {supported:this.stableVoters,view:this.vote.read(now)};
+ }
  guestView(){
   const now=this.now();this.expire(now);
   if(!this.holder||!this.bridgeReady||now-this.lastPacket>FRESH_MS)this.clearGuests();
-  return {showLiveGuests:this.guests.enabled,liveGuestCapacity:this.guests.capacity,liveGuests:this.guests.read(now)};
+  return {showLiveGuests:this.guests.enabled&&this.publicGuests,showAnonymousLiveGuests:this.guests.enabled&&!this.publicGuests,liveGuestCapacity:this.guests.capacity,liveGuests:this.guests.read(now)};
  }
  private probe:Promise<DecodedBatch|null>|null=null;
  private probeAbort:AbortController|null=null;
@@ -193,7 +218,7 @@ export class LocalReactionChannel{
   this.reviewEnabled=Boolean(address)&&r?.publicRoomAnswerReviewEnabled===true;
   this.allowPublicFixed=r?.publicRoomFixedActionsEnabled!==false;
   if(!this.allowPublicFixed){
-   this.clearAutomaticVoice();this.fixed=null;this.publicFallback=null;
+   this.clearAutomaticVoice();this.vote.stop();this.clearGuests();this.fixed=null;this.publicFallback=null;
    if(this.publishedSlot?.scope==='session-safe')this.publishedSlot=null;
   }
   this.allowPublicWelcome=this.allowPublicFixed&&Boolean(address)&&r?.publicRoomWelcomeEnabled!==false;
@@ -247,7 +272,7 @@ export class LocalReactionChannel{
  }
  private clearReview(){this.reviewSlot=null;this.publishedSlot=null;}
  private clearWindow(){
-  this.clearGuests();
+  this.clearGuests();this.hideAutoGuests=false;this.vote.stop();this.stableVoters=false;this.publicViewer=false;
   this.clearReview();this.clearAutomaticVoice();
   this.welcomePublicAt=this.welcomeBaseline=-1;
   this.pulse=null;this.hasFreshEffect=false;this.voiceSlot=null;
@@ -283,7 +308,7 @@ export class LocalReactionChannel{
   const task=(async()=>{
    const raw=await readReactionBatch(address,control.signal,this.transport),at=this.now();
    if(control.signal.aborted||address!==this.address)return null;
-   const batch=parse(raw,at);this.probeSample={batch,receivedAt:at};return batch;
+   const batch=parse(raw,at);if(batch)for(const item of batch.items)delete item.ballot;this.probeSample={batch,receivedAt:at};return batch;
   })();
   this.probe=task;
   try{return await task;}finally{if(this.probe===task){this.probe=null;this.probeAbort=null;}}
@@ -407,9 +432,9 @@ export class LocalReactionChannel{
   return true;
  }
  private apply(data:unknown,now:number){
-  const b=parse(data,now,this.guests.enabled&&this.guestSource(),this.autoRoom&&this.allowPublicFixed?this.roster():[]);
+  const b=parse(data,now,this.guests.enabled||this.autoRoom&&this.allowPublicFixed&&!this.hideAutoGuests,this.autoRoom&&this.allowPublicFixed?this.roster():[],this.publicGuests,this.legacyGuestSource());
   this.applyDecoded(b,now);
-  if(b)for(const i of b.items)delete i.guest;
+  if(b)for(const i of b.items){delete i.guest;delete i.ballot;}
   this.probeSample={batch:b,receivedAt:now};
  }
  private applyDecoded(b:DecodedBatch|null,now:number){
@@ -418,6 +443,8 @@ export class LocalReactionChannel{
   if(!this.bridgeReady||b.at<this.lastPacket||highest>=0&&this.watermark>=0&&highest<this.watermark){
    if(this.autoRoom&&this.bridgeReady){this.stop();return;} // changed/regressed stream requires new owner consent
    this.clearWindow();this.bridgeReady=true;this.lastPacket=this.welcomeBaseline=b.at;
+   this.stableVoters=b.stableVoters===true;this.publicViewer=b.publicViewer===true;
+   if(this.autoRoom&&this.allowPublicFixed&&!this.hideAutoGuests)this.guests.open(now,20);
    this.idleAt=now+AUTO_IDLE_STOCK_MS;
    for(const i of b.items){this.remember(i.id);this.watermark=Math.max(this.watermark,i.seq);}
    return;
@@ -425,6 +452,9 @@ export class LocalReactionChannel{
   // If the process could not poll before its prior sample went stale (e.g.
   // suspend), accept a new baseline rather than greeting that snapshot.
   if(now-this.lastPacket>FRESH_MS){this.clearGuests();this.welcomeBaseline=b.at;}
+  this.stableVoters=b.stableVoters===true;if(!this.stableVoters)this.vote.stop();
+  this.publicViewer=b.publicViewer===true;if(this.publicGuests&&!this.guestSource())this.clearGuests();
+  if(this.autoRoom&&this.allowPublicFixed&&!this.hideAutoGuests&&!this.guests.enabled)this.guests.open(now,20);
   let best:Effect|null=null,enter=false;this.lastPacket=b.at;
   this.likeWindow=this.likeWindow.filter(at=>now-at<=60_000);
   this.advisorSignals=[];
@@ -432,6 +462,7 @@ export class LocalReactionChannel{
    if(i.seq<=this.watermark)continue;
    this.watermark=i.seq;
    if(!this.remember(i.id))continue;
+   if(this.autoRoom&&this.stableVoters&&i.ballot&&i.at>=this.armedAt)this.vote.accept(i.ballot,i.at,now);
    if(i.guest&&i.at>this.welcomeBaseline&&i.at>=this.armedAt)this.guests.accept(i.guest,i.at,now);
    if(i.at<this.armedAt||!i.effect)continue;
    const kind=i.effect.kind;

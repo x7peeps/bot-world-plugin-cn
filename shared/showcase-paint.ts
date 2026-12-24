@@ -40,7 +40,7 @@ export function paintShowcase(ctx:CanvasRenderingContext2D,box:ReturnType<typeof
    } else {
     rect('#9c754d',15,yy+2,5,Math.max(4,h-6));
     line(r.title,24,yy+(visible.length>2?4:7),7,'#422d25',105,true);
-    if(h>=24)r.lines.slice(0,h>=40?2:1).forEach((l,j)=>line(l,24,yy+14+j*8,6.5,'#654331',105));
+    if(h>=24)r.lines.slice(0,h>=40?(r.original?3:2):1).forEach((l,j)=>line(l,24,yy+14+j*8,6.5,'#654331',105));
    }
   });
  }

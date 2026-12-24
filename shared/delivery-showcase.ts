@@ -4,7 +4,7 @@ import {previewObject,previewPixels} from './delivery-preview.ts';
 /** Only the trusted worker selects approved records. No registry identity,
  * attribution or timing fields are part of the public scene. */
 export type DeliveryShowcase=readonly (
- |{kind:'report';title:string;lines:readonly string[]}
+ |{kind:'report';title:string;lines:readonly string[];original?:true}
  |{kind:'image';pixels:string}
 )[];
 
@@ -17,10 +17,10 @@ export function safeShowcase(raw:unknown):DeliveryShowcase|undefined{
   if(!row)return undefined;
   if(row.kind==='image'&&Object.keys(row).length===2&&previewPixels(row.pixels)){
    safe.push({kind:'image',pixels:row.pixels});
-  }else if(row.kind==='report'&&Object.keys(row).length===3){
-   const report=readBroadcastReport({category:'report',title:row.title,lines:row.lines});
-   if(!report||report.lines.length>2||[report.title,...report.lines].some(s=>internal.test(s.normalize('NFKC'))))return undefined;
-   safe.push({kind:'report',title:report.title,lines:report.lines});
+  }else if(row.kind==='report'&&(Object.keys(row).length===3||row.original===true&&Object.keys(row).length===4)){
+   const report=readBroadcastReport({category:'report',title:row.title,lines:row.lines,...(row.original===true?{original:true}:{})});
+   if(!report||!report.original&&(report.lines.length>2||[report.title,...report.lines].some(s=>internal.test(s.normalize('NFKC')))))return undefined;
+   safe.push({kind:'report',title:report.title,lines:report.lines,...(report.original?{original:true}:{})});
   }else return undefined;
  }
  return safe;

@@ -1,3 +1,4 @@
+import {LIVE_CONTENT_COPY} from './i18n-live-content.ts';
 import {PHOTO_LOCAL_CARD,PHOTO_MEDIA_COPY} from './i18n-photo-scene.ts';
 export {PHOTO_LOCAL_CARD} from './i18n-photo-scene.ts';
 import {paintPhotoArtwork} from './photo-media-paint.ts';
@@ -7,7 +8,7 @@ import type {UiLocale} from '../src/types.ts';
 
 export const PHOTO_LOCAL_CARD_SCALE=.73;
 /** Draw only an approved bounded product or the labeled in-package example. No commerce or platform action. */
-export function paintPhotoLocalCard(ctx:CanvasRenderingContext2D,[x,y]:OfficePoint,locale:UiLocale,product?:PhotoProduct){
+export function paintPhotoLocalCard(ctx:CanvasRenderingContext2D,[x,y]:OfficePoint,locale:UiLocale,product?:PhotoProduct,waiting=false){
   const copy=PHOTO_LOCAL_CARD[locale];
   const rect=(ink:string,l:number,t:number,w:number,h:number)=>{ctx.fillStyle=ink;ctx.fillRect(l,t,w,h);};
   const text=(content:string,ty:number,max:number,size:number,bold=false)=>{
@@ -30,6 +31,12 @@ export function paintPhotoLocalCard(ctx:CanvasRenderingContext2D,[x,y]:OfficePoi
     if(row)parts.push(row);
     if(parts.length>5)parts.splice(4,parts.length-4,parts.slice(4).join(''));
     parts.forEach((line,i)=>text(line.trim(),28+5.2*i,62,5.6));
+    ctx.restore();return;
+  }
+  if(waiting){
+    rect('#b08c69',20,10,32,19);rect('#4c3a2f',22,12,28,15);rect('#8e7964',28,16,16,7);
+    text(LIVE_CONTENT_COPY[locale].catalogWaiting,37,62,6.7,true);
+    text(LIVE_CONTENT_COPY[locale].catalogOffline,45,62,5.8);
     ctx.restore();return;
   }
   rect('#b08c69',5,12,62,19);

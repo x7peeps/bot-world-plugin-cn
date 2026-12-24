@@ -84,8 +84,33 @@ export function paintRecordPlayer(c:CanvasRenderingContext2D,phase:'day'|'sunset
     c.fillStyle=night?'#fff1c9':'#413027';c.fillText('♪ '+phrase,0,yy-7.5);
     c.restore();
   };
-  if(v.priorCue&&!reduce)bubble(v.priorCue,previousY,true);
-  if(v.cue)bubble(v.cue,mainY,false);
+  if(v.lyricStrip){
+    const {current,next,progress,age}=v.lyricStrip;
+    const offset=reduce?0:Math.round(4*(1-progress));
+    const rows=['♪ '+current,...(next?[next]:[])],max=146;
+    c.font='700 10.6px system-ui,sans-serif';
+    const w=Math.min(max,Math.max(80,...rows.map(s=>c.measureText(s).width+15)));
+    const top=(next?-94:-76)+offset,h=next?42:22;
+    capsule(c,-w/2,top,w,h,night?'#26352ff8':'#473b32f4','#c7a67b');
+    c.save();c.beginPath();c.rect(-w/2+5,top+2,w-10,h-4);c.clip();
+    // Never squeeze long lyrics into unreadably tiny type. Each real line is
+    // clipped and gently scrolls through its full width, with stationary dwell.
+    const draw=(text:string,y:number,size:number,color:string,bold:boolean)=>{
+      c.font=(bold?'700 ':'550 ')+size+'px system-ui,sans-serif';c.fillStyle=color;
+      const width=c.measureText(text).width,space=w-12,over=Math.max(0,width-space);
+      if(!over){c.textAlign='center';c.fillText(text,0,y);return;}
+      c.textAlign='left';const traverse=over*52,cycle=traverse*2+2900;
+      const p=reduce?0:Math.max(0,age%cycle-1500);
+      const scroll=p<=traverse?Math.min(over,p/52):p<traverse+600?over:Math.max(0,over-(p-traverse-600)/52);
+      if(reduce)c.fillText(downsize(c,text,space),-w/2+6,y);else c.fillText(text,-w/2+6-scroll,y);
+    };
+    draw(rows[0],top+11,10.6,'#fff2bd',true);
+    if(next)draw(next,top+29,9,'#d8d2be',false);
+    c.restore();
+  }else{
+    if(v.priorCue&&!reduce)bubble(v.priorCue,previousY,true);
+    if(v.cue)bubble(v.cue,mainY,false);
+  }
   if(v.notice){
     c.font='600 6.5px system-ui,sans-serif';c.fillStyle=night?'#f4c28d':'#4a2d21';
     c.fillText(downsize(c,v.notice,120),0,-51-(v.cue||v.priorCue?Math.max(mainY,previousY)+21:0));

@@ -3,9 +3,11 @@ import {safeReactionFeedback,type ReactionFeedback} from './local-reaction-polic
 import {liveHelperKind,liveHelperLabel} from './live-office-helpers.ts';
 import {PublicLines,type PublicWork} from './public-work.ts';
 import {sampleTransfer,TRANSFER_MS,type LiveTransfer} from './live-transfers.ts';
+import {LIVE_CONTENT_COPY} from './i18n-live-content.ts';
+import {safeVoteView,type VoteView} from './room-vote.ts';
 import {GUEST_EXIT,GUEST_FX,SPEECH_MS,type LiveGuest} from './live-guests.ts';
 import {GuestWalk} from './guest-walk.ts';
-import {paintGuests,paintGuestLabels} from './guest-paint.ts';
+import {clearGuestAvatars,paintGuests,paintGuestLabels} from './guest-paint.ts';
 import type {OwnerVisit} from './owner-visit.ts';
 import {OwnerVisitor,paintOwnerVisitor,paintVisitLabel} from './owner-visit-paint.ts';
 import {PUBLIC_WORK_COPY} from './i18n-public-work.ts';
@@ -388,6 +390,7 @@ export type StageRenderInput = {
   localReaction?:LocalReaction|null;
   localReactionPulse?:OwnerReactionPulse|null;
   reactionFeedback?:ReactionFeedback|null;
+  roomVote?:VoteView;
   advisor?:AdvisorPublicVisual;
   motion: MotionDirector;
   replay?: ReplayController | null;
@@ -918,7 +921,7 @@ export class StageRenderer {
     this.lastInput = input;
     if(!this.arranging()&&(this.arrangementDrag||this.stockDrag||this.arrangementSelection))this.cancelArrangement();
     this.publicLines.update(input.publicWork??[],Date.now());
-    if(!input.liveGuests?.length||!this.allowsStudioDeskProps(input))this.guestWalk.clear();
+    if(!input.liveGuests?.length||!this.allowsStudioDeskProps(input)){this.guestWalk.clear();clearGuestAvatars(this.guestWalk);}
     if(!input.ownerVisit||!this.allowsStudioDeskProps(input))this.ownerVisitor.clear();
     this.basePhotoFloor=this.allowsStudioDeskProps(input)?photoOfficeFloorPlan(input.photoLayout??DEFAULT_PHOTO_LAYOUT,input.officeFixtures):null;
     this.photoFloor=withInventoryFloor(this.basePhotoFloor,input.displayInventory);
@@ -3312,8 +3315,8 @@ export class StageRenderer {
     if(visiblePhotoCard&&this.photoFloor?.photo.card){
       ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
       const media=input.photoMedia?publicPhotoMedia(input.photoMedia,gallery?.productIndex):input.publicPhotoMedia;
-      if(!media||media.mode==='demo'||media.mode==='custom'&&media.product)
-        paintPhotoLocalCard(ctx,this.photoFloor.photo.card,locale,media?.product);
+      if(!media||media.mode!=='off')
+        paintPhotoLocalCard(ctx,this.photoFloor.photo.card,locale,media?.product,!media?.product&&(media?.mode==='custom'||this.captureOutput||this.liveOnlyControls));
       ctx.restore();
     }
     // The board and optional props share the office's depth layer and lighting.
@@ -4196,6 +4199,18 @@ export class StageRenderer {
       lines.forEach((line, i) => ctx.fillText(line, left + width / 2, top + 2 + (i + .5) * lineHeight));
     }
 
+    if(visiblePhotoCard&&gallery?.cardSlot&&this.photoFloor&&!reviewedSpeech){
+      const media=input.photoMedia?publicPhotoMedia(input.photoMedia,gallery.productIndex):input.publicPhotoMedia;
+      const visitor=botOverlays.find(o=>o.botId===this.photoRoster[gallery.cardSlot!-1]&&!o.dimmed);
+      if(media?.product&&visitor){
+        const f=Math.max(10,Math.min(14,Math.round(12*uiScale)));ctx.save();ctx.font=`600 ${f}px ${CANVAS_FONT_FAMILY}`;
+        const model=speechLayout(media.product.intro,f,Math.min(230,viewport[2]),s=>ctx.measureText(s).width);
+        const box=placeSpeechBubble(visitor.speechRect,model.width,model.height,viewport,[...obstacles,...speechScreens,...crewInk.values()],[],Math.max(18,visitor.speechRect[3]*.4));
+        if(box){const [x,y,w,h]=box;drawRoundedRect(ctx,x,y,w,h,5);ctx.fillStyle='#503b30f4';ctx.fill();ctx.strokeStyle='#dfc08d';ctx.stroke();ctx.fillStyle='#fff3ce';
+          ctx.textAlign='center';ctx.textBaseline='middle';model.lines.forEach((line,i)=>ctx.fillText(line,x+w/2,y+2+(i+.5)*model.lineHeight));obstacles.push(box);}
+        ctx.restore();
+      }
+    }
     if((visitors.length||royal)&&this.photoFloor){
       const blocked:Rect[]=[...obstacles,...speechScreens,...crewInk.values(),...workerBodies.values(),
         [vt.originX+968*vt.scale,vt.originY+738*vt.scale,361*vt.scale,29*vt.scale]];
@@ -4224,6 +4239,22 @@ export class StageRenderer {
          artifact.startsAt>=this.reportSince){
         expanded=this.broadcastReport.draw(ctx,artifact.report,artifact.startsAt,artifact.until,speechNow,
           viewport,reserved,locale,!!this.reduceStudioMotion?.matches);
+      }
+      if(!expanded&&artifact.dialogue&&target&&speechHeadVisible(target.speechRect,safeViewport)){
+        const text=artifact.dialogue.text,f=Math.max(10,Math.min(15,Math.round(13*uiScale)));
+        ctx.save();ctx.font=`600 ${f}px ${CANVAS_FONT_FAMILY}`;
+        const model=speechLayout(text,f,Math.min(safeViewport[2],226),s=>ctx.measureText(s).width);
+        const box=placeSpeechBubble(target.speechRect,model.width,model.height,safeViewport,reserved,[],Math.max(18,target.speechRect[3]*.4));
+        if(box){
+          const [left,top,w,h]=box;drawRoundedRect(ctx,left,top,w,h,6);ctx.fillStyle='#332d42f5';ctx.fill();
+          ctx.strokeStyle='#d6bc8a';ctx.stroke();ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff1da';
+          model.lines.forEach((line,i)=>ctx.fillText(line,left+w/2,top+2+(i+.5)*model.lineHeight));obstacles.push(box);expanded=true;
+        }
+        ctx.restore();
+      }
+      if(!expanded&&artifact.dialogue&&target){
+        const original={category:'report' as const,title:target.name+' · '+LIVE_CONTENT_COPY[locale].approvedDialogue,lines:[artifact.dialogue.text],original:true as const};
+        expanded=this.broadcastReport.draw(ctx,original,artifact.startsAt,artifact.until,speechNow,viewport,reserved,locale,!!this.reduceStudioMotion?.matches);
       }
       if(!expanded&&target&&speechHeadVisible(target.speechRect,safeViewport)){
         const card=placeDeliveryPreview(target.speechRect,safeViewport,reserved,zoom,effect.rise);
@@ -4263,6 +4294,18 @@ export class StageRenderer {
       const box=candidates.find(([x,y,a,b])=>x>=vx&&y>=vy&&x+a<=vx+vw&&y+b<=vy+vh-12&&!reserved.some(([l,t,lw,lh])=>x<l+lw&&x+a>l&&y<t+lh&&y+b>t));
       if(box){const [x,y]=box;drawRoundedRect(ctx,x,y,w,h,6);ctx.fillStyle='rgba(32,49,42,.89)';ctx.fill();ctx.fillStyle='#ffeed0';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(label,x+9,y+h*.5);}
       ctx.restore();
+    }
+    const vote=(this.captureOutput||this.liveOnlyControls)?safeVoteView(input.roomVote,speechNow):undefined;
+    if(vote){
+      const label=LIVE_CONTENT_COPY[locale].vote+' · A '+vote.a+' / B '+vote.b;
+      ctx.save();const f=Math.max(10,Math.min(16,Math.round(12*uiScale)));ctx.font=`700 ${f}px ${CANVAS_FONT_FAMILY}`;
+      const w=ctx.measureText(label).width+20,h=f+17,[vx,vy,vw,vh]=viewport;
+      const reserved=[...obstacles,...speechScreens,...crewInk.values(),...botOverlays.map(o=>o.spriteRect)];
+      const boxes:Rect[]=[[vx+vw-w-8,vy+36,w,h],[vx+8,vy+36,w,h],[vx+8,vy+vh-h-118,w,h]];
+      const box=boxes.find(([x,y,a,b])=>x>=vx&&y>=vy&&x+a<=vx+vw&&y+b<vy+vh-10&&!reserved.some(([l,t,lw,lh])=>x<l+lw&&x+a>l&&y<t+lh&&y+b>t));
+      if(box){const [x,y]=box;drawRoundedRect(ctx,x,y,w,h,6);ctx.fillStyle='#372f48ed';ctx.fill();ctx.fillStyle='#f7e6c2';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(label,x+10,y+h*.5-2);
+       if(vote.a+vote.b){const span=w-14,part=span*vote.a/(vote.a+vote.b);ctx.fillStyle='#82b5ac';ctx.fillRect(x+7,y+h-6,part,2);ctx.fillStyle='#e2b17a';ctx.fillRect(x+7+part,y+h-6,span-part,2);}
+      }ctx.restore();
     }
     this.paintArrangement(ctx,vt,locale);
 
@@ -5478,7 +5521,7 @@ export class StageRenderer {
     if(this.privateSpeechTimer!==null)clearTimeout(this.privateSpeechTimer);
     this.privateBotSpeech=null;this.privateSpeechTimer=null;
     this.destroyed = true;
-    this.guestWalk.clear();
+    this.guestWalk.clear();clearGuestAvatars(this.guestWalk);
     this.ownerVisitor.clear();
     this.scheduleGuestExpiry(undefined,Date.now());
     this.recovery.stop();
