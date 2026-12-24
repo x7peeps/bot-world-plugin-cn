@@ -205,3 +205,18 @@ test('disable, lost runtime and stale wake cannot publish old records or duplica
   assert.deepEqual(notices,['coworker-a',null,'coworker-b',null]);assert.equal(alarms.size,0);
  }finally{bridge.dispose();}
 });
+
+test('dedicated capture still draws a fresh approved delivery when its browser is backgrounded; ordinary hidden office does not',async()=>{
+ const {StageRenderer}=await import('../shared/stage-renderer.ts');
+ const {broadcastReportDuration}=await import('../shared/broadcast-report.ts');
+ const report={category:'report' as const,title:'已审简报',lines:['完成。']};
+ const now=60000,deliveryPreview={kind:'report',botId:'fixture',publicCue:true,startsAt:now,until:now+broadcastReportDuration(report),report};
+ const input={themeId:'startup_office',redactMode:true,deliveryPreview};
+ const artifact=(StageRenderer.prototype as unknown as {artifact:(this:unknown,input:unknown,now:number)=>unknown}).artifact;
+ const hidden={windowVisible:false,artifactSince:0,captureOutput:null};
+ assert.equal(artifact.call(hidden,input,now),null);
+ const backgroundCapture={...hidden,captureOutput:{width:1920,height:1080}};
+ assert.ok(artifact.call(backgroundCapture,input,now+1));
+ assert.equal(artifact.call(backgroundCapture,{...input,deliveryPreview:{...deliveryPreview,publicCue:false}},now+1),null);
+ assert.equal(artifact.call(backgroundCapture,input,deliveryPreview.until),null);
+});
