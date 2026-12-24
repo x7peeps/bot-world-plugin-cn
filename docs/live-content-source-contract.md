@@ -1,5 +1,5 @@
 # Live content sources (1.7.28)
- 
+
 The existing room, delivery and music readers remain loopback only, explicitly configured, read-only and off for a fresh installation. They do not discover or connect to a platform. No viewer instruction is executed and no action writes to a platform.
 
 ## Original public Bot dialogue and reports
@@ -21,15 +21,15 @@ For reports retain the existing `kind:"report",scope:"public",reportApproved:tru
 The optional room feed must assert top-level `voteIdentity:"stable-room-person-v1"` and supply per fresh real `danmu` event `voterAliasStable:true` and `voterAlias`: 16–64 lowercase hex characters, opaque, stable for a single actual viewer throughout this room and not derived solely from display nickname. The producer, not the canvas, must verify that mapping. Current nickname hashes are not reliable unique voter IDs; without the contract the private poll action clearly indicates unsupported. The operator starts and ends/clears a local poll; only literal A/B or 1/2, one accepted ballot per verified alias, at most 5,000 per poll. No names/aliases/source text or platform totals on screen; only accepted local counts. Stale/disconnect, pause, room loss, missing declaration and revocation drop the poll and memory. No automatic public posts.
 
 ## Visitor characters
- 
+
 After an authorized automatic live room starts, new individual enter records with a valid opaque alias can create locally illustrated visitor characters automatically. Aggregate enter counts never fabricate individuals, old first-packet entries never replay. Movement and effects retain bounded pacing and capacity; default 20. Anonymous local characters are **not a viewer's real avatar**. To display the actual public nickname/chat and an actual public avatar, the current operator still explicitly selects public guest display for this stream. The configured trusted room source (legacy public guest source or a configured feed declaring top-level `guestIdentity:"public-viewer-v1"`) may supply `avatarApproved:true,avatarPixels` (exactly 192 base64 alphabet characters: opaque 12×12 RGB332 raster, row-major; no URL, no original photo/metadata). The source must have permission to publish the actual avatar. Otherwise the local pixel character remains. Turning off public/anonymous visitors clears the current roster. The existing filters for phone, QQ, WeChat, links, advertisements, abusive text and sensitive data reject the whole public caption. Only new public records are projected after consent; no retroactively naming anonymous visitors.
 
 ## Current and next lyrics
- 
+
 The configured, owner-authorized QQ reader may optionally emit `lyricsNextLine` alongside its actual `lyricsCurrentLine`, from the same current track and current timestamp. Only read a real next line already supplied by that source: never reconstruct, guess, fetch a protected lyric from outside, scan caches or invent lyrics. Two separate high-contrast rows show these lines while fresh; long lines gently scroll, reduced motion stays still. No next row when absent, invalid or identical; no cue when no actual current line. Stale, idle, paused, track switch or source failure clear the prior strip. The plugin does not read or play the song. Older bridges with no current/next still work, displaying track data only. Reading actual visible lyrics requires an authorized producer capable of retrieving them; plugin code cannot make a self-drawn inaccessible lyrics window emit text.
 
 ## Product list
- 
+
 In the private Creator Studio's local exhibits panel, choose an explicitly approved local JSON catalog and check public display approval. It atomically replaces the three exhibit slots and selects custom mode, no external request, no background file watcher or continuous scraping. The existing individual local picture/description editor also works. The exact schema (16 KiB maximum):
 
 ```json
@@ -39,5 +39,5 @@ In the private Creator Studio's local exhibits panel, choose an explicitly appro
 Nonempty entries have exactly `approved:true, title, intro, pixels`, where title <=24 UTF-16 units, intro <=49 accepted by the existing safe answer/description checks, pixels exactly 1152 base64 alphabet characters (36×24 opaque RGB332 local raster). Retain only authorized visuals/text; no link, price, inventory, account, path or platform action fields. On an authenticated actual Bot arrival at the studio the selected approved product card and its exact description bubble can show in the local scene and capture; no product catalog or no item = explicit unavailable/pending, not an invented product. A historical labeled local demo is not a platform item. Actual audible synthesis of product speech would need its own explicit scoped voice authorization/validator on the existing companion; do **not** misuse the audience-answer scope or request a real product voice by default. On-screen Bot caption is the safe integrated fallback. This plugin neither accesses the storefront nor pushes products, orders or messages.
 
 ## Acceptance and security
- 
+
 Check the real current configured producer contracts separately from isolated synthetic fixtures. Stable capture link/selected office, anonymous and public permission separation, pure read-only capture, no automatic platform/control actions, no disclosure of private history, no bridge/host/audio changes, and a fresh installation without optional providers must continue to hold.
