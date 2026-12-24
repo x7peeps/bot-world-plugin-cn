@@ -144,7 +144,7 @@ test('capture reading the shared queue first does not swallow the one ordinary-s
   // private office has had its next independent, typically slower state poll.
   const publicFirst=bridge.read();
   assert.equal(publicFirst?.botId,'coworker-b');
-  assert.equal(publicFirst?.startsAt,until);assert.equal(publicFirst?.until,until+2000);
+  assert.equal(publicFirst?.startsAt,until);assert.equal(publicFirst?.until,until+8000);
   assert.equal(bridge.read(false)?.botId,'coworker-b');
   assert.deepEqual(notices,['coworker-a'],'must not post reentrantly from a capture read');
   await flushDelivery();assert.deepEqual(notices,['coworker-a','coworker-b']);
