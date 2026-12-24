@@ -159,7 +159,7 @@
         "title": "采集画面显示固定小互动 / Show fixed office reactions in capture / 캡처에 고정 반응 표시",
         "type": "boolean",
         "default": true,
-        "description": "开启真实直播互动仍需本人两次确认。手动点击的固定动作可在采集画面显示；关闭后保留私有操作。不会公开私聊或播放语音。 / Live audience reactions still require two confirmations. Manually chosen fixed cues can appear in capture; turn this off to keep effects private. No private chats or audio. / 실제 시청자 반응에는 두 번의 확인이 필요합니다. 직접 선택한 고정 동작은 캡처에 표시할 수 있으며 끄면 비공개로 유지됩니다. 비공개 채팅과 음성은 포함하지 않습니다."
+        "description": "已配置的只读直播桥验证本场直播且已选采集仍运行时，自动显示匿名互动。关闭此项停止公开互动。不会公开私聊。 / Automatically show anonymous reactions for a verified configured room and selected running capture. Disable to stop public reactions. No private chats. / 설정한 방송이 확인되고 선택한 캡처가 실행 중이면 익명 반응을 자동 표시합니다. 끄면 공개 반응을 멈춥니다. 비공개 채팅은 표시하지 않습니다."
       },
       {
         "key": "publicRoomWelcomeEnabled",
@@ -194,7 +194,7 @@
         "title": "允许配置本机自动语音 / Allow local automatic voice setup / 로컬 자동 음성 설정 허용",
         "type": "boolean",
         "default": false,
-        "description": "默认关闭。主人明确保存一次类别及默认授权后，已核实直播中可自动恢复；可随时撤回或停止本场。系统声音可能进直播。不自动发弹幕、不改音量。 / Off by default. Once the operator saves categories and explicitly grants default consent, eligible live sessions can resume automatically; revoke or stop any time. System audio may be streamed. No platform replies or volume changes. / 기본 꺼짐입니다. 항목을 저장하고 기본 권한을 승인하면 확인된 방송에서 자동으로 복원할 수 있습니다. 언제든지 철회하거나 중지할 수 있습니다. 시스템 소리가 방송에 들어갈 수 있으며 채팅이나 음량을 바꾸지 않습니다."
+        "description": "默认关闭。启用自动语音、配置本机网关及保存专属加密凭据后，已选且实际开播的采集自动恢复语音；保存的类别、静音和撤销仍有效。macOS 可后台使用系统播放器；系统声音可能进直播。不改音量、不发平台消息。 / Off by default. Enabling automatic voice with a configured local gateway and its dedicated protected credential authorizes verified selected live capture playback. Saved categories, mute and revocation remain effective. On macOS the background system player may be used; system audio may be streamed. No volume change or platform posts. / 기본 꺼짐입니다. 자동 음성을 켜고 로컬 서비스 및 전용 보호 자격 정보를 저장하면 확인된 선택 캡처에서 재생합니다. 저장한 범위, 음소거 및 철회는 유지됩니다. macOS는 백그라운드 시스템 재생을 사용할 수 있으며 음량 및 플랫폼 메시지를 변경하지 않습니다."
       },
       {
         "key": "ownerRoomAutoVoiceUrl",

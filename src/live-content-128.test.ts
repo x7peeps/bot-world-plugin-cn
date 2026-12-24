@@ -109,3 +109,41 @@ test('longer approved originals remain readable without changing legacy report t
  assert.equal(broadcastReportDuration(original),30_000);
  assert.equal(broadcastReportDuration({category:'report',title:'Test',lines:['Okay.']}),8_000);
 });
+
+test('fresh audience welcome survives owner greeting and competing gift, with one consented audio group after cooldown',async()=>{
+ let t=now,seq=0,items:unknown[]=[],roomStatus='live';
+ const c=new LocalReactionChannel(async()=>new Response(JSON.stringify({ok:true,updatedAt:new Date(t).toISOString(),roomStatus,reason:null,items}),{headers:{'content-type':'application/json'}}),()=>t);
+ c.configure({localRoomReactionsEnabled:true,localRoomReactionsUrl:'http://127.0.0.1:29847/danmu'});
+ const row=(type:string,aliasHash='abcdefabcdef')=>({eventId:'ax-'+type+'-'+String(++seq).padStart(5,'0'),seq,tsMs:t,type,source:'webcast_mate_ax',aliasHash});
+ const step=async(advance=2100,events?:()=>unknown[])=>{t+=advance;if(events)items=events();c.lease('owner',true);c.read();await new Promise<void>(r=>setImmediate(r));};
+ assert.equal(await c.resumeDefaultRoom('owner',()=>true),true);
+ assert.equal(c.greetOwnerVisual('owner'),true);
+ assert.equal(c.authorizeAutomaticVoice('owner','control',['welcome','gift']),true);
+ assert.equal(c.welcomeOwner('owner','control'),true);
+ assert.equal(c.nextAutomaticVoice('owner','control')?.kind,'welcome');
+ await step(2100,()=>[row('enter'),row('gift')]);
+ assert.equal(c.read()?.kind,'gift');
+ assert.equal(c.publicViewerWelcome()?.startsAt,t);
+ assert.equal(c.guestView().liveGuests?.length,1);
+ assert.equal(c.nextAutomaticVoice('owner','control')?.kind,'gift');
+ assert.equal(c.nextAutomaticVoice('owner','control'),null);
+ const scene=safeCaptureState({scene:{theme:'startup_office',connected:true,viewerWelcome:c.publicViewerWelcome(),reaction:c.read()}},t).scene;
+ assert.equal(scene.viewerWelcome?.kind,'enter');assert.equal(scene.reaction?.kind,'gift');
+ assert.equal(idleOfflineScene(scene).viewerWelcome,undefined);
+ assert.equal(safeCaptureState({scene,rehearsal:true},t,true).scene.viewerWelcome,undefined);
+ // Advance fresh packets across both cooldowns, even without another entry.
+ for(let i=0;i<7;i++)await step();
+ assert.equal(c.nextAutomaticVoice('owner','control')?.kind,'welcome');
+ assert.equal(c.nextAutomaticVoice('owner','control'),null);
+ await step(2100,()=>[row('enter','abcdefabcdeb')]);
+ assert.equal(c.publicViewerWelcome()?.startsAt,t);
+ assert.equal(c.transferAutomaticOwner('background'),true);
+ assert.equal(c.guestView().liveGuests?.length,2);
+ assert.equal(c.nextAutomaticVoice('background','control'),null);
+ t+=2100;items=[row('enter','abcdefabcdec')];c.read();await new Promise<void>(r=>setImmediate(r));
+ assert.ok(c.guestView().liveGuests?.length);
+ assert.equal(c.transferAutomaticOwner('owner'),true);
+ assert.equal(c.nextAutomaticVoice('owner','control'),null,'no voice consent inherited or replayed');
+ c.pause('owner');assert.equal(c.publicViewerWelcome(),null);assert.equal(c.guestView().liveGuests,undefined);
+ c.dispose();
+});

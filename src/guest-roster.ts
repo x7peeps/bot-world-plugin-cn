@@ -25,6 +25,11 @@ export class GuestRoster{
   close(){
     this.present.clear();this.queue.clear();this.since=null;this.capacity=20;
   }
+  /** A private operator's departure cannot retain permission to identify guests. */
+  anonymize(){
+    for(const [key,{nickname,avatar,speech,speechAt,...guest}] of this.present)this.present.set(key,guest);
+    for(const [key,{nickname,avatar,speech,speechAt,...waiting}] of this.queue)this.queue.set(key,waiting);
+  }
   accept(event:GuestSignal,at:number,now:number){
     if(this.since===null||at<=this.since||!/^[a-f0-9]{12}$/iu.test(event.key))return;
     const key=event.key.toLowerCase(),{kind,nickname,avatar,speech}=event;

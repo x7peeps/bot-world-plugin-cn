@@ -390,6 +390,7 @@ export type StageRenderInput = {
   localReaction?:LocalReaction|null;
   localReactionPulse?:OwnerReactionPulse|null;
   reactionFeedback?:ReactionFeedback|null;
+  viewerWelcome?:LocalReaction|null;
   roomVote?:VoteView;
   advisor?:AdvisorPublicVisual;
   motion: MotionDirector;
@@ -1147,7 +1148,7 @@ export class StageRenderer {
     if(this.artifact(input,now)||this.publicLines.read(now).length)return true;
     if((this.captureOutput||this.liveOnlyControls)&&this.photoFloor&&
       input.liveGuests?.some(g=>g.expiresAt+GUEST_EXIT>now)&&!this.reduceStudioMotion?.matches)return true;
-    if((this.officeReaction(input,now)||this.approvedOwnerSpeech(input,now)||this.officeReactionPulse(input,now))&&!this.reduceStudioMotion?.matches)return true;
+    if((this.officeReaction(input,now)||input.viewerWelcome&&safeLocalReaction(input.viewerWelcome,now)||this.approvedOwnerSpeech(input,now)||this.officeReactionPulse(input,now))&&!this.reduceStudioMotion?.matches)return true;
     if(input.ownerAvatar?.ownerSofaResting&&!this.reduceStudioMotion?.matches&&this.allowsStudioDeskProps(input))return true;
     if(this.qqMusic.state==='playing'&&'until' in this.qqMusic&&this.qqMusic.until>Date.now()&&
       (!input.redactMode||input.publishRecordPlayer||this.captureOutput)&&!input.replay?.isReplay&&!this.reduceStudioMotion?.matches&&
@@ -2410,9 +2411,11 @@ export class StageRenderer {
     const advisorBotId=advisor?input.snapshot.botOrder[advisor.slot]:null;
     const advisorAction=advisor?advisorPose(advisor,speechNow):null;
     let advisorBody:Rect|null=null;
-    const reaction=this.officeReaction(input,speechNow),reviewedSpeech=this.approvedOwnerSpeech(input,speechNow),
+    const welcomeCandidate=input.publishRecordPlayer&&this.allowsStudioDeskProps(input)?safeLocalReaction(input.viewerWelcome,speechNow):null;
+    const viewerWelcome=welcomeCandidate?.kind==='enter'?welcomeCandidate:null;
+    const primaryReaction=this.officeReaction(input,speechNow),reaction=viewerWelcome&&primaryReaction?.kind==='enter'?null:primaryReaction,reviewedSpeech=this.approvedOwnerSpeech(input,speechNow),
       ownerPulse=this.officeReactionPulse(input,speechNow),
-      reactionSpeaker=reaction&&'speaker' in reaction?reaction.speaker:undefined,ownerGesture=(reactionSpeaker===undefined?reaction:null)??reviewedSpeech;
+      reactionSpeaker=reaction&&'speaker' in reaction?reaction.speaker:undefined,ownerGesture=(reactionSpeaker===undefined?reaction:null)??viewerWelcome??reviewedSpeech;
     const seatedOwner=petalScene&&!host&&!input.ownerAvatar?.roaming?
       (life?.action??input.projectedOwnerDesk??(ownerGesture||ownerPulse?'sit':undefined)):undefined;
     const ownerVisit = petalScene ? input.ownerAvatar?.recreation : undefined;
@@ -3612,7 +3615,7 @@ export class StageRenderer {
     }
 
     paintBreak('above');
-    if(reaction||reviewedSpeech){
+    if(reaction||viewerWelcome||reviewedSpeech){
       const owner=actors.find(a=>a.isOwner);
       const spot:readonly [number,number]=owner?[owner.footX,owner.footY]:OWNER_DESK_FOOT;
       ctx.save();
@@ -3625,7 +3628,8 @@ export class StageRenderer {
           if(reaction.kind==='namedWave')paintOwnerReactionBeat(ctx,bot.footX,bot.footY,1,reaction,null,speechNow,reducedPetal,false);
         }
       }
-      if(reviewedSpeech)paintLocalReaction(ctx,reviewedSpeech,spot,locale,speechNow,reducedPetal,Boolean(reaction));
+      if(viewerWelcome)paintLocalReaction(ctx,viewerWelcome,spot,locale,speechNow,reducedPetal,Boolean(reaction));
+      if(reviewedSpeech&&!viewerWelcome)paintLocalReaction(ctx,reviewedSpeech,spot,locale,speechNow,reducedPetal,Boolean(reaction));
       ctx.restore();
     }
     if(social){

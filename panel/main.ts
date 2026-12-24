@@ -523,7 +523,7 @@ const guestControl=new GuestControl(toolbarChrome.liveSceneBtn,()=>({
 },captureMenu.featureRoot);
 captureMenu.attachConfiguration(toolbarChrome.liveSceneBtn,()=>{
   liveConsole.close();liveScene.toggle(currentLocale(),toolbarChrome.liveSceneBtn);syncReactionOperator();
-},()=>({guests:livePayload.showLiveGuests===true||livePayload.showAnonymousLiveGuests===true,showcase:state.payload.showDeliveryShowcase===true,confirmed:captureMenu.reactions?.isLiveArmed===true}));
+},()=>({guests:livePayload.showLiveGuests===true||livePayload.showAnonymousLiveGuests===true,showcase:state.payload.showDeliveryShowcase===true,confirmed:captureMenu.reactions?.isLiveArmed===true,background:livePayload.roomBackgroundActive===true,backgroundPaused:livePayload.roomBackgroundPaused===true,backgroundVoice:livePayload.roomBackgroundVoice,backgroundVoiceConfigured:livePayload.roomBackgroundVoiceConfigured===true}));
 function syncReactionOperator(){
   showcaseControl.sync();guestControl.sync();ownerVisitControl.sync();
   captureMenu.setLiveStatusContext(liveScene.dialog.open);
@@ -540,7 +540,12 @@ function paintOperatorReaction(cue:OperatorReaction|null,pulse:OwnerReactionPuls
   liveScene.setOperatorReaction(liveScene.dialog.open?cue:null,liveScene.dialog.open?pulse:null);
   liveScene.setOperatorAdvisor(liveScene.dialog.open?advisor:null);
 }
+let lastOperatorHeartbeat=0;
 const liveOwnerObserver=setInterval(()=>{
+  if(captureOwnerPublisher.active&&Date.now()-lastOperatorHeartbeat>=5000){
+    lastOperatorHeartbeat=Date.now();
+    void orca.plugin.request('botWorld.captureOperatorHeartbeat').catch(()=>undefined);
+  }
   if(!document.hidden&&(liveScene.dialog.open||captureOwnerPublisher.active))sampleLiveOwner();
 },160);
 const liveConsole=new OfficeLiveConsole(document.body,new LiveRoomControl(),{

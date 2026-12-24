@@ -29,13 +29,17 @@ export class DefaultOwnerVoiceConsent{
  private configured:Binding|null=null;
  private known=false;
  private loaded=false;
+ private invalidStoredGrant=false;
  private stored:Stored|null=null;
  private desired:Stored|null=null;
  private revision=0;
  private writes=Promise.resolve();
  constructor(private readonly storage:Storage,private readonly now=Date.now){}
  async load(){
-  try{this.stored=read(await this.storage.get(AUTO_OWNER_VOICE_DEFAULT_KEY));}catch{this.stored=null;}
+  try{
+   const raw=await this.storage.get(AUTO_OWNER_VOICE_DEFAULT_KEY);
+   this.stored=read(raw);this.invalidStoredGrant=raw!==undefined&&raw!==null&&!this.stored;
+  }catch{this.stored=null;this.invalidStoredGrant=true;}
   this.desired=this.stored;this.loaded=true;
   if(this.known&&this.stored&&!equal(this.stored,this.configured))await this.replace(null);
  }
@@ -49,7 +53,7 @@ export class DefaultOwnerVoiceConsent{
  get paused(){return this.scope.length>0&&this.stored!.pausedAt!==null;}
  get needsEndedProof(){return this.scope.length>0&&(this.paused||this.stored!.welcomedAt!=null);}
  get ready(){return this.loaded&&!!this.configured;}
- get canEnrollFromEntry(){return this.ready&&!this.desired;}
+ get canEnrollFromEntry(){return this.ready&&!this.desired&&!this.invalidStoredGrant;}
  async enrollFromEntry(){return this.canEnrollFromEntry?this.save(AUTO_VOICE_SCOPE):false;}
  /** The marker is written before queueing a local greeting, preventing replay
   * on reload, control renewal or temporary loss of focus/bridge connection. */

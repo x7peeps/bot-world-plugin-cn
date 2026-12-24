@@ -2,6 +2,7 @@ import {captureResolutionLink,DEFAULT_CAPTURE_RESOLUTION,readCaptureResolution,t
 import {CaptureResolutionPicker} from './capture-resolution-picker.ts';
 import {CAPTURE_RESOLUTION_COPY} from './i18n-live-capture-menu.ts';
 import {LIVE_COPY,LIVE_CONFIG_COPY} from './i18n-live-office.ts';
+import {LIVE_CONTENT_COPY} from './i18n-live-content.ts';
 import {LIVE_INTERACTION_COPY} from './i18n-live-interaction.ts';
 import {setTooltip} from './tooltip.ts';
 import type {AdvisorPublicVisual} from './advisor-gesture-policy.ts';
@@ -41,12 +42,15 @@ export class LiveCaptureMenu{
   private readonly modeButton=e('button');
   private readonly collapseButton=e('button');
   private readonly featureHeader=e('p');
+  private readonly backgroundNote=e('small');
+  private readonly backgroundPause=e('button');
+  private readonly backgroundMute=e('button');
   private modeSwitch:()=>void=()=>{};
-  private featureState:()=>{guests:boolean;showcase:boolean;confirmed:boolean}=()=>({guests:false,showcase:false,confirmed:false});
+  private featureState:()=>{guests:boolean;showcase:boolean;confirmed:boolean;background?:boolean;backgroundPaused?:boolean;backgroundVoice?:'waiting'|'active'|'played'|'unavailable'|'muted';backgroundVoiceConfigured?:boolean}=()=>({guests:false,showcase:false,confirmed:false});
   private configTrigger:HTMLButtonElement|null=null;
   private configSummary(){
     const c=LIVE_CONFIG_COPY[this.locale],f=this.featureState(),parts=[
-      this.liveStatusContext?c.entered:c.notEntered,f.confirmed?c.confirmed:c.unconfirmed,
+      this.liveStatusContext?c.entered:c.notEntered,f.background?LIVE_CONTENT_COPY[this.locale].background:f.backgroundPaused?LIVE_CONTENT_COPY[this.locale].backgroundPaused:f.confirmed?c.confirmed:c.unconfirmed,
       f.guests?c.guestsOn:c.guestsOff,f.showcase?c.boardOn:c.boardOff];
     const text=LIVE_COPY[this.locale].live+' · '+parts.join(' · ');
     if(this.configTrigger){
@@ -60,11 +64,17 @@ export class LiveCaptureMenu{
     setTooltip(this.modeButton,this.liveStatusContext?LIVE_COPY[this.locale].leave:LIVE_INTERACTION_COPY[this.locale].enterAction);
     this.collapseButton.textContent='×';this.collapseButton.setAttribute('aria-label',c.collapse);setTooltip(this.collapseButton,c.collapse);
     this.featureHeader.textContent=parts.slice(0,2).join(' · ');
+    const bg=LIVE_CONTENT_COPY[this.locale];
+    this.backgroundNote.hidden=this.backgroundPause.hidden=f.background!==true&&f.backgroundPaused!==true;
+    this.backgroundNote.textContent=bg.backgroundHint+(f.backgroundVoice?' · '+bg.backgroundVoice[f.backgroundVoice]:'');
+    this.backgroundPause.textContent=f.backgroundPaused?bg.backgroundResume:bg.backgroundPause;setTooltip(this.backgroundPause,this.backgroundPause.textContent);
+    this.backgroundMute.hidden=!f.background||!f.backgroundVoiceConfigured;
+    this.backgroundMute.textContent=f.backgroundVoice==='muted'?bg.backgroundUnmute:bg.backgroundMute;setTooltip(this.backgroundMute,this.backgroundMute.textContent);
     this.featureRoot.hidden=!f.guests&&(!this.liveStatusContext||!f.confirmed);
     this.advancedLabel.textContent=c.more;this.advancedNote.textContent=c.advancedNote;this.sceneLabel.textContent=c.scene;
     this.audioNote.textContent=LIVE_INTERACTION_COPY[this.locale].audioNote;
   }
-  attachConfiguration(trigger:HTMLButtonElement,modeSwitch:()=>void,featureState:()=>{guests:boolean;showcase:boolean;confirmed:boolean}){
+  attachConfiguration(trigger:HTMLButtonElement,modeSwitch:()=>void,featureState:()=>{guests:boolean;showcase:boolean;confirmed:boolean;background?:boolean;backgroundPaused?:boolean;backgroundVoice?:'waiting'|'active'|'played'|'unavailable'|'muted';backgroundVoiceConfigured?:boolean}){
     this.configTrigger=trigger;this.modeSwitch=modeSwitch;this.featureState=featureState;
     trigger.setAttribute('data-live-configuration','true');trigger.setAttribute('aria-controls',popoverID);trigger.setAttribute('aria-expanded','false');
     this.attachStatus(trigger,modeSwitch);this.configSummary();
@@ -187,7 +197,21 @@ export class LiveCaptureMenu{
     this.collapseButton.addEventListener('click',event=>{if(event.isTrusted)this.close(true);});
     this.header.append(this.modeButton,this.collapseButton);
     this.captureActions.append(this.buttons[0],this.buttons[1],this.buttons[2],this.adoptButton);
-    this.root.append(this.header,this.featureHeader,this.state,this.captureActions);
+    this.backgroundPause.type='button';this.backgroundPause.dataset.liveConfigAction='pause-background';
+    this.backgroundPause.addEventListener('click',async ev=>{
+      if(!ev.isTrusted||!this.opened||document.hidden||!document.hasFocus()||!reactionClient)return;
+      this.backgroundPause.disabled=true;
+      try{await reactionClient({op:this.featureState().backgroundPaused?'resumeBackground':'pauseBackground'});await this.refresh();}catch{}
+      finally{this.backgroundPause.disabled=false;}
+    });
+    this.backgroundMute.type='button';this.backgroundMute.dataset.liveConfigAction='mute-background';
+    this.backgroundMute.addEventListener('click',async ev=>{
+      if(!ev.isTrusted||!this.opened||document.hidden||!document.hasFocus()||!voices?.auto)return;
+      this.backgroundMute.disabled=true;
+      try{await voices.auto(this.featureState().backgroundVoice==='muted'?{op:'resumeDefault',confirmAudible:true}:{op:'pauseDefault'});await this.refresh();}catch{}
+      finally{this.backgroundMute.disabled=false;}
+    });
+    this.root.append(this.header,this.featureHeader,this.state,this.captureActions,this.backgroundNote,this.backgroundPause,this.backgroundMute);
     // Critical first-run link recovery remains directly visible, never hidden
     // by the compact design or skipped automatically.
     this.root.append(this.firstChoice,this.importButton,this.migrationInput,this.securityNotice,this.lockProof,this.feedback,this.manualLink);

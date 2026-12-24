@@ -407,3 +407,27 @@ test('a transient scoped service start failure may recover with bounded delay bu
   await c.pauseForRoom();internal.retryAt=Date.now()-1;await internal.refresh();await done();assert.equal(attempts,2);assert.equal(c.running,false);
  }finally{c.invalidate();if(original)Object.defineProperty(globalThis,'document',original);else Reflect.deleteProperty(globalThis,'document');}
 });
+
+test('native local single-consumer WAV transfer cannot leak handles to another controller or replay chunks',async()=>{
+ const {host}=mockHost();let t=initial;
+ const v=new AutoRoomVoiceService(host,async(url)=>{
+  if(url.endsWith('/session'))return json({sessionId,captureEpoch:epoch,scope:['welcome'],expiresAtMs:t+30_000});
+  if(url.endsWith('/revoke'))return new Response(null,{status:204});
+  return new Response(waveBytes(4800),{headers:{'content-type':'audio/wav'}});
+ },()=>t);
+ try{
+  v.configure(settings);assert.equal(await v.start('native',epoch,control,['welcome'],signal,authorize),true);
+  const w=await v.next('native',epoch,control,()=>line,signal,authorize);if(w.status!=='wave')throw Error('missing authorized fixture wave');
+  assert.equal(v.takeNativeWave('pane',control,w.handle,authorize),null);
+  assert.equal(v.takeNativeWave('native',control,w.handle,()=>false),null);
+  assert.deepEqual(v.takeNativeWave('native',control,w.handle,authorize),waveBytes(4800));
+  assert.equal(v.takeNativeWave('native',control,w.handle,authorize),null);
+  assert.equal(v.part('native',control,w.handle,0,authorize).status,'silent');
+  const {NativeOwnerVoicePlayer}=await import('./native-owner-voice.ts');
+  const player=new NativeOwnerVoicePlayer(),aborted=new AbortController();aborted.abort();
+  // Never call the real platform player in automated tests, even on macOS.
+  assert.equal(await player.play(waveBytes(4800),aborted.signal,authorize),false);
+  assert.equal(await player.play(new Uint8Array(20),signal,authorize),false);
+  assert.equal(player.active,false);v.done('native',control,w.handle);v.stop('native',control);
+ }finally{v.dispose();}
+});

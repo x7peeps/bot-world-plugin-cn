@@ -29,7 +29,10 @@ export class DefaultLiveRoomConsent{
  get needsEndedProof(){return this.granted&&(this.paused||this.stored!.welcomedAt!=null);}
  async claimWelcome(){return this.granted&&!this.paused&&this.stored!.welcomedAt==null?this.replace({...this.stored!,welcomedAt:this.now()}):false;}
  async allow(){if(!this.loaded||!this.room)return false;if(this.granted&&!this.paused)return true;return this.replace({version:1,room:this.room,pausedAt:null,welcomedAt:this.desired?.room===this.room?this.desired.welcomedAt??null:null});}
- async pause(){return !this.granted||this.paused?true:this.replace({...this.stored!,pausedAt:this.now()});}
+ async pause(){
+  const current=this.desired;
+  return !this.loaded||!current||current.room!==this.room||current.pausedAt!==null?true:this.replace({...current,pausedAt:this.now()});
+ }
  async observeEnded(at:number){
   const now=this.now();
   if(!this.needsEndedProof||!Number.isSafeInteger(at)||at<Math.max(this.stored!.pausedAt??0,this.stored!.welcomedAt??0)||at<now-6500||at>now+1500)return false;

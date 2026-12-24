@@ -217,6 +217,13 @@ export class AutoRoomVoiceService{
   }catch{return this.valid(s)&&allowed()&&!signal.aborted?{status:'silent',reason:combined.aborted?'service-timeout':'service-unavailable'}:autoSilent;}
   finally{if(this.pending===job)this.pending=null;}
  }
+ /** In-process only: one validated WAV may be taken by the worker's
+  * exclusive native player. This method is not a panel or HTTP command. */
+ takeNativeWave(owner:string,controlId:string,handle:string,allowed:()=>boolean):Uint8Array|null{
+  const w=this.wave;
+  if(!w||w.owner!==owner||w.controlId!==controlId||w.handle!==handle||w.next!==0||w.until<=this.now()||!this.valid(w.session)||!allowed())return null;
+  w.next=w.bytes.length;return w.bytes;
+ }
  part(owner:string,controlId:string,handle:string,offset:number,allowed:()=>boolean):AutoVoiceReply{
   const w=this.wave;
   if(!w||w.owner!==owner||w.controlId!==controlId||w.handle!==handle||w.next!==offset||offset>=w.bytes.length||w.until<=this.now()||!this.valid(w.session)||!allowed())return autoSilent;

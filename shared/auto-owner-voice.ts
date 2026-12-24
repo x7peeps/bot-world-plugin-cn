@@ -43,22 +43,23 @@ export class AutoVoiceInbox{
  start(scope:readonly AutoVoiceKind[],now:number){
   this.clear();this.scope=[...scope];this.armedAt=now;
  }
+ hasScope(kind:AutoVoiceKind){return this.scope.includes(kind);}
  clear(){this.armedAt=Infinity;this.scope=[];this.list=[];}
  private expire(now:number){this.list=this.list.filter(e=>e.at<=now&&now-e.at<AUTO_VOICE_EVENT_TTL_MS);}
  offer(event:AutoVoiceEvent,now:number){
   this.expire(now);
   const {at,kind,text}=event;
-  if(at<=this.armedAt||at!==now||!this.scope.includes(kind)||kind==='answer'&&text!==undefined&&!safeRoomAnswer(text))return;
+  if(at<=this.armedAt||at!==now||!this.scope.includes(kind)||kind==='answer'&&text!==undefined&&!safeRoomAnswer(text))return false;
   const cooldown=kind==='welcome'?15_000:kind==='like'?45_000:9000;
-  if(at-(this.previous.get(kind)??-Infinity)<cooldown||this.list.some(e=>e.kind===kind))return;
+  if(at-(this.previous.get(kind)??-Infinity)<cooldown||this.list.some(e=>e.kind===kind))return false;
   // Preserve FIFO but make room for a gift/answer before cosmetic extras.
   if(this.list.length>=2){
-   if(kind==='welcome'||kind==='like')return;
-   const low=this.list.findIndex(e=>e.kind==='welcome'||e.kind==='like');
-   if(low<0)return;
+   if(kind==='welcome'||kind==='like')return false;
+   const low=this.list.findIndex(e=>e.kind==='like');
+   if(low<0)return false;
    this.list.splice(low,1);
   }
-  this.previous.set(kind,at);this.list.push({kind,at,...(kind==='answer'&&text?{text}:{})});
+  this.previous.set(kind,at);this.list.push({kind,at,...(kind==='answer'&&text?{text}:{})});return true;
  }
  /** Worker calls this only after durable real-room entry claim and fresh authorization. */
  welcomeOwner(now:number){

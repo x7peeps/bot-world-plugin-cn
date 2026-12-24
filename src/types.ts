@@ -1218,6 +1218,10 @@ export type BotWorldStatePayload = {
   ownerVisit?:import('../shared/owner-visit.ts').OwnerVisit;
   showLiveGuests?:boolean;
   showAnonymousLiveGuests?:boolean;
+  roomBackgroundActive?:boolean;
+  roomBackgroundPaused?:boolean;
+  roomBackgroundVoice?:'waiting'|'active'|'played'|'unavailable'|'muted';
+  roomBackgroundVoiceConfigured?:boolean;
   liveGuestCapacity?:20|30;
   liveTransfers?:readonly import('../shared/live-transfers.ts').LiveTransfer[];
   reactionFeedback?:import('../shared/local-reaction-policy.ts').ReactionFeedback;

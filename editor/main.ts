@@ -706,7 +706,7 @@ const ownOfficeLiveScene=(liveGuests?:import('../shared/live-office-model.ts').L
 },liveHelperAliases);
 const liveScene=new OfficeLiveSceneOverlay(async()=>{
   const selected=showcaseVisible()&&captureOwnerPublisher.active?await orca.plugin.request('botWorld.captureOutputStatus').then(status=>status.phase==='ready'&&status.canManage===true?orca.plugin.request('botWorld.liveOfficeScene').then(p=>p.scene):undefined).catch(()=>undefined):undefined;
-  return {locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),scene:{...ownOfficeLiveScene(selected?.liveGuests),...(selected?.roomVote?{roomVote:selected.roomVote}:{})}};
+  return {locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),scene:{...ownOfficeLiveScene(selected?.liveGuests),...(selected?.roomVote?{roomVote:selected.roomVote}:{}),...(selected?.viewerWelcome?{viewerWelcome:selected.viewerWelcome}:{})}};
 },document.body,{toolbar,closeMenu:()=>captureMenu.close(),initialScene:()=>ownOfficeLiveScene(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);if(visible&&(arrangingRoom||layoutObject))setRoomArrange(false);queueMicrotask(()=>layoutEditor.sync(currentLocale()));queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});
 const guestControl=new GuestControl(toolbarChrome.liveSceneBtn,()=>({
   locale:currentLocale(),visible:showcaseVisible(),
@@ -718,7 +718,7 @@ const guestControl=new GuestControl(toolbarChrome.liveSceneBtn,()=>({
 },captureMenu.featureRoot);
 captureMenu.attachConfiguration(toolbarChrome.liveSceneBtn,()=>{
   liveConsole.close();liveScene.toggle(currentLocale(),toolbarChrome.liveSceneBtn);syncReactionOperator();
-},()=>({guests:livePayload.showLiveGuests===true||livePayload.showAnonymousLiveGuests===true,showcase:state.payload.showDeliveryShowcase===true,confirmed:captureMenu.reactions?.isLiveArmed===true}));
+},()=>({guests:livePayload.showLiveGuests===true||livePayload.showAnonymousLiveGuests===true,showcase:state.payload.showDeliveryShowcase===true,confirmed:captureMenu.reactions?.isLiveArmed===true,background:livePayload.roomBackgroundActive===true,backgroundPaused:livePayload.roomBackgroundPaused===true,backgroundVoice:livePayload.roomBackgroundVoice,backgroundVoiceConfigured:livePayload.roomBackgroundVoiceConfigured===true}));
 function syncReactionOperator(){
   showcaseControl.sync();guestControl.sync();ownerVisitControl.sync();
   captureMenu.setLiveStatusContext(liveScene.dialog.open);
@@ -767,7 +767,12 @@ function samplePhotoCorner(){
   void orca.plugin.request('botWorld.capturePhotoVisits',{frame:sent,roster})
     .then(ok=>{if(ok)photoVisitPublished=!!sent;}).catch(()=>{}).finally(()=>{photoVisitPublishing=false;});
 }
+let lastOperatorHeartbeat=0;
 const liveOwnerObserver=setInterval(()=>{
+  if(captureOwnerPublisher.active&&Date.now()-lastOperatorHeartbeat>=5000){
+    lastOperatorHeartbeat=Date.now();
+    void orca.plugin.request('botWorld.captureOperatorHeartbeat').catch(()=>undefined);
+  }
   if(!document.hidden&&(liveScene.dialog.open||captureOwnerPublisher.active))sampleLiveOwner();
   samplePhotoCorner();
 },160);

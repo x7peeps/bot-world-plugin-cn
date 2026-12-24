@@ -41,3 +41,45 @@ Nonempty entries have exactly `approved:true, title, intro, pixels`, where title
 ## Acceptance and security
 
 Check the real current configured producer contracts separately from isolated synthetic fixtures. Stable capture link/selected office, anonymous and public permission separation, pure read-only capture, no automatic platform/control actions, no disclosure of private history, no bridge/host/audio changes, and a fresh installation without optional providers must continue to hold.
+
+## Already-running browser capture: automatic local mode
+
+A previously selected, persisted and running capture (including the legacy
+generic default office, never an unrelated editor) and a configured opted-in
+room reader are the authority for automatic anonymous reactions. A fresh
+verified live room observation, not a window title, process name, open port, or
+browser click, activates the worker's consumer. On restart, its first valid
+packet establishes a watermark; older viewers are not replayed. No room is
+started and no capture link is changed. When a pane leaves or is destroyed,
+only its private operator authority, personal previews, and public-identity
+permission end; accepted anonymous reactions and characters continue in the
+same independent output. The private Live Mode menu can pause/resume the
+background reactions or mute/resume local speech. Explicit stop, reset, source
+change, takeover, disconnect or verified room loss clears the existing cues
+and voice queue. A paused room remains paused across restarts until explicitly
+resumed or a genuinely fresh off-air observation ends that room.
+
+A new real viewer's fixed anonymous welcome has a separate visual cue and one
+coalesced pending voice timestamp. It cannot be dropped merely because the
+owner's greeting or a gift occupies another cue. A separate 15-second visual
+cooldown and the existing scoped synthesis cooldown prevent spam; there is
+never a viewer count or hidden retry backlog.
+
+For macOS, the installed worker may use the existing automatic-voice v2
+gateway and a fixed, native one-shot system player when no trusted operator
+pane is playing audio. This requires automatic voice explicitly enabled in
+plugin settings, its exact configured loopback endpoint, the plugin's own
+OS-protected synthesis credential, and the genuinely live selected capture.
+A previously saved category list, pause or revocation is retained. A legacy
+blank category record is migrated from this already opted-in configuration;
+malformed or revoked grants are not automatically recreated. The service
+gets only bounded approved phrases, and the validated WAV is delivered once
+to one worker-owned local player via a short-lived private temporary file,
+removed on completion or cancellation. No WAV or credential is returned by
+the capture page; no duplicate audio per browser source. The player does not
+change system volume/output routing or the music app. A present operator can
+take over the single playback slot through the usual real local gesture;
+no autoplay or fake click is attempted. macOS native process completion is
+not proof of viewer hearing. Other platforms without a supported native
+player keep the visual interaction and clearly indicate the missing playback
+connection. Off-air audible routing is a separate acceptance check.

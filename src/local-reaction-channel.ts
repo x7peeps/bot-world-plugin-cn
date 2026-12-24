@@ -22,7 +22,7 @@ type DecodedBatch={mode:'waiting'|'live';at:number;items:DecodedItem[];ended?:tr
 export type VerifiedRoomObservation=Readonly<{mode:'live'|'ended'|'unavailable';at:number}>;
 export type LocalReactionStatus=Readonly<{configured:boolean;armed:boolean;mode:'off'|'waiting'|'live'|'preview';hasFreshEffect?:true;automatic?:true}>;
 export type LocalReactionArmBlock='capture-not-ready'|'different-capture-owner'|'rehearsal'|'takeover'|'office-required'|'bridge-not-configured';
-export type LocalReactionCommand={op:'status'|'preview'|'lease'|'autoLease'|'pause'|'suspend'|'autoRestore'}|{op:'arm';confirmLive:true}|{op:'autoArm'|'autoEnter';confirmLive:true}|
+export type LocalReactionCommand={op:'status'|'preview'|'lease'|'autoLease'|'pause'|'suspend'|'autoRestore'|'pauseBackground'|'resumeBackground'}|{op:'arm';confirmLive:true}|{op:'autoArm'|'autoEnter';confirmLive:true}|
   {op:'setAdvisor';botId:string|null;confirmVisuals:true}|{op:'publishAnswer';reviewId:number;confirm:true}|{op:'showFixed';action:PublicFixedAction;botId?:string}|{op:'clearFixed'}|{op:'voteStart'|'voteStop'};
 const obj=(raw:unknown):Record<string,unknown>|null=>raw&&typeof raw==='object'&&!Array.isArray(raw)?raw as Record<string,unknown>:null;
 const clockPattern=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/u;
@@ -126,7 +126,7 @@ export function readLocalReactionCommand(raw:unknown):LocalReactionCommand|null{
    typeof x.reviewId==='number'&&Number.isSafeInteger(x.reviewId)&&x.reviewId>0)
     return {op:'publishAnswer',reviewId:x.reviewId,confirm:true};
  return (x.op==='arm'||x.op==='autoArm'||x.op==='autoEnter')&&Object.keys(x).length===2&&x.confirmLive===true?{op:x.op,confirmLive:true}:
-  Object.keys(x).length===1&&(x.op==='status'||x.op==='preview'||x.op==='lease'||x.op==='autoLease'||x.op==='pause'||x.op==='suspend'||x.op==='autoRestore'||x.op==='voteStart'||x.op==='voteStop')?{op:x.op}:null;
+  Object.keys(x).length===1&&(x.op==='status'||x.op==='preview'||x.op==='lease'||x.op==='autoLease'||x.op==='pause'||x.op==='suspend'||x.op==='autoRestore'||x.op==='pauseBackground'||x.op==='resumeBackground'||x.op==='voteStart'||x.op==='voteStop')?{op:x.op}:null;
 }
 
 /** Manual, single-panel activation. At most one GET is pending, no output queue.
@@ -141,6 +141,7 @@ export class LocalReactionChannel{
  private legacyGuestSource(){return !!this.address&&Number(new URL(this.address).port)===GUEST_PORT;}
  private guestSource(){return !!this.address&&(this.legacyGuestSource()||this.publicViewer);}
  private address:string|null=null;
+ get sourceBinding(){return this.address;}
  setGuests(owner:string,enabled:boolean,capacity:20|30=20){
   const now=this.now();this.expire(now);
   if(!owner||this.holder!==owner)return false;
@@ -188,6 +189,10 @@ export class LocalReactionChannel{
  private nextPoll=0;
  private nextCue=0;
  private nextWelcome=0;
+ private nextViewerWelcome=0;
+ private viewerWelcome:LocalReaction|null=null;
+ private viewerPending=-1;
+ private welcomeVoicePending=-1;
  private welcomeBaseline=-1;
  private allowPublicWelcome=false;
  private allowPublicFixed=true;
@@ -222,7 +227,7 @@ export class LocalReactionChannel{
    if(this.publishedSlot?.scope==='session-safe')this.publishedSlot=null;
   }
   this.allowPublicWelcome=this.allowPublicFixed&&Boolean(address)&&r?.publicRoomWelcomeEnabled!==false;
-  if(!this.allowPublicWelcome)this.welcomePublicAt=-1;
+  if(!this.allowPublicWelcome){this.welcomePublicAt=-1;this.viewerWelcome=null;this.viewerPending=this.welcomeVoicePending=-1;}
   if(!this.reviewEnabled){
    this.reviewSlot=null;
    if(this.publishedSlot?.scope==='operator-reviewed')this.publishedSlot=null;
@@ -233,6 +238,7 @@ export class LocalReactionChannel{
   if(this.holder&&(now>=this.holdUntil||now<this.lastNow||this.autoRoom&&this.bridgeReady&&now-this.lastPacket>FRESH_MS))this.stop();
   if(now<this.lastNow)this.nextWelcome=now+WELCOME_COOLDOWN_MS;
   this.lastNow=now;
+  if(this.viewerWelcome&&this.viewerWelcome.endsAt<=now)this.viewerWelcome=null;
   if(this.fixed&&this.fixed.cue.endsAt<=now)this.fixed=null;
   if(this.cue&&this.cue.endsAt<=now){this.cue=null;this.previewHolder=null;}
   if(this.reviewSlot&&this.reviewSlot.expiresAt<=now)this.reviewSlot=null;
@@ -260,6 +266,21 @@ export class LocalReactionChannel{
   if(!allowed){this.stop();return false;}
   this.holdUntil=now+REACTION_LEASE_MS;return true;
  }
+ /** Private worker only: the selected capture can retain anonymous
+  * observations after its operating surface leaves. No audio grant transfers. */
+ transferAutomaticOwner(owner:string){
+  const now=this.now();this.expire(now);
+  if(!owner||!this.holder||!this.autoRoom||!this.bridgeReady||!this.allowPublicFixed)return false;
+  if(this.holder!==owner){
+   this.dropPrivateAuthority();this.pending?.abort();this.pending=null;this.nextPoll=0;
+   this.holder=owner;
+  }
+  this.holdUntil=now+REACTION_LEASE_MS;return true;
+ }
+ dropPrivateAuthority(){
+  this.clearAutomaticVoice();this.clearReview();this.voiceSlot=null;this.fixed=null;
+  this.publicGuests=false;this.guests.anonymize();this.vote.stop();
+ }
  pause(owner:string){
   if(this.holder&&this.holder!==owner||this.previewHolder&&this.previewHolder!==owner)return false;
   this.stop();return true;
@@ -275,6 +296,7 @@ export class LocalReactionChannel{
   this.clearGuests();this.hideAutoGuests=false;this.vote.stop();this.stableVoters=false;this.publicViewer=false;
   this.clearReview();this.clearAutomaticVoice();
   this.welcomePublicAt=this.welcomeBaseline=-1;
+  this.nextViewerWelcome=0;this.viewerWelcome=null;this.viewerPending=this.welcomeVoicePending=-1;
   this.pulse=null;this.hasFreshEffect=false;this.voiceSlot=null;
   if(this.cue?.scope==='live')this.cue=null;
   this.bridgeReady=false;this.watermark=-1;this.lastPacket=-1;
@@ -366,11 +388,12 @@ export class LocalReactionChannel{
  }
  clearAutomaticVoice(owner?:string,controlId?:string){
   if((owner===undefined||this.holder===owner)&&(controlId===undefined||this.autoVoiceControl===controlId)){
-   this.autoVoiceControl=null;this.autoVoiceInbox.clear();
+   this.autoVoiceControl=null;this.autoVoiceInbox.clear();this.welcomeVoicePending=-1;
   }
  }
  nextAutomaticVoice(owner:string,controlId:string){
   const now=this.now();this.expire(now);
+  this.drainViewerWelcome(now);
   return this.holder===owner&&this.autoVoiceControl===controlId&&this.autoRoom&&this.bridgeReady&&this.allowPublicFixed?this.autoVoiceInbox.take(now):null;
  }
  publicAnswerFallback():LocalReaction|null{
@@ -399,7 +422,7 @@ export class LocalReactionChannel{
  publicWelcome():boolean{
   const now=this.now();this.expire(now);
   return this.allowPublicWelcome&&!!this.holder&&this.bridgeReady&&now-this.lastPacket<=FRESH_MS&&
-   this.cue?.kind==='enter'&&this.cue.scope==='live'&&this.cue.startsAt===this.welcomePublicAt;
+   (!!this.viewerWelcome||this.cue?.kind==='enter'&&this.cue.scope==='live'&&this.cue.startsAt===this.welcomePublicAt);
  }
  voiceOffer(owner:string,at:number){
   const now=this.now();this.expire(now);
@@ -508,9 +531,14 @@ export class LocalReactionChannel{
     }
    }
   }
-  // Meet a burst with a single fixed wave. Entries never add voice, an
-  // audience count or a queue, and compete with no ordinary reaction slot.
-  if(enter&&!best&&!this.cue&&now>=this.nextWelcome){
+  // Audience entry is independent of the owner's stock greeting and gifts.
+  // Coalesce one timestamp, not viewer identities or a backlog.
+  if(enter&&this.autoRoom&&this.allowPublicWelcome){
+   if(this.viewerPending<0)this.viewerPending=now;
+   if(this.autoVoiceControl&&this.autoVoiceInbox.hasScope('welcome')&&this.welcomeVoicePending<0)this.welcomeVoicePending=now;
+  }
+  this.drainViewerWelcome(now);
+  if(enter&&!this.autoRoom&&!best&&!this.cue&&now>=this.nextWelcome){
    this.cue=Object.freeze({kind:'enter',scope:'live',startsAt:now,endsAt:now+REACTION_DURATION_MS});
    this.nextWelcome=now+WELCOME_COOLDOWN_MS;
    this.welcomePublicAt=this.allowPublicWelcome?now:-1;
@@ -527,8 +555,27 @@ export class LocalReactionChannel{
    this.idleCueAt=now;this.idleAt=now+AUTO_IDLE_STOCK_MS;
   }
  }
+ private drainViewerWelcome(now:number){
+  if(!this.holder||!this.autoRoom||!this.bridgeReady||!this.allowPublicWelcome||now-this.lastPacket>FRESH_MS){this.viewerPending=this.welcomeVoicePending=-1;return;}
+  if(this.viewerPending>=0){
+   if(now-this.viewerPending>24_000)this.viewerPending=-1;
+   else if(now>=this.nextViewerWelcome){
+    this.viewerWelcome={kind:'enter',scope:'live',startsAt:now,endsAt:now+REACTION_DURATION_MS};
+    this.nextViewerWelcome=now+WELCOME_COOLDOWN_MS;this.viewerPending=-1;this.hasFreshEffect=true;
+    this.responded=Math.min(1_000_000,this.responded+1);
+   }
+  }
+  if(this.welcomeVoicePending>=0){
+   if(!this.autoVoiceControl||!this.autoVoiceInbox.hasScope('welcome')||now-this.welcomeVoicePending>24_000)this.welcomeVoicePending=-1;
+   else if(this.autoVoiceInbox.offer({kind:'welcome',at:now},now))this.welcomeVoicePending=-1;
+  }
+ }
+ publicViewerWelcome():LocalReaction|null{
+  const now=this.now();this.expire(now);this.drainViewerWelcome(now);
+  return this.allowPublicWelcome&&this.autoRoom&&this.bridgeReady?this.viewerWelcome:null;
+ }
  read():OperatorReaction|null{
-  const now=this.now();this.expire(now);
+  const now=this.now();this.expire(now);this.drainViewerWelcome(now);
   const address=this.address,owner=this.holder;
   if(address&&owner&&now>=this.nextPoll&&!this.pending){
    const c=new AbortController();this.pending=c;this.nextPoll=now+REACTION_POLL_MS;
@@ -542,7 +589,7 @@ export class LocalReactionChannel{
    if(speaker<0||speaker>=20)return null;
    return safeOperatorReaction({...this.cue,speaker},now);
   }
-  return safeOperatorReaction(this.cue,now);
+  return safeOperatorReaction(this.cue??this.viewerWelcome,now);
  }
  feedback():ReactionFeedback|null{
   const now=this.now();this.expire(now);

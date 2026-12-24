@@ -3,6 +3,7 @@
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
 ## 1.7.28 — 2026-12-24
+- Same-link background live mode from a configured, verified room and persisted running capture; separate new-viewer welcome, automatic guest visuals and exclusive enabled macOS local playback without a mounted office pane. No capture audio, no platform action.
 
 - 中文：可信公开原话与汇报原文、当前和真实下一句歌词、匿名访客与稳定身份 A/B 投票、授权本地商品清单。无源不编造，不擅自公开私聊或凭据。
 - English: Exact approved public originals, readable current and next lyrics, anonymous visitors and stable-identity polling, and approved local catalog. No fake source data.
