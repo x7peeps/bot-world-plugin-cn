@@ -61,5 +61,13 @@ export function findDisplayPlacement(v:DisplayInventory,id:DisplayId,preferred:L
  for(let r=8;r<=240;r+=8)for(let dx=-r;dx<=r;dx+=8)for(const dy of dx===-r||dx===r?Array.from({length:r/4+1},(_,i)=>i*8-r):[-r,r]){
   const found=placeDisplay(v,id,[x+dx,y+dy],reserved);if(found)return found;
  }
+ // The nearest old bay may be surrounded by moved boards. Search every
+ // remaining legal tile in the room once, nearest first, instead of failing
+ // when a valid empty place exists elsewhere. Bounded to ~11k points.
+ const candidates:LayoutPoint[]=[];
+ for(let yy=160;yy<=736;yy+=8)for(let xx=80;xx<=1288;xx+=8)
+  if(Math.max(Math.abs(xx-x),Math.abs(yy-y))>240)candidates.push([xx,yy]);
+ candidates.sort((a,b)=>Math.abs(a[0]-x)+Math.abs(a[1]-y)-Math.abs(b[0]-x)-Math.abs(b[1]-y));
+ for(const candidate of candidates){const found=placeDisplay(v,id,candidate,reserved);if(found)return found;}
  return null;
 }

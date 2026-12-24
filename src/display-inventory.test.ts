@@ -81,3 +81,13 @@ test('an occupied historical off-grid home searches an actual aligned grid inste
  assert.ok(placed.positions.whiteboard!.every(n=>n%8===0));
  assert.notDeepEqual(placed.positions.whiteboard,at);
 });
+
+test('full bottom-row arrangement still allows placing a stowed board on legal empty ground elsewhere',()=>{
+ const occupied=[[226.5,105,313.5,166],[457,667,571,735],[252,650,308,732],[332,650,388,732],
+ [665,400,853,555],[1151,529,1219,595],[953,640,1028,730],[1162,183,1282,310],[1042,630,1192,724],
+ [650,206,836,388],[957,204,1043,311],[1053,204,1143,311],[1112,124,1236,190],[95,652,241,741]] as const;
+ const placed=findDisplayPlacement(base,'whiteboard',[232,732],occupied);
+ assert.ok(placed,'there is legal open floor outside the crowded local radius');
+ assert.ok(placed.positions.whiteboard!.every(n=>n%8===0));
+ assert.equal(displayVisible(placed,'whiteboard'),true);
+});
