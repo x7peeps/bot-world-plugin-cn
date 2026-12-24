@@ -4,7 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.7.19](https://img.shields.io/badge/version-1.7.19-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.20](https://img.shields.io/badge/version-1.7.20-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.20** 익명 작업 상태와 공개 말풍선을 표시합니다. 조작 창에서 “성과판 켜기”를 누르면 최근 공개 승인된 성과가 계속 나타납니다. 기본값은 3개입니다. [1.7.20](docs/releases/1.7.20.md)
 
 **1.7.19**: 이동 가능한 픽셀 촬영 스튜디오에 장식용 삼각대 카메라와 네 가지 자동 전환 배경을 추가했습니다. 창작 스튜디오에서 배경 고정과 일시 정지가 가능하고 승인된 사진과 방문객 전시품 카드는 유지됩니다. [설정 안내](docs/photo-visits.md) · [릴리스 노트](docs/releases/1.7.19.md).
 

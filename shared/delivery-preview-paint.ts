@@ -2,7 +2,7 @@ import {DELIVERY_PREVIEW_COPY} from './i18n-delivery-preview.ts';
 import {PREVIEW_W,PREVIEW_H,type PreviewVisual} from './delivery-preview.ts';
 import type {UiLocale} from '../src/types.ts';
 
-const palette=['#211b29','#3d2a3b','#574462','#807292','#c6a6bf','#f7e6de','#612949','#a65455',
+export const palette=['#211b29','#3d2a3b','#574462','#807292','#c6a6bf','#f7e6de','#612949','#a65455',
  '#d98558','#f2c177','#526352','#7f9d71','#283c56','#3d6687','#6bafbf','#eef9db'] as const;
 type Box=readonly [number,number,number,number];
 

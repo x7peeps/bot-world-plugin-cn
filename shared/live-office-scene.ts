@@ -41,6 +41,7 @@ export class LiveScenePainter{
       ...(operator&&privateRecovery&&!dedicatedOutput?{onLiveFloorClick:operator.floor}:{}),
       captureOutput:dedicatedOutput?{...captureDimensions(resolution),frameMs:CAPTURE_STEP_MS}:undefined});
     this.timer=setInterval(()=>{
+      if(this.active&&this.scene?.scene.connected)this.stage.refreshPublicLine();
       // A quiet scene can receive 304 indefinitely, including across midnight.
       if(this.active&&this.scene&&this.observedHoliday!==currentHoliday(new Date()))this.render(this.scene.scene,this.scene.locale);
     },15000);
@@ -55,7 +56,7 @@ export class LiveScenePainter{
       plan?.floor,officeThemeWithLayout(getThemeConfig(clean.theme,locale),plan).officeInteractions);
     const preview=clean.deliveryPreview?{...clean.deliveryPreview,publicCue:true,botId:'live-'+(clean.deliveryPreview.slot+1)}:null;
     this.stage.update({themeId:clean.theme,atmosphereMode:clean.atmosphere,weatherMode:clean.weather,
-      snapshot,botLevels,showBotLevels:clean.showBotLevels,advisor:clean.advisor,ownerAvatar:avatar,projectedOwnerDesk:desk,tokenBoard:clean.tokenBoard,versionBoard:clean.versionBoard,versionBoardPlacement:clean.versionBoardPlacement,movieBoardPlacements:clean.movieBoardPlacements,photoLayout:clean.photoLayout,officeFixtures:clean.officeFixtures,photoVisitors:clean.photoVisitors,publicPhotoMedia:clean.photoMedia,photoStudio:clean.photoStudio,showMovieBillboards:clean.showMovieBillboards,approvedMoviePosters:clean.approvedMoviePosters,deliveryPreview:preview,expandDeliveryReports:true,localReaction:clean.reaction,localReactionPulse:clean.reactionPulse,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
+      snapshot,botLevels,publicWork:clean.connected?clean.coworkers:[],deliveryShowcase:clean.deliveryShowcase,showBotLevels:clean.showBotLevels,advisor:clean.advisor,ownerAvatar:avatar,projectedOwnerDesk:desk,tokenBoard:clean.tokenBoard,versionBoard:clean.versionBoard,versionBoardPlacement:clean.versionBoardPlacement,movieBoardPlacements:clean.movieBoardPlacements,photoLayout:clean.photoLayout,officeFixtures:clean.officeFixtures,photoVisitors:clean.photoVisitors,publicPhotoMedia:clean.photoMedia,photoStudio:clean.photoStudio,showMovieBillboards:clean.showMovieBillboards,approvedMoviePosters:clean.approvedMoviePosters,deliveryPreview:preview,expandDeliveryReports:true,localReaction:clean.reaction,localReactionPulse:clean.reactionPulse,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
       holiday:this.observedHoliday,christmasPaused:clean.festivePaused,christmasPreview:christmasPreviewSelected(),showZones:false,showCollabNetwork:false,bossRaidSuppressed:true});
   }
   setOwnerPose(owner:LiveOwnerPose|null){

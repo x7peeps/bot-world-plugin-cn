@@ -776,7 +776,7 @@ export type BotActivityStatus =
   | { kind: 'NeedsOwner'; count: number; prompt: string | null; optionsCount: number }
   | { kind: 'Blocked'; reason: string | null }
   | { kind: 'WaitingAnswer' }
-  | { kind: 'Working'; tool: string | null }
+  | { kind: 'Working'; tool: string | null; phase?: 'writing'|'checking'|'review'; progressPct?: number }
   | { kind: 'Error'; message: string | null }
   | { kind: 'Idle' };
 
@@ -1209,6 +1209,8 @@ export type BotWorldStatePayload = {
   approvedMoviePosters?:import('../shared/movie-poster-store.ts').MoviePosterDisplay|null;
   photoMedia?: PhotoMediaStore;
   photoStudio?: import('../shared/photo-studio-backdrops.ts').PhotoStudioSetting;
+  showDeliveryShowcase?:boolean;
+  deliveryShowcase?:import('../shared/delivery-showcase.ts').DeliveryShowcase;
   deliveryPreview?: import('../shared/delivery-preview.ts').DeliveryPreview|null;
   allowQuickSend?: boolean;
   desktopNotifications?: boolean;

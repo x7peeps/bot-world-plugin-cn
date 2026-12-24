@@ -3023,3 +3023,7 @@ canvas[data-office-fallback]{visibility:hidden;}
 .bw-live-interaction-status button{margin-top:4px;}
 
 @media(max-height:520px){.bw-office-capture-menu .bw-live-interaction-status{position:static;}}
+
+.bw-toolbar .bw-showcase-control{background:rgba(218,169,75,.14);border-color:rgba(216,161,65,.72);}
+.bw-toolbar .bw-showcase-control[aria-pressed=true]{border-color:var(--bw-success-border);color:var(--bw-success-fg);background:rgba(36,124,99,.16);}
+.bw-toolbar .bw-showcase-control:hover{background:rgba(218,169,75,.28);}

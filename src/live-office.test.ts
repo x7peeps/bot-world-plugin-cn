@@ -14,7 +14,7 @@ test('capture projection changes identities and drops user names, commands, task
     currentTool:'PRIVATE_TOOL',lastActivityAt:n,homeChatId:'PRIVATE_CHAT',status:{kind:'NeedsOwner',count:45,prompt:secret,optionsCount:12},
     needsYouCount:42,activeWorkerCount:11} as BotState;
   const p=projectOfficeForLive(world,{theme:'corporate_office',atmosphere:'night',weather:'rain',appearances:{[secret]:'ddochi'}});
-  assert.deepEqual(p,{theme:'corporate_office',atmosphere:'night',weather:'rain',connected:true,coworkers:[{status:'NeedsOwner',character:'ddochi'}]});
+  assert.deepEqual(p,{theme:'corporate_office',atmosphere:'night',weather:'rain',connected:true,coworkers:[{status:'NeedsOwner',speechKey:'NeedsOwner',character:'ddochi'}]});
   const stage=liveSceneSnapshot(p);
   assert.deepEqual(stage.snapshot.botOrder,['live-1']);
   assert.equal(stage.snapshot.bots['live-1'].name,'');
@@ -37,7 +37,7 @@ test('recognized roster roles get useful localized labels but arbitrary names an
   const world=createEmptySnapshot();world.runtime.connected=true;
   const roles=['小助理','赚钱参谋','音乐制作人','文案编写大师','奇思开发官','信息收集专家','日常运维管家','直播助手','电商运营官','影视制作官','图片处理艺术总监','信息安全专家','A股投资官','笔记维护管家','求职提升教练','企业负责人'];
   const unknown=['私人姓名','赚钱参谋 /private/secret','赚钱参谋\u202e','12345678'];
-  const expected=['小助理','赚钱参谋','音乐制作','文案大师','奇思','信息收集','运维管家','直播助手','电商运营','影视制作','图片总监','安全专家','投资官','笔记管家','求职教练','企业负责人'];
+  const expected=['小助理','赚钱参谋','音乐制作','文案大师','开发','信息收集','运维管家','直播助手','电商运营','影视制作','图片总监','安全专家','投资官','笔记管家','求职教练','企业负责人'];
   [...roles,...unknown].forEach((name,i)=>{
     const id='private-roster-'+i;world.botOrder.push(id);world.bots[id]={id,name,specialty:'PRIVATE SPECIALTY',status:{kind:'Idle'}} as BotState;
   });
@@ -179,7 +179,7 @@ test('map level is the only private RPG datum projected per coworker, and the op
   const preferences={theme:'startup_office',atmosphere:'night',weather:'clear',appearances:{},
     rpgProfiles:{[secret]:{xp:190,completions:91232,botId:secret,title:'PRIVATE_RPG_TITLE'}}} as const;
   const scene=projectOfficeForLive(w,preferences);
-  assert.deepEqual(scene.coworkers,[{status:'Idle',character:null,level:4},{status:'Working',character:null}]);
+  assert.deepEqual(scene.coworkers,[{status:'Idle',speechKey:'Idle',character:null,level:4},{status:'Working',speechKey:'Working',character:null}]);
   assert.ok(!/PRIVATE|91232|completions|"xp"|190/.test(JSON.stringify(scene)));
   const projected=liveSceneSnapshot(scene);
   assert.equal(projected.botLevels['live-1'],4);

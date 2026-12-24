@@ -1,3 +1,7 @@
+import {PublicLines,workLabel,type PublicWork} from './public-work.ts';
+import {PUBLIC_WORK_COPY} from './i18n-public-work.ts';
+import type {DeliveryShowcase} from './delivery-showcase.ts';
+import {boardArea,paintShowcase} from './showcase-paint.ts';
 import {PHOTO_STUDIO_COPY} from './i18n-photo-scene.ts';
 import {photoStudioFrame,type PhotoStudioSetting,type PhotoStudioFrame} from './photo-studio-backdrops.ts';
 import {paintPhotoStudioBackdrop} from './photo-studio-art.ts';
@@ -340,6 +344,8 @@ export type StageRenderInput = {
   customDeskPositions?: Readonly<Record<string, DeskCoordinate>>;
   deskKeepsakes?: Readonly<Record<string, DeskKeepsake>>;
   rpgProfiles?: Readonly<Record<string, BotRpgProfile>>;
+  publicWork?:readonly PublicWork[];
+  deliveryShowcase?:DeliveryShowcase;
   showBotLevels?:boolean;
   /** Read-only live/capture input, with anonymous stage IDs and level scalars only. */
   botLevels?:Readonly<Record<string,number>>;
@@ -419,6 +425,7 @@ export class StageRenderer {
   private operatorReaction:OperatorReaction|null=null;
   private operatorReactionPulse:OwnerReactionPulse|null=null;
   private operatorAdvisor:AdvisorPublicVisual|null=null;
+  private readonly publicLines=new PublicLines();
   private privateBotSpeech:OperatorStageSpeech|null=null;
   private privateSpeechTimer:ReturnType<typeof setTimeout>|null=null;
   private publicOwnerAnswer:PublishedRoomAnswer|null=null;
@@ -860,6 +867,7 @@ export class StageRenderer {
     }
     if(previous?.themeId!==input.themeId||!input.ownerAvatar?.isMoving)this.projectedOwnerWalk=null;
     this.lastInput = input;
+    this.publicLines.update(input.publicWork??[],Date.now());
     this.photoFloor=this.allowsStudioDeskProps(input)?photoOfficeFloorPlan(input.photoLayout??DEFAULT_PHOTO_LAYOUT,input.officeFixtures):null;
     if(this.captureOutput||this.liveOnlyControls){
       this.photoVisitors=this.photoFloor?safeOfficePhotoFrame(input.photoVisitors,this.photoFloor,Date.now()):null;
@@ -1078,7 +1086,7 @@ export class StageRenderer {
     if (!this.active || !this.pageVisible||this.recovery.blocked) return false;
     const now=Date.now();
     if(this.photoStudioAnimating&&this.allowsStudioDeskProps(input)&&!this.reduceStudioMotion?.matches)return true;
-    if(this.artifact(input,now))return true;
+    if(this.artifact(input,now)||this.publicLines.read(now).length)return true;
     if((this.officeReaction(input,now)||this.approvedOwnerSpeech(input,now)||this.officeReactionPulse(input,now))&&!this.reduceStudioMotion?.matches)return true;
     if(input.ownerAvatar?.ownerSofaResting&&!this.reduceStudioMotion?.matches&&this.allowsStudioDeskProps(input))return true;
     if(this.qqMusic.state==='playing'&&'until' in this.qqMusic&&this.qqMusic.until>Date.now()&&
@@ -2014,6 +2022,12 @@ export class StageRenderer {
     this.operatorAdvisor=next;
     if(this.lastInput&&this.active&&this.pageVisible){this.renderNow();this.ensureAnimationLoopIfNeeded();}
   }
+  refreshPublicLine(){
+    if(!this.lastInput?.publicWork||this.destroyed||!this.active||!this.pageVisible)return;
+    const now=Date.now();
+    this.publicLines.pulse(now);
+    if(this.publicLines.read(now).length){this.renderNow();this.ensureAnimationLoopIfNeeded();}
+  }
   setPrivateBotSpeech(cue:OperatorStageSpeech|null){
     if(!this.operatorDisplay||!this.liveOnlyControls||this.captureOutput||this.destroyed)return;
     const now=Date.now(),next=cue&&Number.isSafeInteger(cue.slot)&&cue.slot>=0&&cue.slot<20&&cue.until>now&&cue.until<=now+4000?cue:null;
@@ -2093,7 +2107,9 @@ export class StageRenderer {
     const locale = input.locale ?? 'en';
     const s = tStrings(locale);
     const theme: ThemeConfig = officeThemeWithLayout(getThemeConfig(input.themeId, locale),this.photoFloor);
-    const stageVp = createStageViewport(cssW, cssH, theme.designSize);
+    const board=!input.replay?.isReplay&&!input.timelapseActive&&!input.gitTheater?.isActive()?input.deliveryShowcase:undefined;
+    const strip=board?boardArea(cssW,cssH,board.length):null;
+    const stageVp = createStageViewport(strip?.stageW??cssW, strip?.stageH??cssH, theme.designSize);
     this.lastStageViewport = stageVp;
     const vt = composeViewportTransform(stageVp, {
       zoom: this.camera.zoom,
@@ -3421,18 +3437,28 @@ export class StageRenderer {
     }
 
     // Route preset facility lines through the same collision and head anchor as real dialogue.
-    const rankedBubbles = motion.bubbles.slice(0,MAX_BUBBLES).sort((a,b) =>
+    const rankedBubbles = (input.publicWork?[]:motion.bubbles).slice(0,MAX_BUBBLES).sort((a,b) =>
       Number(a.encounter===true)-Number(b.encounter===true) ||
       Number(b.kind==='Alert'||b.kind==='Boss')-Number(a.kind==='Alert'||a.kind==='Boss') ||
       a.id-b.id);
-    const cue=this.operatorDisplay&&this.liveOnlyControls&&!this.captureOutput&&this.windowVisible?this.privateBotSpeech:null;
+    const cue=!input.publicWork&&this.operatorDisplay&&this.liveOnlyControls&&!this.captureOutput&&this.windowVisible?this.privateBotSpeech:null;
     if(cue&&cue.until>speechNow&&cue.text){
       const left=Math.min(1,(cue.until-speechNow)/1000);
       rankedBubbles.unshift({id:-2,anchorActorKey:'bot:live-'+(cue.slot+1),fallbackPos:[0,0],kind:'Normal',
         ttl:left,maxTtl:1,normalText:cue.text,redactedText:cue.text});
       if(rankedBubbles.length>MAX_BUBBLES)rankedBubbles.pop();
     }
-    if(rankedBubbles.length<MAX_BUBBLES){
+    if(input.publicWork){
+      for(const slot of this.publicLines.read(speechNow)){
+        const key=input.publicWork[slot]?.speechKey;
+        const anchorActorKey='bot:live-'+(slot+1);
+        if(!key||rankedBubbles.some(b=>b.anchorActorKey===anchorActorKey))continue;
+        const line=PUBLIC_WORK_COPY[locale][`say${key}`];
+        rankedBubbles.push({id:-10-slot,anchorActorKey,fallbackPos:[0,0],kind:'Normal',
+          ttl:1,maxTtl:1,normalText:line,redactedText:line});
+      }
+    }
+    if(!input.publicWork&&rankedBubbles.length<MAX_BUBBLES){
       const speaking=new Set(rankedBubbles.map(b=>b.anchorActorKey));
       for(const o of botOverlays){
         if(!o.cargoLine||speaking.has('bot:'+o.botId))continue;
@@ -3834,7 +3860,51 @@ export class StageRenderer {
 
     // Anchor to the rendered pose, including drag, breaks and social overrides.
     const viewport: Rect = [Math.max(0, bgLeft), Math.max(0, bgTop),
-      Math.min(cssW, bgRight) - Math.max(0, bgLeft), Math.min(cssH, bgBottom) - Math.max(0, bgTop)];
+      Math.min(strip?.stageW??cssW, bgRight) - Math.max(0, bgLeft), Math.min(strip?.stageH??cssH, bgBottom) - Math.max(0, bgTop)];
+    const liftedHeads=new Map<string,Rect>();
+    if(input.publicWork){
+      const [doorX,doorY]=designToScreen(vt,theme.officeDoor.x,theme.officeDoor.y);
+      obstacles.push([doorX-30*vt.scale,doorY-59*vt.scale,60*vt.scale,72*vt.scale],...speechScreens);
+      const bodies=[...botOverlays.map(o=>o.speechRect),...crewInk.values(),...workerBodies.values()];
+      ctx.save();
+      for(const o of botOverlays){
+        const row=input.publicWork[snapshot.botOrder.indexOf(o.botId)];
+        if(!row||row.status!==o.status.kind||!speechHeadVisible(o.speechRect,viewport))continue;
+        const line=workLabel(row,locale);
+        const size=Math.max(10,Math.min(15,Math.round(12*uiScale)));
+        ctx.font=`700 ${size}px ${CANVAS_FONT_FAMILY}`;
+        const w=Math.ceil(ctx.measureText(line).width)+12,h=size+6;
+        const [bx,by,bw,bh]=o.speechRect;
+        let rect:Rect|null=null;
+        for(const lift of [0,h,h*2]){
+          rect=placeSpeechBubble([bx,by-lift,bw,bh],w,h,viewport,obstacles,bodies);
+          if(rect)break;
+        }
+        const above=!!rect;
+        // Rows of monitors can occupy the entire column above a seated head.
+        // Try the free space immediately beside its crown, never another row.
+        if(!rect){
+          const [vx,vy,vw,vh]=viewport;
+          outer:for(const dy of [-h*.65,-h,0,h*.5,-h*1.4,h]){
+            for(const left of [bx+bw+1,bx-w-1]){
+              const area:Rect=[left,by+dy,w,h];
+              if(left<vx+3||left+w>vx+vw-3||area[1]<vy+3||area[1]+h>vy+vh-3)continue;
+              if(obstacles.some(r=>r!==o.spriteRect&&rectOverlapArea(r,area)>0)||bodies.some(r=>rectOverlapArea(r,area)>0))continue;
+              rect=area;break outer;
+            }
+          }
+        }
+        if(!rect)continue;
+        const [left,top]=rect;
+        obstacles.push(rect);
+        if(above)liftedHeads.set(o.botId,[bx,top,bw,bh]);
+        ctx.fillStyle=row.status==='Working'?'#145849':row.status==='Idle'?'#343847':'#774519';
+        drawRoundedRect(ctx,left,top,w,h,5);ctx.fill();
+        ctx.fillStyle='#fff9e8';ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillText(line,left+w/2,top+h/2+.3);
+      }
+      ctx.restore();
+    }
     if(this.onDeliveryAnchors){
       const ready=this.deliveryIds?.();
       const pins:DeliverableAnchor[]=[];
@@ -3851,10 +3921,11 @@ export class StageRenderer {
     }
     const bodies = rankedBubbles.length
       ? [...botOverlays.map(o=>o.speechRect), ...crewInk.values(), ...workerBodies.values()] : [];
+    const spoken=new Set<string>();
     for (const bubble of rankedBubbles) {
       const key = bubble.anchorActorKey;
       let body = key?.startsWith('bot:')
-        ? botOverlays.find(o => o.botId === key.slice(4))?.speechRect
+        ? liftedHeads.get(key.slice(4))??botOverlays.find(o => o.botId === key.slice(4))?.speechRect
         : key?.startsWith('worker:') ? crewInk.get(key.slice(7)) ?? workerBodies.get(key.slice(7)) : undefined;
       if (!body) {
         // A departed bot's saved seat may already belong to another speaker.
@@ -3865,7 +3936,8 @@ export class StageRenderer {
       }
       if (!speechHeadVisible(body, viewport)) continue;
       const text = redactMode ? bubble.redactedText : bubble.normalText;
-      const fontPx = speechFont(uiScale);
+      if(input.publicWork&&spoken.has(text))continue;
+      const fontPx = input.publicWork?Math.max(12,Math.round(13*uiScale)):speechFont(uiScale);
       ctx.font = `600 ${fontPx}px ${CANVAS_FONT_FAMILY}`;
       const measure = (line:string)=>ctx.measureText(line).width;
       let {lines,lineHeight,width,height}=speechLayout(text,fontPx,viewport[2],measure);
@@ -3892,6 +3964,7 @@ export class StageRenderer {
       }
       if(!rect)continue;
       const [left, top] = rect;
+      if(input.publicWork)spoken.add(text);
       const col = bubbleColors(bubble.kind);
       const [tx,ty,hx,hy] = speechTail(body,rect);
       obstacles.push([Math.min(left,hx),top,Math.max(left+width,hx)-Math.min(left,hx),hy-top]);
@@ -3965,6 +4038,7 @@ export class StageRenderer {
     }
 
     this.paintArrangement(ctx,vt,locale);
+    if(strip&&board)paintShowcase(ctx,strip,board,locale);
     ctx.restore();
     return true;
   }

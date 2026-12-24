@@ -2,6 +2,14 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.20 — 直播工作状态与成果展板 · Public office activity · 공개 작업 상태
+
+- 匿名工作状态、公开气泡和可选常驻成果展板。操作窗点击「开启成果展板」后，会持续展示最近已审公开成果，默认三条。
+
+- Anonymous work status, public speech and an optional persistent board. Select “Show delivery board” on the operator toolbar to include recent approved public work. The default is three items.
+
+- 익명 작업 상태와 공개 말풍선을 표시합니다. 조작 창에서 “성과판 켜기”를 누르면 최근 공개 승인된 성과가 계속 나타납니다. 기본값은 3개입니다.
+
 ## 1.7.19 — 直播摄影棚 · Photo Studio · 촬영 스튜디오
 
 - 中文：原有摄影区改成三脚架相机面对背景板的可移动像素摄影棚。四组原创离线像素背景每45秒柔和换景，可固定或暂停；减少动态效果时不做淡入动画。保留现有照片授权、三席来访、到场展品卡和合法拖放。普通、直播与只读采集共享背景，用不上真实相机、视频或录屏。

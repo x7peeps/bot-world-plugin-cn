@@ -760,7 +760,8 @@ export class BotWorldWorkerController {
     const {runtime,initialSyncComplete,bots}=this.session.snapshot;
     if(this.disposed||this.prefs.redactMode||this.companionTakeover||this.prefs.activeTheme!=='startup_office'||
        this.prefs.viewMode!=='office'||!runtime.connected||!runtime.runtimeId||!initialSyncComplete)return null;
-    return {runtimeId:runtime.runtimeId,eligible:(id:string)=>Object.hasOwn(bots,id)&&!bots[id].paused&&
+    return {runtimeId:runtime.runtimeId,member:(id:string)=>Object.hasOwn(bots,id),
+      eligible:(id:string)=>Object.hasOwn(bots,id)&&!bots[id].paused&&
       !bots[id].needsYouCount&&(bots[id].status.kind==='Idle'||bots[id].status.kind==='Working')};
   },undefined,()=>this.nowMs());
   private readonly tokenUsage=new TokenUsageBridge(()=>{if(!this.disposed)this.postStateUpdated();});
@@ -819,6 +820,7 @@ export class BotWorldWorkerController {
     stuckThresholdMin: number;
     bossRaidMode: BossRaidMode;
     redactMode: boolean;
+    showDeliveryShowcase:boolean;
     showBotLevels:boolean;
     showVersionBoard:boolean;
     showMovieBillboards:boolean;
@@ -834,6 +836,7 @@ export class BotWorldWorkerController {
     stuckThresholdMin: DEFAULT_STUCK_THRESHOLD_MIN,
     bossRaidMode: 'auto',
     redactMode: false,
+    showDeliveryShowcase:false,
     showBotLevels:true,
     showVersionBoard:true,
     showMovieBillboards:true,
@@ -1008,6 +1011,7 @@ export class BotWorldWorkerController {
     stuckThresholdMin: number;
     bossRaidMode: BossRaidMode;
     redactMode: boolean;
+    showDeliveryShowcase:boolean;
     showBotLevels:boolean;
     showVersionBoard:boolean;
     showMovieBillboards:boolean;
@@ -1023,6 +1027,7 @@ export class BotWorldWorkerController {
     let stuckThresholdMin = DEFAULT_STUCK_THRESHOLD_MIN;
     let bossRaidMode: BossRaidMode = 'auto';
     let redactMode = false;
+    let showDeliveryShowcase=false;
     let showBotLevels=this.lastSettings.showBotLevels,showVersionBoard=this.lastSettings.showVersionBoard;
     let showMovieBillboards=this.lastSettings.showMovieBillboards;
     let pollIntervalSec = 5;
@@ -1033,6 +1038,7 @@ export class BotWorldWorkerController {
       await this.defaultOwnerVoice.configure(all);
       if(!this.autoOwnerVoice.configured)this.localReactions.clearAutomaticVoice();
       if (all && typeof all === 'object') {
+        showDeliveryShowcase=all.showDeliveryShowcase===true;
         showBotLevels=all.showBotLevels!==false;
         showVersionBoard=all.showVersionBoard!==false;
         showMovieBillboards=all.showMovieBillboards!==false;
@@ -1083,7 +1089,7 @@ export class BotWorldWorkerController {
       stuckThresholdMin,
       bossRaidMode,
       redactMode,
-      showBotLevels,showVersionBoard,showMovieBillboards,
+      showDeliveryShowcase,showBotLevels,showVersionBoard,showMovieBillboards,
       pollIntervalSec,
       language,
     };
@@ -1116,6 +1122,8 @@ export class BotWorldWorkerController {
     const payload: BotWorldStatePayload = {
       snapshot: safeSnapshot,
       ownerSofaRest:this.ownerSofa,tokenBoard:this.currentTokenBoard(),versionBoard:this.visibleVersionBoard(),showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),photoMedia:this.prefs.redactMode?undefined:this.photoMedia,photoStudio:this.photoMedia.studio,deliveryPreview:this.deliveryPreviews.read(pollDelivery),
+      showDeliveryShowcase:this.lastSettings.showDeliveryShowcase,
+      deliveryShowcase:this.lastSettings.showDeliveryShowcase&&!redact&&!this.companionTakeover&&this.prefs.activeTheme==='startup_office'&&this.prefs.viewMode==='office'?(this.deliveryPreviews.showcase??[]):undefined,
       ownerContacts: redact ? [] : ownerContacts(this.session.snapshot, this.acceptedContacts, this.contactHistory),
       events: [],
       keyframes: [],
@@ -2033,7 +2041,9 @@ export class BotWorldWorkerController {
       theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
       showBotLevels:this.lastSettings.showBotLevels,rpgProfiles:this.rpgStore.profiles,
       festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
-      owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard,versionBoard:this.visibleVersionBoard(),versionBoardPlacement:this.captureVersionBoardPoint,movieBoardPlacements:this.captureMovieBoardPlacements,photoLayout:this.capturePhotoLayout?.placement,officeFixtures:this.capturePhotoLayout?.fixtures,photoVisitors,photoMedia,photoStudio:this.photoMedia.studio,showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),deliveryPreview:this.deliveryPreviews.read(),deliveryPreviewReady:this.deliveryPreviews.enabled&&!this.prefs.redactMode&&!this.companionTakeover,reaction,
+      owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard,versionBoard:this.visibleVersionBoard(),versionBoardPlacement:this.captureVersionBoardPoint,movieBoardPlacements:this.captureMovieBoardPlacements,photoLayout:this.capturePhotoLayout?.placement,officeFixtures:this.capturePhotoLayout?.fixtures,photoVisitors,photoMedia,photoStudio:this.photoMedia.studio,showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),deliveryPreview:this.deliveryPreviews.read(),
+      deliveryShowcase:this.lastSettings.showDeliveryShowcase&&!this.prefs.redactMode&&!this.companionTakeover&&this.prefs.activeTheme==='startup_office'&&this.prefs.viewMode==='office'?(this.deliveryPreviews.showcase??[]):undefined,
+      deliveryPreviewReady:this.deliveryPreviews.enabled&&!this.prefs.redactMode&&!this.companionTakeover,reaction,
       reactionPulse:allowed&&!manual?this.localReactions.ownerPulse():null,
       advisor:this.liveAdvisor.read(this.advisorContext()),
     },this.captureHelperAliases,this.nowMs())};
@@ -2086,6 +2096,27 @@ export class BotWorldWorkerController {
         });
         this.tokenPositionQueue=write.then(()=>{},()=>{});
         return write;
+      }),
+      this.orca.panels.handle('botWorld.setDeliveryShowcase',async(input,ctx)=>{
+        if(!canControlCapture(ctx?.panel)||this.disposed||ctx.signal?.aborted||!input||typeof input!=='object'||
+          Array.isArray(input)||Object.keys(input).length!==1||!Object.hasOwn(input,'enabled')||typeof input.enabled!=='boolean')return false;
+        if(input.enabled&&(this.prefs.redactMode||this.companionTakeover||this.prefs.activeTheme!=='startup_office'||this.prefs.viewMode!=='office'))return false;
+        // Only change this persistent opt-in. Never enable a registry or expand its approval scope.
+        try{
+          await this.orca.settings.set('showDeliveryShowcase',input.enabled);
+          // Some hosts deliver the settings event after the request resolves.
+          // Serialize the readback with that event; never derive consent from the click alone.
+          this.settingsUpdateQueue=this.settingsUpdateQueue.then(async()=>{
+            if(this.disposed||this.lastSettings.showDeliveryShowcase===input.enabled)return;
+            const saved=await this.orca.settings.get().catch(()=>null);
+            if(this.disposed)return;
+            this.lastSettings.showDeliveryShowcase=saved?.showDeliveryShowcase===true;
+            this.deliveryPreviews.configure(saved);
+            this.postStateUpdated();
+          }).catch(()=>{});
+          await this.settingsUpdateQueue;
+          return !this.disposed&&this.lastSettings.showDeliveryShowcase===input.enabled;
+        }catch{return false;}
       }),
       this.orca.panels.handle('botWorld.setOwnerSofaRest',(input,ctx)=>{
         if(!canControlCapture(ctx?.panel)||ctx.signal?.aborted||!input||

@@ -1,3 +1,4 @@
+import {workDetails} from '../shared/public-work.ts';
 import type { CliEnvelope } from './orca-cli.ts';
 import { scrubAll } from './redact.ts';
 import {
@@ -1149,6 +1150,8 @@ export function recomputeBotStatuses(
 
     if (parentAgentsByBot) {
       const agents = parentAgentsByBot.get(bot.name);
+      // Retain the existing status policy, but never carry old progress into a missing agent sample.
+      if(!agents&&bot.status.kind==='Working')bot.status={kind:'Working',tool:bot.status.tool};
       if (agents) {
         const sortedAgents = [...agents].sort(
           (a, b) => (asNum(b.updatedAt) ?? 0) - (asNum(a.updatedAt) ?? 0)
@@ -1187,7 +1190,9 @@ export function recomputeBotStatuses(
           ) {
             const rawTool = asStr(agent.toolName);
             bestTool = rawTool !== null ? scrubAll(rawTool) : null;
-            bestStatus = { kind: 'Working', tool: bestTool };
+            bestStatus = { kind: 'Working', tool: bestTool, ...workDetails({
+              phase:actObj?.phase??agent.phase,progressPct:actObj?.progressPct??agent.progressPct,
+            }) };
           } else if (state === 'waiting' && bestStatus.kind === 'Idle') {
             bestStatus = { kind: 'WaitingAnswer' };
           }

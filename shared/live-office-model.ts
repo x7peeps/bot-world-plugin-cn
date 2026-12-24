@@ -1,3 +1,5 @@
+import {readPublicWork,type PublicWork} from './public-work.ts';
+import {safeShowcase,type DeliveryShowcase} from './delivery-showcase.ts';
 import {readPhotoStudioSetting,type PhotoStudioSetting} from './photo-studio-backdrops.ts';
 import type {OfficeFixturePlacements} from './office-fixture-placement.ts';
 import {readPublicPhotoMedia,type PhotoMediaView} from './photo-media.ts';
@@ -55,7 +57,8 @@ export type LiveOfficeScene = {
   readonly helpers?:readonly AnonymousOfficeHelper[];
   readonly showBotLevels?:false;
   /** Bounded level and an optional closed occupational role; never raw names, titles, XP or task counts. */
-  readonly coworkers:readonly {status:BotActivityStatus['kind'];character:CharacterId|null;level?:number;role?:PublicBotRole}[];
+  readonly deliveryShowcase?:DeliveryShowcase;
+  readonly coworkers:readonly (PublicWork & {character:CharacterId|null;level?:number;role?:PublicBotRole})[];
 };
 const statuses=new Set<BotActivityStatus['kind']>(['Idle','Working','Paused','NeedsOwner','WaitingAnswer','Blocked','Error']);
 export const LIVE_MAX_COWORKERS=20;
@@ -83,13 +86,14 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
     if(!c||typeof status!=='string'||!statuses.has(status as BotActivityStatus['kind']))continue;
     visibleIndexes.set(i,coworkers.length);
     const level=showBotLevels?safeMapLevel(c.level):1,role=readPublicBotRole(c.role);
-    coworkers.push({status:status as BotActivityStatus['kind'],character:isValidCharacterId(c.character)?c.character:null,
+    coworkers.push({...readPublicWork(status as BotActivityStatus['kind'],c),character:isValidCharacterId(c.character)?c.character:null,
       ...(level>1?{level}:{}),...(role?{role}:{})});
   }
   if(reaction?.speaker!==undefined){
     const speaker=visibleIndexes.get(reaction.speaker);
     reaction=speaker===undefined||!connected?null:{...reaction,speaker};
   }
+  const deliveryShowcase=connected&&theme==='startup_office'?safeShowcase(row?.deliveryShowcase):undefined;
   const incomingDelivery=connected&&theme==='startup_office'?previewObject(row?.deliveryPreview):null;
   const safeDelivery=readPreviewVisual(incomingDelivery,now);
   const deliverySlot=typeof incomingDelivery?.slot==='number'?visibleIndexes.get(incomingDelivery.slot):undefined;
@@ -129,7 +133,7 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
     ...(!showBotLevels?{showBotLevels:false as const}:{}),
     ...(row?.festivePaused===true?{festivePaused:true as const}:{}),
     ...(row?.theme==='startup_office'&&row.ownerSofaRest===true?{ownerSofaRest:true as const}:{}),
-    ...(owner?{owner}:{}),...(deliveryPreview?{deliveryPreview}:{}),
+    ...(deliveryShowcase?{deliveryShowcase}:{}),...(owner?{owner}:{}),...(deliveryPreview?{deliveryPreview}:{}),
     ...(connected&&theme==='startup_office'&&row?.deliveryPreviewReady===true?{deliveryPreviewReady:true as const}:{}),
     ...(row?.showMovieBillboards===false?{showMovieBillboards:false as const}:{}),
     ...(approvedMoviePosters?{approvedMoviePosters}:{}),
@@ -141,7 +145,7 @@ export function liveOfficeCoworkerIds(snapshot:WorldSnapshot):string[]{
   return snapshot.runtime.connected?snapshot.botOrder.filter(id=>Object.hasOwn(snapshot.bots,id)).slice(0,LIVE_MAX_COWORKERS):[];
 }
 export function projectOfficeForLive(
-  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;versionBoard?:VersionBoardDisplay|null;versionBoardPlacement?:readonly [number,number]|null;movieBoardPlacements?:MovieBoardPlacements|null;photoLayout?:OfficeLayout|null;officeFixtures?:OfficeFixturePlacements|null;photoVisitors?:OfficePhotoFrame|null;photoMedia?:PhotoMediaView|null;photoStudio?:PhotoStudioSetting|null;showMovieBillboards?:boolean;approvedMoviePosters?:PublicMoviePosters|null;deliveryPreview?:DeliveryPreview|null;deliveryPreviewReady?:boolean;reaction?:LocalReaction|null;reactionPulse?:OwnerReactionPulse|null;showBotLevels?:boolean;rpgProfiles?:MapLevelInputs;advisor?:AdvisorPublicVisual|null},
+  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;versionBoard?:VersionBoardDisplay|null;versionBoardPlacement?:readonly [number,number]|null;movieBoardPlacements?:MovieBoardPlacements|null;photoLayout?:OfficeLayout|null;officeFixtures?:OfficeFixturePlacements|null;photoVisitors?:OfficePhotoFrame|null;photoMedia?:PhotoMediaView|null;photoStudio?:PhotoStudioSetting|null;showMovieBillboards?:boolean;approvedMoviePosters?:PublicMoviePosters|null;deliveryShowcase?:DeliveryShowcase;deliveryPreview?:DeliveryPreview|null;deliveryPreviewReady?:boolean;reaction?:LocalReaction|null;reactionPulse?:OwnerReactionPulse|null;showBotLevels?:boolean;rpgProfiles?:MapLevelInputs;advisor?:AdvisorPublicVisual|null},
   helperAliases=new AnonymousOfficeHelpers(),now=Date.now(),
 ):LiveOfficeScene{
   const ids=liveOfficeCoworkerIds(snapshot);
@@ -151,7 +155,7 @@ export function projectOfficeForLive(
   return safeOfficeScene({...visualPreferences,...(visualDelivery?{deliveryPreview:{...visualDelivery,slot:publicSlot}}:{}),connected:snapshot.runtime.connected,helpers:helperAliases.project(snapshot,ids,now),
     coworkers:ids.map(id=>{
       const bot=snapshot.bots[id],role=rosterPublicBotRole(bot.name,bot.specialty);
-      return {status:bot.status.kind,character:Object.hasOwn(preferences.appearances,id)?preferences.appearances[id]:null,
+      return {...readPublicWork(bot.status.kind,bot.status),speechKey:bot.status.kind,character:Object.hasOwn(preferences.appearances,id)?preferences.appearances[id]:null,
         ...(preferences.showBotLevels!==false?{level:mapLevelForBot(rpgProfiles,id)}:{}),...(role?{role}:{})};
     }),
   },now);

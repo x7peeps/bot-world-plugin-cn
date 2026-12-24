@@ -1,11 +1,12 @@
+import {safeShowcase,type DeliveryShowcase} from '../shared/delivery-showcase.ts';
 import {broadcastReportDuration,readBroadcastReport,type BroadcastReport} from '../shared/broadcast-report.ts';
 import {DELIVERY_PREVIEW_MS,previewKind,previewObject,previewPixels,type DeliveryPreview,type PreviewKind} from '../shared/delivery-preview.ts';
 import {deliveryPreviewUrl} from '../shared/local-integration-settings.ts';
 
 type RegisteredDelivery=Readonly<{seq:number;at:number;eventId:string;botId:string;kind:PreviewKind;
-  scope:'public'|'type'|'private';pixels?:string;report?:BroadcastReport}>;
+  scope:'public'|'type'|'private';expiresAt?:number;pixels?:string;report?:BroadcastReport}>;
 type Batch=Readonly<{epoch:string;cursor:number;events:readonly RegisteredDelivery[]}>;
-type Scope=Readonly<{runtimeId:string;eligible:(botId:string)=>boolean}>;
+type Scope=Readonly<{runtimeId:string;member?:(botId:string)=>boolean;eligible:(botId:string)=>boolean}>;
 type Fetch=(url:string,options:RequestInit)=>Promise<Response>;
 type ScheduleExpiry=(wake:()=>void,delay:number)=>()=>void;
 const scheduleTimer:ScheduleExpiry=(wake,delay)=>{
@@ -22,15 +23,18 @@ export function decodePreviewBatch(value:unknown,runtimeId:string,showReports=tr
  if(!r||r.source!=='registered-deliverables-v1'||r.runtimeId!==runtimeId||!id(r.epoch)||!natural(r.cursor)||
     !Array.isArray(r.events)||r.events.length>WINDOW_SIZE)return null;
  const events:RegisteredDelivery[]=[];
- const seqs=new Set<number>();
+ const seqs=new Set<number>(),ids=new Set<string>();
  for(const item of r.events){
   const e=previewObject(item);
   if(!e||!natural(e.seq)||e.seq===0||e.seq>r.cursor||seqs.has(e.seq))return null;
   seqs.add(e.seq);
   if(!natural(e.at)||!id(e.eventId)||!id(e.botId)||!previewKind(e.kind)||
     e.scope!=='public'&&e.scope!=='type'&&e.scope!=='private')continue;
+  if(ids.has(e.eventId))return null;
+  ids.add(e.eventId);
+  if(e.revoked!==undefined&&e.revoked!==false||e.expiresAt!==undefined&&(!natural(e.expiresAt)||e.expiresAt<=e.at))continue;
   const report=showReports&&e.kind==='report'&&e.scope==='public'&&e.reportApproved===true?readBroadcastReport(e.report):null;
-  events.push({seq:e.seq,at:e.at,eventId:e.eventId,botId:e.botId,kind:e.kind,scope:e.scope,...(report?{report}:{}),
+  events.push({seq:e.seq,at:e.at,eventId:e.eventId,botId:e.botId,kind:e.kind,scope:e.scope,...(natural(e.expiresAt)?{expiresAt:e.expiresAt}:{}),...(report?{report}:{}),
     ...(e.scope==='public'&&e.previewApproved===true&&previewPixels(e.pixels)?{pixels:e.pixels}:{})});
  }
  events.sort((a,b)=>a.seq-b.seq);
@@ -44,8 +48,15 @@ export class DeliveryPreviewQueue{
  private oldIds=new Set<string>();
  private waiting:RegisteredDelivery[]=[];
  private active:DeliveryPreview|null=null;
+ private activeEvent:RegisteredDelivery|null=null;
+ /** A complete window can remove or amend a record without raising its cursor. */
+ reconcile(batch:Batch){
+  const retained=(e:RegisteredDelivery)=>batch.events.some(x=>x.seq===e.seq&&JSON.stringify(x)===JSON.stringify(e));
+  this.waiting=this.waiting.filter(retained);
+  if(this.activeEvent&&!retained(this.activeEvent)){this.active=null;this.activeEvent=null;}
+ }
  reset(){
-  this.epoch=null;this.cursor=0;this.oldIds.clear();this.waiting=[];this.active=null;
+  this.epoch=null;this.cursor=0;this.oldIds.clear();this.waiting=[];this.active=null;this.activeEvent=null;
  }
  private remember(key:string){
   this.oldIds.add(key);
@@ -72,10 +83,14 @@ export class DeliveryPreviewQueue{
  read(now:number,eligible:Scope['eligible']):DeliveryPreview|null{
   if(this.active?.until!==undefined&&(this.active.until<=now||!eligible(this.active.botId)))this.active=null;
   if(this.active)return this.active;
+  this.activeEvent=null;
   while(this.waiting.length){
    const e=this.waiting.shift()!;
    if(now-e.at>FRESH_MS||now<e.at||!eligible(e.botId))continue;
-   return this.active={botId:e.botId,kind:e.kind,publicCue:e.scope!=='private',startsAt:now,until:now+(e.report?broadcastReportDuration(e.report):DELIVERY_PREVIEW_MS),...(e.report?{report:e.report}:{}),...(e.pixels?{pixels:e.pixels}:{})};
+   const until=now+(e.report?broadcastReportDuration(e.report):DELIVERY_PREVIEW_MS);
+   if(e.expiresAt!==undefined&&until>e.expiresAt)continue;
+   this.activeEvent=e;
+   return this.active={botId:e.botId,kind:e.kind,publicCue:e.scope!=='private',startsAt:now,until,...(e.report?{report:e.report}:{}),...(e.pixels?{pixels:e.pixels}:{})};
   }
   return null;
  }
@@ -103,7 +118,31 @@ async function readRegistry(url:string,signal:AbortSignal,fetcher:Fetch):Promise
  }catch{return null;}
 }
 
+const SHOWCASE_URL='http://127.0.0.1:18797/artifact-previews';
+const LEASE_MS=2*PERIOD_MS;
+function approvedKind(e:RegisteredDelivery){
+ return e.scope==='public'&&((e.kind==='report'&&!!e.report)||(e.kind==='image'&&!!e.pixels));
+}
+function boardItem(e:RegisteredDelivery):DeliveryShowcase[number]|undefined{
+ if(!approvedKind(e))return undefined;
+ if(e.kind==='image'&&e.pixels)return {kind:'image',pixels:e.pixels};
+ if(!e.report)return undefined;
+ const {title,lines}=e.report;
+ for(const text of [title,...lines]){
+  const lower=text.normalize('NFKC').toLowerCase();
+  if([e.botId,e.eventId].some(id=>id.length>=3&&lower.includes(id.toLowerCase())))return undefined;
+ }
+ return safeShowcase([{kind:'report',title,lines:lines.slice(0,2)}])?.[0];
+}
+
 export class DeliveryPreviewBridge{
+ private count=0;
+ private board:DeliveryShowcase|undefined;
+ private reportedBoard:DeliveryShowcase|undefined;
+ private watermark:{epoch:string;cursor:number}|null=null;
+ private window:{botId:string;expiresAt?:number;item:DeliveryShowcase[number]}[]|null=null;
+ private leaseUntil=0;
+ private refresh:{due:number;cancel?:()=>void}|null=null;
  private address:string|null=null;
  private showReports=true;
  private pending:AbortController|null=null;
@@ -123,10 +162,52 @@ export class DeliveryPreviewBridge{
   const s=previewObject(settings);
   const address=s?.showDeliveryPreviews!==false&&s?.deliveryPreviewBridgeEnabled===true?deliveryPreviewUrl(s.deliveryPreviewBridgeUrl):null;
   const reports=s?.showBroadcastReports!==false;
-  if(this.address!==address||this.showReports!==reports){this.address=address;this.showReports=reports;this.reset();}
+  const n=s?.deliveryShowcaseCount;
+  const count=s?.showDeliveryShowcase===true&&address===SHOWCASE_URL?(natural(n)&&n>=1&&n<=5?n:3):0;
+  if(this.address!==address||this.showReports!==reports||this.count!==count){
+   this.address=address;this.showReports=reports;this.count=count;this.reset();
+  }
  }
  get enabled(){return this.address!==null;}
+ get showcase():DeliveryShowcase|undefined{
+  if(!this.count||this.disposed)return undefined;
+  this.read(false);
+  return this.board;
+ }
+ private setBoard(next:DeliveryShowcase|undefined){
+  if(this.board&&next&&this.board.length===next.length&&this.board.every((e,i)=>e===next[i]))return;
+  if(JSON.stringify(next)!==JSON.stringify(this.board))this.board=next;
+ }
+ // v1 is an authoritative recent window, not an infinite local archive.
+ // A successful fetch renews its lease; 304 capture traffic cannot renew it.
+ private updateBoard(now:number,s:Scope){
+  if(!this.count)return;
+  if(this.window&&now>=this.leaseUntil){this.window=null;this.feed.reset();}
+  const items:DeliveryShowcase[number][]=[];
+  let due=this.pending?Infinity:this.nextPoll;
+  if(this.window){
+   due=Math.min(due,this.leaseUntil);
+   for(let i=this.window.length-1;i>=0&&items.length<this.count;i--){
+    const e=this.window[i];
+    if(!(s.member??s.eligible)(e.botId)||e.expiresAt!==undefined&&now>=e.expiresAt)continue;
+    items.push(e.item);
+    if(e.expiresAt!==undefined)due=Math.min(due,e.expiresAt);
+   }
+  }
+  this.setBoard(items);
+  if(this.refresh?.due===due)return;
+  this.refresh?.cancel?.();this.refresh=null;
+  if(!Number.isFinite(due))return;
+  const alarm:{due:number;cancel?:()=>void}={due};
+  this.refresh=alarm;
+  alarm.cancel=this.scheduleExpiry(()=>{
+   if(this.refresh!==alarm||this.disposed)return;
+   this.refresh=null;this.read();
+  },Math.max(1,due-now));
+ }
  private reset(){
+  this.refresh?.cancel?.();this.refresh=null;this.window=null;this.watermark=null;this.leaseUntil=0;
+  this.setBoard(this.count&&!this.disposed?[]:undefined);
   this.pending?.abort();this.pending=null;this.feed.reset();this.scopeId=null;this.nextPoll=0;
   this.observe(null,this.clock());
  }
@@ -135,12 +216,12 @@ export class DeliveryPreviewBridge{
   // The same queue serves capture and the private office. A read, not just a
   // registry response, can promote the next cue. Publish that edge once, off
   // the read stack, since the private state builder itself calls read().
-  if(!this.disposed&&!this.noticeQueued&&this.current!==this.reported){
+  if(!this.disposed&&!this.noticeQueued&&(this.current!==this.reported||this.board!==this.reportedBoard)){
    this.noticeQueued=true;
    queueMicrotask(()=>{
     this.noticeQueued=false;
-    if(this.disposed||this.current===this.reported)return;
-    this.reported=this.current;this.changed();
+    if(this.disposed||this.current===this.reported&&this.board===this.reportedBoard)return;
+    this.reported=this.current;this.reportedBoard=this.board;this.changed();
    });
   }
   if((this.expiry?.cue??null)!==cue){
@@ -172,12 +253,30 @@ export class DeliveryPreviewBridge{
     const current=this.scope(),at=this.clock();
     if(this.pending!==p||p.signal.aborted||this.address!==url)return;
     if(!current||current.runtimeId!==s.runtimeId){this.reset();return;}
+    this.pending=null;
     const batch=decodePreviewBatch(raw,current.runtimeId,this.showReports);
-    if(batch)this.feed.consume(batch,at,current.eligible);else this.feed.reset();
+    if(batch&&!(this.watermark?.epoch===batch.epoch&&batch.cursor<this.watermark.cursor)){
+     this.watermark={epoch:batch.epoch,cursor:batch.cursor};
+     // A persistent card replaces its popup; private/type cues stay on the original path.
+     const cues=this.count?{...batch,events:batch.events.filter(e=>!approvedKind(e))}:batch;
+     this.feed.reconcile(cues);
+     this.feed.consume(cues,at,current.eligible);
+     if(this.count){
+      this.window=[];
+      for(const e of batch.events){
+       if(e.at>at||e.expiresAt!==undefined&&e.expiresAt<=at||!(current.member??current.eligible)(e.botId))continue;
+       const item=boardItem(e);
+       if(item)this.window.push({botId:e.botId,expiresAt:e.expiresAt,item});
+      }
+      this.leaseUntil=at+LEASE_MS;
+     }
+    }else{this.feed.reset();this.window=null;}
+    this.updateBoard(at,current);
     this.observe(this.feed.read(at,current.eligible),at);
-   }).finally(()=>{if(this.pending===p)this.pending=null;});
+   });
   }
+  this.updateBoard(now,s);
   return this.observe(this.feed.read(now,s.eligible),now);
  }
- dispose(){this.disposed=true;this.address=null;this.reset();this.reported=null;}
+ dispose(){this.disposed=true;this.address=null;this.reset();this.reported=null;this.reportedBoard=undefined;}
 }

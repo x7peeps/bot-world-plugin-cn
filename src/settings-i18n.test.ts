@@ -23,7 +23,7 @@ function trilingual(label:string) {
 
 describe('static Orca surfaces carry Chinese, English and Korean together',()=>{
   test('every setting ships with three titles and descriptions',()=>{
-    assert.deepEqual(settings.map(s=>s.key),['localRoomReactionsEnabled','localRoomReactionsUrl','publicRoomFixedActionsEnabled','publicRoomWelcomeEnabled','publicRoomAnswerReviewEnabled','ownerRoomVoiceEnabled','ownerRoomVoiceUrl','ownerRoomAutoVoiceEnabled','ownerRoomAutoVoiceUrl','showBotLevels','showVersionBoard','showMovieBillboards','showDeliveryPreviews','showBroadcastReports','deliveryPreviewBridgeEnabled','deliveryPreviewBridgeUrl','showTokenUsageBoard','tokenUsageBridgeEnabled','tokenUsageBridgeUrl','localCompanionEnabled','localCompanionUrl','qqMusicBridgeEnabled','qqMusicBridgeUrl','defaultTheme','redactMode','pollIntervalSec','language',
+    assert.deepEqual(settings.map(s=>s.key),['localRoomReactionsEnabled','localRoomReactionsUrl','publicRoomFixedActionsEnabled','publicRoomWelcomeEnabled','publicRoomAnswerReviewEnabled','ownerRoomVoiceEnabled','ownerRoomVoiceUrl','ownerRoomAutoVoiceEnabled','ownerRoomAutoVoiceUrl','showBotLevels','showVersionBoard','showMovieBillboards','showDeliveryPreviews','showBroadcastReports','showDeliveryShowcase','deliveryShowcaseCount','deliveryPreviewBridgeEnabled','deliveryPreviewBridgeUrl','showTokenUsageBoard','tokenUsageBridgeEnabled','tokenUsageBridgeUrl','localCompanionEnabled','localCompanionUrl','qqMusicBridgeEnabled','qqMusicBridgeUrl','defaultTheme','redactMode','pollIntervalSec','language',
       'atmosphereMode','weatherMode','viewMode','allowQuickSend','desktopNotifications','stuckThresholdMin','bossRaidMode']);
     assert.equal(settings.find(s=>s.key==='publicRoomAnswerReviewEnabled')?.default,false);
     assert.equal(settings.find(s=>s.key==='showBotLevels')?.default,true);
@@ -31,6 +31,8 @@ describe('static Orca surfaces carry Chinese, English and Korean together',()=>{
     assert.equal(settings.find(s=>s.key==='showMovieBillboards')?.default,true);
     assert.equal(settings.find(s=>s.key==='showDeliveryPreviews')?.default,true);
     assert.equal(settings.find(s=>s.key==='showBroadcastReports')?.default,true);
+    assert.equal(settings.find(s=>s.key==='showDeliveryShowcase')?.default,false);
+    assert.equal(settings.find(s=>s.key==='deliveryShowcaseCount')?.default,3);
     assert.equal(settings.find(s=>s.key==='deliveryPreviewBridgeEnabled')?.default,false);
     assert.equal(settings.find(s=>s.key==='deliveryPreviewBridgeUrl')?.default,'');
     for(const key of ['publicRoomFixedActionsEnabled','publicRoomWelcomeEnabled'])assert.equal(settings.find(s=>s.key===key)?.default,true);

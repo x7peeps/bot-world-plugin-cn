@@ -4,7 +4,9 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.7.19](https://img.shields.io/badge/version-1.7.19-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.20](https://img.shields.io/badge/version-1.7.20-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.20** Anonymous work status, public speech and an optional persistent board. Select “Show delivery board” on the operator toolbar to include recent approved public work. The default is three items. [1.7.20](docs/releases/1.7.20.md)
 
 **1.7.19**: The movable Photo Studio has a pixel camera and tripod facing four original automatically rotating backdrop scenes. Use Creator Studio to fix or pause the backdrop. Approved prints and arrived-visitor exhibit cards stay separate. [Studio guide](docs/photo-visits.md) · [Release notes](docs/releases/1.7.19.md).
 
