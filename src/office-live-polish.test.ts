@@ -10,10 +10,16 @@ test('studio selected concept: wide panoramic screen and front-left camera stay 
  assert.equal((backdrop[2]-backdrop[0])/(backdrop[3]-backdrop[1]),2);
  assert.ok(camera[0]<25&&camera[2]<55&&camera[1]>backdrop[3]);
 });
-test('approved showcase never shrinks office or reserves an external column',()=>{
- for(const [w,h] of [[1920,1080],[960,540],[390,844]]){
+test('approved showcase never shrinks office or reserves an external column',async()=>{
+ const {composeViewportTransform,createStageViewport}=await import('../shared/camera.ts');
+ for(const [w,h] of [[2560,1440],[1920,1080],[960,540],[390,844]]){
   const b=boardArea(w,h,5);
   assert.equal(b.stageW,w);assert.equal(b.stageH,h);
+  for(const cam of [{zoom:1,panX:0,panY:0},{zoom:1.75,panX:80,panY:-36}]){
+   const before=composeViewportTransform(createStageViewport(w,h,[1376,768]),cam);
+   const after=composeViewportTransform(createStageViewport(b.stageW,b.stageH,[1376,768]),cam);
+   assert.deepEqual(after,before,'full floor-to-screen transform is identical with showcase on and off');
+  }
  }
 });
 test('full visitor input is rejected rather than shortened before display',()=>{

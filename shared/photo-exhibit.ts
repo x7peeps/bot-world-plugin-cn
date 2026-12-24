@@ -19,7 +19,7 @@ const floorCache=new WeakMap<HTMLImageElement,HTMLCanvasElement>();
 function rugRepair(bg:HTMLImageElement):HTMLCanvasElement|null{
   const cached=floorCache.get(bg);if(cached)return cached;
   if(typeof document==='undefined'||!bg.naturalWidth||!bg.naturalHeight)return null;
-  const [l,t,r,b]=FRAME,[sl,st,sr,sb]=SAMPLE,w=r-l,h=b-t,sw=sr-sl,sh=sb-st;
+  const [l,t,r,b]=FRAME,[,st,,sb]=SAMPLE,w=r-l,h=b-t,sh=sb-st;
   try{
     const swatch=document.createElement('canvas');swatch.width=215;swatch.height=270;
     const sc=swatch.getContext('2d',{willReadFrequently:true});if(!sc)return null;

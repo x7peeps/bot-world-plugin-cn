@@ -42,3 +42,34 @@ test('private display stock survives encode, decode and three-way document merge
  const scene=safeOfficeScene({theme:'startup_office',connected:true,coworkers:[],displayInventory:decoded.displayInventory,displayInventoryBackup:base,tokenBoard:{point:[649,730]}});
  assert.equal(scene.tokenBoard,undefined);assert.equal('displayInventoryBackup' in scene,false);
 });
+
+test('legacy relocated token, release/movie boards and photography retain their exact positions through stock save, reopen, replace and undo',async()=>{
+ const {DEFAULT_BOTWORLD_DOCUMENT}=await import('./types.ts');
+ const {DEFAULT_PHOTO_LAYOUT,photoMovePlacement,safePhotoLayout}=await import('../shared/photo-layout-contract.ts');
+ const {encodeBotWorldContent,decodeBotWorldContent,mergeBotWorldDocuments}=await import('../editor/doc-sync.ts');
+ const moved=photoMovePlacement(DEFAULT_PHOTO_LAYOUT,[655,390]);assert.ok(moved);
+ const old={...DEFAULT_BOTWORLD_DOCUMENT,tokenBoardPlacement:[270,161] as const,versionBoardPlacement:[514,730] as const,
+  movieBoardPlacements:{'movie.owner':[280,728] as const,'movie.cinema':[360,728] as const},photoLayout:moved};
+ const check=(doc:typeof old)=>{
+  assert.deepEqual(doc.tokenBoardPlacement,old.tokenBoardPlacement);
+  assert.deepEqual(doc.versionBoardPlacement,old.versionBoardPlacement);
+  assert.deepEqual(doc.movieBoardPlacements,old.movieBoardPlacements);
+  assert.deepEqual(safePhotoLayout(doc.photoLayout)?.positions['photo-corner'],[655,390]);
+ };
+ const decoded=decodeBotWorldContent(encodeBotWorldContent(old));check(decoded as typeof old);
+ const stock=storeDisplay(base,'movie.owner',old.movieBoardPlacements['movie.owner']);
+ assert.equal(displayObjectBody(stock,'movie.owner'),null);
+ const saved={...decoded,displayInventory:stock,displayInventoryBackup:base};
+ const reopened=decodeBotWorldContent(encodeBotWorldContent(saved));check(reopened as typeof old);
+ assert.equal(displayVisible(reopened.displayInventory,'movie.owner'),false);
+ const again=placeDisplay(reopened.displayInventory!,'movie.owner',old.movieBoardPlacements['movie.owner'],[displayObjectBody(base,'movie.cinema',old.movieBoardPlacements['movie.cinema'])!]);
+ assert.ok(again);assert.deepEqual(displayAnchor(again,'movie.owner'),old.movieBoardPlacements['movie.owner']);
+ const restored=decodeBotWorldContent(encodeBotWorldContent({...reopened,displayInventory:again,displayInventoryBackup:stock}));check(restored as typeof old);
+ const undone=mergeBotWorldDocuments(restored,restored,{...restored,displayInventory:stock,displayInventoryBackup:again});check(undone as typeof old);
+ assert.equal(displayVisible(undone.displayInventory,'movie.owner'),false);
+ const mirror=safeOfficeScene({theme:'startup_office',connected:true,coworkers:[],tokenBoard:{point:old.tokenBoardPlacement},
+  versionBoard:{runningVersion:'1.7.24',changes:[]},versionBoardPlacement:old.versionBoardPlacement,
+  movieBoardPlacements:old.movieBoardPlacements,photoLayout:moved,displayInventory:restored.displayInventory,displayInventoryBackup:stock});
+ assert.deepEqual(mirror.tokenBoard?.point,old.tokenBoardPlacement);assert.deepEqual(mirror.movieBoardPlacements,old.movieBoardPlacements);
+ assert.deepEqual(mirror.photoLayout?.positions['photo-corner'],[655,390]);assert.equal('displayInventoryBackup' in mirror,false);
+});
