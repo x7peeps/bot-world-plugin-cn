@@ -12,10 +12,10 @@ function decode(v:unknown):Grant|null{
  * anonymous visuals. This is not consent to publish viewer identities/text. */
 export class DefaultLiveRoomConsent{
  private room:string|null=null;private known=false;private loaded=false;
- private stored:Grant|null=null;private desired:Grant|null=null;private serial=Promise.resolve();private revision=0;
+ private invalidStoredGrant=false;private stored:Grant|null=null;private desired:Grant|null=null;private serial=Promise.resolve();private revision=0;
  constructor(private store:Storage,private now=Date.now){}
  async load(){
-  try{this.stored=decode(await this.store.get(DEFAULT_LIVE_ROOM_KEY));}catch{this.stored=null;}
+  try{const raw=await this.store.get(DEFAULT_LIVE_ROOM_KEY);this.stored=decode(raw);this.invalidStoredGrant=raw!==undefined&&raw!==null&&!this.stored;}catch{this.stored=null;this.invalidStoredGrant=true;}
   this.desired=this.stored;this.loaded=true;
   if(this.known&&this.stored&&this.stored.room!==this.room)await this.replace(null);
  }
@@ -25,7 +25,8 @@ export class DefaultLiveRoomConsent{
   if(this.loaded&&this.known&&this.desired&&this.desired.room!==this.room)await this.replace(null);
  }
  get granted(){return this.loaded&&!!this.room&&this.stored?.room===this.room;}
- get paused(){return this.granted&&this.stored!.pausedAt!==null;}
+ get paused(){return this.loaded&&!!this.room&&this.desired?.room===this.room&&this.desired.pausedAt!==null;}
+ get autoRecoveryAllowed(){return this.loaded&&!this.invalidStoredGrant;}
  get needsEndedProof(){return this.granted&&(this.paused||this.stored!.welcomedAt!=null);}
  async claimWelcome(){return this.granted&&!this.paused&&this.stored!.welcomedAt==null?this.replace({...this.stored!,welcomedAt:this.now()}):false;}
  async allow(){if(!this.loaded||!this.room)return false;if(this.granted&&!this.paused)return true;return this.replace({version:1,room:this.room,pausedAt:null,welcomedAt:this.desired?.room===this.room?this.desired.welcomedAt??null:null});}
@@ -43,7 +44,7 @@ export class DefaultLiveRoomConsent{
   let ok=false;
   const task=this.serial.then(async()=>{try{await this.store.set(DEFAULT_LIVE_ROOM_KEY,next as unknown as JsonValue);ok=true;}catch{try{await this.store.set(DEFAULT_LIVE_ROOM_KEY,null);}catch{}}});
   this.serial=task.catch(()=>{});await task;
-  if(this.revision===id){this.stored=ok?next:null;this.desired=this.stored;}
+  if(this.revision===id){this.invalidStoredGrant=!ok;this.stored=ok?next:null;this.desired=this.stored;}
   return ok&&this.revision===id;
  }
 }

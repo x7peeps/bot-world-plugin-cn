@@ -29,3 +29,9 @@ A valid excerpt shares the existing queue, limit and first-packet watermark. The
 The worker owns one shared queue. When it changes the current card or clears an expired one, it publishes one update to the ordinary office even if the read-only capture was the first to read the queue. A single local expiry timer advances the queue without polling the registry. A generic card lasts five seconds; an approved excerpt and its ordinary-office head card share the same 8–15 second window. Queue sync does not extend that window or bypass placement and visibility checks.
 
 Before the next genuine new delivery, use a visible Startup Office in **Office** view, either the Bot World sidebar with its actual office canvas or a separate office document. Keep the target coworker's head in view and leave room around it. Do not use the detail, pet, replay, or capture-only view to judge the ordinary card. Let the registry establish its first watermark, then note the time of a genuine new record and observe the head area before and for around 25 seconds after registration. Confirm the coworker is active and eligible and the card is not yielding to speech, alerts, screen safety margins or a hidden document. Use separate time-stamped stills if needed. An approved live excerpt is not proof that the ordinary card was visible. A new view or reconnect does not replay old records. Existing capture links, registered content and approval flags need not change.
+
+## 1.7.28 public originals
+See [Live content sources](live-content-source-contract.md) for the exact
+dialogueApproved and reportOriginalApproved contract, whole-text validation,
+new-only rolling dialogue shelf, and expanded report timing. Existing
+metadata-only records and approved summaries remain compatible.

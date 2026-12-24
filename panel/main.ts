@@ -498,6 +498,11 @@ const showcaseControl=new ShowcaseControl(toolbarChrome.liveSceneBtn,()=>({
   hasCards:!!state.payload.deliveryShowcase?.length,
 }),enabled=>orca.plugin.request('botWorld.setDeliveryShowcase',{enabled}),captureMenu.optionalFeatureRoot);
 function panelOwnedOfficeLayout(){const v=state.payload.captureOfficeLayout;return captureOwnerPublisher.active&&v?.theme===state.payload.activeTheme?v:undefined;}
+function anonymousRoomPaint(){
+  return !state.payload.redactMode&&!isDemoMode()&&!replay.isReplay&&activeViewMode()==='office'&&panelOwnedOfficeLayout()&&state.payload.snapshot.runtime.connected?
+    {showRoomGuests:true,liveGuests:livePayload.roomAnonymousGuests,viewerWelcome:livePayload.roomViewerWelcome,liveTransfers:livePayload.liveTransfers,
+    publicDialogueLog:state.payload.publicDialogues?.map(d=>({slot:state.payload.snapshot.botOrder.indexOf(d.botId),at:d.at,text:d.text})).filter(d=>d.slot>=0&&d.slot<20)}:{};
+}
 function monitorOfficeScene(){
   const layout=state.payload.captureOfficeLayout;
   return projectOfficeForLive(state.payload.snapshot,{
@@ -1821,6 +1826,7 @@ function syncOwnerRoamLoop(): void {
             deskKeepsakes: isDemoMode()
               ? (demoDeskKeepsakes=awardDeskKeepsakes(demoDeskKeepsakes,snap.bots)) : state.payload.deskKeepsakes,
             holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
+            ...anonymousRoomPaint(),
             officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
             tokenBoard:captureLayoutToken(panelOwnedOfficeLayout(),state.payload.tokenBoard),versionBoard:state.payload.versionBoard,...captureLayoutFields(panelOwnedOfficeLayout()),showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoStudio:state.payload.photoStudio,photoMedia:state.payload.redactMode?undefined:state.payload.photoMedia,deliveryPreview:state.payload.deliveryPreview,deliveryShowcase:currentShowcase(),ownerVisit:currentOwnerVisit(),
             ownerAvatar: {
@@ -3091,6 +3097,7 @@ function renderUi(): void {
       rpgProfiles: activeRpgProfiles(),
       showBotLevels:state.payload.showBotLevels,
       holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
+      ...anonymousRoomPaint(),
       officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
       tokenBoard:captureLayoutToken(panelOwnedOfficeLayout(),state.payload.tokenBoard),versionBoard:state.payload.versionBoard,...captureLayoutFields(panelOwnedOfficeLayout()),showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoStudio:state.payload.photoStudio,photoMedia:state.payload.redactMode?undefined:state.payload.photoMedia,deliveryPreview:state.payload.deliveryPreview,deliveryShowcase:currentShowcase(),ownerVisit:currentOwnerVisit(),
       ownerAvatar: {

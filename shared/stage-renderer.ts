@@ -54,6 +54,7 @@ import {qqMusicHint,qqMusicLook,safeQqMusic,type QqMusicDisplay} from './qq-musi
 import type {CaptureVisualLayer} from './live-visual-contract.ts';
 import {isRecordPlayerPoint,recordGesture,recordPoint} from './record-player.ts';
 import {paintRecordPlayer} from './record-player-paint.ts';
+import {paintPublicDialogueLog,type PublicDialogueLog} from './public-dialogue-log.ts';
 import {BroadcastReportPainter} from './broadcast-report-paint.ts';
 import {DeliveryPreviewPainter} from './delivery-preview-paint.ts';
 import {deliveryPreviewEffect,placeDeliveryPreview,readPreviewVisual,type DeliveryPreview} from './delivery-preview.ts';
@@ -359,8 +360,11 @@ export type StageRenderInput = {
   deskKeepsakes?: Readonly<Record<string, DeskKeepsake>>;
   rpgProfiles?: Readonly<Record<string, BotRpgProfile>>;
   publicWork?:readonly PublicWork[];
+  publicDialogueLog?:PublicDialogueLog;
+  publicDialogueReady?:boolean;
   liveTransfers?:readonly LiveTransfer[];
   liveGuests?:readonly LiveGuest[];
+  showRoomGuests?:boolean;
   ownerVisit?:OwnerVisit;
   deliveryShowcase?:DeliveryShowcase;
   displayInventory?:DisplayInventory|null;
@@ -921,7 +925,7 @@ export class StageRenderer {
     if(previous?.themeId!==input.themeId||!input.ownerAvatar?.isMoving)this.projectedOwnerWalk=null;
     this.lastInput = input;
     if(!this.arranging()&&(this.arrangementDrag||this.stockDrag||this.arrangementSelection))this.cancelArrangement();
-    this.publicLines.update(input.publicWork??[],Date.now());
+    this.publicLines.update(input.publicDialogueReady?[]:input.publicWork??[],Date.now());
     if(!input.liveGuests?.length||!this.allowsStudioDeskProps(input)){this.guestWalk.clear();clearGuestAvatars(this.guestWalk);}
     if(!input.ownerVisit||!this.allowsStudioDeskProps(input))this.ownerVisitor.clear();
     this.basePhotoFloor=this.allowsStudioDeskProps(input)?photoOfficeFloorPlan(input.photoLayout??DEFAULT_PHOTO_LAYOUT,input.officeFixtures):null;
@@ -1144,9 +1148,9 @@ export class StageRenderer {
     const now=Date.now();
     if(this.photoStudioAnimating&&this.allowsStudioDeskProps(input)&&!this.reduceStudioMotion?.matches)return true;
     if(this.photoFloor&&input.ownerVisit&&input.ownerVisit.at+12000>now&&!this.reduceStudioMotion?.matches)return true;
-    if((this.captureOutput||this.liveOnlyControls)&&input.liveTransfers?.some(f=>now>=f.at&&now-f.at<TRANSFER_MS))return true;
+    if((this.captureOutput||this.liveOnlyControls||input.showRoomGuests)&&input.liveTransfers?.some(f=>now>=f.at&&now-f.at<TRANSFER_MS))return true;
     if(this.artifact(input,now)||this.publicLines.read(now).length)return true;
-    if((this.captureOutput||this.liveOnlyControls)&&this.photoFloor&&
+    if((this.captureOutput||this.liveOnlyControls||input.showRoomGuests)&&this.photoFloor&&
       input.liveGuests?.some(g=>g.expiresAt+GUEST_EXIT>now)&&!this.reduceStudioMotion?.matches)return true;
     if((this.officeReaction(input,now)||input.viewerWelcome&&safeLocalReaction(input.viewerWelcome,now)||this.approvedOwnerSpeech(input,now)||this.officeReactionPulse(input,now))&&!this.reduceStudioMotion?.matches)return true;
     if(input.ownerAvatar?.ownerSofaResting&&!this.reduceStudioMotion?.matches&&this.allowsStudioDeskProps(input))return true;
@@ -1310,9 +1314,9 @@ export class StageRenderer {
     const santaFlying=input.holiday==='christmas'&&!input.christmasPaused&&this.christmas.inFlight(input.christmasClock?.()??Date.now());
     const minimumInterval = santaFlying ? 49 : input.officeLife?.party ? 32 : quietPetalWeather ? crewMoving ? 45 : PETAL_WEATHER_MS
       : quietStudio ? crewMoving ? 45 : STUDIO_SCREEN_TICK_MS : isIdleOnlyAmbient ? crewMoving ? 45 : 80 : 0;
-    const visitorsMoving=!!(this.captureOutput||this.liveOnlyControls)&&this.photoFloor&&
+    const visitorsMoving=!!(this.captureOutput||this.liveOnlyControls||input.showRoomGuests)&&this.photoFloor&&
       input.liveGuests?.length&&!this.reduceStudioMotion?.matches;
-    const courierVisible=(this.captureOutput||this.liveOnlyControls)&&input.liveTransfers?.length;
+    const courierVisible=(this.captureOutput||this.liveOnlyControls||input.showRoomGuests)&&input.liveTransfers?.length;
     if (nowMs - this.lastIdleAnimRenderMs >= (visitorsMoving||courierVisible||input.ownerVisit?Math.min(45,minimumInterval):minimumInterval)) {
       this.lastIdleAnimRenderMs = nowMs;
       this.renderNow(crewFrame);
@@ -2411,7 +2415,7 @@ export class StageRenderer {
     const advisorBotId=advisor?input.snapshot.botOrder[advisor.slot]:null;
     const advisorAction=advisor?advisorPose(advisor,speechNow):null;
     let advisorBody:Rect|null=null;
-    const welcomeCandidate=input.publishRecordPlayer&&this.allowsStudioDeskProps(input)?safeLocalReaction(input.viewerWelcome,speechNow):null;
+    const welcomeCandidate=(input.publishRecordPlayer||input.showRoomGuests)&&this.allowsStudioDeskProps(input)?safeLocalReaction(input.viewerWelcome,speechNow):null;
     const viewerWelcome=welcomeCandidate?.kind==='enter'?welcomeCandidate:null;
     const primaryReaction=this.officeReaction(input,speechNow),reaction=viewerWelcome&&primaryReaction?.kind==='enter'?null:primaryReaction,reviewedSpeech=this.approvedOwnerSpeech(input,speechNow),
       ownerPulse=this.officeReactionPulse(input,speechNow),
@@ -3260,7 +3264,7 @@ export class StageRenderer {
     // Visitors are paint-only. The real desk, sign, worker and bot layers remain in front.
     let visitors:ReturnType<typeof paintGuests>=[];
     let guestSigns:readonly LayoutRect[]=[];
-    const liveGuests=(this.captureOutput||this.liveOnlyControls)&&petalScene?input.liveGuests:undefined;
+    const liveGuests=(this.captureOutput||this.liveOnlyControls||input.showRoomGuests)&&petalScene?input.liveGuests:undefined;
     const visit=petalScene&&snapshot.runtime.connected?input.ownerVisit:undefined;
     this.scheduleGuestExpiry(liveGuests,speechNow,visit);
     if(this.photoFloor&&(liveGuests?.length||visit)){
@@ -3650,7 +3654,7 @@ export class StageRenderer {
     }
     // Public transfers follow the current actors. No enqueueEvents, chat bubble,
     // desk visit or replay when the same projection arrives a second time.
-    if((this.captureOutput||this.liveOnlyControls)&&input.liveTransfers?.length){
+    if((this.captureOutput||this.liveOnlyControls||input.showRoomGuests)&&input.liveTransfers?.length){
       for(const flight of input.liveTransfers){
         const courier=sampleTransfer(flight,input.snapshot.botOrder,actors,speechNow,reducedPetal);
         if(courier)this.paintFlyingCourier(ctx,vt,courier);
@@ -3698,7 +3702,7 @@ export class StageRenderer {
         ttl:left,maxTtl:1,normalText:cue.text,redactedText:cue.text});
       if(rankedBubbles.length>MAX_BUBBLES)rankedBubbles.pop();
     }
-    if(input.publicWork){
+    if(input.publicWork&&!input.publicDialogueReady){
       for(const slot of this.publicLines.read(speechNow)){
         const key=input.publicWork[slot]?.speechKey;
         const anchorActorKey='bot:live-'+(slot+1);
@@ -4264,6 +4268,11 @@ export class StageRenderer {
         const card=placeDeliveryPreview(target.speechRect,safeViewport,reserved,zoom,effect.rise);
         if(card)this.artifactPainter.draw(ctx,artifact,locale,card,effect.alpha);
       }
+    }
+
+    if(input.publicDialogueLog?.length&&(this.captureOutput||this.liveOnlyControls||input.showRoomGuests)&&!artifact?.report&&!reviewedSpeech&&!motion.milestoneBanner){
+      paintPublicDialogueLog(ctx,input.publicDialogueLog,slot=>input.snapshot.bots[input.snapshot.botOrder[slot]]?.name??'',speechNow,viewport,
+        [...obstacles,...speechScreens,...crewInk.values(),...workerBodies.values(),...botOverlays.map(o=>o.spriteRect)],locale);
     }
 
     // The advisor is lower priority than every name, warning and speech bubble. A crowded,

@@ -1,3 +1,4 @@
+import {PUBLIC_DIALOGUE_LOG_MS,type RegisteredPublicDialogue} from '../shared/public-dialogue-log.ts';
 import {publicDialogueDuration,readPublicDialogue,type PublicDialogue} from '../shared/approved-public-content.ts';
 import {safeShowcase,type DeliveryShowcase} from '../shared/delivery-showcase.ts';
 import {broadcastReportDuration,readBroadcastReport,type BroadcastReport} from '../shared/broadcast-report.ts';
@@ -5,7 +6,7 @@ import {DELIVERY_PREVIEW_MS,previewKind,previewObject,previewPixels,type Deliver
 import {deliveryPreviewUrl} from '../shared/local-integration-settings.ts';
 
 type RegisteredDelivery=Readonly<{seq:number;at:number;eventId:string;botId:string;kind:PreviewKind;
-  scope:'public'|'type'|'private';expiresAt?:number;pixels?:string;report?:BroadcastReport;dialogue?:PublicDialogue}>;
+  scope:'public'|'type'|'private';expiresAt?:number;pixels?:string;report?:BroadcastReport;dialogue?:PublicDialogue;transfer?:Readonly<{toBotId:string;kind:'handoff'|'reply'}>}>;
 type Batch=Readonly<{epoch:string;cursor:number;events:readonly RegisteredDelivery[]}>;
 type Scope=Readonly<{runtimeId:string;member?:(botId:string)=>boolean;eligible:(botId:string)=>boolean}>;
 type Fetch=(url:string,options:RequestInit)=>Promise<Response>;
@@ -40,7 +41,10 @@ export function decodePreviewBatch(value:unknown,runtimeId:string,showReports=tr
   const noIds=(text:string)=>![e.eventId,e.botId,runtimeId].some(v=>v.length>=8&&text.toLowerCase().includes(v.toLowerCase()));
   if(report?.original&&![report.title,...report.lines].every(noIds))report=null;
   if(dialogue&&!noIds(dialogue.text))dialogue=null;
-  events.push({seq:e.seq,at:e.at,eventId:e.eventId,botId:e.botId,kind:e.kind,scope:e.scope,...(natural(e.expiresAt)?{expiresAt:e.expiresAt}:{}),...(report?{report}:{}),...(dialogue?{dialogue}:{}),
+  const edge=previewObject(e.transfer);
+  const transfer=dialogue&&e.transferApproved===true&&edge?.source==='approved-bot-transfer-v1'&&Object.keys(edge).length===3&&
+    id(edge.toBotId)&&edge.toBotId!==e.botId&&(edge.kind==='handoff'||edge.kind==='reply')?{toBotId:edge.toBotId,kind:edge.kind} as const:null;
+  events.push({seq:e.seq,at:e.at,eventId:e.eventId,botId:e.botId,kind:e.kind,scope:e.scope,...(natural(e.expiresAt)?{expiresAt:e.expiresAt}:{}),...(report?{report}:{}),...(dialogue?{dialogue}:{}),...(transfer?{transfer}:{}),
     ...(e.scope==='public'&&e.previewApproved===true&&previewPixels(e.pixels)?{pixels:e.pixels}:{})});
  }
  events.sort((a,b)=>a.seq-b.seq);
@@ -148,6 +152,8 @@ export class DeliveryPreviewBridge{
  private watermark:{epoch:string;cursor:number}|null=null;
  private window:{botId:string;expiresAt?:number;item:DeliveryShowcase[number]}[]|null=null;
  private leaseUntil=0;
+ private dialogueWindow:RegisteredDelivery[]=[];
+ private dialogueLease=0;
  private refresh:{due:number;cancel?:()=>void}|null=null;
  private address:string|null=null;
  private showReports=true;
@@ -175,6 +181,20 @@ export class DeliveryPreviewBridge{
   }
  }
  get enabled(){return this.address!==null;}
+ get dialogues():readonly RegisteredPublicDialogue[]|undefined{
+  const now=this.clock(),scope=this.address?this.scope():null;
+  if(!scope||scope.runtimeId!==this.scopeId||now>=this.dialogueLease)return;
+  const lines=this.dialogueWindow.filter(e=>e.dialogue&&e.at<=now&&now-e.at<PUBLIC_DIALOGUE_LOG_MS&&
+    (e.expiresAt===undefined||e.expiresAt>now)&&(scope.member??scope.eligible)(e.botId));
+  return lines.length?lines.map(e=>({botId:e.botId,at:e.at,text:e.dialogue!.text})):undefined;
+ }
+ get dialogueTransfers():readonly Readonly<{botId:string;toBotId:string;at:number}>[]|undefined{
+  const now=this.clock(),scope=this.address?this.scope():null;
+  if(!scope||scope.runtimeId!==this.scopeId||now>=this.dialogueLease)return;
+  const member=scope.member??scope.eligible;
+  const edges=this.dialogueWindow.filter(e=>e.transfer&&e.at<=now&&now-e.at<9000&&(e.expiresAt===undefined||e.expiresAt>now)&&member(e.botId)&&member(e.transfer.toBotId));
+  return edges.length?edges.map(e=>({botId:e.botId,toBotId:e.transfer!.toBotId,at:e.at})):undefined;
+ }
  get showcase():DeliveryShowcase|undefined{
   if(!this.count||this.disposed)return undefined;
   this.read(false);
@@ -212,7 +232,7 @@ export class DeliveryPreviewBridge{
   },Math.max(1,due-now));
  }
  private reset(){
-  this.refresh?.cancel?.();this.refresh=null;this.window=null;this.watermark=null;this.leaseUntil=0;
+  this.refresh?.cancel?.();this.refresh=null;this.window=null;this.watermark=null;this.leaseUntil=0;this.dialogueWindow=[];this.dialogueLease=0;
   this.setBoard(this.count&&!this.disposed?[]:undefined);
   this.pending?.abort();this.pending=null;this.feed.reset();this.scopeId=null;this.nextPoll=0;
   this.observe(null,this.clock());
@@ -262,6 +282,17 @@ export class DeliveryPreviewBridge{
     this.pending=null;
     const batch=decodePreviewBatch(raw,current.runtimeId,this.showReports);
     if(batch&&!(this.watermark?.epoch===batch.epoch&&batch.cursor<this.watermark.cursor)){
+     const prior=this.watermark;
+     if(!prior||prior.epoch!==batch.epoch)this.dialogueWindow=[];
+     else{
+      this.dialogueWindow=this.dialogueWindow.filter(e=>batch.events.some(next=>next.seq===e.seq&&JSON.stringify(next)===JSON.stringify(e)));
+      for(const e of batch.events)if(e.seq>prior.cursor&&e.dialogue&&e.at<=at&&at-e.at<=30_000&&
+        (e.expiresAt===undefined||e.expiresAt>at)&&(current.member??current.eligible)(e.botId)){
+        this.dialogueWindow.push(e);
+      }
+      this.dialogueWindow=this.dialogueWindow.slice(-3);
+     }
+     this.dialogueLease=at+LEASE_MS;
      this.watermark={epoch:batch.epoch,cursor:batch.cursor};
      // A persistent card replaces its popup; private/type cues stay on the original path.
      const cues=this.count?{...batch,events:batch.events.filter(e=>!approvedKind(e)||e.report?.original===true)}:batch;
@@ -276,7 +307,7 @@ export class DeliveryPreviewBridge{
       }
       this.leaseUntil=at+LEASE_MS;
      }
-    }else{this.feed.reset();this.window=null;}
+    }else{this.feed.reset();this.window=null;this.dialogueWindow=[];this.dialogueLease=0;}
     this.updateBoard(at,current);
     this.observe(this.feed.read(at,current.eligible),at);
    });

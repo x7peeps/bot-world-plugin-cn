@@ -1218,6 +1218,8 @@ export type BotWorldStatePayload = {
   ownerVisit?:import('../shared/owner-visit.ts').OwnerVisit;
   showLiveGuests?:boolean;
   showAnonymousLiveGuests?:boolean;
+  roomAnonymousGuests?:readonly import('../shared/live-guests.ts').LiveGuest[];
+  roomViewerWelcome?:import('../shared/local-reaction-policy.ts').LocalReaction;
   roomBackgroundActive?:boolean;
   roomBackgroundPaused?:boolean;
   roomBackgroundVoice?:'waiting'|'active'|'played'|'unavailable'|'muted';
@@ -1231,6 +1233,8 @@ export type BotWorldStatePayload = {
   /** Read-only current capture selection; unrelated document editors ignore it. */
   captureOfficeLayout?:import('../shared/capture-office-layout.ts').CaptureOfficeLayout;
   deliveryPreview?: import('../shared/delivery-preview.ts').DeliveryPreview|null;
+  publicDialogues?:readonly import('../shared/public-dialogue-log.ts').RegisteredPublicDialogue[];
+  roomPublicDialogueReady?:boolean;
   allowQuickSend?: boolean;
   desktopNotifications?: boolean;
   stuckThresholdMin?: number;

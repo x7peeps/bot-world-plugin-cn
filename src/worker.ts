@@ -777,8 +777,17 @@ export class BotWorldWorkerController {
     if(!visible||!this.liveReactionAllowed(undefined,true))this.localReactions.clearGuests();
     const ids=liveOfficeCoworkerIds(s);
     const {liveGuests,...controls}=this.localReactions.guestView();
-    // Guest content travels only through the live projection, never panel state or replay.
-    return {...controls,...(!capture?{roomBackgroundActive:this.backgroundVisualActive(),roomBackgroundPaused:this.backgroundEligible()&&this.defaultLiveRoom.paused,roomBackgroundVoice:this.defaultOwnerVoice.paused?'muted':this.nativeVoiceStatus,roomBackgroundVoiceConfigured:this.autoOwnerVoice.configured&&this.nativeVoicePlayer.available}:{}),liveGuests:capture?liveGuests:undefined,liveTransfers:this.transfers.read(ids,now),
+    const flights=[...this.transfers.read(ids,now)??[]];
+    for(const e of this.deliveryPreviews.dialogueTransfers??[]){
+      const from=ids.indexOf(e.botId),to=ids.indexOf(e.toBotId);
+      if(from<0||to<0||from===to||flights.some(f=>f.from===from&&f.to===to&&Math.abs(f.at-e.at)<9000))continue;
+      flights.push({from,to,kind:'paper_plane',at:e.at});
+    }
+    // Publicly identified guest content travels only through the selected live
+    // scene. Ordinary editors receive only a paint-safe anonymous copy and
+    // display it only for the currently selected matching office.
+    const anonymous=liveGuests?.map(({nickname,avatar,speech,speechAt,...guest})=>guest);
+    return {...controls,...(!capture?{roomAnonymousGuests:visible?anonymous:undefined,roomViewerWelcome:visible?this.localReactions.publicViewerWelcome()??undefined:undefined}:{}),...(!capture?{roomBackgroundActive:this.backgroundVisualActive(),roomBackgroundPaused:this.backgroundEligible()&&this.defaultLiveRoom.paused,roomBackgroundVoice:this.defaultOwnerVoice.paused?'muted':this.nativeVoiceStatus,roomBackgroundVoiceConfigured:this.autoOwnerVoice.configured&&this.nativeVoicePlayer.available}:{}),liveGuests:capture?liveGuests:undefined,liveTransfers:flights.length?flights.slice(-6):undefined,
       reactionFeedback:visible?this.localReactions.feedback()??undefined:undefined,
       roomVote:visible&&capture?this.localReactions.voteView().view:undefined,
       ownerVisit:this.visits.read(capture?ids:s.botOrder,now)};
@@ -832,6 +841,7 @@ export class BotWorldWorkerController {
   private nativeVoiceRun:{holder:string;controlId:string;epoch:string;scope:readonly AutoVoiceKind[];capture:number;source:string|null;abort:AbortController}|null=null;
   private nativeVoicePending=false;
   private nativeVoiceNext=0;
+  private anonymousRoomSignature='';
   private nativeVoiceStatus:'waiting'|'active'|'played'|'unavailable'='waiting';
   private voiceCaptureEpoch:string|null=null;
   private captureCue:CaptureCue|null=null;
@@ -1196,7 +1206,7 @@ export class BotWorldWorkerController {
     const {liveGuests:_omitted,...visuals}=this.visualState(false);
     const payload: BotWorldStatePayload = {
       snapshot: safeSnapshot,
-      ownerSofaRest:this.ownerSofa,tokenBoard:this.currentTokenBoard('startup_office'),versionBoard:this.visibleVersionBoard(),showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),photoMedia:this.prefs.redactMode?undefined:this.photoMedia,photoStudio:visibleStudioSetting(this.photoMedia,!redact),deliveryPreview:this.deliveryPreviews.read(pollDelivery),
+      ownerSofaRest:this.ownerSofa,tokenBoard:this.currentTokenBoard('startup_office'),versionBoard:this.visibleVersionBoard(),showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),photoMedia:this.prefs.redactMode?undefined:this.photoMedia,photoStudio:visibleStudioSetting(this.photoMedia,!redact),deliveryPreview:this.deliveryPreviews.read(pollDelivery),publicDialogues:this.deliveryPreviews.dialogues,roomPublicDialogueReady:this.deliveryPreviews.enabled,
       ...visuals,showOwnerVisits:this.visits.enabled,
       showDeliveryShowcase:this.lastSettings.showDeliveryShowcase,
       ...(this.captureDisplayInventory?{displayInventory:this.captureDisplayInventory}:{}),
@@ -2083,7 +2093,7 @@ export class BotWorldWorkerController {
     return !this.captureStarting&&!!this.captureOfficeLayout&&this.liveReactionAllowed(undefined,true)&&
       this.localReactions.status().configured&&this.localReactions.publicFixedEnabled;
   }
-  private canMaintainBackground(){return this.backgroundEligible()&&!this.defaultLiveRoom.paused;}
+  private canMaintainBackground(){return this.backgroundEligible()&&this.defaultLiveRoom.autoRecoveryAllowed&&!this.defaultLiveRoom.paused;}
   private nativeVoiceContext(){
     return this.autoLoopEnabled&&this.nativeVoicePlayer.available&&(!this.capturePanelId||this.operatorSuspended)&&
       this.canMaintainBackground()&&this.defaultLiveRoom.granted&&this.localReactions.status().mode==='live'&&
@@ -2105,7 +2115,8 @@ export class BotWorldWorkerController {
     if(this.nativeVoicePending||now<this.nativeVoiceNext)return;
     const prior=this.nativeVoiceStatus;this.nativeVoicePending=true;this.nativeVoiceNext=now+2000;
     const holder=this.capturePanelId??this.backgroundRoomId,capture=this.captureGeneration,source=this.localReactions.sourceBinding;
-    const stable=()=>this.nativeVoiceContext()&&capture===this.captureGeneration&&source===this.localReactions.sourceBinding&&holder===(this.capturePanelId??this.backgroundRoomId);
+    const authority=this.backgroundEpoch;
+    const stable=()=>this.nativeVoiceContext()&&authority===this.backgroundEpoch&&capture===this.captureGeneration&&source===this.localReactions.sourceBinding&&holder===(this.capturePanelId??this.backgroundRoomId);
     void (async()=>{
       // A configured automatic-voice opt-in plus its protected dedicated
       // credential and an already-selected genuinely live capture is the
@@ -2244,7 +2255,13 @@ export class BotWorldWorkerController {
     if(this.autoOwnerVoice.busy&&(!allowed||!status.automatic||status.mode!=='live'||!this.localReactions.publicFixedEnabled)){
       this.autoOwnerVoice.stop();this.localReactions.clearAutomaticVoice();
     }
-    const cue=this.localReactions.read();this.maintainNativeVoice();return cue;
+    const cue=this.localReactions.read();this.maintainNativeVoice();
+    if(this.captureOfficeLayout){
+      const guest=this.localReactions.guestView().liveGuests;
+      const signature=JSON.stringify([this.localReactions.publicViewerWelcome()?.startsAt,guest?.map(g=>[g.slot,g.code,g.enteredAt,g.expiresAt,g.effectAt])]);
+      if(signature!==this.anonymousRoomSignature){this.anonymousRoomSignature=signature;this.postStateUpdated(false);}
+    }
+    return cue;
   }
 
   private readonly liveAdvisor=new AdvisorLiveController();
@@ -2285,7 +2302,7 @@ export class BotWorldWorkerController {
       theme,atmosphere:this.captureOfficeLayout?.atmosphere??this.prefs.atmosphereMode,weather:this.captureOfficeLayout?.weather??this.prefs.weatherMode,appearances:this.prefs.botAppearances,
       showBotLevels:this.lastSettings.showBotLevels,rpgProfiles:this.rpgStore.profiles,
       liveGuests,liveTransfers,ownerVisit,reactionFeedback,roomVote,festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
-      owner:this.captureOwner.get(theme,this.nowMs()),tokenBoard,versionBoard:this.visibleVersionBoard(),versionBoardPlacement:this.captureVersionBoardPoint,movieBoardPlacements:this.captureMovieBoardPlacements,photoLayout:this.capturePhotoLayout?.placement,officeFixtures:this.capturePhotoLayout?.fixtures,displayInventory:this.captureDisplayInventory,photoVisitors,photoMedia,photoStudio:visibleStudioSetting(this.photoMedia,!this.prefs.redactMode&&!this.companionTakeover),showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),deliveryPreview:this.deliveryPreviews.read(),
+      owner:this.captureOwner.get(theme,this.nowMs()),tokenBoard,versionBoard:this.visibleVersionBoard(),versionBoardPlacement:this.captureVersionBoardPoint,movieBoardPlacements:this.captureMovieBoardPlacements,photoLayout:this.capturePhotoLayout?.placement,officeFixtures:this.capturePhotoLayout?.fixtures,displayInventory:this.captureDisplayInventory,photoVisitors,photoMedia,photoStudio:visibleStudioSetting(this.photoMedia,!this.prefs.redactMode&&!this.companionTakeover),showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),deliveryPreview:this.deliveryPreviews.read(),publicDialogues:this.deliveryPreviews.dialogues,
       deliveryShowcase:this.lastSettings.showDeliveryShowcase&&this.deliveryPreviews.showcase!==undefined&&!this.prefs.redactMode&&!this.companionTakeover&&theme==='startup_office'&&this.prefs.viewMode==='office'?(this.deliveryPreviews.showcase??[]):undefined,
       deliveryPreviewReady:this.deliveryPreviews.enabled&&!this.prefs.redactMode&&!this.companionTakeover,reaction,viewerWelcome:allowed?this.localReactions.publicViewerWelcome():null,
       reactionPulse:allowed&&!manual?this.localReactions.ownerPulse():null,
@@ -2459,7 +2476,7 @@ export class BotWorldWorkerController {
           return baseAllowed()&&status.automatic===true&&status.mode==='live';
         };
         const stopAll=()=>{
-          this.stopNativeVoice();this.defaultVoiceResume=null;voice.stop();this.localReactions.clearAutomaticVoice();
+          this.stopNativeVoice();this.backgroundEpoch++;this.defaultVoiceResume=null;voice.stop();this.localReactions.clearAutomaticVoice();
         };
         if(cmd.op==='resumeDefault'){
           const capture=this.captureGeneration,epoch=this.backgroundEpoch;

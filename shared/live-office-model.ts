@@ -1,4 +1,5 @@
 import {readDisplayInventory,displayVisible,type DisplayInventory} from './display-inventory.ts';
+import {safePublicDialogueLog,type RegisteredPublicDialogue,type PublicDialogueLog} from './public-dialogue-log.ts';
 import {safeVoteView,type VoteView} from './room-vote.ts';
 import {safeLiveGuests,type LiveGuest} from './live-guests.ts';
 import {safeLiveTransfers,type LiveTransfer} from './live-transfers.ts';
@@ -57,6 +58,7 @@ export type LiveOfficeScene = {
   /** Explicitly approved display pixels only; never the original asset, file reference or metadata. */
   readonly approvedMoviePosters?:PublicMoviePosters;
   readonly deliveryPreview?:PublicDeliveryPreview;
+  readonly publicDialogueLog?:PublicDialogueLog;
   readonly deliveryPreviewReady?:true;
   readonly reaction?:LocalReaction;
   readonly reactionPulse?:OwnerReactionPulse;
@@ -107,6 +109,7 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
     reaction=speaker===undefined||!connected?null:{...reaction,speaker};
   }
   const open=connected&&theme==='startup_office'&&!row?.festivePaused;
+  const dialogueLog=open?safePublicDialogueLog(row?.publicDialogueLog,visibleIndexes,now):undefined;
   const liveGuests=open?safeLiveGuests(row?.liveGuests,now):undefined;
   const candidateWelcome=open?safeLocalReaction(row?.viewerWelcome,now):null;
   const viewerWelcome=candidateWelcome?.kind==='enter'&&candidateWelcome.scope==='live'&&candidateWelcome.speaker===undefined?candidateWelcome:null;
@@ -156,7 +159,7 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
     ...(row?.festivePaused===true?{festivePaused:true as const}:{}),
     ...(row?.theme==='startup_office'&&row.ownerSofaRest===true?{ownerSofaRest:true as const}:{}),
     ...(liveGuests?{liveGuests}:{}),...(liveTransfers?{liveTransfers}:{}),...(ownerVisit?{ownerVisit}:{}),
-    ...(deliveryShowcase?{deliveryShowcase}:{}),...(displayInventory?{displayInventory}:{}),...(owner?{owner}:{}),...(deliveryPreview?{deliveryPreview}:{}),
+    ...(deliveryShowcase?{deliveryShowcase}:{}),...(displayInventory?{displayInventory}:{}),...(owner?{owner}:{}),...(deliveryPreview?{deliveryPreview}:{}),...(dialogueLog?{publicDialogueLog:dialogueLog}:{}),
     ...(connected&&theme==='startup_office'&&row?.deliveryPreviewReady===true?{deliveryPreviewReady:true as const}:{}),
     ...(row?.showMovieBillboards===false?{showMovieBillboards:false as const}:{}),
     ...(approvedMoviePosters?{approvedMoviePosters}:{}),
@@ -168,14 +171,15 @@ export function liveOfficeCoworkerIds(snapshot:WorldSnapshot):string[]{
   return snapshot.runtime.connected?snapshot.botOrder.filter(id=>Object.hasOwn(snapshot.bots,id)).slice(0,LIVE_MAX_COWORKERS):[];
 }
 export function projectOfficeForLive(
-  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;versionBoard?:VersionBoardDisplay|null;versionBoardPlacement?:readonly [number,number]|null;movieBoardPlacements?:MovieBoardPlacements|null;photoLayout?:OfficeLayout|null;officeFixtures?:OfficeFixturePlacements|null;displayInventory?:DisplayInventory|null;liveGuests?:readonly LiveGuest[];liveTransfers?:readonly LiveTransfer[];ownerVisit?:OwnerVisit;photoVisitors?:OfficePhotoFrame|null;photoMedia?:PhotoMediaView|null;photoStudio?:PhotoStudioSetting|null;showMovieBillboards?:boolean;approvedMoviePosters?:PublicMoviePosters|null;deliveryShowcase?:DeliveryShowcase;deliveryPreview?:DeliveryPreview|null;deliveryPreviewReady?:boolean;reaction?:LocalReaction|null;viewerWelcome?:LocalReaction|null;reactionPulse?:OwnerReactionPulse|null;reactionFeedback?:ReactionFeedback|null;roomVote?:VoteView;showBotLevels?:boolean;rpgProfiles?:MapLevelInputs;advisor?:AdvisorPublicVisual|null},
+  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;versionBoard?:VersionBoardDisplay|null;versionBoardPlacement?:readonly [number,number]|null;movieBoardPlacements?:MovieBoardPlacements|null;photoLayout?:OfficeLayout|null;officeFixtures?:OfficeFixturePlacements|null;displayInventory?:DisplayInventory|null;liveGuests?:readonly LiveGuest[];liveTransfers?:readonly LiveTransfer[];ownerVisit?:OwnerVisit;photoVisitors?:OfficePhotoFrame|null;photoMedia?:PhotoMediaView|null;photoStudio?:PhotoStudioSetting|null;showMovieBillboards?:boolean;approvedMoviePosters?:PublicMoviePosters|null;deliveryShowcase?:DeliveryShowcase;deliveryPreview?:DeliveryPreview|null;publicDialogues?:readonly RegisteredPublicDialogue[];deliveryPreviewReady?:boolean;reaction?:LocalReaction|null;viewerWelcome?:LocalReaction|null;reactionPulse?:OwnerReactionPulse|null;reactionFeedback?:ReactionFeedback|null;roomVote?:VoteView;showBotLevels?:boolean;rpgProfiles?:MapLevelInputs;advisor?:AdvisorPublicVisual|null},
   helperAliases=new AnonymousOfficeHelpers(),now=Date.now(),
 ):LiveOfficeScene{
   const ids=liveOfficeCoworkerIds(snapshot);
-  const {rpgProfiles,deliveryPreview,...visualPreferences}=preferences;
+  const {rpgProfiles,deliveryPreview,publicDialogues,...visualPreferences}=preferences;
+  const publicDialogueLog=publicDialogues?.map(d=>({slot:ids.indexOf(d.botId),at:d.at,text:d.text})).filter(d=>d.slot>=0);
   const publicSlot=deliveryPreview?.publicCue?ids.indexOf(deliveryPreview.botId):-1;
   const visualDelivery=publicSlot>=0?readPreviewVisual(deliveryPreview,now):null;
-  return safeOfficeScene({...visualPreferences,...(visualDelivery?{deliveryPreview:{...visualDelivery,slot:publicSlot}}:{}),connected:snapshot.runtime.connected,helpers:helperAliases.project(snapshot,ids,now),
+  return safeOfficeScene({...visualPreferences,publicDialogueLog,...(visualDelivery?{deliveryPreview:{...visualDelivery,slot:publicSlot}}:{}),connected:snapshot.runtime.connected,helpers:helperAliases.project(snapshot,ids,now),
     coworkers:ids.map(id=>{
       const bot=snapshot.bots[id],role=rosterPublicBotRole(bot.name,bot.specialty);
       return {...readPublicWork(bot.status.kind,bot.status),speechKey:bot.status.kind,character:Object.hasOwn(preferences.appearances,id)?preferences.appearances[id]:null,

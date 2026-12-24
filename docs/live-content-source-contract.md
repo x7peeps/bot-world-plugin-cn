@@ -12,7 +12,7 @@ Use the existing configured `/artifact-previews` window, as documented in [Regis
 {"seq":32,"eventId":"public-dialogue-32","botId":"known-coworker","at":1798100000000,"kind":"text","scope":"public","dialogueApproved":true,"dialogue":{"source":"approved-bot-dialogue-v1","text":"The release is ready for a second check."}}
 ```
 
-The runtime ID, member ID, cursor/epoch and authoritative recent window are mandatory. The publisher asserts public audience, actual Bot authorship and rights at the source (e.g., a workflow expressly publishing its own output); this is not an instruction to send private or external-user messages for sanitizing. Exact text: 1–96 UTF-16 units, no markup/control characters, contact/private account data, private source marker, secret credential/value, actual internal IDs or tool/system output. No rewriting or masking, whole unsafe/overlong entries omitted. Normal harmless technical vocabulary is not filtered merely because it mentions a task or a token. Original text is queued, shown over the real current Bot or in an original-text reading panel if available space permits, 10–18s per cue, also visible on the read-only capture. New events only after first watermark, bounded queue; offline/revocation/expired/ineligible entries vanish. No raw registry identity is projected.
+The runtime ID, member ID, cursor/epoch and authoritative recent window are mandatory. The publisher asserts public audience, actual Bot authorship and rights at the source (e.g., a workflow expressly publishing its own output); this is not an instruction to send private or external-user messages for sanitizing. Exact dialogue text: 1–280 UTF-16 units, up to eight original lines, no markup/other control characters, contact/private account data, private source marker, secret credential/value, actual internal IDs or tool/system output. No rewriting or masking, whole unsafe/overlong entries omitted. Normal harmless technical vocabulary is not filtered merely because it mentions a task or a token. Original text is queued, shown over the real current Bot or in an original-text reading panel if available space permits, 10–18s per short cue and up to 35s for longer originals, also visible on the read-only capture. A bounded recent-dialogue shelf retains up to three actual new original records (including sequential records from the same Bot), renders the newest two messages with separate role labels when space permits; longer originals are wrapped and paginated, never clipped or rewritten, and does not repeat stock working/resting phrases when the configured public registry is available. Records expire within 60 seconds and disappear on source loss, revocation or a new epoch. For an actual trusted handoff or reply with a known recipient, the producer may add `transferApproved:true,transfer:{source:"approved-bot-transfer-v1",kind:"handoff",toBotId:"known-recipient"}` (kind may also be reply). Both IDs must refer to actual distinct current roster Bots; a true edge is projected only after the fresh watermark, deduplicated against the existing native Orca edge. New events only after first watermark, bounded queue; offline/revocation/expired/ineligible entries vanish. No raw registry identity is projected.
 
 For reports retain the existing `kind:"report",scope:"public",reportApproved:true` envelope; additionally set `reportOriginalApproved:true` to attest the whole supplied `report` is the actual public original, rather than a generated summary. Title up to 36 units, one to three original lines up to 96 units each. Unmarked reports retain the existing conservative excerpt policy. Full approved text is wrapped in the live report presentation for 12–30 seconds, proportional to actual length; the compact physical showcase remains an overview. No document scan or history expansion. The plugin supports the contract; an old publisher sending only metadata or summaries cannot produce an original dialogue. Real producer rollout is separate.
 
@@ -83,3 +83,21 @@ no autoplay or fake click is attempted. macOS native process completion is
 not proof of viewer hearing. Other platforms without a supported native
 player keep the visual interaction and clearly indicate the missing playback
 connection. Off-air audible routing is a separate acceptance check.
+
+### Authorized work-dialogue feed adapter
+
+An existing source approved by the owner and security review can be converted
+inside the already trusted local registry producer without granting the plugin
+access to private files, user paths, or databases. A v1.0 work-dialogue row
+already authorized for public display maps its actual `bot` UUID to `botId`,
+`tsMs` to `at`, a stable opaque ID to `eventId` and the producer's durable
+monotonic registration sequence to `seq`. Preserve its complete safe
+`text` in the dialogue envelope above; map an actual distinct recipient of
+an authorized handoff/reply to the optional approved transfer. Do not turn
+a status label into made-up speech. Seed old IDs and watermark, then register
+only independently new genuine recent messages. Never replay a 50-entry
+startup window as fresh dialogue. The window remains at most 24 entries and
+16 KiB (take fewer entries when long originals fill the budget). No file
+path, actual conversation identity, private source message, recipient ID or
+credential reaches public capture. The existing configured endpoint is
+unchanged; no second plugin setting or user button is needed.

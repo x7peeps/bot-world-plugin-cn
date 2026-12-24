@@ -50,7 +50,7 @@ export class DefaultOwnerVoiceConsent{
   if(this.loaded&&this.known&&this.desired&&!equal(this.desired,this.configured))await this.replace(null);
  }
  get scope():readonly AutoVoiceKind[]{return this.loaded&&equal(this.stored,this.configured)?[...this.stored!.scope]:[];}
- get paused(){return this.scope.length>0&&this.stored!.pausedAt!==null;}
+ get paused(){return this.loaded&&equal(this.desired,this.configured)&&this.desired!.scope.length>0&&this.desired!.pausedAt!==null;}
  get needsEndedProof(){return this.scope.length>0&&(this.paused||this.stored!.welcomedAt!=null);}
  get ready(){return this.loaded&&!!this.configured;}
  get canEnrollFromEntry(){return this.ready&&!this.desired&&!this.invalidStoredGrant;}
@@ -70,7 +70,8 @@ export class DefaultOwnerVoiceConsent{
  async resume(){return this.scope.length&&this.paused?this.replace({...this.stored!,pausedAt:null}):false;}
  async pause(){
   const pending=this.desired;
-  if(!pending||!equal(pending,this.configured))return true;
+  if(!pending)return this.ready&&this.configured?this.replace({version:1,...this.configured,scope:[...AUTO_VOICE_SCOPE],pausedAt:this.now(),welcomedAt:null}):true;
+  if(!equal(pending,this.configured))return true;
   if(pending.pausedAt!==null)return true;
   return this.replace({...pending,pausedAt:this.now()});
  }
@@ -96,7 +97,7 @@ export class DefaultOwnerVoiceConsent{
    }
   });
   this.writes=work.catch(()=>{});await work;
-  if(this.revision===revision){this.stored=ok?next:null;this.desired=this.stored;}
+  if(this.revision===revision){this.invalidStoredGrant=!ok;this.stored=ok?next:null;this.desired=this.stored;}
   return ok&&this.revision===revision;
  }
 }

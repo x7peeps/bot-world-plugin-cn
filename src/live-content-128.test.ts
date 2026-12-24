@@ -147,3 +147,57 @@ test('fresh audience welcome survives owner greeting and competing gift, with on
  c.pause('owner');assert.equal(c.publicViewerWelcome(),null);assert.equal(c.guestView().liveGuests,undefined);
  c.dispose();
 });
+
+import {DeliveryPreviewBridge} from './delivery-preview-bridge.ts';
+import {safePublicDialogueLog} from '../shared/public-dialogue-log.ts';
+test('recent public dialogue shelf keeps actual sequential same-bot original records and never replays initial history or revoked lines',async()=>{
+ let t=now,cursor=1,events:unknown[]=[],epoch='room-one';
+ const original=(seq:number,text:string)=>({seq,eventId:'public-record-'+seq,botId:'author-one',at:t,kind:'text',scope:'public',dialogueApproved:true,dialogue:{source:'approved-bot-dialogue-v1',text}});
+ events=[original(1,'This previous message is not replayed.')];
+ const bridge=new DeliveryPreviewBridge(()=>{},()=>({runtimeId:'runtime-one',eligible:()=>true,member:()=>true}),
+  async()=>new Response(JSON.stringify({source:'registered-deliverables-v1',epoch,runtimeId:'runtime-one',cursor,events}),{headers:{'content-type':'application/json'}}),()=>t);
+ bridge.configure({deliveryPreviewBridgeEnabled:true,deliveryPreviewBridgeUrl:'http://127.0.0.1:29849/artifact-previews'});
+ const poll=async()=>{bridge.read();await new Promise<void>(r=>setImmediate(r));};
+ await poll();assert.equal(bridge.dialogues,undefined);
+ t+=3001;const first=original(2,'完成了本次核对。'),second=original(3,'准备进行下一次回归。');
+ cursor=4;events=[...events,first,second,original(4,'配对码: 123456')];await poll();
+ assert.deepEqual(bridge.dialogues?.map(x=>x.text),['完成了本次核对。','准备进行下一次回归。']);
+ const wire=safePublicDialogueLog(bridge.dialogues?.map(x=>({slot:0,at:x.at,text:x.text})),new Map([[0,2]]),t);
+ assert.deepEqual(wire?.map(x=>x.slot),[2,2]);assert.doesNotMatch(JSON.stringify(wire),/author-one|public-record/);
+ const wireScene=safeCaptureState({scene:{connected:true,theme:'startup_office',coworkers:[{status:'Working',character:null}],publicDialogueLog:bridge.dialogues?.map(x=>({slot:0,at:x.at,text:x.text}))}},t).scene;
+ assert.equal(wireScene.publicDialogueLog?.length,2);assert.equal(idleOfflineScene(wireScene).publicDialogueLog,undefined);
+ assert.equal(safeCaptureState({scene:wireScene,rehearsal:true},t,true).scene.publicDialogueLog,undefined);
+ t+=3001;events=[second];await poll();assert.deepEqual(bridge.dialogues?.map(x=>x.text),['准备进行下一次回归。']);
+ t+=3001;epoch='room-two';await poll();assert.equal(bridge.dialogues,undefined);
+ bridge.dispose();
+});
+
+test('long authorized work originals preserve real paragraphs; approved transfer requires actual separate marker and distinct recipient',()=>{
+ const text=('发布后的公开工作总结。'.repeat(22)+'\n接下来进行回归。').slice(0,280);
+ assert.equal(readPublicDialogue({source:'approved-bot-dialogue-v1',text})?.text,text);
+ assert.equal(readPublicDialogue({source:'approved-bot-dialogue-v1',text:'正常说明\nCookie: session=secret'}),null);
+ assert.equal(readPublicDialogue({source:'approved-bot-dialogue-v1',text:'正常说明\n配对码: 123456'}),null);
+ assert.equal(readPublicDialogue({source:'approved-bot-dialogue-v1',text:'内'.repeat(281)}),null);
+ const record={seq:1,eventId:'record-public-a',at:now,botId:'author-one',kind:'text',scope:'public',dialogueApproved:true,dialogue:{source:'approved-bot-dialogue-v1',text},
+  transferApproved:true,transfer:{source:'approved-bot-transfer-v1',kind:'handoff',toBotId:'author-two'}};
+ const decode=(e:unknown)=>decodePreviewBatch({source:'registered-deliverables-v1',runtimeId:'runtime-one',epoch:'fresh',cursor:1,events:[e]},'runtime-one')?.events[0];
+ assert.equal(decode(record)?.dialogue?.text,text);assert.equal(decode(record)?.transfer?.toBotId,'author-two');
+ assert.equal(decode({...record,transferApproved:false})?.transfer,undefined);
+ assert.equal(decode({...record,transfer:{...record.transfer,toBotId:'author-one'}})?.transfer,undefined);
+});
+
+import {paintPublicDialogueLog} from '../shared/public-dialogue-log.ts';
+test('long originals are painted in complete consecutive pages rather than shortened for the live shelf',()=>{
+ const text='真实公开工作原话。'.repeat(28).slice(0,252);
+ const output:string[]=[];
+ const ctx={save(){},restore(){},measureText(s:string){return {width:Array.from(s).length*12};},fillRect(){},strokeRect(){},fillText(s:string){output.push(s);}} as unknown as CanvasRenderingContext2D;
+ const log=[{slot:0,at:now,text}];
+ const view=[0,0,900,650] as const;
+ assert.equal(paintPublicDialogueLog(ctx,log,()=>'公开角色',now,view,[],'zh-CN'),true);
+ const page1=output.filter(t=>t!=='公开角色'&&!t.startsWith('最近公开对话')).join('');
+ assert.ok(output[0].includes('1/'));
+ output.length=0;
+ assert.equal(paintPublicDialogueLog(ctx,log,()=>'公开角色',now+6500,view,[],'zh-CN'),true);
+ const page2=output.filter(t=>t!=='公开角色'&&!t.startsWith('最近公开对话')).join('');
+ assert.equal(page1+page2,text);
+});
