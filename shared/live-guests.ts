@@ -1,8 +1,11 @@
 import {isSafeLiveDisplayText} from './live-reply-policy.ts';
+import {GUEST_ACTION_PHRASES} from './i18n-guest-actions.ts';
+import type {GuestFacilityIntent} from './guest-engagement.ts';
 export const GUEST_IDLE=360000,GUEST_EXIT=15000,GUEST_FX=2500,SPEECH_MS=4000;
 export type GuestEffect='like'|'gift'|'danmu';
 export type LiveGuest=Readonly<{slot:number;enteredAt:number;expiresAt:number;style:number;code:string;
-  nickname?:string;avatar?:string;effect?:GuestEffect;effectAt?:number;speech?:string;speechAt?:number}>;
+  nickname?:string;avatar?:string;effect?:GuestEffect;effectAt?:number;effectCount?:number;giftLabel?:string;speech?:string;speechAt?:number;
+  localLevel?:number;badgeLevel?:number;facilityIntent?:GuestFacilityIntent}>;
 // A bounded, already-public 12x12 RGB332 avatar thumbnail; no URL/metadata.
 export function guestAvatarPixels(raw:unknown):string|undefined{
  return typeof raw==='string'&&/^[A-Za-z0-9+/]{192}$/u.test(raw)?raw:undefined;
@@ -10,7 +13,7 @@ export function guestAvatarPixels(raw:unknown):string|undefined{
 const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 export function guestGraphemes(s:string){return Array.from(segmenter.segment(s),p=>p.segment);}
 // Second check after the public bridge. Normalize a comparison copy only.
-export function guestText(raw:unknown,max:16|48):string|undefined{
+export function guestText(raw:unknown,max:16|24|48|50):string|undefined{
   if(!isSafeLiveDisplayText(raw,256)||/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(raw))return;
   const normalized=raw.normalize('NFKC');
   const text=normalized.replace(/[\s\p{Cf}\p{M}._·-]/gu,'').toLowerCase();
@@ -36,10 +39,18 @@ export function safeLiveGuests(raw:unknown,now:number):readonly LiveGuest[]|unde
     if(expiresAt+GUEST_EXIT<=now)continue;
     const valid=(effect==='like'||effect==='gift')&&Number.isSafeInteger(effectAt)&&effectAt>=enteredAt&&effectAt<=now+250&&effectAt+GUEST_FX>now;
     const nickname=guestText(r.nickname,16),avatar=guestAvatarPixels(r.avatar);
-    const speech=Number.isSafeInteger(speechAt)&&speechAt>=enteredAt&&speechAt<=now+250&&speechAt+SPEECH_MS>now&&bubbles<6?guestText(r.speech,48):undefined;
+    const speech=Number.isSafeInteger(speechAt)&&speechAt>=enteredAt&&speechAt<=now+250&&speechAt+SPEECH_MS>now&&bubbles<6?guestText(r.speech,50):undefined;
     if(speech)bubbles++;
+    const localLevel=Number.isInteger(r.localLevel)&&r.localLevel>=1&&r.localLevel<=7?r.localLevel:undefined;
+    const badgeLevel=Number.isInteger(r.badgeLevel)&&r.badgeLevel>=1&&r.badgeLevel<=999?r.badgeLevel:undefined;
+    const effectCount=valid&&Number.isSafeInteger(r.effectCount)&&r.effectCount>=1&&r.effectCount<=10000?r.effectCount:undefined;
+    const giftLabel=valid&&effect==='gift'?guestText(r.giftLabel,24):undefined;
+    const f=r.facilityIntent,facilityIntent=f&&typeof f==='object'&&Object.hasOwn(GUEST_ACTION_PHRASES['zh-CN'],f.action)&&
+      Number.isSafeInteger(f.issuedAt)&&f.issuedAt>=enteredAt&&f.issuedAt<=now+250&&f.expiresAt===f.issuedAt+30000&&f.expiresAt>now?
+      {action:f.action,issuedAt:f.issuedAt,expiresAt:f.expiresAt}:undefined;
     out.push({slot,enteredAt,expiresAt,style,code,...(nickname?{nickname}:{}),...(avatar?{avatar}:{}),
-      ...(valid?{effect,effectAt}:{}),...(speech?{speech,speechAt}:{})});
+      ...(localLevel?{localLevel}:{}),...(badgeLevel?{badgeLevel}:{}),...(facilityIntent?{facilityIntent}:{}),
+      ...(valid?{effect,effectAt,...(effectCount?{effectCount}:{}),...(giftLabel?{giftLabel}:{})}:{}),...(speech?{speech,speechAt}:{})});
   }
   return out.length?out:undefined;
 }

@@ -1220,7 +1220,9 @@ export type BotWorldStatePayload = {
   showAnonymousLiveGuests?:boolean;
   roomAnonymousGuests?:readonly import('../shared/live-guests.ts').LiveGuest[];
   roomViewerWelcome?:import('../shared/local-reaction-policy.ts').LocalReaction;
+  roomPublishedAnswer?:import('../shared/local-reaction-policy.ts').PublishedRoomAnswer;
   roomBackgroundActive?:boolean;
+  roomVirtualOwnerActive?:boolean;
   roomBackgroundPaused?:boolean;
   roomBackgroundVoice?:'waiting'|'active'|'played'|'unavailable'|'muted';
   roomBackgroundVoiceConfigured?:boolean;

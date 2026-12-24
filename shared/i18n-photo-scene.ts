@@ -1,7 +1,7 @@
 export const PHOTO_EXHIBIT_COPY={
-  'zh-CN':{title:'直播摄影棚',subtitle:'原创像素风景',detail:'山间暮色'},
-  en:{title:'Photo Studio',subtitle:'Original pixel art',detail:'Dusk'},
-  ko:{title:'촬영 스튜디오',subtitle:'창작 픽셀 풍경',detail:'산의 저녁'},
+  'zh-CN':{title:'直播摄影棚',area:'摄影区',subtitle:'原创像素风景',detail:'山间暮色'},
+  en:{title:'Photo Studio',area:'Photo Studio',subtitle:'Original pixel art',detail:'Dusk'},
+  ko:{title:'촬영 스튜디오',area:'촬영 구역',subtitle:'창작 픽셀 풍경',detail:'산의 저녁'},
 } as const;
 
 export const PHOTO_PLACEMENT_COPY={

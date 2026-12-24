@@ -1,4 +1,4 @@
-import {AUTO_VOICE_ID,AUTO_VOICE_SCOPE,type AutoVoiceKind} from './auto-owner-voice.ts';
+import {AUTO_VOICE_ID,AUTO_VOICE_SCOPE,AUTO_VOICE_ALL_SCOPE,type AutoVoiceKind} from './auto-owner-voice.ts';
 import {OWNER_VOICE_CHUNK,ROOM_VOICE_MAX_BYTES} from './room-owner-voice.ts';
 import {isDaluWav} from './live-wav.ts';
 import {type VoiceAttempt,type VoiceFailure,type VoiceDiagnostic,type CaptureGate} from './live-interaction-status.ts';
@@ -112,7 +112,7 @@ export class AutoOwnerVoiceControls{
  private readonly start=e('button');
  private readonly stopButton=e('button');
  private readonly forgetButton=e('button');
- private readonly options=AUTO_VOICE_SCOPE.map(kind=>({kind,root:e('label'),input:e('input'),caption:e('span')}));
+ private readonly options=AUTO_VOICE_ALL_SCOPE.map(kind=>({kind,root:e('label'),input:e('input'),caption:e('span')}));
  private locale:UiLocale='zh-CN';
  private eligible=false;
  private shown=false;

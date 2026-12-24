@@ -444,10 +444,15 @@ function currentLiveOwner(){
   return projectLiveOwner(ownerAvatar,officeMenu.life,activeThemeId(),
     !isDemoMode()&&!replay.isReplay&&!isPetMode()&&!theaterEngine.isActive(),ownerPetalTheme()?.officeInteractions);
 }
-let nextLiveOwnerSample=0;
+let nextLiveOwnerSample=0,nextOwnerManualActivity=0;
+function signalOwnerManualActivity(){
+  const now=performance.now();if(!captureOwnerPublisher.active||now<nextOwnerManualActivity)return;
+  nextOwnerManualActivity=now+300;void orca.plugin.request('botWorld.captureOwnerActivity',{}).catch(()=>{});
+}
 function sampleLiveOwner(force=false){
   if(!force&&performance.now()<nextLiveOwnerSample)return;
   nextLiveOwnerSample=performance.now()+125;
+  if(state.payload.roomVirtualOwnerActive&&captureOwnerPublisher.active)return;
   const pose=currentLiveOwner();
   liveScene.setOwnerPose(pose);
   captureOwnerPublisher.sample(pose);
@@ -555,7 +560,7 @@ function selectedAnonymousRoom(){
     !!selected&&sameCaptureOfficeLayout(selected,localCaptureOfficeLayout())&&state.payload.snapshot.runtime.connected;
 }
 function anonymousRoomPaint(){
-  return selectedAnonymousRoom()?{showRoomGuests:true,liveGuests:livePayload.roomAnonymousGuests,viewerWelcome:livePayload.roomViewerWelcome,liveTransfers:livePayload.liveTransfers,
+  return selectedAnonymousRoom()?{showRoomGuests:true,liveGuests:livePayload.roomAnonymousGuests,viewerWelcome:livePayload.roomViewerWelcome,roomPublishedAnswer:livePayload.roomPublishedAnswer,liveTransfers:livePayload.liveTransfers,
     publicDialogueLog:state.payload.publicDialogues?.map(d=>({slot:state.payload.snapshot.botOrder.indexOf(d.botId),at:d.at,text:d.text})).filter(d=>d.slot>=0&&d.slot<20)}:{};
 }
 async function selectedCaptureOfficeLayout():Promise<CaptureOfficeLayout>{
@@ -715,8 +720,9 @@ const ownOfficeLiveScene=(liveGuests?:import('../shared/live-office-model.ts').L
   festivePaused:companionFestivePaused,ownerSofaRest:ownerSofaPreference.active&&!isDemoMode(),owner:currentLiveOwner(),tokenBoard:localTokenBoard(),versionBoard:state.payload.versionBoard,versionBoardPlacement:state.docData.versionBoardPlacement,movieBoardPlacements:state.docData.movieBoardPlacements,photoLayout:state.docData.photoLayout,officeFixtures:state.docData.officeFixtures,displayInventory:state.docData.displayInventory,photoVisitors:photoVisitFrame,showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,photoStudio:state.payload.photoStudio,photoMedia:!activeRedactMode()&&state.payload.photoMedia?publicPhotoMedia(state.payload.photoMedia,photoVisitFrame?.productIndex):undefined,deliveryPreview:state.payload.deliveryPreview,publicDialogues:state.payload.publicDialogues,deliveryPreviewReady:state.payload.roomPublicDialogueReady,deliveryShowcase:currentShowcase(),ownerVisit:mapLiveVisit(state.payload.snapshot,currentOwnerVisit()),
 },liveHelperAliases);
 const liveScene=new OfficeLiveSceneOverlay(async()=>{
-  const selected=showcaseVisible()&&captureOwnerPublisher.active?await orca.plugin.request('botWorld.captureOutputStatus').then(status=>status.phase==='ready'&&status.canManage===true?orca.plugin.request('botWorld.liveOfficeScene').then(p=>p.scene):undefined).catch(()=>undefined):undefined;
-  return {locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),scene:{...ownOfficeLiveScene(selected?.liveGuests),...(selected?.roomVote?{roomVote:selected.roomVote}:{}),...(selected?.viewerWelcome?{viewerWelcome:selected.viewerWelcome}:{}),...(selected?.publicDialogueLog?{publicDialogueLog:selected.publicDialogueLog}:{})}};
+  const selected=showcaseVisible()&&captureOwnerPublisher.active?await orca.plugin.request('botWorld.captureOutputStatus').then(status=>status.phase==='ready'&&status.canManage===true?orca.plugin.request('botWorld.liveOfficeScene'):undefined).catch(()=>undefined):undefined;
+  const scene=selected?.scene;
+  return {locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),publicAnswer:selected?.publicAnswer??(selectedAnonymousRoom()?livePayload.roomPublishedAnswer:undefined),scene:{...ownOfficeLiveScene(scene?.liveGuests),...(scene?.roomVote?{roomVote:scene.roomVote}:{}),...(scene?.viewerWelcome?{viewerWelcome:scene.viewerWelcome}:{}),...(scene?.publicDialogueLog?{publicDialogueLog:scene.publicDialogueLog}:{})}};
 },document.body,{toolbar,closeMenu:()=>captureMenu.close(),initialScene:()=>ownOfficeLiveScene(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);if(visible&&(arrangingRoom||layoutObject))setRoomArrange(false);queueMicrotask(()=>layoutEditor.sync(currentLocale()));queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});
 const guestControl=new GuestControl(toolbarChrome.liveSceneBtn,()=>({
   locale:currentLocale(),visible:showcaseVisible(),
@@ -4818,7 +4824,7 @@ const visibilityWatcher = watchDocumentVisibility((visible) => {
 
 const idleRoamObstacles=()=>ownerIdleObstacles(liveMotion,state.payload.tokenBoard?.point);
 const ownerIdleRoam=bindOwnerIdleRoam(window,{
-  allowed:()=>visibilityWatcher.isVisible()&&(document.hasFocus()||captureOwnerPublisher.active)&&
+  allowed:()=>!state.payload.roomVirtualOwnerActive&&visibilityWatcher.isVisible()&&(document.hasFocus()||captureOwnerPublisher.active)&&
     activeViewMode()==='office'&&!isDemoMode()&&!activeRedactMode()&&state.payload.snapshot.runtime.connected&&
     Boolean(ownerPetalTheme())&&!ownerSofaPreference.active&&!ownerSofaPreference.saving&&!ownerAvatar.facility&&
     !officeMenu.life.active&&!liveMotion.ownerSocial&&!officeMap.open&&!officeMenu.open&&!holidayMenu.open&&
@@ -4840,6 +4846,7 @@ const ownerIdleRoam=bindOwnerIdleRoam(window,{
     return !!segment&&ownerIdleSegmentClear(segment[0],segment[1],idleRoamObstacles());
   },
   changed:()=>{syncOwnerRoamLoop();renderUi();sampleLiveOwner(true);},
+  manualActivity:signalOwnerManualActivity,
 });
 
 window.addEventListener('keydown', handleKeyDown);

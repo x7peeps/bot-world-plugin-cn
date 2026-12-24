@@ -418,10 +418,15 @@ function currentLiveOwner(){
   return projectLiveOwner(ownerAvatar,officeMenu.life,panelPresentedTheme(),
     !isDemoMode()&&!replay.isReplay&&!isPetMode()&&!theaterEngine.isActive());
 }
-let nextLiveOwnerSample=0;
+let nextLiveOwnerSample=0,nextOwnerManualActivity=0;
+function signalOwnerManualActivity(){
+  const now=performance.now();if(!captureOwnerPublisher.active||now<nextOwnerManualActivity)return;
+  nextOwnerManualActivity=now+300;void orca.plugin.request('botWorld.captureOwnerActivity',{}).catch(()=>{});
+}
 function sampleLiveOwner(force=false){
   if(!force&&performance.now()<nextLiveOwnerSample)return;
   nextLiveOwnerSample=performance.now()+125;
+  if(state.payload.roomVirtualOwnerActive&&captureOwnerPublisher.active)return;
   const pose=currentLiveOwner();
   if(captureOwnerPublisher.active||!state.payload.captureOfficeLayout)liveScene.setOwnerPose(pose);
   captureOwnerPublisher.sample(pose);
@@ -500,7 +505,7 @@ const showcaseControl=new ShowcaseControl(toolbarChrome.liveSceneBtn,()=>({
 function panelOwnedOfficeLayout(){const v=state.payload.captureOfficeLayout;return captureOwnerPublisher.active&&v?.theme===state.payload.activeTheme?v:undefined;}
 function anonymousRoomPaint(){
   return !state.payload.redactMode&&!isDemoMode()&&!replay.isReplay&&activeViewMode()==='office'&&panelOwnedOfficeLayout()&&state.payload.snapshot.runtime.connected?
-    {showRoomGuests:true,liveGuests:livePayload.roomAnonymousGuests,viewerWelcome:livePayload.roomViewerWelcome,liveTransfers:livePayload.liveTransfers,
+    {showRoomGuests:true,liveGuests:livePayload.roomAnonymousGuests,viewerWelcome:livePayload.roomViewerWelcome,roomPublishedAnswer:livePayload.roomPublishedAnswer,liveTransfers:livePayload.liveTransfers,
     publicDialogueLog:state.payload.publicDialogues?.map(d=>({slot:state.payload.snapshot.botOrder.indexOf(d.botId),at:d.at,text:d.text})).filter(d=>d.slot>=0&&d.slot<20)}:{};
 }
 function monitorOfficeScene(){
@@ -4022,7 +4027,7 @@ const visibilityWatcher = watchDocumentVisibility((visible) => {
 
 const idleRoamObstacles=()=>ownerIdleObstacles(liveMotion,state.payload.tokenBoard?.point);
 const ownerIdleRoam=bindOwnerIdleRoam(window,{
-  allowed:()=>visibilityWatcher.isVisible()&&(document.hasFocus()||captureOwnerPublisher.active)&&
+  allowed:()=>!state.payload.roomVirtualOwnerActive&&visibilityWatcher.isVisible()&&(document.hasFocus()||captureOwnerPublisher.active)&&
     activeViewMode()==='office'&&!isDemoMode()&&!state.payload.redactMode&&state.payload.snapshot.runtime.connected&&
     Boolean(ownerPetalTheme())&&!ownerSofaPreference.active&&!ownerSofaPreference.saving&&!ownerAvatar.facility&&
     !officeMenu.life.active&&!liveMotion.ownerSocial&&!officeMap.open&&!officeMenu.open&&!holidayMenu.open&&
@@ -4044,6 +4049,7 @@ const ownerIdleRoam=bindOwnerIdleRoam(window,{
     return !!segment&&ownerIdleSegmentClear(segment[0],segment[1],idleRoamObstacles());
   },
   changed:()=>{syncOwnerRoamLoop();renderUi();sampleLiveOwner(true);},
+  manualActivity:signalOwnerManualActivity,
 });
 
 window.addEventListener('keydown', handleKeyDown);

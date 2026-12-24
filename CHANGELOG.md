@@ -2,6 +2,13 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.29 — 自动感谢与虚拟互动 · Authorized thanks & avatars · 자동 감사 및 가상 상호작용
+
+- 已有直播授权时合并真实进房、点赞、礼物、文字、关注与分享；需可信稳定身份才做本人动作和精确连赞。仅已批准的安全昵称/短答，无平台发言和现实命令。
+- 主人虚拟角色根据真实位置、手动/长睡优先及可达路线回复和移动。已批准真实语句在选定普通办公室、直播画面、独立采集中可见。
+- 私有本机口播统一WAV增益、限幅及音量，扩展Dalu词表需明确同音色证明；同一房间实名整句私有内存缓存受授权、冷却及身份/音色约束。
+- 授权交付产物最多4张分组浮出+N，真正批准图片或视频静音封面，缺图用类型；摄影区标记及直播文字可读性。报告板、稳定采集链接、布局、既有隐私约束保留。 [说明](docs/releases/1.7.29.md)
+
 ## 1.7.28 — 2026-12-24
 - Same-link background live mode from a configured, verified room and persisted running capture; separate new-viewer welcome, automatic guest visuals and exclusive enabled macOS local playback without a mounted office pane. No capture audio, no platform action.
 

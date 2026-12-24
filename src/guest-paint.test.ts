@@ -60,7 +60,8 @@ test('gift responses are paint only and empty chat never paints a message',()=>{
 test('public captions wrap only at whole graphemes and remain bounded to three lines',()=>{
   const line='夜'.repeat(15)+'👨‍👩‍👧';
   assert.deepEqual(guestLines(line.repeat(3)),[line,line,line]);
-  assert.deepEqual(guestLines(line.repeat(3)+'x'),[]);
+  assert.equal(guestLines(line.repeat(3)+'x').join(''),line.repeat(3)+'x');
+  assert.deepEqual(guestLines(line.repeat(3)+'xyz'),[]);
 });
 
 test('only six public captions can be painted, with strict expiry and no speech on blocked heads',()=>{
@@ -77,4 +78,14 @@ test('only six public captions can be painted, with strict expiry and no speech 
   assert.equal(labels(14099),6);
   assert.equal(labels(14100),0);
   assert.equal(labels(11000,true),0);
+});
+
+test('verified local level and actual public badge stay distinct; genuine gift count appears as bounded paint only',()=>{
+ const {ctx,text}=fixture(),walk=new GuestWalk();
+ const input={...guest,nickname:'星河',localLevel:2,badgeLevel:12,effect:'gift' as const,effectAt:10100,effectCount:3,giftLabel:'小心心'};
+ const [sprite]=paintGuests(ctx,walk,[input],plan,vt,1376,768,10300,false);
+ assert.equal(sprite.bodyScale,.68);
+ paintGuestLabels(ctx,[{...sprite,x:500,y:400}],1,[0,0,1376,768],[],[],'zh-CN',false);
+ assert.ok(text.some(s=>s.includes('星河')&&s.includes('本场 Lv.2')&&s.includes('灯牌 Lv.12')));
+ assert.ok(text.includes('小心心 ×3'));
 });

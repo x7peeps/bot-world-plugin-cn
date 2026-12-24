@@ -110,3 +110,29 @@ test('the main Live Mode toggle and Escape leave normally; only the separate cap
  assert.match(entry,/function finishAccess\(\)\{[^]*?blackout\(\)/);
  assert.match(entry,/function waitForExplicitStart\(\)\{[^]*?blackout\(\)/);
 });
+
+test('virtual owner movement uses a reachable physical route, actual arrival state, and manual/long-sofa priority',()=>{
+ const channel=new LiveOwnerChannel(),t=1800000000000;
+ const geometry=getThemeConfig('startup_office','zh-CN').officeInteractions!;
+ channel.publish({kind:'desk',action:'sit'},'startup_office',t,undefined,geometry);
+ assert.equal(channel.requestVirtualMove('coffee','startup_office',t+1000,undefined,geometry,false),'protected');
+ assert.equal(channel.requestVirtualMove('coffee','startup_office',t+31000,undefined,geometry,true),'protected','manual long sleep stays in control');
+ const start=t+31000;
+ assert.equal(channel.requestVirtualMove('coffee','startup_office',start,undefined,geometry,false),'walking');
+ assert.equal(channel.virtualStatus('startup_office',start,false).state,'walking');
+ assert.equal(channel.virtualStatus('startup_office',start,false).target,'coffee');
+ for(let dt=0;dt<12000;dt+=250){
+  const pose=channel.get('startup_office',start+dt);
+  if(pose?.kind==='roam'&&pose.moving)assert.ok(petalFloorSegmentClear([pose.x,pose.y],[pose.x,pose.y]));
+ }
+ const arrived=channel.get('startup_office',start+30000);
+ assert.equal(arrived?.kind,'roam');
+ assert.equal(channel.virtualStatus('startup_office',start+30000,false).state,'coffee');
+ assert.equal(channel.requestVirtualMove('coffee','startup_office',start+30001,undefined,geometry,false),'already');
+ channel.publish({kind:'desk',action:'sit'},'startup_office',start+30002,undefined,geometry);
+ assert.equal(channel.virtualStatus('startup_office',start+30003,false).state,'desk');
+ assert.equal(channel.requestVirtualMove('yoga','startup_office',start+30004,undefined,geometry,false),'protected');
+ assert.equal(channel.virtualStatus('startup_office',start+30005,true).state,'sleep');
+ channel.clear();
+ assert.equal(channel.requestVirtualMove('tree','startup_office',start+90000,[[0,0,1376,768]],geometry,false),'unreachable');
+});

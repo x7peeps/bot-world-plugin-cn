@@ -1,8 +1,8 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.7.28`)
+# Bot World Technical Reference (`v1.7.29`)
 
-Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history. A genuine Live Mode entry in the trusted operator window resumes configured anonymous reactions and the matching saved capture, never steals another owner or starts a broadcast. Configured dedicated local voice credentials support first-entry enrollment, remembered categories, and one verified room welcome. Explicit stop, mute, forget, inactive/hidden window, source loss and room markers remain enforced. Independent capture is silent and has no controls. Public viewer nicknames and chat still require explicit per-stream consent; private chats and tools are never automatically published. See [voice contract](room-owner-voice-contract.md), [live content contract](live-content-source-contract.md) and [release](releases/1.7.28.md).
+Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history. A genuine Live Mode entry in the trusted operator window resumes configured anonymous reactions and the matching saved capture, never steals another owner or starts a broadcast. Configured dedicated local voice credentials support first-entry enrollment, remembered categories, and one verified room welcome. Explicit stop, mute, forget, inactive/hidden window, source loss and room markers remain enforced. Independent capture is silent and has no controls. Public viewer nicknames and chat still require explicit per-stream consent; private chats and tools are never automatically published. See [voice contract](room-owner-voice-contract.md), [live content contract](live-content-source-contract.md) and [release](releases/1.7.29.md).
 
 ---
 
@@ -209,6 +209,7 @@ orca plugin test . --json
 
 ## Release History (`v0.1.0` → `v1.6.8`)
 
+- **`v1.7.29`**: verified local thanks, actual virtual avatar state replies, authorized same-engine voice cache and artifact groups. [Voice](live-thanks-v3-contract.md) · [Artifacts](delivery-preview-batches-v2.md) · [Release](releases/1.7.29.md).
 - **`v1.7.28`**: exact authorized public original records, current/next lyric strip, anonymous guests and verified-alias polls, local approved product catalog. [Source contract](live-content-source-contract.md) · [Release](releases/1.7.28.md).
 - **`v1.7.27`**: trusted entry resumes configured local voice and anonymous reactions; named greetings, aggregated like celebrations, local feedback, helper family/status and actual transfers; longer public-approved reports. [Release](releases/1.7.27.md).
 - **`v1.7.26`**: selected office geometry and stock are saved separately from capture authority; operator/capture follow the selected anonymous layout, with explicit source selection on the same URL. [Release](releases/1.7.26.md).

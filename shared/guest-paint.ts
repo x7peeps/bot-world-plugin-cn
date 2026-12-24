@@ -1,5 +1,7 @@
-import {prefix} from './i18n-guest-scene.ts';
+import {prefix,GUEST_LEVEL_COPY} from './i18n-guest-scene.ts';
+import {guestScaleForLevel} from './guest-engagement.ts';
 import type {UiLocale} from '../src/types.ts';
+import type {OfficePoint} from './assets-catalog.ts';
 import type {ViewportTransform} from './camera.ts';
 import type {Rect} from './motion.ts';
 import type {PhotoOfficeFloorPlan} from './office-floor-plan.ts';
@@ -10,7 +12,7 @@ import {clipPetalFurniture} from './petal-depth.ts';
 
 type Ctx=CanvasRenderingContext2D;
 type GuestPose=NonNullable<ReturnType<GuestWalk['pose']>>;
-type Sprite={guest:LiveGuest;pose:GuestPose;x:number;y:number;alpha:number;age:number;beat:number;lift:number;speechAge:number};
+type Sprite={guest:LiveGuest;pose:GuestPose;x:number;y:number;alpha:number;age:number;beat:number;lift:number;speechAge:number;bodyScale:number};
 const palettes=[
  ['#89efe3','#238785','#ffcf82'],['#ffc28a','#bd6350','#b4ffec'],
  ['#ffc1d6','#bc5681','#ffed99'],['#b8c3ff','#5d61af','#9affef'],
@@ -21,8 +23,10 @@ const ink='#352821',cream='#fff1d5';
 
 const palette=(g:LiveGuest)=>palettes[g.style&7];
 export function guestName(g:LiveGuest,locale:UiLocale){
-  if(g.nickname)return g.nickname; // prevalidated graphemes from safeLiveGuests only
-  return prefix[locale]+' #'+(typeof g.code==='string'&&/^[0-9a-f]{3}$/.test(g.code)?g.code:'???');
+  const name=g.nickname??prefix[locale]+' #'+(typeof g.code==='string'&&/^[0-9a-f]{3}$/.test(g.code)?g.code:'???');
+  const level=Number.isInteger(g.localLevel)&&g.localLevel!>=1&&g.localLevel!<=7?' · '+GUEST_LEVEL_COPY[locale].local+g.localLevel:'';
+  const badge=Number.isInteger(g.badgeLevel)&&g.badgeLevel!>=1&&g.badgeLevel!<=999?' · '+GUEST_LEVEL_COPY[locale].badge+g.badgeLevel:'';
+  return name+level+badge; // prevalidated whole names and actual separate levels only
 }
 function block(c:Ctx,col:string,x:number,y:number,w:number,h:number){
   c.fillStyle=col;c.fillRect(x,y,w,h);
@@ -129,11 +133,12 @@ function traveller(c:Ctx,s:Sprite,reduced:boolean,avatarCache:Map<string,Offscre
 }
 
 export function paintGuests(c:Ctx,walk:GuestWalk,guests:readonly LiveGuest[],plan:PhotoOfficeFloorPlan,
-  vt:ViewportTransform,width:number,height:number,now:number,reduced:boolean):Sprite[]{
+  vt:ViewportTransform,width:number,height:number,now:number,reduced:boolean,occupied:readonly OfficePoint[]=[]):Sprite[]{
   let avatarCache=avatarCaches.get(walk);if(!avatarCache){avatarCache=new Map();avatarCaches.set(walk,avatarCache);}
   const activeArt=new Set(guests.flatMap(g=>g.avatar?[g.avatar]:[]));
   for(const key of avatarCache.keys())if(!activeArt.has(key))avatarCache.delete(key);
   const sprites:Sprite[]=[];
+  walk.prepareFacilities(guests,plan,now,occupied);
   for(const guest of guests.slice(0,30)){
     const age=now-guest.enteredAt,left=guest.expiresAt+GUEST_EXIT-now;
     if(age<0||left<=0)continue;
@@ -144,13 +149,13 @@ export function paintGuests(c:Ctx,walk:GuestWalk,guests:readonly LiveGuest[],pla
     const speechAge=guest.speechAt===undefined?-1:now-guest.speechAt;
     const jump=guest.effect==='like'&&beat>=0&&beat<900?8*Math.abs(Math.sin(beat*Math.PI/450)):0;
     const lift=reduced?0:Math.round(jump+(pose.moving?2*Math.abs(Math.sin(age/86)):0));
-    sprites.push({guest,pose,x,y,age,beat,lift,speechAge,alpha:reduced?1:Math.min(1,left/1500)});
+    sprites.push({guest,pose,x,y,age,beat,lift,speechAge,bodyScale:guestScaleForLevel(guest.localLevel),alpha:reduced?1:Math.min(1,left/1500)});
   }
   sprites.sort((a,b)=>a.y-b.y);
   c.save();c.beginPath();c.rect(0,0,width,height);c.clip();
   for(const s of sprites){
     c.save();clipPetalFurniture(c,vt,...s.pose.point,width,height,plan.masks);
-    c.translate(Math.round(s.x),Math.round(s.y));c.scale(vt.scale,vt.scale);c.globalAlpha*=s.alpha;
+    c.translate(Math.round(s.x),Math.round(s.y));c.scale(vt.scale*s.bodyScale,vt.scale*s.bodyScale);c.globalAlpha*=s.alpha;
     traveller(c,s,reduced,avatarCache);
     c.restore();
   }
@@ -187,9 +192,9 @@ function applause(c:Ctx,x:number,y:number,beat:number,reduced:boolean){
 // Only already approved public captions. No raw messages or content lookups.
 export function guestLines(text:string){
   const chars=guestGraphemes(text);
-  if(!chars.length||chars.length>48)return [];
-  const lines:string[]=[];
-  for(let i=0;i<chars.length;i+=16)lines.push(chars.slice(i,i+16).join(''));
+  if(!chars.length||chars.length>50)return [];
+  const lines:string[]=[],per=chars.length>48?17:16;
+  for(let i=0;i<chars.length;i+=per)lines.push(chars.slice(i,i+per).join(''));
   return lines;
 }
 function guestSpeech(c:Ctx,sprites:readonly Sprite[],size:number,view:Rect,occupied:Rect[],
@@ -227,9 +232,24 @@ export function paintGuestLabels(c:Ctx,sprites:readonly Sprite[],scale:number,vi
   const occupied=blocked.slice();
   const size=Math.max(10,Math.min(13,Math.round(10*scale)));
   c.save();c.font='650 '+size+'px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';
-  const top=(s:Sprite)=>s.y-((s.beat>=0&&s.beat<GUEST_FX?54:38)+s.lift)*scale;
-  for(const s of sprites)occupied.push([s.x-14*scale,top(s),28*scale,s.y-top(s)]);
+  const top=(s:Sprite)=>s.y-((s.beat>=0&&s.beat<GUEST_FX?54:38)+s.lift)*scale*s.bodyScale;
+  for(const s of sprites)occupied.push([s.x-14*scale*s.bodyScale,top(s),28*scale*s.bodyScale,s.y-top(s)]);
   guestSpeech(c,sprites,size,view,occupied,top,reduced);
+  // Actual current event count/name only. No invented amounts, gift values,
+  // or viewer metadata; anonymous effects remain generic without source fields.
+  let shownEffects=0;
+  for(const s of sprites){
+    const g=s.guest;if(s.beat<0||s.beat>=GUEST_FX||g.effect!=='gift'&&g.effect!=='like'||!g.effectCount&&!g.giftLabel)continue;
+    if(shownEffects>=6)break;
+    const label=g.effect==='gift'?g.giftLabel??GUEST_LEVEL_COPY[locale].gift:GUEST_LEVEL_COPY[locale].like;
+    const text=label+(g.effectCount?' ×'+g.effectCount:'');
+    const width=Math.ceil(c.measureText(text).width)+10,height=size+5;
+    const area=placeSpeechBubble([s.x-12,top(s),24,s.y-top(s)],width,height,view,occupied);
+    if(!area)continue;
+    const [x,y]=area;occupied.push(area);shownEffects++;
+    c.save();c.globalAlpha*=s.alpha;c.fillStyle='#493329';c.beginPath();c.roundRect(x,y,width,height,4);c.fill();
+    c.fillStyle='#fff3dc';c.fillText(text,x+width/2,y+height/2);c.restore();
+  }
   // A burst of gifts still creates only one small round of applause per frame.
   const gift=sprites.find(s=>s.guest.effect==='gift'&&s.beat>=0&&s.beat<GUEST_FX);
   if(gift){

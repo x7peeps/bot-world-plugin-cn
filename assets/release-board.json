@@ -1,5 +1,5 @@
 {
-  "packagedFor": "1.7.28",
+  "packagedFor": "1.7.29",
   "changes": [
     "advisorGestures",
     "versionBoard",
@@ -38,12 +38,16 @@
     "publicOriginals",
     "twoLineLyrics",
     "visitorPoll",
-    "localCatalog"
+    "localCatalog",
+    "voiceThanksV3",
+    "guestProgression",
+    "ownerAvatarReplies",
+    "deliveryCardBatches"
   ],
   "currentChanges": [
-    "publicOriginals",
-    "twoLineLyrics",
-    "visitorPoll",
-    "localCatalog"
+    "voiceThanksV3",
+    "guestProgression",
+    "ownerAvatarReplies",
+    "deliveryCardBatches"
   ]
 }

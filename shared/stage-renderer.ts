@@ -57,7 +57,7 @@ import {paintRecordPlayer} from './record-player-paint.ts';
 import {paintPublicDialogueLog,type PublicDialogueLog} from './public-dialogue-log.ts';
 import {BroadcastReportPainter} from './broadcast-report-paint.ts';
 import {DeliveryPreviewPainter} from './delivery-preview-paint.ts';
-import {deliveryPreviewEffect,placeDeliveryPreview,readPreviewVisual,type DeliveryPreview} from './delivery-preview.ts';
+import {deliveryPreviewEffect,placeDeliveryPreview,placeDeliveryCards,readPreviewVisual,type DeliveryPreview} from './delivery-preview.ts';
 import {placeDeliverablePin,type DeliverableAnchor} from './deliverables-view.ts';
 import { HOLIDAY_ART, type HolidayTheme } from './holiday-art.ts';
 import type { HolidayId } from './holiday-calendar.ts';
@@ -395,6 +395,7 @@ export type StageRenderInput = {
   localReactionPulse?:OwnerReactionPulse|null;
   reactionFeedback?:ReactionFeedback|null;
   viewerWelcome?:LocalReaction|null;
+  roomPublishedAnswer?:PublishedRoomAnswer|null;
   roomVote?:VoteView;
   advisor?:AdvisorPublicVisual;
   motion: MotionDirector;
@@ -2255,7 +2256,7 @@ export class StageRenderer {
     if(this.lastInput&&this.active&&this.pageVisible)this.renderNow();
   }
   setPublishedOwnerAnswer(raw:unknown){
-    if(!this.captureOutput||this.destroyed)return;
+    if(this.destroyed||this.operatorDisplay&&!this.liveOnlyControls&&!this.captureOutput)return;
     const next=safePublishedRoomAnswer(raw,Date.now()),previous=this.publicOwnerAnswer;
     if(next?.publishedAt===previous?.publishedAt&&next?.expiresAt===previous?.expiresAt&&next?.text===previous?.text)return;
     this.publicOwnerAnswer=next;
@@ -2264,9 +2265,11 @@ export class StageRenderer {
     }
   }
   private approvedOwnerSpeech(input:StageRenderInput,now:number):OperatorReaction|null{
-    if(!this.captureOutput||!this.allowsStudioDeskProps(input)||!this.publicOwnerAnswer)return null;
-    const answer=safePublishedRoomAnswer(this.publicOwnerAnswer,now);
-    return answer?{kind:'answer',scope:'live',answer:answer.text,startsAt:answer.publishedAt,endsAt:answer.expiresAt}:null;
+    if(!this.allowsStudioDeskProps(input)||!this.captureOutput&&!this.windowVisible)return null;
+    const offered=this.captureOutput||this.liveOnlyControls||!this.operatorDisplay?this.publicOwnerAnswer:
+      input.showRoomGuests?input.roomPublishedAnswer:null;
+    const answer=safePublishedRoomAnswer(offered,now);
+    return answer&&(this.captureOutput||answer.publishedAt>=this.artifactSince)?{kind:'answer',scope:'live',answer:answer.text,startsAt:answer.publishedAt,endsAt:answer.expiresAt}:null;
   }
   private officeReaction(input:StageRenderInput,now:number):OperatorReaction|null{
     if(!this.allowsStudioDeskProps(input))return null;
@@ -3274,7 +3277,7 @@ export class StageRenderer {
     if(this.photoFloor&&liveGuests?.length){
       this.guestWalk.setKeepouts(guestSigns);
       visitors=paintGuests(ctx,this.guestWalk,liveGuests,this.photoFloor,vt,
-        cssW,cssH,speechNow,reducedPetal);
+        cssW,cssH,speechNow,reducedPetal,actors.map(a=>[a.footX,a.footY] as const));
     }
     const royal=visit&&this.photoFloor?this.ownerVisitor.pose(visit,snapshot.botOrder,actors,this.photoFloor,guestSigns,speechNow,reducedPetal):null;
     if(royal&&this.photoFloor)paintOwnerVisitor(ctx,vt,royal,this.photoFloor,cssW,cssH);
@@ -3632,8 +3635,10 @@ export class StageRenderer {
           if(reaction.kind==='namedWave')paintOwnerReactionBeat(ctx,bot.footX,bot.footY,1,reaction,null,speechNow,reducedPetal,false);
         }
       }
-      if(viewerWelcome)paintLocalReaction(ctx,viewerWelcome,spot,locale,speechNow,reducedPetal,Boolean(reaction));
-      if(reviewedSpeech&&!viewerWelcome)paintLocalReaction(ctx,reviewedSpeech,spot,locale,speechNow,reducedPetal,Boolean(reaction));
+      // A current approved real spoken line supersedes the stock greeting so a named
+      // welcome/answer is never hidden behind its own anonymous animation.
+      if(viewerWelcome&&!reviewedSpeech)paintLocalReaction(ctx,viewerWelcome,spot,locale,speechNow,reducedPetal,Boolean(reaction));
+      if(reviewedSpeech)paintLocalReaction(ctx,reviewedSpeech,spot,locale,speechNow,reducedPetal,Boolean(reaction));
       ctx.restore();
     }
     if(social){
@@ -3862,7 +3867,7 @@ export class StageRenderer {
       const priority = (o: BotOverlay) => (o.selected ? 4 : 0) + (urgent(o) ? 2 : 0) + (o.dimmed ? -1 : 0);
       for (const overlay of [...botOverlays].sort((a,b) => priority(b)-priority(a))) {
         const [x,y,w,h] = overlay.spriteRect;
-        const fontPx = Math.max(9, Math.min(14, Math.round(11*npScale)));
+        const fontPx = this.captureOutput||this.liveOnlyControls?Math.max(11,Math.min(16,Math.round(13*npScale))):Math.max(9,Math.min(14,Math.round(11*npScale)));
         ctx.save();
         const level=levelTag(overlay.rpgLevel,Math.max(9,fontPx-1));
         ctx.font = `700 ${fontPx}px ${CANVAS_FONT_FAMILY}`;
@@ -4265,8 +4270,16 @@ export class StageRenderer {
         expanded=this.broadcastReport.draw(ctx,original,artifact.startsAt,artifact.until,speechNow,viewport,reserved,locale,!!this.reduceStudioMotion?.matches);
       }
       if(!expanded&&target&&speechHeadVisible(target.speechRect,safeViewport)){
-        const card=placeDeliveryPreview(target.speechRect,safeViewport,reserved,zoom,effect.rise);
-        if(card)this.artifactPainter.draw(ctx,artifact,locale,card,effect.alpha);
+        if(artifact.cards){
+          const boxes=placeDeliveryCards(target.speechRect,safeViewport,reserved,zoom,effect.rise,artifact.cards.length);
+          if(boxes)boxes.forEach((box,i)=>{
+            this.artifactPainter.draw(ctx,artifact.cards![i],locale,box,effect.alpha,i===boxes.length-1?artifact.remaining:0);
+            obstacles.push(box);
+          });
+        }else{
+          const card=placeDeliveryPreview(target.speechRect,safeViewport,reserved,zoom,effect.rise);
+          if(card){this.artifactPainter.draw(ctx,artifact,locale,card,effect.alpha);obstacles.push(card);}
+        }
       }
     }
 

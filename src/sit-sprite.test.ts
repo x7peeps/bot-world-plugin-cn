@@ -1332,3 +1332,34 @@ test('an approved photo and product render only on their actual stage, after an 
    assert.equal(findDraw(stage,'ddochi').src,BACK('ddochi'),'real work returns to the normal facing monitor chair');
  },false,{liveOnlyControls:true});
 });
+
+test('delivery batch paints actual new image and video frame cards with remaining count on the matching bot',()=>withStage(stage=>{
+  const original=makeSnapshot(1,true),now=Date.now();
+  const thumbnail={codec:'rgb565-v1' as const,width:2,height:2,data:'AAAA+AD4HwA='};
+  const cue={kind:'image' as const,botId:'b0',publicCue:true,startsAt:now,until:now+2500,remaining:2,
+    cards:[{kind:'image' as const,thumbnail},{kind:'video' as const,thumbnail}]};
+  stage.render(original,{deliveryPreview:cue,locale:'zh-CN'});
+  assert.ok(stage.texts.some(t=>t.text===DELIVERY_PREVIEW_COPY['zh-CN'].image));
+  assert.ok(stage.texts.some(t=>t.text===DELIVERY_PREVIEW_COPY['zh-CN'].video));
+  assert.ok(stage.texts.some(t=>t.text==='+2'));
+  assert.ok(stage.draws.some(t=>!t.src&&t.w>12&&t.w<=56));
+  const scene=projectOfficeForLive(original,{theme:'startup_office',atmosphere:'night',weather:'clear',appearances:{},deliveryPreview:cue},undefined,now);
+  const {snapshot,appearances}=liveSceneSnapshot(scene,'ko');
+  stage.texts.length=0;
+  stage.render(snapshot,{redactMode:true,botAppearances:appearances,deliveryPreview:{...scene.deliveryPreview!,botId:'live-1',publicCue:true},locale:'ko'});
+  assert.ok(stage.texts.some(t=>t.text===DELIVERY_PREVIEW_COPY.ko.image)&&stage.texts.some(t=>t.text===DELIVERY_PREVIEW_COPY.ko.video));
+  stage.texts.length=0;stage.renderer.setActive(false);stage.renderer.setActive(true);
+  stage.render(snapshot,{redactMode:true,botAppearances:appearances,deliveryPreview:{...scene.deliveryPreview!,botId:'live-1',publicCue:true},locale:'ko'});
+  assert.ok(!stage.texts.some(t=>t.text===DELIVERY_PREVIEW_COPY.ko.image));
+},true));
+
+test('the real approved current welcome/answer remains readable in the matching ordinary office over generic stock welcome',()=>withStage(stage=>{
+ const snap=makeSnapshot(1),now=Date.now(),line='小鱼，欢迎来到咱们的办公室！';
+ const publicAnswer={scope:'session-safe' as const,text:line,publishedAt:now,expiresAt:now+7000};
+ const welcome={kind:'enter' as const,scope:'live' as const,startsAt:now,endsAt:now+5000};
+ stage.render(snap,{showRoomGuests:true,roomPublishedAnswer:publicAnswer,viewerWelcome:welcome,locale:'zh-CN'});
+ assert.ok(stage.texts.some(t=>t.text.includes('小鱼')),'approved name is painted in matching office');
+ stage.texts.length=0;
+ stage.render(snap,{showRoomGuests:false,roomPublishedAnswer:publicAnswer,viewerWelcome:welcome,locale:'zh-CN'});
+ assert.ok(!stage.texts.some(t=>t.text.includes('小鱼')),'unselected office must not display');
+},true));

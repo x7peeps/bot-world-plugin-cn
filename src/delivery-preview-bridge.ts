@@ -2,11 +2,11 @@ import {PUBLIC_DIALOGUE_LOG_MS,type RegisteredPublicDialogue} from '../shared/pu
 import {publicDialogueDuration,readPublicDialogue,type PublicDialogue} from '../shared/approved-public-content.ts';
 import {safeShowcase,type DeliveryShowcase} from '../shared/delivery-showcase.ts';
 import {broadcastReportDuration,readBroadcastReport,type BroadcastReport} from '../shared/broadcast-report.ts';
-import {DELIVERY_PREVIEW_MS,previewKind,previewObject,previewPixels,type DeliveryPreview,type PreviewKind} from '../shared/delivery-preview.ts';
+import {DELIVERY_PREVIEW_MS,DELIVERY_CARD_GROUP_MS,DELIVERY_CARD_MAX,DELIVERY_BATCH_MAX,readArtifactThumbnail,previewKind,previewObject,previewPixels,type ArtifactThumbnail,type ArtifactCard,type DeliveryPreview,type PreviewKind} from '../shared/delivery-preview.ts';
 import {deliveryPreviewUrl} from '../shared/local-integration-settings.ts';
 
 type RegisteredDelivery=Readonly<{seq:number;at:number;eventId:string;botId:string;kind:PreviewKind;
-  scope:'public'|'type'|'private';expiresAt?:number;pixels?:string;report?:BroadcastReport;dialogue?:PublicDialogue;transfer?:Readonly<{toBotId:string;kind:'handoff'|'reply'}>}>;
+  scope:'public'|'type'|'private';expiresAt?:number;pixels?:string;thumbnail?:ArtifactThumbnail;batch?:Readonly<{id:string;ordinal:number;count:number}>;report?:BroadcastReport;dialogue?:PublicDialogue;transfer?:Readonly<{toBotId:string;kind:'handoff'|'reply'}>}>;
 type Batch=Readonly<{epoch:string;cursor:number;events:readonly RegisteredDelivery[]}>;
 type Scope=Readonly<{runtimeId:string;member?:(botId:string)=>boolean;eligible:(botId:string)=>boolean}>;
 type Fetch=(url:string,options:RequestInit)=>Promise<Response>;
@@ -15,17 +15,18 @@ const scheduleTimer:ScheduleExpiry=(wake,delay)=>{
  const timer=setTimeout(wake,delay);
  return ()=>clearTimeout(timer);
 };
-const FRESH_MS=20_000,PERIOD_MS=3000,LIMIT=16_384,WINDOW_SIZE=24,QUEUE_LIMIT=3;
+const FRESH_MS=20_000,PERIOD_MS=3000,LIMIT=16_384,V2_LIMIT=168_000,WINDOW_SIZE=24,QUEUE_LIMIT=3;
 const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=120&&!/[^A-Za-z0-9._:-]/u.test(v);
 const natural=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 
 /** Accept only registry records belonging to the authenticated current Orca runtime. */
 export function decodePreviewBatch(value:unknown,runtimeId:string,showReports=true):Batch|null{
  const r=previewObject(value);
- if(!r||r.source!=='registered-deliverables-v1'||r.runtimeId!==runtimeId||!id(r.epoch)||!natural(r.cursor)||
+ if(!r||r.source!=='registered-deliverables-v1'&&r.source!=='registered-deliverables-v2'||r.runtimeId!==runtimeId||!id(r.epoch)||!natural(r.cursor)||
     !Array.isArray(r.events)||r.events.length>WINDOW_SIZE)return null;
  const events:RegisteredDelivery[]=[];
- const seqs=new Set<number>(),ids=new Set<string>();
+ const seqs=new Set<number>(),ids=new Set<string>(),batchOrdinals=new Set<string>(),batchCounts=new Map<string,number>();
+ const v2=r.source==='registered-deliverables-v2';
  for(const item of r.events){
   const e=previewObject(item);
   if(!e||!natural(e.seq)||e.seq===0||e.seq>r.cursor||seqs.has(e.seq))return null;
@@ -44,7 +45,16 @@ export function decodePreviewBatch(value:unknown,runtimeId:string,showReports=tr
   const edge=previewObject(e.transfer);
   const transfer=dialogue&&e.transferApproved===true&&edge?.source==='approved-bot-transfer-v1'&&Object.keys(edge).length===3&&
     id(edge.toBotId)&&edge.toBotId!==e.botId&&(edge.kind==='handoff'||edge.kind==='reply')?{toBotId:edge.toBotId,kind:edge.kind} as const:null;
-  events.push({seq:e.seq,at:e.at,eventId:e.eventId,botId:e.botId,kind:e.kind,scope:e.scope,...(natural(e.expiresAt)?{expiresAt:e.expiresAt}:{}),...(report?{report}:{}),...(dialogue?{dialogue}:{}),...(transfer?{transfer}:{}),
+  let group:RegisteredDelivery['batch'];
+  if(v2&&e.scope!=='private'&&!report&&!dialogue&&id(e.batchId)&&natural(e.ordinal)&&natural(e.batchCount)&&
+    e.batchCount>=1&&e.batchCount<=DELIVERY_BATCH_MAX&&e.ordinal>=1&&e.ordinal<=e.batchCount){
+   const key=JSON.stringify([e.botId,e.batchId]),ordinal=JSON.stringify([key,e.ordinal]);
+   if(batchOrdinals.has(ordinal)||batchCounts.has(key)&&batchCounts.get(key)!==e.batchCount)return null;
+   batchOrdinals.add(ordinal);batchCounts.set(key,e.batchCount);
+   group={id:e.batchId,ordinal:e.ordinal,count:e.batchCount};
+  }
+  const thumbnail=group&&e.scope==='public'&&e.thumbnailApproved===true&&(e.kind==='image'||e.kind==='video')?readArtifactThumbnail(e.thumbnail):null;
+  events.push({seq:e.seq,at:e.at,eventId:e.eventId,botId:e.botId,kind:e.kind,scope:e.scope,...(natural(e.expiresAt)?{expiresAt:e.expiresAt}:{}),...(report?{report}:{}),...(dialogue?{dialogue}:{}),...(transfer?{transfer}:{}),...(group?{batch:group}:{}),...(thumbnail?{thumbnail}:{}),
     ...(e.scope==='public'&&e.previewApproved===true&&previewPixels(e.pixels)?{pixels:e.pixels}:{})});
  }
  events.sort((a,b)=>a.seq-b.seq);
@@ -56,26 +66,29 @@ export class DeliveryPreviewQueue{
  private epoch:string|null=null;
  private cursor=0;
  private oldIds=new Set<string>();
+ private oldOrdinals=new Set<string>();
  private waiting:RegisteredDelivery[]=[];
  private active:DeliveryPreview|null=null;
- private activeEvent:RegisteredDelivery|null=null;
+ private activeEvents:RegisteredDelivery[]=[];
  /** A complete window can remove or amend a record without raising its cursor. */
  reconcile(batch:Batch){
   const retained=(e:RegisteredDelivery)=>batch.events.some(x=>x.seq===e.seq&&JSON.stringify(x)===JSON.stringify(e));
   this.waiting=this.waiting.filter(retained);
-  if(this.activeEvent&&!retained(this.activeEvent)){this.active=null;this.activeEvent=null;}
+  if(this.activeEvents.some(e=>!retained(e))){this.active=null;this.activeEvents=[];}
  }
  reset(){
-  this.epoch=null;this.cursor=0;this.oldIds.clear();this.waiting=[];this.active=null;this.activeEvent=null;
+  this.epoch=null;this.cursor=0;this.oldIds.clear();this.oldOrdinals.clear();this.waiting=[];this.active=null;this.activeEvents=[];
  }
- private remember(key:string){
-  this.oldIds.add(key);
-  if(this.oldIds.size>96){const first=this.oldIds.values().next().value;if(first!==undefined)this.oldIds.delete(first);}
+ private remember(key:string,ordinals=false){
+  const seen=ordinals?this.oldOrdinals:this.oldIds;
+  seen.add(key);
+  if(seen.size>96){const first=seen.values().next().value;if(first!==undefined)seen.delete(first);}
  }
+ private ordinalKey(e:RegisteredDelivery){return e.batch?JSON.stringify([e.botId,e.batch.id,e.batch.ordinal]):null;}
  consume(batch:Batch,now:number,eligible:Scope['eligible']){
   if(this.epoch!==batch.epoch){
    this.reset();this.epoch=batch.epoch;this.cursor=batch.cursor;
-   for(const e of batch.events)this.remember(e.eventId);
+   for(const e of batch.events){this.remember(e.eventId);const key=this.ordinalKey(e);if(key)this.remember(key,true);}
    return;
   }
   this.read(now,eligible);
@@ -83,8 +96,13 @@ export class DeliveryPreviewQueue{
   for(const e of batch.events){
    if(e.seq<=this.cursor||this.oldIds.has(e.eventId))continue;
    this.remember(e.eventId);
-   if(e.at>now||now-e.at>(e.dialogue||e.report?.original?30_000:FRESH_MS)||!eligible(e.botId)||!e.dialogue&&e.botId===this.active?.botId||
-      this.waiting.some(q=>q.botId===e.botId)||this.waiting.length+(this.active?1:0)>=QUEUE_LIMIT)continue;
+   const ordinal=this.ordinalKey(e);if(ordinal){if(this.oldOrdinals.has(ordinal))continue;this.remember(ordinal,true);}
+   if(e.at>now||now-e.at>(e.dialogue||e.report?.original||e.batch?30_000:FRESH_MS)||!eligible(e.botId))continue;
+   // Explicit v2 groups use a separate bounded admission budget; legacy behavior and report queues stay compatible.
+   if(e.batch){
+    if(this.waiting.filter(q=>q.batch).length+this.activeEvents.filter(q=>q.batch).length>=DELIVERY_BATCH_MAX)continue;
+   }else if(!e.dialogue&&e.botId===this.active?.botId||this.waiting.some(q=>!q.batch&&q.botId===e.botId)||
+      this.waiting.filter(q=>!q.batch).length+(this.active&&!this.active.cards?1:0)>=QUEUE_LIMIT)continue;
    this.waiting.push(e);
   }
   this.cursor=batch.cursor;
@@ -93,13 +111,27 @@ export class DeliveryPreviewQueue{
  read(now:number,eligible:Scope['eligible']):DeliveryPreview|null{
   if(this.active?.until!==undefined&&(this.active.until<=now||!eligible(this.active.botId)))this.active=null;
   if(this.active)return this.active;
-  this.activeEvent=null;
+  this.activeEvents=[];
+  const fresh=(e:RegisteredDelivery)=>now-e.at<=(e.dialogue||e.report?.original||e.batch?30_000:FRESH_MS)&&now>=e.at&&eligible(e.botId);
   while(this.waiting.length){
    const e=this.waiting.shift()!;
-   if(now-e.at>(e.dialogue||e.report?.original?30_000:FRESH_MS)||now<e.at||!eligible(e.botId))continue;
+   if(!fresh(e))continue;
+   if(e.batch){
+    const until=now+DELIVERY_CARD_GROUP_MS;
+    if(e.expiresAt!==undefined&&until>e.expiresAt)continue;
+    const same=(q:RegisteredDelivery)=>q.botId===e.botId&&q.batch?.id===e.batch!.id&&fresh(q)&&
+      (q.expiresAt===undefined||q.expiresAt>=until);
+    const group=[e];
+    // Keep original registry sequence. Only consecutive records of the same approved batch form a group.
+    while(group.length<DELIVERY_CARD_MAX&&this.waiting.length&&same(this.waiting[0]))group.push(this.waiting.shift()!);
+    const cards:ArtifactCard[]=group.map(q=>({kind:q.kind,...(q.thumbnail?{thumbnail:q.thumbnail}:q.pixels&&(q.kind==='image'||q.kind==='video')?{pixels:q.pixels}:{})}));
+    const remaining=Math.min(DELIVERY_BATCH_MAX-cards.length,this.waiting.filter(same).length);
+    this.activeEvents=group;
+    return this.active={botId:e.botId,kind:cards[0].kind,publicCue:true,startsAt:now,until,cards,remaining};
+   }
    const until=now+(e.dialogue?publicDialogueDuration(e.dialogue):e.report?broadcastReportDuration(e.report):DELIVERY_PREVIEW_MS);
    if(e.expiresAt!==undefined&&until>e.expiresAt)continue;
-   this.activeEvent=e;
+   this.activeEvents=[e];
    return this.active={botId:e.botId,kind:e.kind,publicCue:e.scope!=='private',startsAt:now,until,...(e.report?{report:e.report}:{}),...(e.dialogue?{dialogue:e.dialogue}:{}),...(e.pixels?{pixels:e.pixels}:{})};
   }
   return null;
@@ -115,15 +147,16 @@ async function readRegistry(url:string,signal:AbortSignal,fetcher:Fetch):Promise
   const reader=response.body.getReader();
   try{
    const header=response.headers.get('content-length');
-   if(header!==null&&(!/^\d{1,5}$/u.test(header)||Number(header)<1||Number(header)>LIMIT))return null;
-   const bytes=new Uint8Array(LIMIT);let used=0;
+   if(header!==null&&(!/^\d{1,6}$/u.test(header)||Number(header)<1||Number(header)>V2_LIMIT))return null;
+   const bytes=new Uint8Array(V2_LIMIT);let used=0;
    while(!signal.aborted){
     const p=await reader.read();if(p.done)break;
-    if(!p.value||used+p.value.length>LIMIT)return null;
+    if(!p.value||used+p.value.length>V2_LIMIT)return null;
     bytes.set(p.value,used);used+=p.value.length;
    }
    if(signal.aborted||!used||header!==null&&used!==Number(header))return null;
-   return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,used)));
+   const parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,used)));
+   return used<=LIMIT||previewObject(parsed)?.source==='registered-deliverables-v2'?parsed:null;
   }finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
  }catch{return null;}
 }
@@ -294,8 +327,9 @@ export class DeliveryPreviewBridge{
      }
      this.dialogueLease=at+LEASE_MS;
      this.watermark={epoch:batch.epoch,cursor:batch.cursor};
-     // A persistent card replaces its popup; private/type cues stay on the original path.
-     const cues=this.count?{...batch,events:batch.events.filter(e=>!approvedKind(e)||e.report?.original===true)}:batch;
+     // Public reports keep their independent showcase policy. New image artifacts
+     // also float over their author, even when the persistent board is enabled.
+     const cues=this.count?{...batch,events:batch.events.filter(e=>!!e.batch||e.kind==='image'||!approvedKind(e)||e.report?.original===true)}:batch;
      this.feed.reconcile(cues);
      this.feed.consume(cues,at,current.eligible);
      if(this.count){

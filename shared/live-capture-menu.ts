@@ -50,14 +50,14 @@ export class LiveCaptureMenu{
   private configTrigger:HTMLButtonElement|null=null;
   private configSummary(){
     const c=LIVE_CONFIG_COPY[this.locale],f=this.featureState(),parts=[
-      this.liveStatusContext?c.entered:c.notEntered,f.background?LIVE_CONTENT_COPY[this.locale].background:f.backgroundPaused?LIVE_CONTENT_COPY[this.locale].backgroundPaused:f.confirmed?c.confirmed:c.unconfirmed,
+      this.liveStatusContext?c.entered:f.background||f.backgroundPaused?c.retained:c.notEntered,f.background?LIVE_CONTENT_COPY[this.locale].background:f.backgroundPaused?LIVE_CONTENT_COPY[this.locale].backgroundPaused:f.confirmed?c.confirmed:c.unconfirmed,
       f.guests?c.guestsOn:c.guestsOff,f.showcase?c.boardOn:c.boardOff];
     const text=LIVE_COPY[this.locale].live+' · '+parts.join(' · ');
     if(this.configTrigger){
       const label=LIVE_COPY[this.locale].live+' · '+parts.join(' · ');
       if(this.configTrigger.getAttribute?.('data-live-icon')!=='true'&&this.configTrigger.textContent!==label)this.configTrigger.textContent=label;
-      this.configTrigger.setAttribute('data-live-active',String(this.liveStatusContext));
-      this.configTrigger.setAttribute('data-live-confirmed',String(f.confirmed));
+      this.configTrigger.setAttribute('data-live-active',String(this.liveStatusContext||f.background===true||f.backgroundPaused===true));
+      this.configTrigger.setAttribute('data-live-confirmed',String(f.confirmed||f.background===true));
       this.configTrigger.setAttribute('aria-label',text);setTooltip(this.configTrigger,text+(this.entrySummary.tooltip?' · '+this.entrySummary.tooltip:''));
     }
     this.modeButton.textContent=this.liveStatusContext?LIVE_COPY[this.locale].leave:c.enter;

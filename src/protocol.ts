@@ -73,7 +73,7 @@ declare module 'orca' {
     'botWorld.captureVisual': {input:CaptureVisualCommand;output:VisualStatus|null};
     'botWorld.captureOutputStop': {input?:undefined;output:CaptureOutputStatus};
     'botWorld.captureRehearsalCue': {input:{kind:ReplyKind|null};output:boolean};
-    'botWorld.liveOfficeScene': {input?:undefined;output:{scene:LiveOfficeScene;locale:UiLocale;qqMusic?:QqMusicDisplay}};
+    'botWorld.liveOfficeScene': {input?:undefined;output:{scene:LiveOfficeScene;locale:UiLocale;qqMusic?:QqMusicDisplay;publicAnswer?:import('../shared/local-reaction-policy.ts').PublishedRoomAnswer|null}};
     'botWorld.moveTokenBoard':{input:{point:readonly [number,number]|null};output:boolean};
     'botWorld.setOwnerVisits': {input:{enabled:boolean};output:boolean};
     'botWorld.setLiveGuests': {input:{enabled:boolean;capacity?:20|30};output:boolean};

@@ -1,6 +1,6 @@
 import {getThemeConfig,type OfficePoint,type OfficeInteractions} from './assets-catalog.ts';
 import {facilitySeats} from './facility-seats.ts';
-import {petalClosestFloor,petalFloorSegmentClear,type PetalFloorObstacles} from './map-navigation.ts';
+import {petalClosestFloor,petalFloorSegmentClear,petalWalkRoute,type PetalFloorObstacles} from './map-navigation.ts';
 import {OWNER_DESK_FOOT,type OwnerDeskAction} from './owner-scene.ts';
 import {ownerSofaFoot,OWNER_SOFA_SLOT} from './owner-sofa-rest.ts';
 import {PETAL_FACILITIES,PETAL_OWNER_TIME,type PetalFacility} from './petal-recreation.ts';
@@ -8,6 +8,9 @@ import type {OwnerAvatarController} from './owner-avatar.ts';
 import type {OfficeLife} from './office-life.ts';
 import type {StageOwnerAvatarInput} from './stage-renderer.ts';
 import type {ThemeId,UiLocale} from '../src/types.ts';
+import type {OwnerVirtualFacility} from './owner-virtual-action.ts';
+import {SEASONAL_TREE_FOOT} from './room-physical.ts';
+import {ownerIdleRoute} from './owner-idle-roam.ts';
 
 type Facing=StageOwnerAvatarInput['facing'];
 type Visit={readonly facility:PetalFacility;readonly slot:number;readonly elapsed:number};
@@ -87,19 +90,119 @@ export function projectLiveOwner(owner:OwnerAvatarController,life:OfficeLife,the
   return {kind:'desk',action:themeId==='startup_office'?life.action:'sit'};
 }
 
-/** Session-bound latest visual only; stop, mismatched panel, or map change cannot publish. */
+type VirtualTravel=Readonly<{theme:ThemeId;target:OwnerVirtualFacility;at:number;arrival:number;path:readonly OfficePoint[];final:LiveOwnerPose}>;
+export type OwnerVirtualStatus=Readonly<{state:'unknown'|'walking'|'roaming'|Exclude<OwnerVirtualFacility,'stay'|'wander'>;target?:OwnerVirtualFacility}>;
+export type VirtualMoveResult='walking'|'already'|'stayed'|'protected'|'unreachable';
+const MANUAL_GUARD=30000;
+function virtualFacility(target:OwnerVirtualFacility):PetalFacility|undefined{
+ return target==='coffee'?'tea':target==='sleep'?'sofa':target==='sofa'||target==='yoga'||target==='cycle'||target==='books'?target:undefined;
+}
+function actualOwnerState(p:LiveOwnerPose|null):OwnerVirtualStatus['state']{
+ if(!p||p.kind==='desk')return 'desk';
+ if(p.sofa==='resting')return 'sleep';
+ if(p.moving)return 'walking';
+ if(p.visit)return p.visit.facility==='tea'?'coffee':
+   p.visit.facility==='sofa'||p.visit.facility==='yoga'||p.visit.facility==='cycle'||p.visit.facility==='books'?p.visit.facility:'roaming';
+ return 'roaming';
+}
+const distance=(a:OfficePoint,b:OfficePoint)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+function virtualTravelPose(v:VirtualTravel,now:number):LiveOwnerPose{
+ if(now>=v.arrival){
+  const p=v.final;
+  if(p.kind==='roam'&&p.visit)return {...p,visit:{...p.visit,elapsed:Math.min(PETAL_OWNER_TIME[p.visit.facility],Math.max(0,(now-v.arrival)/1000))}};
+  return p;
+ }
+ const length=v.path.slice(1).reduce((n,b,i)=>n+distance(v.path[i],b),0);
+ let remaining=Math.max(0,(now-v.at)/Math.max(1,v.arrival-v.at))*length;
+ for(let i=1;i<v.path.length;i++){
+  const a=v.path[i-1],b=v.path[i],d=distance(a,b);
+  if(d&&remaining<=d){
+   const facing:Facing=Math.abs(b[0]-a[0])>=Math.abs(b[1]-a[1])?(b[0]>=a[0]?'Right':'Left'):(b[1]>=a[1]?'Down':'Up');
+   const t=remaining/d;return {kind:'roam',x:quarter(a[0]+(b[0]-a[0])*t),y:quarter(a[1]+(b[1]-a[1])*t),facing,moving:true};
+  }
+  remaining-=d;
+ }
+ return v.final;
+}
+
+/** Session-bound latest visual only. Audience input can propose an explicit
+ * fenced virtual move, never persistent manual rest, system activity, or an
+ * arbitrary coordinate. A real operator publication cancels it immediately. */
 export class LiveOwnerChannel {
   private copy:{theme:ThemeId;state:LiveOwnerPose|null;at:number}|null=null;
-  clear(){this.copy=null;}
+  private manualAt=-Infinity;
+  private virtual:VirtualTravel|null=null;
+  clear(){this.copy=null;this.virtual=null;this.manualAt=-Infinity;}
+  get virtualActive(){return this.virtual!==null;}
+  noteManual(now:number){this.cancelVirtual(now);this.manualAt=now;}
+  cancelVirtual(now:number){
+    const v=this.virtual;if(!v)return false;
+    const p=virtualTravelPose(v,now);
+    this.copy={theme:v.theme,state:p.kind==='roam'?{...p,moving:false}:p,at:now};this.virtual=null;return true;
+  }
   publish(raw:unknown,theme:ThemeId,now:number,floor?:PetalFloorObstacles,geometry?:OfficeInteractions){
-    if(raw===null){this.clear();return true;}
+    if(raw===null){this.clear();this.manualAt=now;return true;}
     const state=safeLiveOwnerPose(raw,theme,floor,geometry);if(!state)return false;
-    if(this.copy&&now-this.copy.at<90)return true; // trusted UI is already coalesced; also cap back-end writes
+    const wasVirtual=!!this.virtual;this.virtual=null;this.manualAt=now;
+    if(!wasVirtual&&this.copy&&now-this.copy.at<90)return true;
     this.copy={theme,state,at:now};return true;
   }
+  requestVirtualMove(target:OwnerVirtualFacility,theme:ThemeId,now:number,floor?:PetalFloorObstacles,geometry?:OfficeInteractions,persistentSofa=false):VirtualMoveResult{
+    if(theme!=='startup_office'||!Number.isSafeInteger(now)||persistentSofa||now-this.manualAt<MANUAL_GUARD)return 'protected';
+    const current=this.get(theme,now);
+    if(target==='stay'){
+      if(current?.kind==='roam'&&(current.sofa||current.moving)&&!this.virtual)return 'protected';
+      this.cancelVirtual(now);return 'stayed';
+    }
+    if(current?.kind==='roam'&&(current.sofa||current.moving))return 'protected';
+    const actual=this.virtualStatus(theme,now,persistentSofa);
+    if(actual.state===target||target==='sleep'&&actual.state==='sofa')return 'already';
+    const g=geometry??getThemeConfig(theme,'en').officeInteractions;if(!g)return 'unreachable';
+    const rawFrom:OfficePoint=current?.kind==='roam'?[current.x,current.y]:OWNER_DESK_FOOT;
+    const from=petalClosestFloor(rawFrom,floor);
+    if(distance(rawFrom,from)>80||!petalFloorSegmentClear(from,from,floor))return 'unreachable';
+    const facility=virtualFacility(target);
+    let candidate:{point:OfficePoint;final:LiveOwnerPose}[]=[];
+    if(target==='wander'){
+      const route=ownerIdleRoute(from,((now%997)+997)%997/997,{persons:[],floor});
+      if(!route||route.length<2)return 'unreachable';
+      const point=route[route.length-1];
+      candidate=[{point,final:{kind:'roam',x:point[0],y:point[1],facing:'Down',moving:false}}];
+    }else if(facility){
+      const seats=facilitySeats(facility,g);
+      candidate=seats.map((point,slot):{point:OfficePoint;final:LiveOwnerPose}=>({point,final:{kind:'roam',x:point[0],y:point[1],facing:'Left',moving:false,visit:{facility,slot,elapsed:0}}}));
+    }else{
+      const hints:Partial<Record<OwnerVirtualFacility,readonly OfficePoint[]>>={
+        desk:[OWNER_DESK_FOOT],door:[[1240,621]],tree:[[SEASONAL_TREE_FOOT[0]-35,SEASONAL_TREE_FOOT[1]-30],[SEASONAL_TREE_FOOT[2]+35,SEASONAL_TREE_FOOT[1]-30]],
+      };
+      candidate=(hints[target]??[]).flatMap(hint=>{
+        const point=petalClosestFloor(hint,floor);if(distance(hint,point)>72)return [];
+        const final:LiveOwnerPose=target==='desk'?{kind:'desk',action:'sit'}:{kind:'roam',x:point[0],y:point[1],facing:'Down',moving:false};
+        return [{point,final}];
+      });
+    }
+    for(const c of candidate){
+      const route=petalWalkRoute(from,c.point,floor);
+      if(!route||!route.length||route.some((point,i)=>i>0&&!petalFloorSegmentClear(route[i-1],point,floor)))continue;
+      const length=route.slice(1).reduce((n,b,i)=>n+distance(route[i],b),0);
+      const duration=Math.max(700,Math.min(12000,Math.round(length/.13)));
+      this.virtual={theme,target,at:now,arrival:now+duration,path:route,final:c.final};return 'walking';
+    }
+    return 'unreachable';
+  }
+  virtualStatus(theme:ThemeId,now:number,persistentSofa:boolean):OwnerVirtualStatus{
+    if(theme!=='startup_office')return {state:'unknown'};
+    if(persistentSofa)return {state:'sleep'};
+    const v=this.virtual;
+    if(v?.theme===theme){
+      if(now<v.arrival)return {state:'walking',target:v.target};
+      return {state:v.target==='sleep'?'sofa':v.target==='wander'?'roaming':v.target==='stay'?'roaming':v.target};
+    }
+    return {state:actualOwnerState(this.get(theme,now))};
+  }
   get(theme:ThemeId,now:number):LiveOwnerPose|null{
+    const v=this.virtual;if(v?.theme===theme)return virtualTravelPose(v,now);
     const r=this.copy;if(!r||r.theme!==theme)return null;
-    // A disconnected visual source cannot keep walking forever.
     if(r.state?.kind==='roam'&&r.state.moving&&now-r.at>=STALE_MOVE_MS)return r.state.sofa?null:{...r.state,moving:false};
     return r.state;
   }

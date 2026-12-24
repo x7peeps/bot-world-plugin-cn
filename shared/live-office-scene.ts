@@ -20,7 +20,7 @@ import {StageRenderer,type OperatorStageSpeech} from './stage-renderer.ts';
 import type {UiLocale} from '../src/types.ts';
 
 const fresh=()=>safeOfficeScene(null);
-type SceneEnvelope={scene:LiveOfficeScene;locale:UiLocale;qqMusic?:QqMusicDisplay;privateBotIds?:readonly string[]};
+type SceneEnvelope={scene:LiveOfficeScene;locale:UiLocale;qqMusic?:QqMusicDisplay;privateBotIds?:readonly string[];publicAnswer?:PublishedRoomAnswer|null};
 type LiveOperator={
   floor?:(nx:number,ny:number)=>void;
   key?:(key:string,down:boolean)=>boolean;
@@ -171,9 +171,9 @@ export class OfficeLiveSceneOverlay{
       this.layoutScene=safeOfficeScene(payload.scene);this.painter?.render(this.layoutScene,this.locale);
       this.privateBotIds=this.owner?.operator?payload.privateBotIds??[]:[];
       this.paintPrivateBotSpeech();
-      this.painter?.setQqMusic(payload.qqMusic);
+      this.painter?.setQqMusic(payload.qqMusic);this.painter?.setPublishedOwnerAnswer(payload.publicAnswer??null);
     }catch{if(gen===this.generation&&this.dialog.open){
-      this.privateBotIds=[];this.paintPrivateBotSpeech();this.painter?.render(anonymousLayoutFallback(this.layoutScene),this.locale);this.painter?.setQqMusic(null);
+      this.privateBotIds=[];this.paintPrivateBotSpeech();this.painter?.render(anonymousLayoutFallback(this.layoutScene),this.locale);this.painter?.setQqMusic(null);this.painter?.setPublishedOwnerAnswer(null);
     }}
     finally{if(gen===this.generation)this.reading=false;}
   }

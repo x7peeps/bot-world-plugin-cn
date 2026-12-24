@@ -78,3 +78,38 @@ test('changing a reserved board or resetting the renderer discards old visitor p
   walk.clear();
   assert.deepEqual(walk.pose(1,start,start,home,false),first);
 });
+
+test('new visitors first walk toward distinct safe collection places beside the tree, not through its footprint',()=>{
+ const walk=new GuestWalk(),slots=new Set<string>();
+ for(let slot=1;slot<=6;slot++){
+  const samples=[];
+  for(let ms=7000;ms<12200;ms+=100){
+   const p=walk.pose(slot,start,start+ms,home,false)!;
+   assert.ok(petalFloorSegmentClear(p.point,p.point,home.floor));
+   if(!p.moving&&p.exploring)samples.push(p.point);
+  }
+  const near=samples.find(([x,y])=>Math.abs(x-775)+Math.abs(y-675)<220);
+  assert.ok(near,'a guest reaches a real open collection point near the tree');
+  slots.add(near!.join(','));
+ }
+ assert.equal(slots.size,6);
+});
+
+test('approved guest facility intents follow reachable real zone points, use distinct finite capacity and return to natural path',()=>{
+ const walk=new GuestWalk(),late=new GuestWalk(),issued=start+20000,sceneTime=issued+6300;
+ const requests=Array.from({length:4},(_,i)=>({slot:i+1,enteredAt:start,expiresAt:start+360000,style:0,code:String(i).padStart(3,'0'),
+  facilityIntent:{action:'yoga' as const,issuedAt:issued,expiresAt:issued+30000}}));
+ walk.prepareFacilities(requests,home,sceneTime,[]);late.prepareFacilities(requests,home,sceneTime,[]);
+ const targets=requests.flatMap(g=>walk.facilityPoint(g.slot)?[walk.facilityPoint(g.slot)!]:[]);
+ assert.equal(targets.length,2,'only the actual two yoga places are eligible');
+ assert.notDeepEqual(targets[0],targets[1]);
+ for(const p of targets){assert.ok(petalFloorSegmentClear(p,p,home.floor));assert.ok(Math.abs(p[0]-1000)+Math.abs(p[1]-315)<160);}
+ const normal=new GuestWalk();
+ for(const g of requests.slice(0,2)){
+  assert.deepEqual(walk.pose(g.slot,start,issued,home,false)?.point,normal.pose(g.slot,start,issued,home,false)?.point);
+  for(let t=0;t<14000;t+=220){const p=walk.pose(g.slot,start,issued+t,home,false)!;assert.ok(petalFloorSegmentClear(p.point,p.point,home.floor));}
+  assert.deepEqual(walk.pose(g.slot,start,sceneTime,home,false),late.pose(g.slot,start,sceneTime,home,false));
+  assert.deepEqual(walk.pose(g.slot,start,issued+14000,home,false),normal.pose(g.slot,start,issued+14000,home,false));
+ }
+ walk.clear();assert.equal(walk.facilityPoint(1),undefined);
+});

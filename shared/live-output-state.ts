@@ -73,6 +73,14 @@ export function serializeBoundedCaptureState(state:CaptureState,now:number):stri
     result=JSON.stringify(state);
     if(byteLength(result)<=CAPTURE_STATE_MAX_BYTES)return result;
   }
+  // Keep the approved card's type and real batch schedule when optional high-colour
+  // pixels would push the scene over the pre-existing capture wire budget.
+  if(state.scene.deliveryPreview?.cards?.some(c=>c.thumbnail)){
+    const preview=state.scene.deliveryPreview;
+    state={...state,scene:{...state.scene,deliveryPreview:{...preview,cards:preview.cards!.map(({thumbnail:_thumbnail,...card})=>card)}}};
+    result=JSON.stringify(state);
+    if(byteLength(result)<=CAPTURE_STATE_MAX_BYTES)return result;
+  }
   if(!photoMedia?.studioArt)return result;
   const {studioArt,...remaining}=photoMedia;
   const active=photoStudioFrame(state.scene.photoStudio,now,true).scene;

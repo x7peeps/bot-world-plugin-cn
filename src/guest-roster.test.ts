@@ -94,3 +94,30 @@ test('owner visual follows the target, merges consecutive receipts, expires and 
   assert.equal(v.read(['private-bot'],base+17000),undefined);
   v.enabled=false;v.record('x',base+18000);assert.equal(v.read(['x'],base+18000),undefined);
 });
+
+test('verified room viewer identity drives its own bounded progression, exact public gift and facility intent without leaking source IDs',async()=>{
+ let now=base,items:unknown[]=[];
+ const stable='0123456789abcdef0123456789abcdef';
+ const c=new LocalReactionChannel(async()=>new Response(JSON.stringify({
+  ok:true,updatedAt:new Date(now).toISOString(),roomStatus:'live',reason:null,
+  viewerIdentity:'stable-room-person-v1',guestIdentity:'public-viewer-v1',items,
+ }),{headers:{'content-type':'application/json'}}),()=>now);
+ const event=(seq:number,type:string,extra={})=>({source:'webcast_mate_ax',eventId:'ax-'+(type==='danmu'?'dm':type)+'-'+String(seq).padStart(5,'0'),
+  type,seq,tsMs:now,aliasHash:key,viewerAliasStable:true,viewerAlias:stable,nickname:'小雨',...extra});
+ const pump=async()=>{c.read();await new Promise<void>(r=>setImmediate(r));};
+ try{
+  c.configure({localRoomReactionsEnabled:true,localRoomReactionsUrl:'http://127.0.0.1:'+GUEST_PORT+'/danmu'});
+  c.arm('holder',true);await pump();assert.equal(c.setGuests('holder',true),true);
+  now+=2100;items=[event(1,'enter',{badgeLevel:12})];await pump();
+  let g=c.guestView().liveGuests?.[0];assert.ok(g);assert.equal(g!.localLevel,2);assert.equal(g!.badgeLevel,12);
+  now+=2100;items=[event(2,'gift',{giftName:'小心心',giftCount:3,giftAmount:99999})];await pump();
+  g=c.guestView().liveGuests?.[0];assert.ok(g);assert.equal(g!.localLevel,2,'gift never multiplies level');assert.equal(g!.effectCount,3);assert.equal(g!.giftLabel,'小心心');
+  now+=2100;items=[event(3,'danmu',{text:'我去瑜伽'})];await pump();
+  g=c.guestView().liveGuests?.[0];assert.ok(g);assert.equal(g!.facilityIntent?.action,'yoga');
+  assert.doesNotMatch(JSON.stringify(g),new RegExp(stable+'|aliasHash|giftAmount|viewerAlias|eventId'));
+  const projected=safeCaptureState({scene:{theme:'startup_office',connected:true,liveGuests:[g]},feed:'offline'},now).scene;
+  assert.equal(projected.liveGuests?.[0].localLevel,2);
+  assert.equal(projected.liveGuests?.[0].facilityIntent?.action,'yoga');
+  c.clearGuests();assert.equal(c.guestView().liveGuests,undefined);
+ }finally{c.dispose();}
+});

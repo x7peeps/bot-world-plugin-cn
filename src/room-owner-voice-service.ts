@@ -1,3 +1,4 @@
+import {adjustAuthorizedVoiceWave,DEFAULT_VOICE_LEVEL,readVoiceLevel} from '../shared/live-voice-gain.ts';
 import {randomUUID} from 'node:crypto';
 import {isDaluWav} from '../shared/live-wav.ts';
 import {ROOM_VOICE_MAX_BYTES,ROOM_VOICE_COOLDOWN_MS,OWNER_VOICE_CHUNK} from '../shared/room-owner-voice.ts';
@@ -69,6 +70,7 @@ export async function readBoundedWave(r:Response,signal:AbortSignal):Promise<Uin
  * The token/URL are never returned. Caller supplies the current host gates. */
 export class RoomOwnerVoiceService{
  private endpoint:string|null=null;
+ private level=DEFAULT_VOICE_LEVEL;
  private prepared:{owner:string;offer:Offer}|null=null;
  private downloading:{owner:string;cancel:AbortController}|null=null;
  private wave:{owner:string;kind:OwnerVoiceKind;handle:string;until:number;bytes:Uint8Array;next:number}|null=null;
@@ -80,7 +82,8 @@ export class RoomOwnerVoiceService{
    this.host.host?.has('secrets.protection')&&this.host.host?.has('secrets.get');}
  configure(raw:unknown){
   const row=obj(raw),next=row?.ownerRoomVoiceEnabled===true?ownerVoiceEndpoint(row.ownerRoomVoiceUrl):null;
-  if(next!==this.endpoint)this.cancel();this.endpoint=next;
+  const level=readVoiceLevel(row);
+  if(next!==this.endpoint||level.gainDb!==this.level.gainDb||level.volumePercent!==this.level.volumePercent)this.cancel();this.endpoint=next;this.level=level;
  }
  private clearWave(){this.wave=null;if(this.expires!==null)clearTimeout(this.expires);this.expires=null;}
  cancel(owner?:string){
@@ -90,7 +93,7 @@ export class RoomOwnerVoiceService{
  }
  prepare(owner:string,line:OwnerVoiceLine,allow:(kind:OwnerVoiceKind)=>boolean):OwnerVoiceReply{
   const now=this.now(),checked=validOwnerVoiceLine(line);
-  if(!this.configured||!owner||!checked||!allow(checked.kind)||this.downloading||now-this.last<ROOM_VOICE_COOLDOWN_MS||
+  if(!this.configured||this.level.volumePercent===0||!owner||!checked||!allow(checked.kind)||this.downloading||now-this.last<ROOM_VOICE_COOLDOWN_MS||
      this.prepared&&this.prepared.owner!==owner&&this.prepared.offer.expiresAt>now)return silent;
   this.clearWave();
   const offer={...checked,ticket:randomUUID(),expiresAt:now+OFFER_MS};this.prepared={owner,offer};
@@ -113,7 +116,10 @@ export class RoomOwnerVoiceService{
      headers:{'X-Local-Token':key,'Idempotency-Key':randomUUID(),'Content-Type':'application/json','Accept':'audio/wav'},
      body:JSON.stringify({kind:slot.offer.kind,text:slot.offer.text,confirmedAtMs:now})});
    if(!eligible()||response.redirected||response.url&&response.url!==endpoint){await response.body?.cancel().catch(()=>{});return silent;}
-   const bytes=await readBoundedWave(response,combined);
+   const engine=response.headers.get('X-Owner-Voice-Engine');
+   if(engine!==null&&engine!=='dalu-8771'){await response.body?.cancel().catch(()=>{});return silent;}
+   const raw=await readBoundedWave(response,combined);
+   const bytes=raw&&eligible()?adjustAuthorizedVoiceWave(raw,this.level):null;
    if(!bytes||!eligible())return silent;
    this.last=Math.max(this.last,this.now()); // The cooldown also covers local playback after a slow synthesis.
    const handle=randomUUID();this.wave={owner,kind:slot.offer.kind,handle,until:this.now()+WAVE_MS,bytes,next:0};

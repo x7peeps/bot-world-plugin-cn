@@ -247,7 +247,7 @@ describe('BotWorld worker lifecycle & panel requests', () => {
       await controller.init({disableAutoLoop:true});
     },deactivate:()=>controller?.dispose()},{host});
     try{
-      const board={runningVersion:'1.7.28',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout','ledStudio','mapLivePolish','liveConfiguration','cleanBotLabels','displayStock','directStockroom','freeFloorPlacement','studioRugRepair','studioOcclusion','compactLiveConfig','captureLayoutSync','captureLayoutRestore','captureOfficeSelection','preciseFloorPlacement','liveAutoEntry','roomPlay','helperTransfers','approvedLongReports','publicOriginals','twoLineLyrics','visitorPoll','localCatalog'],currentChanges:['publicOriginals','twoLineLyrics','visitorPoll','localCatalog']};
+      const board={runningVersion:'1.7.29',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout','ledStudio','mapLivePolish','liveConfiguration','cleanBotLabels','displayStock','directStockroom','freeFloorPlacement','studioRugRepair','studioOcclusion','compactLiveConfig','captureLayoutSync','captureLayoutRestore','captureOfficeSelection','preciseFloorPlacement','liveAutoEntry','roomPlay','helperTransfers','approvedLongReports','publicOriginals','twoLineLyrics','visitorPoll','localCatalog','voiceThanksV3','guestProgression','ownerAvatarReplies','deliveryCardBatches'],currentChanges:['voiceThanksV3','guestProgression','ownerAvatarReplies','deliveryCardBatches']};
       assert.deepEqual((await w.request('botWorld.getState')).versionBoard,board);
       assert.deepEqual((await w.request('botWorld.liveOfficeScene')).scene.versionBoard,board);
       assert.equal((await w.request('botWorld.getState')).showMovieBillboards,true);
@@ -868,7 +868,7 @@ test('owner voice worker keeps preparation on the owning room and excludes off-a
   controller=new BotWorldWorkerController({...orca,panels} as typeof orca,client);
   await controller.init({disableAutoLoop:true});
   Object.assign(controller,{capturePanelId:'room-owner',captureOutput:{status:()=>({phase}),dispose(){}},
-   localReactions:{status:()=>({armed:phase==='ready',mode:phase==='ready'?'live':'off'}),dispose(){},
+   localReactions:{status:()=>({armed:phase==='ready',mode:phase==='ready'?'live':'off'}),setDurablePublicGuests(){},setRememberedGuestHidden(){},dispose(){},
      voiceOffer:(owner:string,at:number)=>owner==='room-owner'&&at===authorizedAt?{at,kind:'answer',answer:'Safe synthetic response.'}:null,
      consumeVoiceOffer:()=>{authorizedAt=0;}},
    roomOwnerVoice:{configured:true,prepare:(owner:string,line:{kind:'manual'|'answer'},allow:(kind:string)=>boolean)=>{
@@ -960,7 +960,7 @@ test('automatic voice writes stay with the current authorized live capture owner
   controller=new BotWorldWorkerController({...orca,panels} as typeof orca,client);
   await controller.init({disableAutoLoop:true});
   Object.assign(controller,{capturePanelId:'owner',voiceCaptureEpoch:epoch,captureOutput:{status:()=>({phase}),dispose(){}},
-   localReactions:{status:()=>({automatic,mode:'live'}),publicFixedEnabled:true,
+   localReactions:{status:()=>({automatic,mode:'live'}),setDurablePublicGuests(){},setRememberedGuestHidden(){},publicFixedEnabled:true,
     authorizeAutomaticVoice:()=>true,clearAutomaticVoice(){},dispose(){},
     nextAutomaticVoice:()=>({kind:'welcome',at:1})},
    autoOwnerVoice:{configured:true,busy:false,stop(){stops++;granted=false;},dispose(){},

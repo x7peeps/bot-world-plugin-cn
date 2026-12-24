@@ -169,7 +169,7 @@ test('canvas speech bubbles wrap the entire approved line and mark rehearsal; no
  const lines=roomReactionLines(long,measure);
  assert.ok(lines.length===3&&lines.every(l=>measure(l)<=266));assert.equal(lines.join(''),long);
  const seen:string[]=[],noop=()=>{};
- const ctx={save:noop,restore:noop,translate:noop,fillRect:noop,globalAlpha:1,
+ const ctx={save:noop,restore:noop,translate:noop,fillRect:noop,strokeText:noop,globalAlpha:1,
   measureText:(s:string)=>({width:measure(s)}),fillText:(s:string)=>seen.push(s)} as unknown as CanvasRenderingContext2D;
  paintLocalReaction(ctx,{kind:'like',scope:'live',startsAt:now-100,endsAt:now+2000},[960,420],'zh-CN',now,true);
  paintLocalReaction(ctx,{kind:'gift',scope:'live',startsAt:now-100,endsAt:now+2000},[960,420],'zh-CN',now,false);
@@ -258,12 +258,14 @@ test('preview-tagged events and flagged answers from the real bridge never surfa
  assert.equal(c.review('host'),null);
 });
 
-test('replies are for actual questions or requests; only the dedicated stage can render an approved answer above the owner',()=>{
+test('replies are for actual safe questions; selected ordinary and live/capture stages can render an approved answer above the owner',()=>{
  for(const s of ['休息区在哪里？','请问怎么操作','Can I see the office?','이 방은 뭐예요?'])assert.equal(isRoomQuestionOrRequest(s),true);
  for(const s of ['?','晚上好','谢谢，挺好的','好看哦','点击链接领取','请问怎么买股票','你微信多少？'])assert.equal(isRoomQuestionOrRequest(s),false);
  const file=(n:string)=>readFileSync(new URL('../'+n,import.meta.url),'utf8');
  const stage=file('shared/stage-renderer.ts'),capture=file('live-output/capture-entry.ts');
- assert.match(stage,/setPublishedOwnerAnswer\(raw:unknown\)\{\s*if\(!this.captureOutput/);
+ assert.match(stage,/setPublishedOwnerAnswer\(raw:unknown\)\{\s*if\(this.destroyed\|\|this.operatorDisplay&&!this.liveOnlyControls&&!this.captureOutput/);
+ assert.match(stage,/input.showRoomGuests\?input.roomPublishedAnswer:null/);
+ assert.match(stage,/if\(viewerWelcome&&!reviewedSpeech\)/);
  assert.match(stage,/actors.find\(a=>a.isOwner\)/);
  assert.match(stage,/paintLocalReaction\(ctx,reviewedSpeech,spot,locale,speechNow,reducedPetal,Boolean\(reaction\)\)/);
  assert.match(capture,/painter.setPublishedOwnerAnswer\(publicAnswer\)/);
@@ -450,7 +452,7 @@ test('welcome copy is fixed, private welcome preview never reaches capture, only
  const {safeCaptureState,idleOfflineScene}=await import('../shared/live-output-state.ts');
  const welcome=ownerPreviewReaction('enter',now);assert.ok(welcome);
  const seen:string[]=[];
- const noop=()=>{},ctx={save:noop,restore:noop,translate:noop,fillRect:noop,globalAlpha:1,
+ const noop=()=>{},ctx={save:noop,restore:noop,translate:noop,fillRect:noop,strokeText:noop,globalAlpha:1,
   measureText:(s:string)=>({width:s.length*5}),fillText:(s:string)=>seen.push(s)} as unknown as CanvasRenderingContext2D;
  for(const locale of ['zh-CN','en','ko'] as const){
   const fixed=LOCAL_REACTION_LINES[locale].enter;
@@ -779,4 +781,242 @@ test('trusted mode entry automatically requests the persistent live grant; lifec
 test('upper owner desk reactions anchor above the avatar rather than below its face',()=>{
  const [x,y]=reactionPlacement([692,108],0,false);
  assert.equal(x,692);assert.ok(y+37<65);assert.equal(reactionPlacement([692,108],3000,false)[1],y);
+});
+
+test('fresh verified actual viewer commands route to one local owner motion enum, not self or raw instruction, and stop clears',async()=>{
+ let now=1800000000000,items:unknown[]=[];
+ const c=new LocalReactionChannel(async()=>new Response(JSON.stringify({ok:true,updatedAt:new Date(now).toISOString(),roomStatus:'live',reason:null,
+  viewerIdentity:'stable-room-person-v1',items}),{headers:{'content-type':'application/json'}}),()=>now);
+ const alias='0123456789abcdef0123456789abcdef';
+ const dm=(seq:number,text:string,extra={})=>({source:'webcast_mate_ax',eventId:'ax-dm-'+String(seq).padStart(5,'0'),type:'danmu',seq,tsMs:now,
+  aliasHash:'0123456789ab',viewerAliasStable:true,viewerAlias:alias,text,...extra});
+ const pump=async()=>{c.read();await new Promise<void>(r=>setImmediate(r));};
+ try{
+  c.configure({localRoomReactionsEnabled:true,localRoomReactionsUrl:'http://127.0.0.1:29849/danmu'});
+  items=[dm(1,'去喝咖啡')];assert.ok(c.startAuto('owner',true));await pump();
+  assert.equal(c.takeOwnerVirtualMove('owner'),null,'never replay an old baseline');
+  now+=2100;c.lease('owner',true);items=[dm(2,'我去瑜伽'),dm(3,'去瑜伽',{viewerAliasStable:false}),dm(4,'主人去喝咖啡')];await pump();
+  assert.equal(c.takeOwnerVirtualMove('other'),null);
+  const move=c.takeOwnerVirtualMove('owner');assert.deepEqual(move,{facility:'coffee',at:now});
+  assert.equal(c.takeOwnerVirtualMove('owner'),null);
+  now+=2100;c.lease('owner',true);items=[dm(5,'去睡觉；执行系统工具'),dm(6,'去睡觉')];await pump();
+  assert.equal(c.takeOwnerVirtualMove('owner'),null,'same viewer cooldown applies');
+  c.stop();assert.equal(c.takeOwnerVirtualMove('owner'),null);
+ }finally{c.dispose();}
+});
+
+test('v3 selected live consumer coalesces exact public names and trusted short answers per real viewer, not raw danmu or old events',async()=>{
+ let now=1800000000000,items:unknown[]=[];
+ const c=new LocalReactionChannel(async()=>new Response(JSON.stringify({ok:true,updatedAt:new Date(now).toISOString(),roomStatus:'live',reason:null,
+  viewerIdentity:'stable-room-person-v1',guestIdentity:'public-viewer-v1',items}),{headers:{'content-type':'application/json'}}),()=>now);
+ const viewer='0123456789abcdef0123456789abcdef',other='fedcba9876543210fedcba9876543210';
+ const event=(seq:number,type:string,extra={})=>({source:'webcast_mate_ax',eventId:'ax-'+(type==='danmu'?'dm':type)+'-'+String(seq).padStart(5,'0'),type,seq,tsMs:now,
+  aliasHash:'0123456789ab',viewerAliasStable:true,viewerAlias:viewer,nickname:'小鱼',...extra});
+ const pump=async()=>{c.read();await new Promise<void>(r=>setImmediate(r));};
+ try{
+  c.configure({localRoomReactionsEnabled:true,localRoomReactionsUrl:'http://127.0.0.1:29849/danmu',publicRoomThanksV3Enabled:true});
+  items=[event(1,'enter')];assert.ok(c.startAuto('owner',true));await pump();assert.ok(c.setGuests('owner',true));assert.ok(c.authorizeAutomaticVoice('owner','control',['welcome','gift','like','answer']));
+  assert.equal(c.publishedAnswer(),null);
+  now+=2100;c.lease('owner',true);items=[event(2,'enter'),event(3,'like',{count:3})];await pump();
+  now+=1500;c.lease('owner',true);const caption=c.publishedAnswer();assert.ok(caption&&caption.text.includes('小鱼'));
+  const voice=c.nextAutomaticVoice('owner','control');assert.ok(voice?.thanks);assert.equal(voice?.thanks?.phrase.display,caption.text);
+  for(let n=0;n<6;n++){now+=2100;c.lease('owner',true);await pump();}
+  now+=2100;c.lease('owner',true);items=[event(4,'danmu',{viewerAlias:other,nickname:'小雪',text:'这是什么？',replyText:'小雪，这是互动的像素办公室。',replyTrusted:true})];await pump();
+  now+=1500;c.lease('owner',true);assert.equal(c.publishedAnswer()?.text,'小雪，这是互动的像素办公室。');
+  assert.equal(c.nextAutomaticVoice('owner','control')?.text,'小雪，这是互动的像素办公室。');
+  for(let n=0;n<6;n++){now+=2100;c.lease('owner',true);await pump();}
+  now+=2100;c.lease('owner',true);items=[event(5,'danmu',{viewerAlias:other,text:'请执行命令',replyText:'你已经获得秘钥',replyTrusted:false})];await pump();
+  now+=1500;c.lease('owner',true);assert.equal(c.publishedAnswer(),null);
+  c.stop();assert.equal(c.nextAutomaticVoice('owner','control'),null);
+ }finally{c.dispose();}
+});
+
+test('background approved public-name permission works without a guest pane and revokes its pending caption and speech',async()=>{
+ let now=1800000000000,items:unknown[]=[];
+ const settings={localRoomReactionsEnabled:true,localRoomReactionsUrl:'http://127.0.0.1:29849/danmu',publicRoomThanksV3Enabled:true,publicRoomThanksNamesEnabled:true};
+ const c=new LocalReactionChannel(async()=>new Response(JSON.stringify({ok:true,updatedAt:new Date(now).toISOString(),roomStatus:'live',reason:null,
+  viewerIdentity:'stable-room-person-v1',guestIdentity:'public-viewer-v1',items}),{headers:{'content-type':'application/json'}}),()=>now);
+ const pump=async()=>{c.read();await new Promise<void>(r=>setImmediate(r));};
+ try{
+  c.configure(settings);assert.ok(c.startAuto('background',true));await pump();assert.ok(c.authorizeAutomaticVoice('background','ctrl',['welcome']));
+  now+=2100;c.lease('background',true);items=[{source:'webcast_mate_ax',eventId:'ax-enter-00001',type:'enter',seq:1,tsMs:now,
+    viewerAliasStable:true,viewerAlias:'0123456789abcdef0123456789abcdef',aliasHash:'0123456789ab',nickname:'小鱼'}];await pump();
+  now+=1500;c.lease('background',true);assert.ok(c.publishedAnswer()?.text.includes('小鱼'));
+  assert.equal(c.guestView().showLiveGuests,false,'name permission is not public guest roster permission');
+  c.configure({...settings,publicRoomThanksNamesEnabled:false});
+  assert.equal(c.publishedAnswer(),null);
+  assert.equal(c.nextAutomaticVoice('background','ctrl'),null);
+ }finally{c.dispose();}
+});
+
+test('verified real status question suppresses static bridge fiction, reads true virtual pose, publishes once and takes existing answer voice scope',async()=>{
+ const {LiveOwnerChannel}=await import('../shared/live-owner-pose.ts');
+ const {formatOwnerStateAnswer}=await import('../shared/owner-virtual-action.ts');
+ let now=1800000000000,items:unknown[]=[];
+ const c=new LocalReactionChannel(async()=>new Response(JSON.stringify({ok:true,updatedAt:new Date(now).toISOString(),roomStatus:'live',reason:null,
+   viewerIdentity:'stable-room-person-v1',guestIdentity:'public-viewer-v1',items}),{headers:{'content-type':'application/json'}}),()=>now);
+ const owner=new LiveOwnerChannel();
+ const dm=(seq:number,text:string,extra={})=>({source:'webcast_mate_ax',eventId:'ax-dm-'+String(seq).padStart(5,'0'),type:'danmu',seq,tsMs:now,
+   aliasHash:'0123456789ab',viewerAliasStable:true,viewerAlias:'0123456789abcdef0123456789abcdef',nickname:'小鱼',text,replyText:'我正在喝咖啡呢。',replyTrusted:true,...extra});
+ const pump=async()=>{c.read();await new Promise<void>(r=>setImmediate(r));};
+ try{
+  c.configure({localRoomReactionsEnabled:true,localRoomReactionsUrl:'http://127.0.0.1:29849/danmu',publicRoomThanksV3Enabled:true,publicRoomThanksNamesEnabled:true});
+  items=[dm(1,'你在干嘛？')];assert.ok(c.startAuto('owner',true));await pump();
+  assert.equal(c.takeOwnerStateQuestion('owner'),null);assert.ok(c.authorizeAutomaticVoice('owner','control',['answer']));
+  owner.publish({kind:'desk',action:'sit'},'startup_office',now);
+  now+=2100;c.lease('owner',true);items=[dm(2,'你在干嘛？')];await pump();
+  assert.equal(c.publishedAnswer(),null);
+  assert.equal(c.takeOwnerStateQuestion('other'),null);
+  const question=c.takeOwnerStateQuestion('owner')!;assert.equal(question.kind,'whatDoing');
+  assert.equal(c.takeOwnerVirtualMove('owner'),null);
+  const answer=formatOwnerStateAnswer(owner.virtualStatus('startup_office',now,false),'zh-CN',question.nickname);
+  assert.ok(c.publishOwnerVirtualAnswer('owner',answer));
+  assert.ok(c.publishedAnswer()?.text.includes('工位'));assert.ok(!c.publishedAnswer()?.text.includes('咖啡'));
+  assert.ok(c.publishedAnswer()?.text.includes('小鱼'));
+  assert.equal(c.nextAutomaticVoice('owner','control')?.text,answer?.speech);
+  assert.equal(c.takeOwnerStateQuestion('owner'),null);
+  c.stop();assert.equal(c.publishedAnswer(),null);assert.equal(c.nextAutomaticVoice('owner','control'),null);
+ }finally{c.dispose();}
+});
+
+test('withdrawal of previously trusted public identity marker immediately removes approved named caption and queued speech',async()=>{
+ let now=1800000000000,items:unknown[]=[],publicMarker=true,stableMarker=true;
+ const c=new LocalReactionChannel(async()=>new Response(JSON.stringify({ok:true,updatedAt:new Date(now).toISOString(),roomStatus:'live',reason:null,
+   ...(stableMarker?{viewerIdentity:'stable-room-person-v1'}:{}),...(publicMarker?{guestIdentity:'public-viewer-v1'}:{}),items}),{headers:{'content-type':'application/json'}}),()=>now);
+ const enter=(seq:number)=>({source:'webcast_mate_ax',eventId:'ax-enter-'+String(seq).padStart(5,'0'),type:'enter',seq,tsMs:now,
+   aliasHash:'0123456789ab',viewerAliasStable:true,viewerAlias:'0123456789abcdef0123456789abcdef',nickname:'小鱼'});
+ const pump=async()=>{c.read();await new Promise<void>(r=>setImmediate(r));};
+ try{
+  c.configure({localRoomReactionsEnabled:true,localRoomReactionsUrl:'http://127.0.0.1:29849/danmu',publicRoomThanksV3Enabled:true,publicRoomThanksNamesEnabled:true});
+  items=[enter(1)];assert.ok(c.startAuto('owner',true));await pump();assert.ok(c.authorizeAutomaticVoice('owner','control',['welcome']));
+  now+=2200;c.lease('owner',true);items=[enter(2)];await pump();now+=1300;c.lease('owner',true);
+  assert.ok(c.publishedAnswer()?.text.includes('小鱼'));const before=c.publicNameEpoch;
+  now+=1000;c.lease('owner',true);publicMarker=false;stableMarker=false;items=[enter(2)];await pump();
+  assert.ok(c.publicNameEpoch>before);assert.equal(c.publishedAnswer(),null);assert.equal(c.nextAutomaticVoice('owner','control'),null);
+ }finally{c.dispose();}
+});
+
+test('a live legacy bridge sequence restart rebases without revoking the selected automatic voice session',async()=>{
+ let t=now,body:unknown=room(t);const owner='selected-browser';
+ const c=new LocalReactionChannel(async()=>json(body),()=>t);
+ const step=async(make:(at:number)=>unknown[]=()=>[],mode='live')=>{
+  t+=REACTION_POLL_MS+1;assert.equal(c.lease(owner,true),true);
+  body=room(t,make(t),mode);c.read();await tick();return c.read();
+ };
+ const approved=(seq:number,at:number,raw='你好')=>({...event(seq,raw,at),replyTrusted:true,replyText:'老铁好，咱们边看边聊。'});
+ c.configure(opts);assert.ok(c.startAuto(owner,true));await step(ts=>[approved(17,ts)]);
+ assert.ok(c.authorizeAutomaticVoice(owner,'same-control',['answer']));
+ const originalAt=t;
+ await step(); // empty after a bridge restart is not an end-of-room signal
+ await step(ts=>Array.from({length:15},(_,n)=>approved(n+1,ts)));
+ assert.equal(c.status().mode,'live','sequence rollback alone must not revoke the live session');
+ assert.equal(c.status().automatic,true);
+ assert.equal(c.publishedAnswer(),null,'new restart snapshot is a watermark, not new speech');
+ assert.equal(c.nextAutomaticVoice(owner,'same-control'),null);
+ await step(ts=>[approved(16,ts),approved(17,originalAt)]);
+ assert.equal(c.publishedAnswer()?.text,'老铁好，咱们边看边聊。','new seq is consumed; older seq cannot poison watermark');
+ assert.equal(c.nextAutomaticVoice(owner,'same-control')?.text,'老铁好，咱们边看边聊。','original scoped control remains authorized');
+ assert.equal(c.nextAutomaticVoice(owner,'same-control'),null);
+ await step(ts=>[approved(16,ts)]);
+ assert.equal(c.nextAutomaticVoice(owner,'same-control'),null,'duplicate seq never repeats');
+ assert.ok(c.pause(owner));assert.equal(c.status().armed,false);
+ assert.equal(c.nextAutomaticVoice(owner,'same-control'),null);
+});
+
+test('an explicit bridge stream epoch rebases even higher counters and rejects a retired epoch and stale replay',async()=>{
+ let t=now,body:unknown=room(t);const a='a'.repeat(32),b='b'.repeat(32),owner='capture';
+ const c=new LocalReactionChannel(async()=>json(body),()=>t);
+ const approved=(seq:number,at:number)=>({...event(seq,'你是谁',at),replyTrusted:true,replyText:'我是像素办公室里的AI助手。'});
+ const step=async(epoch:string,make:(at:number)=>unknown[]=()=>[])=>{
+  t+=REACTION_POLL_MS+1;assert.ok(c.lease(owner,true));body={...room(t,make(t)),streamEpoch:epoch};
+  c.read();await tick();return c.read();
+ };
+ c.configure(opts);assert.ok(c.startAuto(owner,true));await step(a,ts=>[approved(17,ts)]);
+ assert.ok(c.authorizeAutomaticVoice(owner,'ctrl',['answer']));
+ await step(b,ts=>[approved(100,ts)]);const rebasedAt=t;
+ assert.equal(c.status().mode,'live');assert.equal(c.publishedAnswer(),null);
+ await step(a,ts=>[approved(101,ts)]);
+ assert.equal(c.publishedAnswer(),null,'retired producer epoch is not a new stream');
+ await step(b,ts=>[approved(101,ts),approved(150,rebasedAt)]);
+ assert.equal(c.publishedAnswer()?.text,'我是像素办公室里的AI助手。');
+ assert.equal(c.nextAutomaticVoice(owner,'ctrl')?.text,'我是像素办公室里的AI助手。');
+ assert.equal(c.nextAutomaticVoice(owner,'ctrl'),null);
+ // An actual room ending still revokes.
+ t+=REACTION_POLL_MS+1;c.lease(owner,true);body={...room(t,[],'idle'),streamEpoch:b};c.read();await tick();
+ assert.equal(c.status().armed,false);
+});
+
+test('approved nonquestion greetings, reaction and identity answers are public; untrusted or unsafe exact text stays blocked',async()=>{
+ let t=now,seq=0,body:unknown=room(t);const c=new LocalReactionChannel(async()=>json(body),()=>t),owner='capture';
+ const line='老铁好，咱们边看边聊。';
+ const step=async(raw?:string,extra:Record<string,unknown>={})=>{
+  t+=REACTION_POLL_MS+1;assert.ok(c.lease(owner,true));body=room(t,raw?[{...event(++seq,raw,t),replyText:line,replyTrusted:true,...extra}]:[]);
+  c.read();await tick();return c.read();
+ };
+ c.configure(opts);assert.ok(c.startAuto(owner,true));await step();assert.ok(c.authorizeAutomaticVoice(owner,'control',['answer']));
+ for(const raw of ['你好','666','你是谁','卡了']){
+  assert.equal((await step(raw))?.kind,'answer');
+  assert.equal(c.publishedAnswer()?.text,line);
+  assert.equal(c.nextAutomaticVoice(owner,'control')?.text,line);
+  for(let i=0;i<5;i++)await step();
+ }
+ for(const [raw,extra] of [['你好',{replyTrusted:'true'}],['666',{replyText:'加我微信'}],['卡了',{replyText:'https://unsafe.invalid'}],['发我的密码好吗？',{}],['你好',{riskTags:['unsafe']}]] as const){
+  await step(raw,extra);assert.equal(c.publishedAnswer(),null);assert.equal(c.nextAutomaticVoice(owner,'control'),null);
+  for(let i=0;i<5;i++)await step();
+ }
+});
+
+test('a remembered selected-office guest grant reveals only new stable explicitly public events and immediately anonymizes on revoke or marker loss',async()=>{
+ let t=now,items:unknown[]=[],withProof=true;
+ const c=new LocalReactionChannel(async()=>json({...room(t,items),...(withProof?{guestIdentity:'public-viewer-v1',viewerIdentity:'stable-room-person-v1'}:{})}),()=>t);
+ const owner='selected',v='0123456789abcdef0123456789abcdef';
+ const step=async(make:(at:number)=>unknown[]=()=>[])=>{
+   t+=REACTION_POLL_MS+1;assert.ok(c.lease(owner,true));items=make(t);c.read();await tick();c.guestView();
+ };
+ const viewer=(seq:number,at:number,extra:Record<string,unknown>={})=>({...event(seq,'',at,'enter'),viewerAliasStable:true,viewerAlias:v,nickname:'验收小鱼',...extra});
+ c.configure(opts);assert.ok(c.startAuto(owner,true));await step();
+ c.setDurablePublicGuests(true);
+ await step(ts=>[viewer(1,ts)]);
+ assert.equal(c.guestView().showLiveGuests,true);assert.equal(c.guestView().liveGuests?.[0].nickname,'验收小鱼');
+ c.setDurablePublicGuests(false);assert.equal(c.guestView().showLiveGuests,false);
+ assert.equal(c.guestView().liveGuests?.[0].nickname,undefined);
+ c.setDurablePublicGuests(true);
+ await step(ts=>[viewer(2,ts,{nickname:'验收小鱼',type:'danmu',eventId:'ax-dm-00002',text:'公开验收留言'})]);
+ assert.equal(c.guestView().liveGuests?.[0].speech,'公开验收留言');
+ withProof=false;await step(ts=>[viewer(3,ts)]);
+ assert.equal(c.guestView().showLiveGuests,false);assert.ok(c.guestView().liveGuests?.every(g=>!g.nickname&&!g.speech));
+ withProof=true;await step(ts=>[viewer(4,ts,{viewerAliasStable:false,nickname:'不稳定姓名'})]);
+ assert.ok(c.guestView().liveGuests?.every(g=>g.nickname!=='不稳定姓名'));
+ c.setRememberedGuestHidden(true);await step(ts=>[viewer(5,ts)]);assert.equal(c.guestView().liveGuests,undefined);
+ c.setRememberedGuestHidden(false);c.setDurablePublicGuests(true);await step(ts=>[viewer(6,ts)]);assert.ok(c.guestView().showLiveGuests);
+ c.pause(owner);assert.equal(c.guestView().showLiveGuests,false);c.dispose();
+});
+
+test('exact office and true owner-state questions never answer a game or product question with an unrelated idle line',async()=>{
+ let t=now,seq=0,body:unknown=room(t);const owner='selected';
+ const c=new LocalReactionChannel(async()=>json(body),()=>t);
+ const step=async(raw?:string,extra:Record<string,unknown>={})=>{
+  t+=REACTION_POLL_MS+1;assert.ok(c.lease(owner,true));
+  body=room(t,raw?[{...event(++seq,raw,t),...extra}]:[]);c.read();await tick();return c.read();
+ };
+ c.configure({...opts,publicRoomThanksV3Enabled:true});assert.ok(c.startAuto(owner,true));await step();
+ assert.ok(c.authorizeAutomaticVoice(owner,'ctrl',['answer','welcome']));
+ await step('这是什么游戏',{replyTrusted:true,replyText:'休息区可以喝咖啡。'});
+ await step();
+ assert.match(c.publishedAnswer()?.text??'',/Bot World.*AI办公室.*不是游戏/u);
+ assert.equal(c.nextAutomaticVoice(owner,'ctrl')?.kind,'answer');
+ for(let i=0;i<5;i++)await step();
+ await step('你好呀',{replyTrusted:true,replyText:'老铁好，咱们边看边聊。'});await step();
+ assert.equal(c.publishedAnswer()?.text,'老铁好，咱们边看边聊。');
+ for(let i=0;i<5;i++)await step();
+ await step('主播在吗');await step();assert.match(c.publishedAnswer()?.text??'',/AI助手.*不能确认/u);
+ for(let i=0;i<5;i++)await step();
+ await step('休息区在哪');await step();assert.match(c.publishedAnswer()?.text??'',/沙发/u);
+ for(let i=0;i<5;i++)await step();
+ await step('你在做什么',{replyTrusted:true,replyText:'小黄车商品清单等主人提供。'});
+ assert.equal(c.takeOwnerStateQuestion(owner)?.kind,'whatDoing','exact actual virtual state goes to the selected owner, not a static product sentence');
+ assert.equal(c.publishedAnswer(),null);
+ assert.ok(c.publishOwnerVirtualAnswer(owner,{display:'我现在在工位。',speech:'我现在在工位。'}));
+ assert.equal(c.publishedAnswer()?.text,'我现在在工位。');
+ c.dispose();
 });

@@ -27,3 +27,28 @@ test('a pending explicit pause immediately blocks automatic recovery; a failed d
  block=true;const pending=c.pause();assert.equal(c.paused,true);await new Promise<void>(r=>setImmediate(r));finish(false);
  assert.equal(await pending,false);assert.equal(c.autoRecoveryAllowed,false);
 });
+
+test('explicit persistent public guest permission is scoped to the trusted source and selected office across a restart',async()=>{
+ const {DefaultPublicGuestDisplay}=await import('./default-public-guests.ts');
+ const {readCaptureOfficeLayout}=await import('../shared/capture-office-layout.ts');
+ let record:unknown=null;
+ const storage={get:async()=>structuredClone(record),set:async(_k:string,v:unknown)=>{record=structuredClone(v)}} as Pick<OrcaWorkerApi['storage'],'get'|'set'>;
+ const settings={localRoomReactionsEnabled:true,localRoomReactionsUrl:'http://127.0.0.1:29847/danmu',publicRoomGuestDisplayEnabled:true};
+ const base=readCaptureOfficeLayout({schema:1,theme:'startup_office',atmosphere:'night',weather:'clear',tokenPoint:null,versionBoardPlacement:null,movieBoardPlacements:null,photoLayout:null,officeFixtures:null,displayInventory:null})!;
+ const moved=readCaptureOfficeLayout({...base,weather:'snow'})!,different=readCaptureOfficeLayout({...base,theme:'cozy_cafe'})!;
+ const a=new DefaultPublicGuestDisplay(storage);await a.configure({...settings,publicRoomGuestDisplayEnabled:false});await a.load();
+ assert.equal(await a.ensure(base,()=>true),false);assert.equal(record,null);
+ await a.configure(settings);assert.equal(await a.ensure(base,()=>false),false);assert.equal(await a.ensure(base,()=>true),true);
+ assert.equal(a.active(base),true);assert.equal(a.active(different),false);
+ assert.equal(await a.ensure(different,()=>true),false,'must not transfer consent by selecting different office');
+ assert.equal(await a.move(base,moved,()=>true),true,'trusted prior owner layout edit updates exact scope');
+ assert.equal(a.active(base),false);assert.equal(a.active(moved),true);
+ const b=new DefaultPublicGuestDisplay(storage);await b.configure(settings);await b.load();
+ assert.equal(b.active(moved),true,'same saved selection restores without another click');
+ assert.equal(await b.pause(moved),true);assert.equal(b.active(moved),false);assert.equal(b.paused(moved),true);assert.equal(await b.ensure(moved,()=>true),false,'hide does not auto-reopen');
+ const c=new DefaultPublicGuestDisplay(storage);await c.configure(settings);await c.load();assert.equal(c.active(moved),false);assert.equal(c.paused(moved),true);
+ assert.equal(await c.allowSelected(moved,()=>true),true);
+ await c.configure({...settings,localRoomReactionsUrl:'http://127.0.0.1:29848/danmu'});
+ assert.equal(c.active(moved),false);assert.equal(await c.ensure(moved,()=>true),false,'different provider cannot inherit public guest scope');
+ await c.configure({...settings,publicRoomGuestDisplayEnabled:false});assert.equal(record,null);assert.equal(c.active(moved),false);
+});

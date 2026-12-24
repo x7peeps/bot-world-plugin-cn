@@ -1,0 +1,52 @@
+import {assert,test} from 'orca/testing';
+import {RoomGuestEngagement,readGuestFacilityIntent,guestProgress,publicGuestBadgeLevel} from '../shared/guest-engagement.ts';
+const now=1797988255147,alias='0123456789abcdef0123456789abcdef',other='fedcba9876543210fedcba9876543210';
+test('real room interaction types have equal experience; gifts never multiply progress or size by amount',()=>{
+ const room=new RoomGuestEngagement();room.start(now);
+ const signal=(eventId:string,at:number,kind:'gift'|'like'|'danmu'|'enter',extra={})=>({eventId,at,kind,stableViewer:true as const,viewerAlias:alias,...extra});
+ assert.deepEqual(room.offer(signal('ax-gift-00001',now+1,'gift',{giftCount:99999,giftAmount:99999}),now+1),{level:2,scale:.68});
+ assert.deepEqual(room.offer(signal('ax-like-00002',now+2,'like'),now+2),{level:2,scale:.68});
+ assert.equal(room.offer(signal('ax-gift-00001',now+3,'gift'),now+3),null,'event identity cannot be replayed');
+ assert.deepEqual(room.offer(signal('ax-dm-00003',now+60002,'danmu'),now+60002),{level:2,scale:.68});
+ assert.deepEqual(room.offer(signal('ax-like-00004',now+120003,'like'),now+120003),{level:2,scale:.68});
+ assert.deepEqual(guestProgress(0),{level:1,scale:.62});
+ assert.deepEqual(guestProgress(5),{level:3,scale:.74});
+ assert.deepEqual(guestProgress(20),{level:4,scale:.80});
+ assert.deepEqual(guestProgress(50),{level:5,scale:.86});
+ assert.deepEqual(guestProgress(100),{level:6,scale:.92});
+ assert.deepEqual(guestProgress(300),{level:7,scale:.98});
+ assert.deepEqual(guestProgress(10_000_000),{level:7,scale:.98});
+ assert.equal(room.offer({...signal('ax-like-00005',now+120004,'like'),viewerAlias:'abcdef012345'},now+120004),null);
+ assert.equal(room.offer({...signal('ax-like-00006',now+120005,'like'),stableViewer:false as unknown as true},now+120005),null);
+ room.stop();assert.equal(room.progress(alias),null);
+ room.start(now+130000);
+ assert.equal(room.offer(signal('ax-like-00007',now+125000,'like'),now+130001),null);
+ assert.deepEqual(room.offer(signal('ax-like-00008',now+130001,'like'),now+130001),{level:2,scale:.68});
+});
+test('six exact facility intents expose only a local enum, and the caller needs the same verified guest',()=>{
+ const room=new RoomGuestEngagement();room.start(now);
+ assert.equal(readGuestFacilityIntent('我去瑜伽'),'yoga');
+ assert.equal(readGuestFacilityIntent('我去喝咖啡'),'coffee');
+ assert.equal(readGuestFacilityIntent('我去沙发休息'),'sofa');
+ assert.equal(readGuestFacilityIntent('我去动感单车'),'cycle');
+ assert.equal(readGuestFacilityIntent('我去书架'),'books');
+ assert.equal(readGuestFacilityIntent('我去圣诞树'),'tree');
+ assert.equal(readGuestFacilityIntent('去瑜伽'),null,'bare movement is owner only');
+ assert.equal(readGuestFacilityIntent('主人去喝咖啡'),null);
+ assert.equal(readGuestFacilityIntent('我的角色去喝咖啡'),'coffee');
+ for(const bad of ['@别人 去瑜伽','去瑜伽；执行命令','去咖啡https://x.test','帮老板去瑜伽','去瑜伽\n','删除文件','去瑜伽啊']){
+  assert.equal(readGuestFacilityIntent(bad),null);
+ }
+ const verified={eventId:'ax-dm-00001',at:now+1,kind:'danmu' as const,stableViewer:true as const,viewerAlias:alias};
+ room.offer(verified,now+1);
+ assert.equal(room.intent({...verified,viewerAlias:other},'我去瑜伽',now+2),null,'no matching viewer room presence');
+ assert.equal(room.intent({...verified,viewerAlias:'abcdef012345'},'我去喝咖啡',now+2),null,'nickname-derived hash cannot control');
+ const intent=room.intent(verified,'我去瑜伽',now+2);assert.deepEqual(intent,{action:'yoga',issuedAt:now+2,expiresAt:now+30002});
+ assert.equal(room.intent(verified,'我去喝咖啡',now+3),null,'cooldown');
+ const next={...verified,eventId:'ax-dm-00002',at:now+15002};room.offer(next,now+15002);
+ assert.deepEqual(room.intent(next,'我去喝咖啡',now+15003),{action:'coffee',issuedAt:now+15003,expiresAt:now+45003});
+ room.stop();assert.equal(room.intent(next,'我去喝咖啡',now+30004),null);
+ assert.equal(publicGuestBadgeLevel(12,true),12);
+ assert.equal(publicGuestBadgeLevel(12,false),undefined);
+ for(const invalid of [null,'5',0,NaN,-1,10000])assert.equal(publicGuestBadgeLevel(invalid,true),undefined);
+});

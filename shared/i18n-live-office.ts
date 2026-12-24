@@ -118,7 +118,7 @@ export const LIVE_REPLY_COPY={
 } as const;
 
 export const LIVE_CONFIG_COPY={
-  'zh-CN':{enter:'进入直播模式',entered:'已进入',notEntered:'未进入',confirmed:'本场已确认',unconfirmed:'本场未确认',guestsOn:'访客开启',guestsOff:'访客关闭',boardOn:'展板开启',boardOff:'展板关闭',collapse:'收起直播配置',more:'更多设置',scene:'画面选项',advancedNote:'已有授权和设置会自动恢复。未配置外部服务仍可使用办公室和本机采集。'},
-  en:{enter:'Enter live mode',entered:'In live mode',notEntered:'Not in live mode',confirmed:'Stream confirmed',unconfirmed:'Not confirmed',guestsOn:'Guests on',guestsOff:'Guests off',boardOn:'Board on',boardOff:'Board off',collapse:'Collapse live configuration',more:'More settings',scene:'Scene options',advancedNote:'Saved settings and eligible consent restore automatically. The office and capture work without optional external services.'},
-  ko:{enter:'라이브 모드 시작',entered:'입장함',notEntered:'입장 전',confirmed:'이번 방송 확인됨',unconfirmed:'이번 방송 확인 전',guestsOn:'방문객 켜짐',guestsOff:'방문객 꺼짐',boardOn:'성과판 켜짐',boardOff:'성과판 꺼짐',collapse:'라이브 설정 접기',more:'추가 설정',scene:'장면 옵션',advancedNote:'저장된 설정과 허용 범위를 자동 복원합니다. 외부 서비스 없이도 사무실과 로컬 캡처를 사용할 수 있습니다.'},
+  'zh-CN':{enter:'进入直播模式',entered:'已进入',retained:'后台采集运行中',notEntered:'未进入',confirmed:'本场已确认',unconfirmed:'本场未确认',guestsOn:'访客开启',guestsOff:'访客关闭',boardOn:'展板开启',boardOff:'展板关闭',collapse:'收起直播配置',more:'更多设置',scene:'画面选项',advancedNote:'已有授权和设置会自动恢复。未配置外部服务仍可使用办公室和本机采集。'},
+  en:{enter:'Enter live mode',entered:'In live mode',retained:'Browser capture retained',notEntered:'Not in live mode',confirmed:'Stream confirmed',unconfirmed:'Not confirmed',guestsOn:'Guests on',guestsOff:'Guests off',boardOn:'Board on',boardOff:'Board off',collapse:'Collapse live configuration',more:'More settings',scene:'Scene options',advancedNote:'Saved settings and eligible consent restore automatically. The office and capture work without optional external services.'},
+  ko:{enter:'라이브 모드 시작',entered:'입장함',retained:'백그라운드 캡처 유지 중',notEntered:'입장 전',confirmed:'이번 방송 확인됨',unconfirmed:'이번 방송 확인 전',guestsOn:'방문객 켜짐',guestsOff:'방문객 꺼짐',boardOn:'성과판 켜짐',boardOff:'성과판 꺼짐',collapse:'라이브 설정 접기',more:'추가 설정',scene:'장면 옵션',advancedNote:'저장된 설정과 허용 범위를 자동 복원합니다. 외부 서비스 없이도 사무실과 로컬 캡처를 사용할 수 있습니다.'},
 } as const;

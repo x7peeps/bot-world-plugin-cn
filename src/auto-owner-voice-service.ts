@@ -1,16 +1,20 @@
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import type {OrcaWorkerApi} from 'orca/worker';
 import {OWNER_VOICE_SECRET,safeCompanionSecret} from '../shared/local-integration-settings.ts';
 import {AUTO_VOICE_ID,AUTO_VOICE_SESSION_TTL_SEC,autoVoiceScope,checkAutoVoiceLine,type AutoVoiceKind,type AutoVoiceLine} from '../shared/auto-owner-voice.ts';
 import {OWNER_VOICE_CHUNK,ROOM_VOICE_COOLDOWN_MS,ROOM_VOICE_MAX_BYTES} from '../shared/room-owner-voice.ts';
 import {readBoundedWave} from './room-owner-voice-service.ts';
+import {adjustAuthorizedVoiceWave,DEFAULT_VOICE_LEVEL,readVoiceLevel} from '../shared/live-voice-gain.ts';
+import {thanksGatewayRequest,roomThanksSpeech} from '../shared/room-thanks.ts';
+import {AuthorizedNamedVoiceCache,namedVoiceCacheKey} from './auto-owner-voice-cache.ts';
 
 type Host=Pick<OrcaWorkerApi,'host'|'secrets'|'grantedCapabilities'>;
 type Fetch=(url:string,init:RequestInit)=>Promise<Response>;
-type Receipt=Readonly<{sessionId:string;captureEpoch:string;scope:readonly AutoVoiceKind[];expiresAtMs:number}>;
+type DaluProof=Readonly<{engine:'dalu-8771';voiceId:string;referenceId?:string;paramsId?:string}>;
+type Receipt=Readonly<{sessionId:string;captureEpoch:string;scope:readonly AutoVoiceKind[];expiresAtMs:number;thanksTemplates?:unknown;audioEngine?:DaluProof}>;
 type Session={owner:string;controlId:string;endpoint:string;key:string;receipt:Receipt;abort:AbortController};
 type Wave={owner:string;controlId:string;session:Session;bytes:Uint8Array;handle:string;next:number;until:number};
-const API_MS=3500,WAV_HTTP_MS=20_000,LEASE_RENEW_MS=12000,WAVE_MS=15_000,JSON_LIMIT=512;
+const API_MS=3500,WAV_HTTP_MS=20_000,LEASE_RENEW_MS=12000,WAVE_MS=15_000,JSON_LIMIT=1024;
 const token=/^[A-Za-z0-9_-]{32,96}$/u;
 const asObject=(v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
 export const autoSilent={status:'silent'} as const;
@@ -57,13 +61,24 @@ export function readAutoVoiceCommand(raw:unknown):AutoVoiceCommand|null{
  }
  return null;
 }
+function daluProof(raw:unknown):DaluProof|null{
+ const p=asObject(raw),code=/^[A-Za-z0-9._:-]{1,160}$/u;
+ if(p?.engine!=='dalu-8771'||typeof p.voiceId!=='string'||!code.test(p.voiceId)||
+   p.referenceId!==undefined&&(typeof p.referenceId!=='string'||!code.test(p.referenceId))||
+   p.paramsId!==undefined&&(typeof p.paramsId!=='string'||!code.test(p.paramsId)))return null;
+ return {engine:'dalu-8771',voiceId:p.voiceId,...(typeof p.referenceId==='string'?{referenceId:p.referenceId}:{}),...(typeof p.paramsId==='string'?{paramsId:p.paramsId}:{})};
+}
 function receipt(value:unknown,epoch:string,scope:readonly AutoVoiceKind[],now:number,expectedId?:string):Receipt|null{
  const r=asObject(value),actual=autoVoiceScope(r?.scope);
  if(!r||typeof r.sessionId!=='string'||!token.test(r.sessionId)||expectedId&&expectedId!==r.sessionId||
    r.captureEpoch!==epoch||!actual||actual.length!==scope.length||!actual.every(k=>scope.includes(k))||
    typeof r.expiresAtMs!=='number'||!Number.isSafeInteger(r.expiresAtMs)||r.expiresAtMs<now+4000||
    r.expiresAtMs>now+AUTO_VOICE_SESSION_TTL_SEC*1000+2000)return null;
- return {sessionId:r.sessionId,captureEpoch:epoch,scope:actual,expiresAtMs:r.expiresAtMs};
+ const audioEngine=daluProof(r.audioEngine);
+ // An explicitly declared different engine cannot masquerade as Dalu; older
+ // receipts may keep legacy four-kind compatibility but not the new cache.
+ if(r.audioEngine!==undefined&&!audioEngine)return null;
+ return {sessionId:r.sessionId,captureEpoch:epoch,scope:actual,expiresAtMs:r.expiresAtMs,...(audioEngine?{audioEngine,thanksTemplates:r.thanksTemplates}:{})};
 }
 async function boundedJson(r:Response,signal:AbortSignal):Promise<unknown>{
  if(r.status!==200||!/^application\/json(?:;|$)/iu.test(r.headers.get('content-type')??'')||!r.body){
@@ -83,6 +98,7 @@ async function boundedJson(r:Response,signal:AbortSignal):Promise<unknown>{
 /** Scoped v2 credential and server receipt never leave this worker. No v1 calls. */
 export class AutoRoomVoiceService{
  private endpoint:string|null=null;
+ private level=DEFAULT_VOICE_LEVEL;
  private session:Session|null=null;
  private starting:{owner:string;controlId:string;abort:AbortController}|null=null;
  private renewal:{session:Session;work:Promise<boolean>}|null=null;
@@ -90,6 +106,7 @@ export class AutoRoomVoiceService{
  private wave:Wave|null=null;
  private readonly consumedControls=new Set<string>();
  private last=-Infinity;
+ private readonly namedCache=new AuthorizedNamedVoiceCache();
  constructor(private readonly host:Host,private readonly transport:Fetch=fetch,private readonly now=Date.now){}
  get configured(){return !!this.endpoint&&!!this.host.grantedCapabilities?.includes('secrets:own')&&
   !!this.host.host?.has('secrets.protection')&&!!this.host.host?.has('secrets.get');}
@@ -106,7 +123,9 @@ export class AutoRoomVoiceService{
  }
  configure(raw:unknown){
   const r=asObject(raw),next=r?.ownerRoomAutoVoiceEnabled===true?autoVoiceEndpoint(r.ownerRoomAutoVoiceUrl):null;
-  if(next!==this.endpoint)this.stop();this.endpoint=next;
+  const level=readVoiceLevel(r);
+  if(next!==this.endpoint||level.gainDb!==this.level.gainDb||level.volumePercent!==this.level.volumePercent)this.stop();
+  this.endpoint=next;this.level=level;
  }
  active(owner:string,epoch:string|null,controlId?:string){
   const s=this.session;return !!s&&s.owner===owner&&s.receipt.captureEpoch===epoch&&
@@ -142,7 +161,8 @@ export class AutoRoomVoiceService{
   if(matches(this.pending))this.pending?.abort.abort();
   if(matches(this.wave))this.wave=null;
   const s=this.session;
-  if(s&&matches(s)){this.session=null;s.abort.abort();this.revoke(s);}
+  if(s&&matches(s)){this.namedCache.clear();this.session=null;s.abort.abort();this.revoke(s);}
+  if(owner===undefined)this.namedCache.clear();
  }
  async start(owner:string,epoch:string,controlId:string,scope:readonly AutoVoiceKind[],signal:AbortSignal,allowed:()=>boolean):Promise<boolean>{
   const expired=this.session;if(expired&&!this.valid(expired))this.stop(expired.owner,expired.controlId);
@@ -184,7 +204,7 @@ export class AutoRoomVoiceService{
    try{
     const r=await this.send(s.endpoint,'/session/renew',s.key,{sessionId,captureEpoch,ttlSec:AUTO_VOICE_SESSION_TTL_SEC},signal);
     const next=receipt(r?await boundedJson(r,signal):null,captureEpoch,scope,this.now(),sessionId);
-    if(!this.valid(s)||!allowed()||!next){if(this.session===s)this.stop(owner,controlId);return false;}
+    if(!this.valid(s)||!allowed()||!next||next.audioEngine?.voiceId!==s.receipt.audioEngine?.voiceId||next.audioEngine?.referenceId!==s.receipt.audioEngine?.referenceId||next.audioEngine?.paramsId!==s.receipt.audioEngine?.paramsId){if(this.session===s)this.stop(owner,controlId);return false;}
     s.receipt=next;return true;
    }catch{if(this.session===s)this.stop(owner,controlId);return false;}
   })();
@@ -194,23 +214,64 @@ export class AutoRoomVoiceService{
  async next(owner:string,epoch:string,controlId:string,claim:()=>AutoVoiceLine|null,signal:AbortSignal,allowed:()=>boolean):Promise<AutoVoiceReply>{
   const s=this.session,now=this.now();
   if(this.wave&&this.wave.until<=now)this.wave=null;
-  if(!s||!this.active(owner,epoch,controlId)||this.pending||this.wave||signal.aborted||!allowed()||now-this.last<ROOM_VOICE_COOLDOWN_MS)return autoSilent;
-  const offered=claim(),line=offered?checkAutoVoiceLine(offered):null;
+  if(!s||this.level.volumePercent===0||!this.active(owner,epoch,controlId)||this.pending||this.wave||signal.aborted||!allowed()||now-this.last<ROOM_VOICE_COOLDOWN_MS)return autoSilent;
+  const offered=claim(),legacy=offered?checkAutoVoiceLine(offered):null;
+  const thanks=offered?.thanks?thanksGatewayRequest(offered.thanks.phrase,offered.thanks.batch,s.receipt.thanksTemplates):null;
+  const line=offered&&thanks?.kind===offered.kind?{kind:offered.kind,text:thanks.text}:legacy;
   if(!line||!s.receipt.scope.includes(line.kind))return autoSilent;
+  const scopedThanks=thanks&&thanks.kind===line.kind?thanks:null;
+  const proof=s.receipt.audioEngine,subject=offered?.thanks?.batch.cacheSubject;
+  const cacheId=scopedThanks?.name&&subject&&proof?.paramsId&&proof.referenceId?namedVoiceCacheKey({
+   subject,epoch:s.receipt.captureEpoch,scope:s.receipt.scope,revision:scopedThanks.templateRevision,phraseId:scopedThanks.phraseId,
+   kind:line.kind,text:scopedThanks.text,voiceId:proof.voiceId,referenceId:proof.referenceId,paramsId:proof.paramsId,
+  }):null;
   const job={owner,controlId,abort:new AbortController()};this.pending=job;this.last=now;
   const combined=AbortSignal.any([signal,s.abort.signal,job.abort.signal,AbortSignal.timeout(WAV_HTTP_MS)]);
   const eligible=()=>this.valid(s)&&allowed()&&!combined.aborted&&this.pending===job;
   try{
+   // The cache is checked only after a bona fide fresh authorized offer and
+   // the same exclusive worker/cooldown gate. It is never a retry after 429.
+   const cached=this.namedCache.get(cacheId,now);
+   if(cached&&eligible()){
+    const bytes=adjustAuthorizedVoiceWave(cached,this.level);
+    if(bytes){this.last=this.now();const handle=randomUUID();this.wave={owner,controlId,session:s,bytes,handle,next:0,until:this.now()+WAVE_MS};
+     return {status:'wave',handle,size:bytes.length};}
+   }
    const id=randomUUID(),{sessionId,captureEpoch}=s.receipt;
-   const r=await this.send(s.endpoint,'/synthesize',s.key,{sessionId,captureEpoch,eventId:id,kind:line.kind,text:line.text},combined,'audio/wav',id);
+   const r=await this.send(s.endpoint,'/synthesize',s.key,{sessionId,captureEpoch,eventId:id,kind:line.kind,text:scopedThanks?.text??line.text,...(scopedThanks?{templateRevision:scopedThanks.templateRevision,phraseId:scopedThanks.phraseId,...(scopedThanks.name?{name:scopedThanks.name}:{})}:{})},combined,'audio/wav',id);
    if(!eligible()||!r){await r?.body?.cancel().catch(()=>{});return eligible()?{status:'silent',reason:'service-unavailable'}:autoSilent;}
    if(!r.ok){
     await r.body?.cancel().catch(()=>{});
     return eligible()?{status:'silent',reason:r.status===429?'service-busy':r.status===504?'service-timeout':'service-rejected'}:autoSilent;
    }
-   const bytes=await readBoundedWave(r,combined);
+   const engine=r.headers.get('X-Owner-Voice-Engine'),voice=r.headers.get('X-Owner-Voice-Id'),params=r.headers.get('X-Owner-Voice-Params');
+   const reference=r.headers.get('X-Owner-Voice-Reference-Id'),referenceAlias=r.headers.get('X-Owner-Voice-Reference');
+   if(engine!==null&&engine!=='dalu-8771'||reference!==null&&referenceAlias!==null&&reference!==referenceAlias||
+     proof&&(engine!==proof.engine||voice!==proof.voiceId||proof.referenceId!==undefined&&(reference??referenceAlias)!==proof.referenceId||proof.paramsId!==undefined&&params!==proof.paramsId)){
+    await r.body?.cancel().catch(()=>{});return {status:'silent',reason:'service-rejected'};
+   }
+   const mode=r.headers.get('X-Owner-Voice-Mode'),digest=r.headers.get('X-Owner-Voice-Text-Sha256');
+   const hash=(text:string)=>createHash('sha256').update(text,'utf8').digest('hex');
+   const exactHash=hash(scopedThanks?.text??line.text);
+   const exactContent=mode==='exact'&&digest===exactHash;
+   // The service may perform one same-event/same-template anonymous fallback.
+   // A successful but unmarked compatible legacy WAV is never named-cache evidence.
+   // A declared mode or digest must match the precise approved alternative.
+   if(mode==='generic-fallback'){
+    const batch=offered?.thanks?.batch;
+    const generic=scopedThanks&&batch&&offered?.thanks?roomThanksSpeech(offered.thanks.phrase.baseId,
+      {kind:batch.kind,likes:batch.likeCount,multipleLikes:batch.multipleLikes}):null;
+    if(!generic||digest!==hash(generic.speech)){
+      await r.body?.cancel().catch(()=>{});return {status:'silent',reason:'service-rejected'};
+    }
+   }else if(mode!==null&&mode!=='exact'||mode==='exact'&&!exactContent||digest!==null&&digest!==exactHash){
+    await r.body?.cancel().catch(()=>{});return {status:'silent',reason:'service-rejected'};
+   }
+   const raw=await readBoundedWave(r,combined);
+   const bytes=raw&&eligible()?adjustAuthorizedVoiceWave(raw,this.level):null;
    if(!eligible())return this.valid(s)&&allowed()&&!signal.aborted&&!s.abort.signal.aborted&&!job.abort.signal.aborted&&combined.aborted?{status:'silent',reason:'service-timeout'}:autoSilent;
    if(!bytes)return {status:'silent',reason:'wave-invalid'};
+   if(raw&&cacheId&&exactContent)this.namedCache.put(cacheId,raw,this.now());
    this.last=this.now(); // Cover playback even after slow synthesis.
    const handle=randomUUID();this.wave={owner,controlId,session:s,bytes,handle,next:0,until:this.now()+WAVE_MS};
    return {status:'wave',handle,size:bytes.length};

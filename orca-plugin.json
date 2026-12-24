@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.28",
-  "description": "1.7.28 直播模式恢复已配置互动与语音、点名招呼和点赞彩蛋、子助理标识、真实传递与公开原话；双行歌词、匿名访客、可信身份投票、本地展品目录。本场可选展示公开昵称及弹幕。 / Resume configured live reactions and voice, named greetings and like celebrations, marked helpers, real transfers and approved original words; current/next lyrics, guest characters, verified voter polls and local catalogs. Optional public nicknames and chat this stream. / 설정한 라이브 반응·음성 복구, 동료 인사와 하트 이벤트, 보조 봇, 실제 전달과 공개 원문, 두 줄 가사, 방문객, 투표 및 로컬 상품. 이번 방송 공개 닉네임 및 채팅 선택 표시.",
+  "version": "1.7.29",
+  "description": "1.7.29 授权自动感谢、安全短答、主人与访客虚拟互动、语音增益及仅同源Dalu缓存、批准产物浮卡与摄影区标记。可选展示已明确许可的公开昵称及弹幕；真实事件需可信来源。 / Authorized thanks and short replies, virtual avatar interactions, voice gain and verified Dalu cache, approved artifact batches and studio label. Optional approved public nicknames and chat; verified sources required. / 승인된 감사와 짧은 답변, 가상 캐릭터 상호작용, 음성 증폭 및 검증된 Dalu 캐시, 승인 전달물 카드와 촬영장 표시. 승인된 공개 닉네임 및 채팅 선택 표시, 검증된 출처가 필요합니다.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",
@@ -169,6 +169,34 @@
         "description": "主人确认开启本场互动后，才可在采集画面显示固定欢迎语和挥手。可单独关闭；不显示观众资料或人数，不发弹幕或语音。 / Only after the owner confirms this session’s reactions. Can be turned off separately. No viewer data, counts, chat posts or audio. / 현재 방송의 반응을 직접 켠 뒤에만 표시합니다. 별도로 끌 수 있으며 시청자 정보, 인원수, 채팅 전송이나 음성은 포함하지 않습니다."
       },
       {
+        "key": "publicRoomThanksV3Enabled",
+        "title": "自动感谢与安全短答 / Automatic thanks and safe answers / 자동 감사 및 안전한 답변",
+        "type": "boolean",
+        "default": true,
+        "description": "已有直播互动授权时，合并真实新事件。仅批准的公开昵称及可信安全短答。语音须有对应授权。 / Coalesces real new events in an authorized room. Only approved public names and trusted safe answers. Speech requires its existing scope. / 승인된 방송의 실제 새 이벤트만 병합합니다. 승인된 공개 이름과 안전한 답변만 표시하며 음성은 기존 범위 승인이 필요합니다."
+      },
+      {
+        "key": "publicRoomThanksNamesEnabled",
+        "title": "允许感谢使用已批准的公开昵称 / Allow approved public names in thanks / 감사에 승인된 공개 이름 사용",
+        "type": "boolean",
+        "default": false,
+        "description": "一次明确授权；可信桥必须声明公开身份且有稳定访客标识。无公开昵称则使用通用称呼，撤回即停止使用。 / One explicit opt-in. Requires a verified public-identity source and a stable viewer identifier. Falls back to a generic greeting; revoke to remove names. / 한 번의 명시적 승인, 검증된 공개 이름 및 안정적인 시청자 식별자가 필요합니다. 없으면 일반 문구를 사용합니다."
+      },
+      {
+        "key": "publicRoomGuestDisplayEnabled",
+        "title": "记住选定直播办公室的公开访客名和弹幕 / Remember approved guest display for this selected capture / 선택한 캡처의 공개 방문객 표시 기억",
+        "type": "boolean",
+        "default": false,
+        "description": "明确授权当前选定办公室及可信桥的安全公开昵称与弹幕，跨重启恢复；换来源或选另一办公室不转授权，关闭立即撤回，不扩大语音权限。 / Explicit consent for safe public guest names and chat in this selected capture and verified source. Restores after restart, not another source or office. Revocable; no speech permission. / 선택한 캡처와 검증된 소스의 안전한 공개 이름 및 채팅만 명시적으로 허용합니다. 다시 시작해도 유지되며 다른 소스나 사무실로 이전되지 않고 음성 권한을 부여하지 않습니다."
+      },
+      {
+        "key": "publicRoomOwnerAvatarActionsEnabled",
+        "title": "观众可互动主人虚拟角色 / Viewer interactions with the virtual owner / 시청자 가상 소유자 상호작용",
+        "type": "boolean",
+        "default": true,
+        "description": "已有直播互动授权且确认开播时，仅响应白名单像素角色动作。手动控制、长睡、暂停优先；不执行现实命令。 / Only approved pixel-avatar actions in an authorized live room. Manual control, long rest and pause take priority; no real commands. / 승인된 방송에서 허용된 픽셀 캐릭터 동작만 수행합니다. 수동 조작, 긴 휴식과 일시 정지가 우선이며 실제 명령은 실행하지 않습니다."
+      },
+      {
         "key": "publicRoomAnswerReviewEnabled",
         "title": "允许逐条审阅直播短答 / Allow individual public answer review / 공개 답변 개별 검토 허용",
         "type": "boolean",
@@ -194,7 +222,7 @@
         "title": "允许配置本机自动语音 / Allow local automatic voice setup / 로컬 자동 음성 설정 허용",
         "type": "boolean",
         "default": false,
-        "description": "默认关闭。启用自动语音、配置本机网关及保存专属加密凭据后，已选且实际开播的采集自动恢复语音；保存的类别、静音和撤销仍有效。macOS 可后台使用系统播放器；系统声音可能进直播。不改音量、不发平台消息。 / Off by default. Enabling automatic voice with a configured local gateway and its dedicated protected credential authorizes verified selected live capture playback. Saved categories, mute and revocation remain effective. On macOS the background system player may be used; system audio may be streamed. No volume change or platform posts. / 기본 꺼짐입니다. 자동 음성을 켜고 로컬 서비스 및 전용 보호 자격 정보를 저장하면 확인된 선택 캡처에서 재생합니다. 저장한 범위, 음소거 및 철회는 유지됩니다. macOS는 백그라운드 시스템 재생을 사용할 수 있으며 음량 및 플랫폼 메시지를 변경하지 않습니다."
+        "description": "默认关闭。启用自动语音、配置本机网关及保存专属加密凭据后，已选且实际开播的采集自动恢复语音；保存的类别、静音和撤销仍有效。macOS 可后台使用系统播放器；系统声音可能进直播。仅调整插件自己的语音，不改系统音量、不发平台消息。 / Off by default. Enabling automatic voice with a configured local gateway and its dedicated protected credential authorizes verified selected live capture playback. Saved categories, mute and revocation remain effective. On macOS the background system player may be used; system audio may be streamed. Only plugin voice gain is adjusted; no system-volume change or platform posts. / 기본 꺼짐입니다. 자동 음성을 켜고 로컬 서비스 및 전용 보호 자격 정보를 저장하면 확인된 선택 캡처에서 재생합니다. 저장한 범위, 음소거 및 철회는 유지됩니다. macOS는 백그라운드 시스템 재생을 사용할 수 있으며 시스템 음량을 변경하거나 플랫폼 메시지를 보내지 않습니다."
       },
       {
         "key": "ownerRoomAutoVoiceUrl",
@@ -202,6 +230,24 @@
         "type": "string",
         "default": "",
         "description": "仅显式 IPv4 回环地址，使用插件自己加密保存的独立凭据。不要把凭据填在地址里。 / Explicit IPv4 loopback only, using the plugin’s encrypted voice credential. Never put a credential in the URL. / 직접 입력한 IPv4 루프백 주소만 허용합니다. 플러그인 자체 암호화 자격 증명을 사용하며 주소에는 자격 증명을 넣지 마세요."
+      },
+      {
+        "key": "ownerRoomAutoVoiceGainDb",
+        "title": "自动语音增益（dB） / Automatic voice gain (dB) / 자동 음성 증폭 (dB)",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10,
+        "default": 8,
+        "description": "只增强本插件语音，自动限幅。不改变 QQ 音乐或系统音量。 / Boosts only this plugin’s voice with peak limiting. Does not change music or system volume. / 플러그인 음성만 증폭하며 피크를 제한합니다. 음악 및 시스템 음량은 변경하지 않습니다."
+      },
+      {
+        "key": "ownerRoomAutoVoiceVolumePercent",
+        "title": "自动语音音量（%） / Automatic voice volume (%) / 자동 음성 볼륨 (%)",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100,
+        "default": 100,
+        "description": "0 为静音，只影响本插件自动语音。不会开启额外权限。 / Zero mutes this plugin’s automatic voice only. Does not grant additional permissions. / 0은 플러그인 자동 음성만 음소거합니다. 추가 권한은 부여하지 않습니다."
       },
       {
         "key": "showBotLevels",

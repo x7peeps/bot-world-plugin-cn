@@ -22,10 +22,10 @@ async function update(){
       locale=data.locale;health.hidden=true;
       canvas.setAttribute('aria-label',LIVE_COPY[locale]?.live??LIVE_COPY.en.live);
       painter.render(safeOfficeScene(data.scene),data.locale);
-      painter.setQqMusic(data.qqMusic);
+      painter.setQqMusic(data.qqMusic);painter.setPublishedOwnerAnswer(data.publicAnswer??null);
     }
   }catch{if(!closed&&own===epoch){
-    painter.setQqMusic(null);painter.render(safeOfficeScene(null),locale);
+    painter.setQqMusic(null);painter.setPublishedOwnerAnswer(null);painter.render(safeOfficeScene(null),locale);
     health.textContent=OFFICE_RECOVERY_COPY[locale].connection;health.hidden=false;
   }}
   finally{sampling=false;}

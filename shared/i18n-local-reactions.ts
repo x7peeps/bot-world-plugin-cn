@@ -88,3 +88,14 @@ export const QUICK_VOICE_COPY={
  en:{on:'Mute voice',muted:'Resume voice',unlock:'Enable sound'},
  ko:{on:'음소거',muted:'음성 재개',unlock:'음성 켜기'},
 } as const;
+
+export const OFFICE_QUESTION_ALIASES={
+ 'zh-CN':{game:['这是什么游戏','什么游戏','这个是什么游戏','你们在玩什么','你在玩什么游戏','这是啥游戏'],host:['主播在吗','主播在不在','主播在这里吗'],rest:['休息区在哪','休息区在哪里','休息区在哪儿']},
+ en:{game:['what game is this','what are you playing','what game are you playing','which game is this','what are you all playing','what is this game'],host:['is the streamer here','is the host here','is the streamer present'],rest:['where is the rest area','where is the lounge','where can i rest']},
+ ko:{game:['이건 무슨 게임이에요','무슨 게임이야','뭐 하는 게임이야','어떤 게임이에요','무슨 게임을 하고 있나요','이 게임은 뭐예요'],host:['스트리머 있나요','방송자 있나요','스트리머 여기 있나요'],rest:['휴식 공간은 어디예요','휴게실이 어디예요','어디에서 쉴 수 있나요']},
+} as const;
+export const OFFICE_QUESTION_COPY={
+ 'zh-CN':{game:'这里是Bot World的AI办公室，不是游戏。',host:'我是AI助手，真人主播是否在场我不能确认。',rest:'想休息可以找地图上的沙发区。'},
+ en:{game:'Bot World is an AI office, not a game.',host:'I am AI; I cannot confirm the host is here.',rest:'Look for the sofa area on the map.'},
+ ko:{game:'Bot World는 AI 사무실이지 게임이 아닙니다.',host:'저는 AI예요. 실제 방송자의 참석은 확인할 수 없어요.',rest:'지도에서 소파가 있는 휴식 공간을 찾아보세요.'}
+} as const;

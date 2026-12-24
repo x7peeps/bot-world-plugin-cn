@@ -1,5 +1,5 @@
 import {DELIVERY_PREVIEW_COPY} from './i18n-delivery-preview.ts';
-import {PREVIEW_W,PREVIEW_H,type PreviewVisual} from './delivery-preview.ts';
+import {PREVIEW_W,PREVIEW_H,type ArtifactCard,type ArtifactThumbnail} from './delivery-preview.ts';
 import type {UiLocale} from '../src/types.ts';
 
 export const palette=['#211b29','#3d2a3b','#574462','#807292','#c6a6bf','#f7e6de','#612949','#a65455',
@@ -9,11 +9,28 @@ type Box=readonly [number,number,number,number];
 export class DeliveryPreviewPainter{
  private pixels:string|null=null;
  private drawing:HTMLCanvasElement|null=null;
- clear(){this.pixels=null;this.drawing=null;}
+ private readonly rasterCache=new Map<string,HTMLCanvasElement>();
+ clear(){this.pixels=null;this.drawing=null;this.rasterCache.clear();}
+ private raster(thumb:ArtifactThumbnail|undefined):HTMLCanvasElement|null{
+  if(!thumb)return null;
+  const key=thumb.width+'x'+thumb.height+':'+thumb.data;
+  const old=this.rasterCache.get(key);if(old)return old;
+  const img=document.createElement('canvas');img.width=thumb.width;img.height=thumb.height;
+  const c=img.getContext('2d');if(!c)return null;
+  const bytes=atob(thumb.data),frame=c.createImageData(thumb.width,thumb.height);
+  for(let i=0,p=0;i<bytes.length;i+=2,p+=4){
+   const v=bytes.charCodeAt(i)|(bytes.charCodeAt(i+1)<<8);
+   frame.data[p]=Math.round((v>>11)*255/31);frame.data[p+1]=Math.round(((v>>5)&63)*255/63);
+   frame.data[p+2]=Math.round((v&31)*255/31);frame.data[p+3]=255;
+  }
+  c.putImageData(frame,0,0);
+  if(this.rasterCache.size>=8)this.rasterCache.delete(this.rasterCache.keys().next().value!);
+  this.rasterCache.set(key,img);return img;
+ }
  private thumbnail(pixels:string|undefined):HTMLCanvasElement|null{
-  if(!pixels){this.clear();return null;}
+  if(!pixels)return null;
   if(pixels===this.pixels)return this.drawing;
-  this.clear();this.pixels=pixels;
+  this.pixels=pixels;this.drawing=null;
   const img=document.createElement('canvas');img.width=PREVIEW_W;img.height=PREVIEW_H;
   const c=img.getContext('2d');if(!c)return null;
   for(let i=0;i<pixels.length;i++){
@@ -22,18 +39,27 @@ export class DeliveryPreviewPainter{
   }
   return this.drawing=img;
  }
- draw(ctx:CanvasRenderingContext2D,visual:PreviewVisual,locale:UiLocale,box:Box,alpha:number){
+ draw(ctx:CanvasRenderingContext2D,visual:ArtifactCard,locale:UiLocale,box:Box,alpha:number,remaining=0){
   const [x,y,w,h]=box,mediaH=h*.73,s=w/58;
   ctx.save();ctx.globalAlpha*=alpha;
   ctx.fillStyle='#17102572';ctx.fillRect(x+1,y+2,w,h);
   ctx.fillStyle='#2b2337';ctx.fillRect(x,y,w,h);
   ctx.strokeStyle='#e3c28a';ctx.lineWidth=Math.max(1,s);ctx.strokeRect(x+.5,y+.5,w-1,h-1);
   ctx.fillStyle='#423651';ctx.fillRect(x+3,y+3,w-6,mediaH-3);
-  const img=this.thumbnail(visual.pixels);
+  const raster=this.raster(visual.thumbnail),img=raster??this.thumbnail(visual.pixels);
   if(img){
-   ctx.imageSmoothingEnabled=false;
-   const ih=mediaH-5,iw=ih*PREVIEW_W/PREVIEW_H;
-   ctx.drawImage(img,x+(w-iw)*.5,y+3,iw,ih);
+   // Real licensed/approved thumbnails use smooth aspect-fit; pixel-art stays nearest.
+   ctx.imageSmoothingEnabled=!!raster;
+   if(raster)ctx.imageSmoothingQuality='high';
+   const width=raster?.width??PREVIEW_W,height=raster?.height??PREVIEW_H;
+   const scale=Math.min((w-6)/width,(mediaH-5)/height);
+   const iw=width*scale,ih=height*scale;
+   ctx.drawImage(img,x+(w-iw)*.5,y+3+(mediaH-5-ih)*.5,iw,ih);
+   if(visual.kind==='video'){
+    const cx=x+w/2,cy=y+mediaH/2,d=Math.max(4,Math.min(w,h)*.18);
+    ctx.fillStyle='#1a142ddd';ctx.beginPath();ctx.arc(cx,cy,d,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#fff2d8';ctx.beginPath();ctx.moveTo(cx-d*.3,cy-d*.55);ctx.lineTo(cx+d*.5,cy);ctx.lineTo(cx-d*.3,cy+d*.55);ctx.closePath();ctx.fill();
+   }
   }else{
    const ix=x+w/2,iy=y+mediaH*.53,d=Math.max(1,Math.round(s*2));
    ctx.fillStyle='#fdde9e';
@@ -48,9 +74,14 @@ export class DeliveryPreviewPainter{
     for(let i=-1;i<=2;i++)ctx.fillRect(ix-2*d,iy+i*1.6*d,4*d,d*.65);
    }
   }
-  ctx.fillStyle='#fff2d8';ctx.font='700 '+Math.max(8,Math.round(9*s))+'px system-ui,sans-serif';
+  ctx.fillStyle='#fff2d8';ctx.font='700 '+Math.max(9,Math.round(10*s))+'px system-ui,sans-serif';
   ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.fillText(DELIVERY_PREVIEW_COPY[locale][visual.kind],x+w/2,y+(mediaH+h)/2,w-6);
+  if(remaining>0){
+   const badge='+'+remaining,bw=Math.min(w*.65,Math.max(17,ctx.measureText(badge).width+6)),bh=Math.max(12,Math.min(16,h*.32));
+   ctx.fillStyle='#171025f0';ctx.fillRect(x+w-bw-2,y+2,bw,bh);ctx.fillStyle='#ffdf9e';
+   ctx.fillText(badge,x+w-bw/2-2,y+2+bh/2,bw-3);
+  }
   ctx.restore();
  }
 }

@@ -1,4 +1,4 @@
-import {PHOTO_PLACEMENT_COPY} from './i18n-photo-scene.ts';
+import {PHOTO_EXHIBIT_COPY,PHOTO_PLACEMENT_COPY} from './i18n-photo-scene.ts';
 export {PHOTO_PLACEMENT_COPY} from './i18n-photo-scene.ts';
 import {PHOTO_STUDIO_GEOMETRY} from './photo-studio-backdrops.ts';
 import {PHOTO_HOME} from './photo-layout-contract.ts';
@@ -120,7 +120,7 @@ export function restorePhotoFloor(ctx:CanvasRenderingContext2D,backdrop:HTMLImag
 
 /** Local pixel art and the existing map's rug. Called when the backdrop
  * cache is rebuilt, not by a per-actor or per-frame animation. */
-export function paintPhotoExhibit(ctx:CanvasRenderingContext2D,backdrop:HTMLImageElement,{night,anchor=PHOTO_HOME,artwork,floorRestored=false}:PhotoExhibitStyle){
+export function paintPhotoExhibit(ctx:CanvasRenderingContext2D,backdrop:HTMLImageElement,{locale,night,anchor=PHOTO_HOME,artwork,floorRestored=false}:PhotoExhibitStyle){
   const box=(color:string,x:number,y:number,wide:number,tall:number)=>{ctx.fillStyle=color;ctx.fillRect(x,y,wide,tall);};
   const poly=(ink:string|CanvasGradient,points:readonly (readonly [number,number])[])=>{
     ctx.fillStyle=ink;ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fill();
@@ -146,6 +146,13 @@ export function paintPhotoExhibit(ctx:CanvasRenderingContext2D,backdrop:HTMLImag
   poly(light,[[36,99],[173,99],[186,109],[25,109]]);
   for(const x of [68,107,146])stroke('#382d30',[[x,98],[x+(x-107)*.18,111]],.8);
   box('#3e3030',20,112,171,6);box(bronze,21,112,169,1);box('#8b5e3b',21,118,169,1);box('#211b21',21,119,169,1);
+  // Small readable map sign. Attached to the saved studio anchor, not the
+  // moving LED content or editor UI; kept inside the existing art footprint.
+  box('#211b20',48,1,114,18);box(night?'#805d43':'#ac8459',49,2,112,16);
+  box('#382b2c',50,3,110,14);box('#cfa879',50,3,110,1);
+  ctx.fillStyle='#f9e5bc';ctx.font='bold 12px sans-serif';
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(PHOTO_EXHIBIT_COPY[locale].area,105,10,106);
   // Full-width triptych: thin gold/rosewood rim, graphite face, beveled sides.
   box(ink,31,20,148,81);box('#513c39',32,21,146,79);
   box('#bd9377',33,22,144,1);box('#7c524a',33,23,144,2);

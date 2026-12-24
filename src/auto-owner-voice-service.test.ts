@@ -12,6 +12,8 @@ const sessionId='0123456789abcdefghijklmnopqrstuvwxyz';
 const control='292581d0-3bb0-4ae8-935c-711d343cc307',controlB='292581d0-3bb0-4ae8-935c-711d343cc308';
 const secret='test-only-scope-for-local-synthesis-0123456789';
 const initial=1797988255147;
+const dalu={engine:'dalu-8771',voiceId:'approved-reference-test',referenceId:'fixture-reference-v1-sha256-'+ 'a'.repeat(64)};
+const daluHeaders={'content-type':'audio/wav','X-Owner-Voice-Engine':dalu.engine,'X-Owner-Voice-Id':dalu.voiceId,'X-Owner-Voice-Reference-Id':dalu.referenceId};
 const authorize=()=>true,signal=new AbortController().signal;
 const line={kind:'welcome',text:AUTO_VOICE_WELCOME_COPY['zh-CN']} as const;
 const json=(body:unknown)=>new Response(JSON.stringify(body),{headers:{'content-type':'application/json'}});
@@ -430,4 +432,201 @@ test('native local single-consumer WAV transfer cannot leak handles to another c
   assert.equal(await player.play(new Uint8Array(20),signal,authorize),false);
   assert.equal(player.active,false);v.done('native',control,w.handle);v.stop('native',control);
  }finally{v.dispose();}
+});
+
+test('auto voice applies +8dB and a -1dBFS ceiling once before either private output path',async()=>{
+ const {host}=mockHost();let t=initial;
+ const original=waveBytes(240),src=new DataView(original.buffer);
+ for(const [i,sample] of [1000,-1000,20000,-32768].entries())src.setInt16(44+i*2,sample,true);
+ const untouched=original.slice();
+ const read=(wave:Uint8Array)=>new DataView(wave.buffer,wave.byteOffset,wave.byteLength);
+ const v=new AutoRoomVoiceService(host,async(url)=>{
+  if(url.endsWith('/session')||url.endsWith('/session/renew'))return json({sessionId,captureEpoch:epoch,scope:['welcome'],expiresAtMs:t+30_000});
+  if(url.endsWith('/session/revoke'))return new Response(null,{status:204});
+  return new Response(original.slice(),{headers:{'content-type':'audio/wav'}});
+ },()=>t);
+ try{
+  v.configure(settings);
+  assert.equal(await v.start('owner',epoch,control,['welcome'],signal,authorize),true);
+  const first=await v.next('owner',epoch,control,()=>line,signal,authorize);
+  if(first.status!=='wave')throw Error('expected private speech WAV');
+  const native=v.takeNativeWave('owner',control,first.handle,authorize);
+  assert.ok(native);
+  const view=read(native!);
+  assert.equal(view.getInt16(44,true),2512);
+  assert.equal(view.getInt16(46,true),-2512);
+  for(const off of [48,50])assert.ok(Math.abs(view.getInt16(off,true))<=29204);
+  assert.deepEqual(original,untouched);
+  assert.equal(v.takeNativeWave('owner',control,first.handle,authorize),null);
+  assert.equal(v.part('owner',control,first.handle,0,authorize).status,'silent');
+  v.done('owner',control,first.handle);
+  t+=ROOM_VOICE_COOLDOWN_MS+1;
+  const second=await v.next('owner',epoch,control,()=>line,signal,authorize);
+  if(second.status!=='wave')throw Error('expected private browser WAV');
+  const browser=v.part('owner',control,second.handle,0,authorize);
+  if(browser.status!=='part')throw Error('expected private browser part');
+  assert.deepEqual(new Uint8Array(Buffer.from(browser.data,'base64')),native);
+  assert.equal(v.takeNativeWave('owner',control,second.handle,authorize),null);
+  v.done('owner',control,second.handle);
+ }finally{v.dispose();}
+});
+
+test('voice volume zero prevents synthesis and invalidates an existing private wave',async()=>{
+ const {host}=mockHost();let t=initial;let synth=0,claimed=0;
+ const v=new AutoRoomVoiceService(host,async(url)=>{
+  if(url.endsWith('/session')||url.endsWith('/session/renew'))return json({sessionId,captureEpoch:epoch,scope:['welcome'],expiresAtMs:t+30_000});
+  if(url.endsWith('/session/revoke'))return new Response(null,{status:204});
+  synth++;return new Response(waveBytes(240),{headers:{'content-type':'audio/wav'}});
+ },()=>t);
+ try{
+  v.configure(settings);
+  assert.equal(await v.start('owner',epoch,control,['welcome'],signal,authorize),true);
+  const wave=await v.next('owner',epoch,control,()=>line,signal,authorize);
+  if(wave.status!=='wave')throw Error('expected wave');
+  v.configure({...settings,ownerRoomAutoVoiceVolumePercent:0});
+  assert.equal(v.takeNativeWave('owner',control,wave.handle,authorize),null);
+  assert.equal(v.part('owner',control,wave.handle,0,authorize).status,'silent');
+  t+=ROOM_VOICE_COOLDOWN_MS+1;
+  await v.start('owner',epoch,controlB,['welcome'],signal,authorize);
+  assert.equal((await v.next('owner',epoch,controlB,()=>{claimed++;return line;},signal,authorize)).status,'silent');
+  assert.equal(claimed,0);assert.equal(synth,1);
+ }finally{v.dispose();}
+});
+
+test('approved v3 gateway receipt gets exact template/name once; legacy or rejected capability never sends arbitrary named text',async()=>{
+ const {RoomThanksPhrases,THANKS_TEMPLATE_REVISION}=await import('../shared/room-thanks.ts');
+ const batch={kind:'enter',kinds:['enter'],at:initial,nickname:'小鱼'} as const;
+ const phrase=new RoomThanksPhrases(()=>0).pick(batch)!;
+ for(const mode of ['legacy','v3','rejected'] as const){
+  const {host}=mockHost();const synth:Array<Record<string,unknown>>=[];
+  const v=new AutoRoomVoiceService(host,async(url,options)=>{
+   if(url.endsWith('/session'))return json({sessionId,captureEpoch:epoch,scope:['welcome'],expiresAtMs:initial+30000,
+    ...(mode==='legacy'?{}:{audioEngine:dalu,thanksTemplates:{revision:THANKS_TEMPLATE_REVISION,kinds:['welcome'],named:true}})});
+   if(url.endsWith('/session/revoke'))return new Response(null,{status:204});
+   synth.push(JSON.parse(String(options.body)));
+   return mode==='rejected'?new Response(null,{status:429}):new Response(waveBytes(240),{headers:mode==='legacy'?{'content-type':'audio/wav'}:daluHeaders});
+  },()=>initial);
+  try{
+   v.configure(settings);assert.equal(await v.start('owner',epoch,control,['welcome'],signal,authorize),true);
+   const offered=autoVoiceLine({kind:'welcome',at:initial,thanks:{phrase,batch}},'zh-CN')!;
+   const result=await v.next('owner',epoch,control,()=>offered,signal,authorize);
+   assert.equal(synth.length,1);
+   if(mode==='legacy'){assert.equal(synth[0].text,AUTO_VOICE_WELCOME_COPY['zh-CN']);assert.equal(synth[0].name,undefined);}
+   else{assert.equal(synth[0].text,phrase.speech);assert.equal(synth[0].templateRevision,THANKS_TEMPLATE_REVISION);assert.equal(synth[0].name,'小鱼');}
+   if(mode==='rejected'){assert.equal(result.status,'silent');await v.next('owner',epoch,control,()=>offered,signal,authorize);assert.equal(synth.length,1,'no retry on 429');}
+  }finally{v.dispose();}
+ }
+});
+
+test('new follow/like/share categories cannot silently expand the remembered four nor speak without an exact extension receipt',async()=>{
+ const {RoomThanksPhrases,THANKS_TEMPLATE_REVISION}=await import('../shared/room-thanks.ts');
+ const batch={kind:'follow',kinds:['follow'],at:initial} as const,phrase=new RoomThanksPhrases(()=>0).pick(batch)!;
+ for(const declared of [false,true]){
+  const {host}=mockHost();let count=0;
+  const v=new AutoRoomVoiceService(host,async(url,opts)=>{
+   if(url.endsWith('/session'))return json({sessionId,captureEpoch:epoch,scope:['follow'],expiresAtMs:initial+30000,
+    ...(declared?{audioEngine:dalu,thanksTemplates:{revision:THANKS_TEMPLATE_REVISION,kinds:['follow'],named:false}}:{})});
+   if(url.endsWith('/session/revoke'))return new Response(null,{status:204});
+   count++;const body=JSON.parse(String(opts.body));assert.equal(body.kind,'follow');assert.equal(body.phraseId,phrase.phraseId);
+   return new Response(waveBytes(240),{headers:daluHeaders});
+  },()=>initial);
+  try{
+   v.configure(settings);assert.ok(await v.start('owner',epoch,control,['follow'],signal,authorize));
+   const result=await v.next('owner',epoch,control,()=>autoVoiceLine({kind:'follow',at:initial,thanks:{batch,phrase}},'zh-CN'),signal,authorize);
+   assert.equal(count,declared?1:0);assert.equal(result.status,declared?'wave':'silent');
+  }finally{v.dispose();}
+ }
+});
+
+test('Dalu proof fences each category and keeps private cache subject local: no cross-engine or mismatched voice WAV',async()=>{
+ const {RoomThanksPhrases,THANKS_TEMPLATE_REVISION}=await import('../shared/room-thanks.ts');
+ const batch={kind:'enter',kinds:['enter'],at:initial,nickname:'小鱼',cacheSubject:'e'.repeat(64)} as const;
+ const phrase=new RoomThanksPhrases(()=>0).pick(batch)!;
+ for(const mode of ['proof','unknown-proof','breeze','wrong-wave','wrong-voice','wrong-reference','missing-header'] as const){
+  const {host}=mockHost();const requests:Array<Record<string,unknown>>=[];
+  const v=new AutoRoomVoiceService(host,async(url,options)=>{
+   if(url.endsWith('/session'))return json({sessionId,captureEpoch:epoch,scope:['welcome'],expiresAtMs:initial+30000,
+    ...(mode==='unknown-proof'?{}:{audioEngine:mode==='breeze'?{engine:'breeze-23002',voiceId:'other'}:dalu}),
+    thanksTemplates:{revision:THANKS_TEMPLATE_REVISION,kinds:['welcome'],named:true,namedCache:true}});
+   if(url.endsWith('/session/revoke'))return new Response(null,{status:204});
+   requests.push(JSON.parse(String(options.body)));
+   return new Response(waveBytes(240),{headers:mode==='missing-header'||mode==='unknown-proof'?{'content-type':'audio/wav'}:
+    mode==='wrong-wave'?{...daluHeaders,'X-Owner-Voice-Engine':'breeze-23002'}:mode==='wrong-voice'?{...daluHeaders,'X-Owner-Voice-Id':'other'}:mode==='wrong-reference'?{...daluHeaders,'X-Owner-Voice-Reference-Id':'other'}:daluHeaders});
+  },()=>initial);
+  try{
+   v.configure(settings);
+   assert.equal(await v.start('owner',epoch,control,['welcome'],signal,authorize),mode!=='breeze');
+   const offered=autoVoiceLine({kind:'welcome',at:initial,thanks:{batch,phrase}},'zh-CN')!;
+   const result=await v.next('owner',epoch,control,()=>offered,signal,authorize);
+   if(mode==='breeze'){assert.equal(requests.length,0);continue;}
+   assert.equal(requests.length,1);
+   if(mode==='proof'){assert.equal(result.status,'wave');assert.equal(requests[0].cacheSubject,undefined);assert.equal(requests[0].name,'小鱼');}
+   else if(mode==='unknown-proof'){assert.equal(result.status,'wave');assert.equal(requests[0].cacheSubject,undefined);assert.equal(requests[0].name,undefined);}
+   else assert.equal(result.status,'silent');
+  }finally{v.dispose();}
+ }
+});
+
+test('Dalu named cache uses fresh scoped offers and one 12s gate; cache hit keeps raw gain once and stays local',async()=>{
+ const {RoomThanksPhrases,THANKS_TEMPLATE_REVISION}=await import('../shared/room-thanks.ts');
+ const batch={kind:'enter',kinds:['enter'],at:initial,nickname:'小鱼',cacheSubject:'a'.repeat(64)} as const;
+ const phrase=new RoomThanksPhrases(()=>0).pick(batch)!;
+ const {host}=mockHost();let now=initial,synth=0;
+ const {createHash}=await import('node:crypto');
+ const voice={...dalu,paramsId:'fixture-long-parameter-identity-'.repeat(3)},headers={...daluHeaders,'X-Owner-Voice-Params':voice.paramsId,'X-Owner-Voice-Mode':'exact','X-Owner-Voice-Text-Sha256':createHash('sha256').update(phrase.speech).digest('hex')};
+ const bytes=waveBytes(240);new DataView(bytes.buffer).setInt16(44,1000,true);
+ const v=new AutoRoomVoiceService(host,async(url,options)=>{
+  if(url.endsWith('/session'))return json({sessionId,captureEpoch:epoch,scope:['welcome'],expiresAtMs:now+30000,audioEngine:voice,
+    thanksTemplates:{revision:THANKS_TEMPLATE_REVISION,kinds:['welcome'],named:true}});
+  if(url.endsWith('/session/revoke'))return new Response(null,{status:204});
+  synth++;assert.equal(JSON.parse(String(options.body)).cacheSubject,undefined);
+  return new Response(bytes.slice(),{headers});
+ },()=>now);
+ const offered=()=>autoVoiceLine({kind:'welcome',at:now,thanks:{batch,phrase}},'zh-CN');
+ async function obtain(){const response=await v.next('owner',epoch,control,offered,signal,authorize);assert.equal(response.status,'wave');
+  if(response.status!=='wave')throw Error('no wave');const raw=v.takeNativeWave('owner',control,response.handle,authorize)!;
+  const sample=new DataView(raw.buffer,raw.byteOffset,raw.byteLength).getInt16(44,true);
+  v.done('owner',control,response.handle);return sample;
+ }
+ try{
+  v.configure(settings);assert.ok(await v.start('owner',epoch,control,['welcome'],signal,authorize));
+  const first=await obtain();assert.equal(first,2512);assert.equal(synth,1);
+  now+=1000;let called=0;assert.equal((await v.next('owner',epoch,control,()=>{called++;return offered();},signal,authorize)).status,'silent');assert.equal(called,0);
+  now=initial+13000;assert.equal(await obtain(),first);assert.equal(synth,1,'only exact new named authorized offer reuses proven raw PCM');
+  now=initial+26000;
+  const other={...batch,cacheSubject:'b'.repeat(64)};const different=await v.next('owner',epoch,control,()=>autoVoiceLine({kind:'welcome',at:now,thanks:{batch:other,phrase}},'zh-CN'),signal,authorize);
+  assert.equal(different.status,'wave');assert.equal(synth,2,'same text different approved room-person must not hit');
+  v.stop();assert.equal((await v.next('owner',epoch,control,offered,signal,authorize)).status,'silent');
+ }finally{v.dispose();}
+});
+
+test('named cache never admits unproved or generic-fallback audio, or mismatched response digest',async()=>{
+ const {createHash}=await import('node:crypto');
+ const {RoomThanksPhrases,roomThanksSpeech,THANKS_TEMPLATE_REVISION}=await import('../shared/room-thanks.ts');
+ const batch={kind:'enter',kinds:['enter'],at:initial,nickname:'小鱼',cacheSubject:'c'.repeat(64)} as const;
+ const phrase=new RoomThanksPhrases(()=>0).pick(batch)!;
+ const anonymous=roomThanksSpeech(phrase.baseId,{kind:'enter'})!.speech;
+ const hash=(s:string)=>createHash('sha256').update(s).digest('hex');
+ for(const proofMode of ['unproved','generic-fallback','bad-digest'] as const){
+  const {host}=mockHost();let now=initial,synth=0;
+  const voice={...dalu,paramsId:'params-exact'},baseHeaders={...daluHeaders,'X-Owner-Voice-Params':voice.paramsId};
+  const headers=proofMode==='unproved'?baseHeaders:{...baseHeaders,'X-Owner-Voice-Mode':proofMode==='generic-fallback'?proofMode:'exact','X-Owner-Voice-Text-Sha256':proofMode==='generic-fallback'?hash(anonymous):'f'.repeat(64)};
+  const v=new AutoRoomVoiceService(host,async(url)=>{
+   if(url.endsWith('/session'))return json({sessionId,captureEpoch:epoch,scope:['welcome'],expiresAtMs:now+30000,audioEngine:voice,
+     thanksTemplates:{revision:THANKS_TEMPLATE_REVISION,kinds:['welcome'],named:true}});
+   if(url.endsWith('/session/revoke'))return new Response(null,{status:204});
+   synth++;return new Response(waveBytes(240),{headers});
+  },()=>now);
+  const offered=()=>autoVoiceLine({kind:'welcome',at:now,thanks:{batch,phrase}},'zh-CN');
+  try{
+   v.configure(settings);assert.ok(await v.start('owner',epoch,control,['welcome'],signal,authorize));
+   const first=await v.next('owner',epoch,control,offered,signal,authorize);
+   assert.equal(first.status,proofMode==='bad-digest'?'silent':'wave');
+   if(first.status==='wave'){assert.ok(v.takeNativeWave('owner',control,first.handle,authorize));v.done('owner',control,first.handle);}
+   now+=13000;
+   const second=await v.next('owner',epoch,control,offered,signal,authorize);
+   assert.equal(synth,2,'a new named offer must not reuse unproved or fallback WAV');
+   assert.equal(second.status,proofMode==='bad-digest'?'silent':'wave');
+  }finally{v.dispose();}
+ }
 });

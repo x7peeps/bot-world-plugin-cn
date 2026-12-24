@@ -142,13 +142,13 @@ test('compact live configuration keeps the original icon and shows only applicab
  const old=Object.keys(values).map(k=>Object.getOwnPropertyDescriptor(globalThis,k));
  for(const [key,value] of Object.entries(values))Object.defineProperty(globalThis,key,{configurable:true,value});
  const stopped:CaptureOutputStatus={phase:'stopped',width:1920,height:1080,seenAt:null,startedAt:null,canManage:true};
- let confirmed=false;const actions:string[]=[];
+ let confirmed=false,background=false,backgroundPaused=false;const actions:string[]=[];
  const menu=new LiveCaptureMenu({status:async()=>stopped,start:async()=>{actions.push('start');return stopped;},
    stop:async()=>{actions.push('stop');return stopped;},ownerLink:async()=>null},()=>{});
  const button=new El();button.setAttribute('data-live-icon','true');button.textContent='original icon';
  const m=menu as unknown as {attachConfiguration:(b:El,s:()=>void,f:()=>{guests:boolean;showcase:boolean;confirmed:boolean})=>void;opened:boolean;status:CaptureOutputStatus|null;paint:()=>void;buttons:El[];advanced:El;linkOptions:El;optionalFeatureRoot:El;featureRoot:El;clearStatus:()=>void;};
  try{
-  m.attachConfiguration(button,()=>actions.push('mode'),()=>({guests:false,showcase:false,confirmed}));
+  m.attachConfiguration(button,()=>actions.push('mode'),()=>({guests:false,showcase:false,confirmed,background,backgroundPaused}));
   m.opened=true;m.status=stopped;m.paint();
   assert.equal(button.textContent,'original icon');assert.equal(button.attrs['data-live-confirmed'],'false');
   assert.equal(button.attrs['aria-expanded'],'false');
@@ -159,6 +159,13 @@ test('compact live configuration keeps the original icon and shows only applicab
   assert.equal(m.featureRoot.hidden,true);
   confirmed=true;menu.setLiveStatusContext(true);m.paint();
   assert.equal(m.featureRoot.hidden,false);assert.equal(button.attrs['data-live-confirmed'],'true');assert.equal(button.textContent,'original icon');
+  confirmed=false;background=true;menu.setLiveStatusContext(false);m.paint();
+  assert.equal(button.attrs['data-live-active'],'true','running saved browser capture is still live without an operation pane');
+  assert.equal(button.attrs['data-live-confirmed'],'true','the top status dot reflects the confirmed backend, not local checkboxes');
+  assert.ok(!button.attrs['aria-label'].includes('未进入'),'do not suggest the retained capture requires re-entering');
+  assert.equal(m.featureRoot.hidden,true,'status correction never grants unrelated operation-pane controls');
+  background=false;backgroundPaused=true;m.paint();
+  assert.equal(button.attrs['data-live-active'],'true');assert.equal(button.attrs['data-live-confirmed'],'false');
   m.status=null;m.paint();assert.equal(m.buttons[0].disabled,true);assert.equal(m.buttons[3].disabled,true);
   assert.deepEqual(actions,[]);
  }finally{m.opened=false;m.clearStatus();menu.dispose();for(const [i,k] of Object.keys(values).entries())if(old[i])Object.defineProperty(globalThis,k,old[i]!);else Reflect.deleteProperty(globalThis,k);}

@@ -84,6 +84,7 @@ type OwnerIdleBinding={
   cancel:()=>boolean;
   pathClear:()=>boolean;
   changed:()=>void;
+  manualActivity?:()=>void;
 };
 
 /** Only the operator frame may bind this. No raw input, action, timer, or
@@ -113,7 +114,7 @@ export function bindOwnerIdleRoam(win:Window,input:OwnerIdleBinding){
     if(timer!==null)win.clearTimeout(timer);
     due=next;timer=win.setTimeout(()=>{timer=null;sync();},wait);
   }
-  const activity=()=>{stop();plan.interact(clock());sync();};
+  const activity=()=>{stop();plan.interact(clock());input.manualActivity?.();sync();};
   const keyboard=(ev:KeyboardEvent)=>{if(ev.isTrusted)activity();};
   const scroll=(ev:WheelEvent)=>{if(ev.isTrusted)activity();};
   const pointer=(ev:PointerEvent)=>{

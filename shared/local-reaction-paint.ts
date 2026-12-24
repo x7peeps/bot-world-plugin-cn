@@ -51,13 +51,13 @@ export function paintLocalReaction(ctx:CanvasRenderingContext2D,reaction:Operato
  const [anchorX,anchorY]=reactionPlacement(foot,age,reduced),color=tint[reaction.kind];
  const text=reaction.kind==='answer'?(reaction.scope==='preview'?PREVIEW_LOCAL_ANSWER[locale]:reaction.answer):
    reaction.kind==='nod'?OWNER_GESTURE_COPY[locale].nodLine:reaction.kind==='voiceTest'?OWNER_VOICE_COPY[locale].line:LOCAL_REACTION_LINES[locale][reaction.kind];
- ctx.save();ctx.font='600 14px ui-sans-serif, system-ui, sans-serif';
+ ctx.save();ctx.font='650 16px ui-sans-serif, system-ui, sans-serif';
  const lines=roomReactionLines(text,line=>ctx.measureText(line).width);
  const w=Math.min(298,Math.max(85,Math.ceil(Math.max(...lines.map(line=>ctx.measureText(line).width)))+32));
- const h=24+17*(lines.length-1);
+ const lineStep=19,h=26+lineStep*(lines.length-1);
  // At the top desk, many-line/secondary bubbles go beside the head instead
  // of falling down over the character. One-line welcome stays above it.
- const side=foot[1]<165&&(secondary||h>24);
+ const side=foot[1]<165&&(secondary||lines.length>1);
  const shift=secondary?1:-1;
  const x=side?Math.max(172,Math.min(1204,anchorX+(anchorX<330?1:anchorX>1046?-1:shift)*(w/2+85))):anchorX;
  const y=side||!secondary?anchorY:anchorY+(anchorY>=208?-88:88);
@@ -67,7 +67,7 @@ export function paintLocalReaction(ctx:CanvasRenderingContext2D,reaction:Operato
  ctx.fillStyle='#273b34';ctx.fillRect(-w/2,13,w,h);
  ctx.fillStyle='#182b23';ctx.fillRect(-w/2+2,11+h,w-4,2);
  ctx.fillStyle=color;ctx.fillRect(-w/2+3,14,13,1);ctx.fillRect(w/2-16,10+h,13,1);
- ctx.fillStyle='#fcf9e9';lines.forEach((line,j)=>ctx.fillText(line,0,30+17*j));
+ ctx.fillStyle='#fcf9e9';ctx.strokeStyle='#172a22';ctx.lineWidth=1.2;lines.forEach((line,j)=>{ctx.strokeText(line,0,31+lineStep*j);ctx.fillText(line,0,31+lineStep*j);});
  ctx.save();
  const dir=reduced?0:Math.round(Math.sin(age/150)*2);
  ctx.translate(dir,-7);
