@@ -1,4 +1,4 @@
-import {PHOTO_EXHIBIT_COPY,PHOTO_PLACEMENT_COPY} from './i18n-photo-scene.ts';
+import {PHOTO_PLACEMENT_COPY} from './i18n-photo-scene.ts';
 export {PHOTO_PLACEMENT_COPY} from './i18n-photo-scene.ts';
 import {PHOTO_STUDIO_GEOMETRY} from './photo-studio-backdrops.ts';
 import {PHOTO_HOME} from './photo-layout-contract.ts';
@@ -41,7 +41,9 @@ function rugRepair(bg:HTMLImageElement):HTMLCanvasElement|null{
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
       const dx=l+x,dy=t+y,edge=x>=w-5;
       const rot=y% (sh*2),row=st+(rot<sh?rot:sh*2-rot-1);
-      const col=edge?dx:sl+((x+Math.floor(y/sh)*23)%Math.max(1,sw-7));
+      // Exclude the carpet border from the interior texture sample; otherwise
+      // the reflected stripe would be copied into the centre of the room.
+      const col=edge?dx:660+((x+Math.floor(y/sh)*23)%150);
       const a=(y+.5)/h,side=Math.min(.74,Math.max(.18,.92-x/180));
       const alpha=Math.min(1,(x+1)/7,(y+1)/9,(h-y)/9);
       const off=(y*w+x)*4;
@@ -71,7 +73,7 @@ export type PhotoExhibitStyle=Readonly<{locale:UiLocale;night:boolean;anchor?:Of
 
 /** Local pixel art and the existing map's rug. Called when the backdrop
  * cache is rebuilt, not by a per-actor or per-frame animation. */
-export function paintPhotoExhibit(ctx:CanvasRenderingContext2D,backdrop:HTMLImageElement,{locale,night,anchor=PHOTO_HOME,artwork}:PhotoExhibitStyle){
+export function paintPhotoExhibit(ctx:CanvasRenderingContext2D,backdrop:HTMLImageElement,{night,anchor=PHOTO_HOME,artwork}:PhotoExhibitStyle){
   const [l,t,r,b]=FRAME,[sl,st,sr,sb]=SAMPLE;
   const w=backdrop.naturalWidth,h=backdrop.naturalHeight;
   const box=(color:string,x:number,y:number,wide:number,tall:number)=>{ctx.fillStyle=color;ctx.fillRect(x,y,wide,tall);};
@@ -111,7 +113,7 @@ export function paintPhotoExhibit(ctx:CanvasRenderingContext2D,backdrop:HTMLImag
   light.addColorStop(.48,'#57404712');light.addColorStop(.78,'#dcad7333');light.addColorStop(1,'#ffd28a77');
   poly(light,[[36,99],[173,99],[186,109],[25,109]]);
   for(const x of [68,107,146])stroke('#382d30',[[x,98],[x+(x-107)*.18,111]],.8);
-  box('#3e3030',20,112,171,6);box('#c09863',21,112,169,1);box('#8b5e3b',21,118,169,1);box('#211b21',21,119,169,1);
+  box('#3e3030',20,112,171,6);box(bronze,21,112,169,1);box('#8b5e3b',21,118,169,1);box('#211b21',21,119,169,1);
   // Full-width triptych: thin gold/rosewood rim, graphite face, beveled sides.
   box(ink,31,20,148,81);box('#513c39',32,21,146,79);
   box('#bd9377',33,22,144,1);box('#7c524a',33,23,144,2);
@@ -187,8 +189,7 @@ export function paintPhotoExhibit(ctx:CanvasRenderingContext2D,backdrop:HTMLImag
   oval(ink,cl+36,ct+12,5,8);oval('#566677',cl+36,ct+12,3.5,6.2);
   oval('#53bdde',cl+36,ct+12,2,5);box('#b8f6ff',cl+35,ct+9,1.1,4);
   box('#c19150',cl,cb-5,4,2);box('#c19150',cr-5,cb-5,4,2);box('#a47d49',cx-3,cb-6,4,2);
-  ctx.fillStyle=bronze;ctx.font='600 6px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.fillText(PHOTO_EXHIBIT_COPY[locale].title,105,115,68);
+  // No separate text on the platform; the prop stays recognizable at phone scale.
   ctx.restore();
 }
 
