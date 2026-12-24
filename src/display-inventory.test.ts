@@ -1,5 +1,5 @@
 import {assert,test} from 'orca/testing';
-import {DEFAULT_DISPLAY_INVENTORY,displayAnchor,displayVisible,readDisplayInventory,storeDisplay,placeDisplay,displayObjectBody} from '../shared/display-inventory.ts';
+import {DEFAULT_DISPLAY_INVENTORY,displayAnchor,displayVisible,readDisplayInventory,storeDisplay,placeDisplay,findDisplayPlacement,displayObjectBody} from '../shared/display-inventory.ts';
 import {safeOfficeScene} from '../shared/live-office-model.ts';
 const base=DEFAULT_DISPLAY_INVENTORY;
 test('new optional props start in stock, existing and showcase are placed; old docs keep defaults',()=>{
@@ -72,4 +72,12 @@ test('legacy relocated token, release/movie boards and photography retain their 
   movieBoardPlacements:old.movieBoardPlacements,photoLayout:moved,displayInventory:restored.displayInventory,displayInventoryBackup:stock});
  assert.deepEqual(mirror.tokenBoard?.point,old.tokenBoardPlacement);assert.deepEqual(mirror.movieBoardPlacements,old.movieBoardPlacements);
  assert.deepEqual(mirror.photoLayout?.positions['photo-corner'],[655,390]);assert.equal('displayInventoryBackup' in mirror,false);
+});
+
+test('an occupied historical off-grid home searches an actual aligned grid instead of rejecting every alternate',()=>{
+ const reserved=[[252,650,308,732],[332,650,388,732],[457,667,571,735]] as const;
+ const at=[232,732] as const;assert.equal(placeDisplay(base,'whiteboard',at,reserved),null);
+ const placed=findDisplayPlacement(base,'whiteboard',at,reserved);assert.ok(placed);
+ assert.ok(placed.positions.whiteboard!.every(n=>n%8===0));
+ assert.notDeepEqual(placed.positions.whiteboard,at);
 });

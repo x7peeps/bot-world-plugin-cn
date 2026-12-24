@@ -55,7 +55,9 @@ export function snapDisplayPoint(id:DisplayId,p:LayoutPoint,exact=false):LayoutP
  * validated empty grid tile. No changes occur until a single accepted edit. */
 export function findDisplayPlacement(v:DisplayInventory,id:DisplayId,preferred:LayoutPoint,reserved:readonly LayoutRect[]):DisplayInventory|null{
  const direct=placeDisplay(v,id,preferred,reserved);if(direct)return direct;
- const [x,y]=snapDisplayPoint(id,preferred);
+ // Historical home bays may not lie on the eight-pixel grid. The search
+ // must start on the grid, while the direct check above preserves a legal old bay.
+ const [x,y]=preferred.map(n=>Math.round(n/8)*8);
  for(let r=8;r<=240;r+=8)for(let dx=-r;dx<=r;dx+=8)for(const dy of dx===-r||dx===r?Array.from({length:r/4+1},(_,i)=>i*8-r):[-r,r]){
   const found=placeDisplay(v,id,[x+dx,y+dy],reserved);if(found)return found;
  }
