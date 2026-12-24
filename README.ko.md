@@ -4,7 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.7.20](https://img.shields.io/badge/version-1.7.20-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.21](https://img.shields.io/badge/version-1.7.21-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.21** 방송 방문객은 기본적으로 꺼져 있습니다. 이번 방송에서 켜면 라이브 모드와 별도 캡처에서 방문객 머리 위에 공개 닉네임과 채팅 말풍선이 표시될 수 있습니다. 한 번 누르면 방문객이 모두 사라집니다. 봇이 실제로 동기화할 때 익명 자리 사이에 종이비행기나 봉투가 5초 동안 날아가며 메시지 내용은 표시되지 않습니다. [1.7.21](docs/releases/1.7.21.md)
 
 **1.7.20** 익명 작업 상태와 공개 말풍선을 표시합니다. 조작 창에서 “성과판 켜기”를 누르면 최근 공개 승인된 성과가 계속 나타납니다. 기본값은 3개입니다. [1.7.20](docs/releases/1.7.20.md)
 

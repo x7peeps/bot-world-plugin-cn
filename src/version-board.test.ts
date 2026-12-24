@@ -13,7 +13,7 @@ const receipt={source:'catalog-confirmed',releaseId:'release-17',version:'1.7.4'
 const exact={runningVersion:'1.7.4',changes:['versionBoard']};
 
 test('the actual plugin manifest and packaged notes load without inventing a release receipt',async()=>{
-  assert.deepEqual(await loadVersionBoardPackage(),{runningVersion:'1.7.20',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout']});
+  assert.deepEqual(await loadVersionBoardPackage(),{runningVersion:'1.7.21',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout']});
   assert.deepEqual(versionBoardFromPackage(running,undefined),{runningVersion:'1.7.4',changes:[]});
   assert.deepEqual(versionBoardFromPackage(running,{...bundled,packagedFor:'1.7.3',receipt}),{runningVersion:'1.7.4',changes:[]});
   assert.equal(versionBoardFromPackage(undefined,bundled),null);
@@ -153,7 +153,7 @@ test('the real board painter lays out four left-aligned numbered rows and no cat
 
 test('a partially populated package lists only features it actually contains, with consecutive numbers',async()=>{
  const {versionBoardSummary}=await import('../shared/version-board-paint.ts');
- assert.deepEqual(versionBoardSummary({runningVersion:'1.7.20',changes:[]},'zh-CN'),[]);
- assert.deepEqual(versionBoardSummary({runningVersion:'1.7.20',changes:['broadcastReports','captureResolution']},'zh-CN'),['报告简报','分辨率']);
- assert.deepEqual(versionBoardSummary({runningVersion:'1.7.20',changes:['movieBillboards']},'zh-CN'),['电影灯箱']);
+ assert.deepEqual(versionBoardSummary({runningVersion:'1.7.21',changes:[]},'zh-CN'),[]);
+ assert.deepEqual(versionBoardSummary({runningVersion:'1.7.21',changes:['broadcastReports','captureResolution']},'zh-CN'),['报告简报','分辨率']);
+ assert.deepEqual(versionBoardSummary({runningVersion:'1.7.21',changes:['movieBillboards']},'zh-CN'),['电影灯箱']);
 });

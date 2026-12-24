@@ -1,0 +1,40 @@
+import {isSafeLiveDisplayText} from './live-reply-policy.ts';
+export const GUEST_IDLE=360000,GUEST_EXIT=15000,GUEST_FX=2500,SPEECH_MS=4000;
+export type GuestEffect='like'|'gift'|'danmu';
+export type LiveGuest=Readonly<{slot:number;enteredAt:number;expiresAt:number;style:number;code:string;
+  nickname?:string;effect?:GuestEffect;effectAt?:number;speech?:string;speechAt?:number}>;
+const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
+export function guestGraphemes(s:string){return Array.from(segmenter.segment(s),p=>p.segment);}
+// Second check after the public bridge. Normalize a comparison copy only.
+export function guestText(raw:unknown,max:16|48):string|undefined{
+  if(!isSafeLiveDisplayText(raw,256)||/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(raw))return;
+  const normalized=raw.normalize('NFKC');
+  const text=normalized.replace(/[\s\p{Cf}\p{M}._·-]/gu,'').toLowerCase();
+  if(!text||/[\p{Cf}]/u.test(raw.replace(/\u200d/gu,''))||
+    /[<>@\\\/\x60]|(?:[a-z0-9-]+\.)+[a-z]{2,}/iu.test(normalized)||
+    /\p{N}{5}|https?|www|weixin|wechat|wxid|qq|加微|微信|微❤|联系方式|私聊|私信|二维码|进群|加群|引流|刷单|代刷|博彩|赌博|色情|约炮|傻逼|操你|去死|他妈的|fuck|shit|시발|씨발|电话|手机号|密码|密钥|token|apiKey|ignoreprevious/iu.test(text))return;
+  const result=guestGraphemes(raw).slice(0,max).join('');
+  return result.trim()&&result.length<=max*8?result:undefined;
+}
+export function safeLiveGuests(raw:unknown,now:number):readonly LiveGuest[]|undefined{
+  if(!Array.isArray(raw)||raw.length>30||!Number.isSafeInteger(now))return;
+  const out:LiveGuest[]=[],codes=new Set<string>(),slots=new Set<number>();
+  let bubbles=0;
+  for(const r of raw){
+    if(!r||typeof r!=='object'||Array.isArray(r))return;
+    const {slot,enteredAt,expiresAt,style,code,effect,effectAt,speechAt}=r;
+    if(!Number.isInteger(slot)||slot<1||slot>30||!Number.isSafeInteger(enteredAt)||enteredAt<=0||enteredAt>now+250||
+      !Number.isSafeInteger(expiresAt)||expiresAt<enteredAt+GUEST_IDLE||expiresAt>now+GUEST_IDLE+250||
+      typeof code!=='string'||!/^[0-9a-f]{3}$/u.test(code)||!Number.isInteger(style)||style<0||style>65535||
+      codes.has(code)||slots.has(slot))return;
+    codes.add(code);slots.add(slot);
+    if(expiresAt+GUEST_EXIT<=now)continue;
+    const valid=(effect==='like'||effect==='gift')&&Number.isSafeInteger(effectAt)&&effectAt>=enteredAt&&effectAt<=now+250&&effectAt+GUEST_FX>now;
+    const nickname=guestText(r.nickname,16);
+    const speech=Number.isSafeInteger(speechAt)&&speechAt>=enteredAt&&speechAt<=now+250&&speechAt+SPEECH_MS>now&&bubbles<6?guestText(r.speech,48):undefined;
+    if(speech)bubbles++;
+    out.push({slot,enteredAt,expiresAt,style,code,...(nickname?{nickname}:{}),
+      ...(valid?{effect,effectAt}:{}),...(speech?{speech,speechAt}:{})});
+  }
+  return out.length?out:undefined;
+}

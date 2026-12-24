@@ -73,6 +73,8 @@ declare module 'orca' {
     'botWorld.captureRehearsalCue': {input:{kind:ReplyKind|null};output:boolean};
     'botWorld.liveOfficeScene': {input?:undefined;output:{scene:LiveOfficeScene;locale:UiLocale;qqMusic?:QqMusicDisplay}};
     'botWorld.moveTokenBoard':{input:{point:readonly [number,number]|null};output:boolean};
+    'botWorld.setOwnerVisits': {input:{enabled:boolean};output:boolean};
+    'botWorld.setLiveGuests': {input:{enabled:boolean;capacity?:20|30};output:boolean};
     'botWorld.setDeliveryShowcase': {input:{enabled:boolean};output:boolean};
     'botWorld.setOwnerSofaRest': {input:{resting:boolean};output:OwnerSofaSetting};
     'botWorld.qqMusicStatus': {input?:undefined;output:QqMusicDisplay};

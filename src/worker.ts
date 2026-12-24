@@ -1,3 +1,6 @@
+import {recentOwnerReceipts} from './owner-receipts.ts';
+import {LiveTransferWindow} from '../shared/live-transfers.ts';
+import {OwnerVisits} from '../shared/owner-visit.ts';
 import {getThemeConfig} from '../shared/assets-catalog.ts';
 import {PHOTO_MEDIA_STORE,applyPhotoMedia,publicPhotoMedia,readPhotoMedia,readPhotoMediaCommand} from '../shared/photo-media.ts';
 import {CAPTURE_RESOLUTION_STORE,DEFAULT_CAPTURE_RESOLUTION,readCaptureResolution,type CaptureResolution} from '../shared/capture-resolution.ts';
@@ -735,7 +738,39 @@ export class BotWorldWorkerController {
   private contactHistory: { botId: string; count: number }[] = [];
   private nextContactRead = 0;
 
+  private readonly transfers=new LiveTransferWindow();
+  private readonly visits=new OwnerVisits();
+  private receiptWatermark=0;
+  private async readOwnerVisits(s:WorldSnapshot,now:number){
+    if(this.disposed||!this.visits.enabled||this.prefs.redactMode||this.companionTakeover||
+       this.prefs.viewMode!=='office'||this.prefs.activeTheme!=='startup_office'||!s.initialSyncComplete||
+       !s.runtime.connected||!s.runtime.runtimeId||!(this.cli instanceof OrcaCli)){
+      this.receiptWatermark=0;return;
+    }
+    const since=this.receiptWatermark;
+    if(!since||now<since||now-since>8000){this.receiptWatermark=now;return;}
+    if(now-since<3000)return;
+    this.receiptWatermark=now;
+    const items=await recentOwnerReceipts(s,now);
+    if(this.disposed||!this.visits.enabled||this.receiptWatermark!==now||this.prefs.redactMode||this.companionTakeover||
+       this.session.snapshot.runtime.runtimeId!==s.runtime.runtimeId)return;
+    for(const item of items)if(item.at>since)this.visits.record(item.botId,item.at);
+    if(items.some(item=>item.at>since))this.postStateUpdated();
+  }
+  private visualState(capture:boolean){
+    const s=this.session.snapshot,now=this.nowMs();
+    const visible=!this.disposed&&!this.prefs.redactMode&&!this.companionTakeover&&s.runtime.connected&&
+      s.initialSyncComplete&&this.prefs.activeTheme==='startup_office'&&this.prefs.viewMode==='office';
+    if(!visible){this.visits.clear();this.transfers.clear();}
+    if(!visible||!this.capturePanelId||!this.liveReactionAllowed(undefined,true))this.localReactions.clearGuests();
+    const ids=liveOfficeCoworkerIds(s);
+    const {liveGuests,...controls}=this.localReactions.guestView();
+    // Guest content travels only through the live projection, never panel state or replay.
+    return {...controls,liveGuests:capture?liveGuests:undefined,liveTransfers:this.transfers.read(ids,now),
+      ownerVisit:this.visits.read(capture?ids:s.botOrder,now)};
+  }
   private recordOwnerContact(id: string): void {
+    if(!this.disposed&&!this.prefs.redactMode&&!this.companionTakeover)this.visits.record(id,this.nowMs());
     this.acceptedContacts.push(id);
     if (this.acceptedContacts.length > 256) this.acceptedContacts.shift();
   }
@@ -1119,9 +1154,11 @@ export class BotWorldWorkerController {
       redactMode: redact,
       locale,
     });
+    const {liveGuests:_omitted,...visuals}=this.visualState(false);
     const payload: BotWorldStatePayload = {
       snapshot: safeSnapshot,
       ownerSofaRest:this.ownerSofa,tokenBoard:this.currentTokenBoard(),versionBoard:this.visibleVersionBoard(),showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),photoMedia:this.prefs.redactMode?undefined:this.photoMedia,photoStudio:this.photoMedia.studio,deliveryPreview:this.deliveryPreviews.read(pollDelivery),
+      ...visuals,showOwnerVisits:this.visits.enabled,
       showDeliveryShowcase:this.lastSettings.showDeliveryShowcase,
       deliveryShowcase:this.lastSettings.showDeliveryShowcase&&!redact&&!this.companionTakeover&&this.prefs.activeTheme==='startup_office'&&this.prefs.viewMode==='office'?(this.deliveryPreviews.showcase??[]):undefined,
       ownerContacts: redact ? [] : ownerContacts(this.session.snapshot, this.acceptedContacts, this.contactHistory),
@@ -1740,6 +1777,10 @@ export class BotWorldWorkerController {
       const { snapshot } = await this.session.step(this.cli, { forceFull, forceFast, nowMs });
       if (this.disposed) return;
 
+      const latestOffice=snapshot??this.session.getLatestSnapshot();
+      if(this.prevSnapshot.runtime.runtimeId!==latestOffice.runtime.runtimeId)this.receiptWatermark=0;
+      await this.readOwnerVisits(latestOffice,nowMs);
+      if(this.disposed)return;
       const locale = this.currentLocale();
       if (!snapshot) {
         const latest = this.session.getLatestSnapshot();
@@ -1797,6 +1838,11 @@ export class BotWorldWorkerController {
       }
       const suppressDiff = !hadPrevBots || !snapshot.initialSyncComplete;
       const newEvents = diffSnapshots(this.prevSnapshot, snapshot, suppressDiff, locale);
+      const reset=suppressDiff||!snapshot.runtime.connected||!this.prevSnapshot.runtime.connected||
+        snapshot.runtime.runtimeId!==this.prevSnapshot.runtime.runtimeId||this.prefs.redactMode||this.companionTakeover;
+      if(reset){this.transfers.clear();this.visits.clear();this.localReactions.clearGuests();}
+      else if(snapshot.rebaselineNeeded||this.prevSnapshot.inboxCursor.needsBackfill)this.transfers.clear();
+      else this.transfers.observe(newEvents,liveOfficeCoworkerIds(snapshot),nowMs);
       for (const ev of newEvents) {
         const seqHint = ev.kind === 'WorkerStart' ? this.assignWorkerSeq(ev.dispatchId) : 1;
         this.timeline.pushEvent(ev, nowMs, seqHint, locale);
@@ -2037,10 +2083,11 @@ export class BotWorldWorkerController {
     const photoVisitors=this.publicPhotoVisits(this.nowMs());
     const sharedToken=this.currentTokenBoard(),tokenBoard=sharedToken&&this.captureTokenPoint?{...sharedToken,point:this.captureTokenPoint}:sharedToken;
     const photoMedia=!this.prefs.redactMode&&!this.companionTakeover?publicPhotoMedia(this.photoMedia,photoVisitors?.productIndex):undefined;
+    const {liveGuests,liveTransfers,ownerVisit}=this.visualState(true);
     return {locale:this.currentLocale(),qqMusic:publicQqMusic(this.integrations.music(),this.nowMs()),scene:projectOfficeForLive(this.session.snapshot,{
       theme:this.prefs.activeTheme,atmosphere:this.prefs.atmosphereMode,weather:this.prefs.weatherMode,appearances:this.prefs.botAppearances,
       showBotLevels:this.lastSettings.showBotLevels,rpgProfiles:this.rpgStore.profiles,
-      festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
+      liveGuests,liveTransfers,ownerVisit,festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
       owner:this.captureOwner.get(this.prefs.activeTheme,this.nowMs()),tokenBoard,versionBoard:this.visibleVersionBoard(),versionBoardPlacement:this.captureVersionBoardPoint,movieBoardPlacements:this.captureMovieBoardPlacements,photoLayout:this.capturePhotoLayout?.placement,officeFixtures:this.capturePhotoLayout?.fixtures,photoVisitors,photoMedia,photoStudio:this.photoMedia.studio,showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),deliveryPreview:this.deliveryPreviews.read(),
       deliveryShowcase:this.lastSettings.showDeliveryShowcase&&!this.prefs.redactMode&&!this.companionTakeover&&this.prefs.activeTheme==='startup_office'&&this.prefs.viewMode==='office'?(this.deliveryPreviews.showcase??[]):undefined,
       deliveryPreviewReady:this.deliveryPreviews.enabled&&!this.prefs.redactMode&&!this.companionTakeover,reaction,
@@ -2096,6 +2143,21 @@ export class BotWorldWorkerController {
         });
         this.tokenPositionQueue=write.then(()=>{},()=>{});
         return write;
+      }),
+      this.orca.panels.handle('botWorld.setOwnerVisits',(input,ctx)=>{
+        if(!canControlCapture(ctx?.panel)||this.disposed||ctx.signal?.aborted||!input||typeof input!=='object'||
+           Array.isArray(input)||Object.keys(input).length!==1||!Object.hasOwn(input,'enabled')||typeof input.enabled!=='boolean')return false;
+        this.receiptWatermark=0;this.visits.enabled=input.enabled;this.visits.clear();
+        this.postStateUpdated();return true;
+      }),
+      this.orca.panels.handle('botWorld.setLiveGuests',(input,ctx)=>{
+        if(!canControlCapture(ctx?.panel)||ctx.panel.id!==this.capturePanelId||this.disposed||ctx.signal?.aborted||
+          !input||typeof input!=='object'||Array.isArray(input)||!Object.hasOwn(input,'enabled')||typeof input.enabled!=='boolean'||
+          Object.keys(input).some(k=>k!=='enabled'&&k!=='capacity')||
+          input.capacity!==undefined&&input.capacity!==20&&input.capacity!==30)return false;
+        if(!input.enabled)this.localReactions.clearGuests();
+        else if(!this.liveReactionAllowed(undefined,true)||!this.localReactions.setGuests(ctx.panel.id,true,input.capacity))return false;
+        this.postStateUpdated();return true;
       }),
       this.orca.panels.handle('botWorld.setDeliveryShowcase',async(input,ctx)=>{
         if(!canControlCapture(ctx?.panel)||this.disposed||ctx.signal?.aborted||!input||typeof input!=='object'||

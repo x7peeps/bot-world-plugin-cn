@@ -1209,6 +1209,11 @@ export type BotWorldStatePayload = {
   approvedMoviePosters?:import('../shared/movie-poster-store.ts').MoviePosterDisplay|null;
   photoMedia?: PhotoMediaStore;
   photoStudio?: import('../shared/photo-studio-backdrops.ts').PhotoStudioSetting;
+  showOwnerVisits?:boolean;
+  ownerVisit?:import('../shared/owner-visit.ts').OwnerVisit;
+  showLiveGuests?:boolean;
+  liveGuestCapacity?:20|30;
+  liveTransfers?:readonly import('../shared/live-transfers.ts').LiveTransfer[];
   showDeliveryShowcase?:boolean;
   deliveryShowcase?:import('../shared/delivery-showcase.ts').DeliveryShowcase;
   deliveryPreview?: import('../shared/delivery-preview.ts').DeliveryPreview|null;

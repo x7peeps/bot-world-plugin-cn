@@ -1,0 +1,79 @@
+import {assert,test} from 'orca/testing';
+import {GuestWalk} from '../shared/guest-walk.ts';
+import {petalFloorSegmentClear} from '../shared/map-navigation.ts';
+import {DEFAULT_PHOTO_LAYOUT,photoMovePlacement} from '../shared/photo-layout-contract.ts';
+import {photoOfficeFloorPlan} from '../shared/office-floor-plan.ts';
+
+const home=photoOfficeFloorPlan(DEFAULT_PHOTO_LAYOUT)!;
+const start=1_800_000_123_000;
+
+test('the guest walk supports exactly 30 slots and static, distinct reduced motion positions',()=>{
+  const walk=new GuestWalk(),spots=new Set<string>();
+  for(const slot of [NaN,-1,0,1.5,31])assert.equal(walk.pose(slot,start,start,home,false),null);
+  assert.equal(walk.pose(1,start,start-1,home,false),null);
+  assert.equal(walk.pose(1,start,NaN,home,false),null);
+  for(let slot=1;slot<=30;slot++){
+    const pose=walk.pose(slot,start,start,home,true)!;
+    assert.equal(pose.moving,false);
+    assert.deepEqual(pose,walk.pose(slot,start,start+99_999,home,true));
+    assert.ok(petalFloorSegmentClear(pose.point,pose.point,home.floor));
+    spots.add(pose.point.join(','));
+  }
+  assert.equal(spots.size,30);
+});
+
+test('guests use legal public corridors, pause to explore and agree in a late capture',()=>{
+  const walk=new GuestWalk(),late=new GuestWalk();
+  const moved=photoOfficeFloorPlan(photoMovePlacement(DEFAULT_PHOTO_LAYOUT,[655,390]))!;
+  assert.ok(moved);
+  const boards=[[923,220,1010,286],[655,408,752,462]] as const;
+  walk.setKeepouts(boards);late.setKeepouts(boards);
+  for(const plan of [home,moved]){
+    const floor=[...plan.floor,...boards];
+    let moving=0,exploring=0;
+    for(let slot=1;slot<=30;slot++){
+      const first=walk.pose(slot,start,start,plan,false)!;
+      assert.equal(first.moving,false);
+      assert.equal(first.exploring,false);
+      assert.equal(walk.pose(slot,start,start+910,plan,false)?.moving,true);
+      for(let age=0;age<=32_000;age+=175){
+        const pose=walk.pose(slot,start,start+age,plan,false)!;
+        assert.ok(pose.point[0]>=635&&pose.point[1]<=621);
+        assert.ok(petalFloorSegmentClear(pose.point,pose.point,floor));
+        if(pose.moving)moving++;
+        if(pose.exploring)exploring++;
+      }
+      const now=start+326_789;
+      assert.deepEqual(walk.pose(slot,start,now,plan,false),late.pose(slot,start,now,plan,false));
+    }
+    assert.ok(moving>0&&exploring>0);
+  }
+});
+
+test('departure starts at the sampled foot, reaches the doorway via legal floor and expires after 15 seconds',()=>{
+  const walk=new GuestWalk(),leave=start+345_000;
+  for(let slot=1;slot<=30;slot++){
+    const before=walk.pose(slot,start,leave,home,false)!;
+    const after=walk.pose(slot,start,leave,home,false,leave)!;
+    assert.deepEqual(after.point,before.point);
+    for(let i=0;i<15_000;i+=125){
+      const p=walk.pose(slot,start,leave+i,home,false,leave)!;
+      assert.ok(petalFloorSegmentClear(p.point,p.point,home.floor));
+      assert.equal(p.exploring,false);
+    }
+    const end=walk.pose(slot,start,leave+14_999,home,false,leave)!;
+    assert.ok(Math.hypot(end.point[0]-1290,end.point[1]-630)<72);
+    assert.equal(end.moving,false);
+    assert.equal(walk.pose(slot,start,leave+15_000,home,false,leave),null);
+  }
+});
+
+test('changing a reserved board or resetting the renderer discards old visitor paths',()=>{
+  const walk=new GuestWalk();
+  const first=walk.pose(1,start,start,home,false)!;
+  walk.setKeepouts([[0,0,1376,768]]);
+  assert.equal(walk.pose(1,start,start,home,false),null);
+  walk.setKeepouts([]);
+  walk.clear();
+  assert.deepEqual(walk.pose(1,start,start,home,false),first);
+});

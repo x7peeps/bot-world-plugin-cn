@@ -1,3 +1,5 @@
+import {GuestRoster,GUEST_PORT,type GuestSignal} from './guest-roster.ts';
+import {guestText} from '../shared/live-guests.ts';
 import type {AdvisorRoomProof} from './advisor-live-controller.ts';
 import type {AdvisorSignal} from '../shared/advisor-gesture-policy.ts';
 import {isSafeKey} from './types.ts';
@@ -13,7 +15,7 @@ export const WELCOME_COOLDOWN_MS=15_000;
 export const AUTO_IDLE_STOCK_MS=50_000;
 type Fetch=(url:string,init:RequestInit)=>Promise<Response>;
 type Effect={kind:LocalReactionKind}|{kind:'answer';answer:string;publicSafe?:true;fallback?:LocalReactionKind};
-type DecodedItem={id:string;seq:number;at:number;effect:Effect|null};
+type DecodedItem={id:string;seq:number;at:number;effect:Effect|null;guest?:GuestSignal};
 const priorities:Record<Effect['kind'],number>={gift:4,answer:3,like:2,wave:1,heart:1,office:1,idea:1,music:1,thanks:1,enter:0,nod:0,question:0,roomAside:0};
 type DecodedBatch={mode:'waiting'|'live';at:number;items:DecodedItem[];ended?:true};
 export type VerifiedRoomObservation=Readonly<{mode:'live'|'ended'|'unavailable';at:number}>;
@@ -50,7 +52,7 @@ export async function readReactionBatch(address:unknown,signal:AbortSignal,read:
 /** Raw bridge fields are consumed and discarded here. The service state only
  * contains time, event watermarks and fixed effects or a separately validated
  * private answer. It has no raw message API. */
-function parse(raw:unknown,now:number):DecodedBatch|null{
+function parse(raw:unknown,now:number,withGuests=false):DecodedBatch|null{
  const r=obj(raw);if(!r||r.ok!==true||typeof r.updatedAt!=='string'||!clockPattern.test(r.updatedAt)||
    !Array.isArray(r.items)||r.items.length>EVENT_LIMIT)return null;
  const at=Date.parse(r.updatedAt);
@@ -85,7 +87,11 @@ function parse(raw:unknown,now:number):DecodedBatch|null{
   }else{
    const kind=classifyLocalReaction(i.text);if(kind)effect={kind};
   }
-  items.push({id:i.eventId,seq:i.seq,at:i.tsMs,effect});
+  const guest:GuestSignal|undefined=withGuests&&typeof i.aliasHash==='string'&&aliasHash.test(i.aliasHash)&&
+    (i.riskTags===undefined||Array.isArray(i.riskTags)&&!i.riskTags.length)?
+    {key:i.aliasHash,kind:i.type,...(Object.hasOwn(i,'nickname')?{nickname:guestText(i.nickname,16)??null}:{}),
+      ...(i.type==='danmu'?{speech:guestText(i.text,48)}:{})}:undefined;
+  items.push({id:i.eventId,seq:i.seq,at:i.tsMs,effect,...(guest?{guest}:{})});
  }
  return {mode:'live',at,items:items.sort((a,b)=>a.seq-b.seq)};
 }
@@ -112,7 +118,21 @@ export function readLocalReactionCommand(raw:unknown):LocalReactionCommand|null{
 /** Manual, single-panel activation. At most one GET is pending, no output queue.
  * New windows after disconnection/restart are always seeded, never replayed. */
 export class LocalReactionChannel{
+ private readonly guests=new GuestRoster();
+ private guestSource(){return !!this.address&&Number(new URL(this.address).port)===GUEST_PORT;}
  private address:string|null=null;
+ setGuests(owner:string,enabled:boolean,capacity:20|30=20){
+  const now=this.now();this.expire(now);
+  if(!owner||this.holder!==owner||!this.guestSource())return false;
+  if(!enabled){this.guests.close();return true;}
+  return this.bridgeReady&&now-this.lastPacket<=FRESH_MS&&this.guests.open(now,capacity);
+ }
+ clearGuests(){this.guests.close();}
+ guestView(){
+  const now=this.now();this.expire(now);
+  if(!this.holder||!this.bridgeReady||now-this.lastPacket>FRESH_MS)this.clearGuests();
+  return {showLiveGuests:this.guests.enabled,liveGuestCapacity:this.guests.capacity,liveGuests:this.guests.read(now)};
+ }
  private probe:Promise<DecodedBatch|null>|null=null;
  private probeAbort:AbortController|null=null;
  private probeSample:{batch:DecodedBatch|null;receivedAt:number}|null=null;
@@ -213,6 +233,7 @@ export class LocalReactionChannel{
  }
  private clearReview(){this.reviewSlot=null;this.publishedSlot=null;}
  private clearWindow(){
+  this.clearGuests();
   this.clearReview();this.clearAutomaticVoice();
   this.welcomePublicAt=this.welcomeBaseline=-1;
   this.pulse=null;this.hasFreshEffect=false;this.voiceSlot=null;
@@ -358,7 +379,10 @@ export class LocalReactionChannel{
   return true;
  }
  private apply(data:unknown,now:number){
-  const b=parse(data,now);this.probeSample={batch:b,receivedAt:now};this.applyDecoded(b,now);
+  const b=parse(data,now,this.guests.enabled&&this.guestSource());
+  this.applyDecoded(b,now);
+  if(b)for(const i of b.items)delete i.guest;
+  this.probeSample={batch:b,receivedAt:now};
  }
  private applyDecoded(b:DecodedBatch|null,now:number){
   if(!b||b.mode!=='live'){if(this.autoRoom)this.stop();else this.clearWindow();return;}
@@ -372,13 +396,14 @@ export class LocalReactionChannel{
   }
   // If the process could not poll before its prior sample went stale (e.g.
   // suspend), accept a new baseline rather than greeting that snapshot.
-  if(now-this.lastPacket>FRESH_MS)this.welcomeBaseline=b.at;
+  if(now-this.lastPacket>FRESH_MS){this.clearGuests();this.welcomeBaseline=b.at;}
   let best:Effect|null=null,enter=false;this.lastPacket=b.at;
   this.advisorSignals=[];
   for(const i of b.items){
    if(i.seq<=this.watermark)continue;
    this.watermark=i.seq;
    if(!this.remember(i.id))continue;
+   if(i.guest&&i.at>this.welcomeBaseline&&i.at>=this.armedAt)this.guests.accept(i.guest,i.at,now);
    if(i.at<this.armedAt||!i.effect)continue;
    const kind=i.effect.kind;
    if(this.autoRoom&&(kind==='gift'||kind==='like'||kind==='enter'&&i.at>this.welcomeBaseline)){

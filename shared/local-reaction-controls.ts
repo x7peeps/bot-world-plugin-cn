@@ -54,6 +54,7 @@ export class LocalReactionControls{
  private statusKnown=false;
  private statusChanged:()=>void=()=>{};
  observeStatus(changed:()=>void){this.statusChanged=changed;this.voice?.observeAutomatic(changed);}
+ get isLiveArmed(){return this.status.armed===true&&this.status.mode==='live';}
  get diagnostic(){return {mode:this.status.mode,automatic:this.status.automatic===true,hasFreshEffect:this.status.hasFreshEffect===true,...(this.statusKnown?{configured:this.status.configured}:{}),armBlocked:this.armBlock!==null,failed:this.armFailed,voice:this.voice?.automaticDiagnostic??null};}
  revealAutomaticConfirmation(){if(!this.fixedBar.hidden&&!this.automatic.hidden&&!this.automatic.disabled)this.automatic.focus({preventScroll:false});}
  revealVoice(){if(this.operator){this.root.open=true;this.voice?.revealAutomatic();}}

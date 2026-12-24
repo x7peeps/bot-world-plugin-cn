@@ -1,4 +1,10 @@
 import {PublicLines,workLabel,type PublicWork} from './public-work.ts';
+import {sampleTransfer,TRANSFER_MS,type LiveTransfer} from './live-transfers.ts';
+import {GUEST_EXIT,GUEST_FX,SPEECH_MS,type LiveGuest} from './live-guests.ts';
+import {GuestWalk} from './guest-walk.ts';
+import {paintGuests,paintGuestLabels} from './guest-paint.ts';
+import type {OwnerVisit} from './owner-visit.ts';
+import {OwnerVisitor,paintOwnerVisitor,paintVisitLabel} from './owner-visit-paint.ts';
 import {PUBLIC_WORK_COPY} from './i18n-public-work.ts';
 import type {DeliveryShowcase} from './delivery-showcase.ts';
 import {boardArea,paintShowcase} from './showcase-paint.ts';
@@ -345,6 +351,9 @@ export type StageRenderInput = {
   deskKeepsakes?: Readonly<Record<string, DeskKeepsake>>;
   rpgProfiles?: Readonly<Record<string, BotRpgProfile>>;
   publicWork?:readonly PublicWork[];
+  liveTransfers?:readonly LiveTransfer[];
+  liveGuests?:readonly LiveGuest[];
+  ownerVisit?:OwnerVisit;
   deliveryShowcase?:DeliveryShowcase;
   showBotLevels?:boolean;
   /** Read-only live/capture input, with anonymous stage IDs and level scalars only. */
@@ -426,6 +435,10 @@ export class StageRenderer {
   private operatorReactionPulse:OwnerReactionPulse|null=null;
   private operatorAdvisor:AdvisorPublicVisual|null=null;
   private readonly publicLines=new PublicLines();
+  private readonly guestWalk=new GuestWalk();
+  private readonly ownerVisitor=new OwnerVisitor();
+  private guestAlarm:ReturnType<typeof setTimeout>|null=null;
+  private guestWakeAt=Infinity;
   private privateBotSpeech:OperatorStageSpeech|null=null;
   private privateSpeechTimer:ReturnType<typeof setTimeout>|null=null;
   private publicOwnerAnswer:PublishedRoomAnswer|null=null;
@@ -686,6 +699,31 @@ export class StageRenderer {
     this.screenWake = null;
   }
 
+  // A reduced-motion office can have no frame loop. Clear a timed caption or
+  // departing visitor even when subsequent polls return an unchanged scene.
+  private scheduleGuestExpiry(guests:readonly LiveGuest[]|undefined,now:number,visit?:OwnerVisit){
+    let next=Infinity;
+    if(visit&&visit.at+12000>now&&this.active&&this.pageVisible&&this.canvas.isConnected)next=visit.at+12000;
+    if(this.reduceStudioMotion?.matches&&guests?.length&&this.active&&this.pageVisible&&this.canvas.isConnected){
+      for(const g of guests){
+        const exit=g.expiresAt+GUEST_EXIT;
+        if(exit<=now)continue;
+        next=Math.min(next,exit);
+        const wave=g.enteredAt+900;
+        if(wave>now)next=Math.min(next,wave);
+        if(g.effectAt!==undefined&&g.effectAt+GUEST_FX>now)next=Math.min(next,g.effectAt+GUEST_FX);
+        if(g.speechAt!==undefined&&g.speechAt+SPEECH_MS>now)next=Math.min(next,g.speechAt+SPEECH_MS);
+      }
+    }
+    if(next===this.guestWakeAt)return;
+    if(this.guestAlarm!==null)clearTimeout(this.guestAlarm);
+    this.guestWakeAt=next;
+    this.guestAlarm=Number.isFinite(next)?setTimeout(()=>{
+      this.guestAlarm=null;this.guestWakeAt=Infinity;
+      if(!this.destroyed&&this.active&&this.pageVisible)this.renderNow();
+    },Math.max(1,next-now)):null;
+  }
+
   private cancelPhotoStudio(){
     if(this.photoStudioTimer!==null)clearTimeout(this.photoStudioTimer);
     this.photoStudioTimer=null;this.photoStudioWakeAt=Infinity;this.photoStudioAnimating=false;
@@ -741,7 +779,7 @@ export class StageRenderer {
     if (!active) {
       this.artifactSince=Date.now()+1;this.artifactPainter.clear();this.broadcastReport.clear();
       this.qqStatusHelp?.hide();
-      this.cancelChristmas();this.cancelPhotoStudio();
+      this.cancelChristmas();this.cancelPhotoStudio();this.scheduleGuestExpiry(undefined,Date.now());
       this.abortGesture();
       this.cancelScreenWake();
       this.stopFrameLoop();
@@ -772,7 +810,7 @@ export class StageRenderer {
     if (this.pageVisible === visible) return;
     this.pageVisible = visible;
     if (!visible) {
-      this.cancelChristmas();this.cancelPhotoStudio();
+      this.cancelChristmas();this.cancelPhotoStudio();this.scheduleGuestExpiry(undefined,Date.now());
       this.abortGesture();
       this.cancelScreenWake();
       this.stopFrameLoop();
@@ -868,6 +906,8 @@ export class StageRenderer {
     if(previous?.themeId!==input.themeId||!input.ownerAvatar?.isMoving)this.projectedOwnerWalk=null;
     this.lastInput = input;
     this.publicLines.update(input.publicWork??[],Date.now());
+    if(!input.liveGuests?.length||!this.allowsStudioDeskProps(input))this.guestWalk.clear();
+    if(!input.ownerVisit||!this.allowsStudioDeskProps(input))this.ownerVisitor.clear();
     this.photoFloor=this.allowsStudioDeskProps(input)?photoOfficeFloorPlan(input.photoLayout??DEFAULT_PHOTO_LAYOUT,input.officeFixtures):null;
     if(this.captureOutput||this.liveOnlyControls){
       this.photoVisitors=this.photoFloor?safeOfficePhotoFrame(input.photoVisitors,this.photoFloor,Date.now()):null;
@@ -1086,7 +1126,11 @@ export class StageRenderer {
     if (!this.active || !this.pageVisible||this.recovery.blocked) return false;
     const now=Date.now();
     if(this.photoStudioAnimating&&this.allowsStudioDeskProps(input)&&!this.reduceStudioMotion?.matches)return true;
+    if(this.photoFloor&&input.ownerVisit&&input.ownerVisit.at+12000>now&&!this.reduceStudioMotion?.matches)return true;
+    if((this.captureOutput||this.liveOnlyControls)&&input.liveTransfers?.some(f=>now>=f.at&&now-f.at<TRANSFER_MS))return true;
     if(this.artifact(input,now)||this.publicLines.read(now).length)return true;
+    if((this.captureOutput||this.liveOnlyControls)&&this.photoFloor&&
+      input.liveGuests?.some(g=>g.expiresAt+GUEST_EXIT>now)&&!this.reduceStudioMotion?.matches)return true;
     if((this.officeReaction(input,now)||this.approvedOwnerSpeech(input,now)||this.officeReactionPulse(input,now))&&!this.reduceStudioMotion?.matches)return true;
     if(input.ownerAvatar?.ownerSofaResting&&!this.reduceStudioMotion?.matches&&this.allowsStudioDeskProps(input))return true;
     if(this.qqMusic.state==='playing'&&'until' in this.qqMusic&&this.qqMusic.until>Date.now()&&
@@ -1249,7 +1293,10 @@ export class StageRenderer {
     const santaFlying=input.holiday==='christmas'&&!input.christmasPaused&&this.christmas.inFlight(input.christmasClock?.()??Date.now());
     const minimumInterval = santaFlying ? 49 : input.officeLife?.party ? 32 : quietPetalWeather ? crewMoving ? 45 : PETAL_WEATHER_MS
       : quietStudio ? crewMoving ? 45 : STUDIO_SCREEN_TICK_MS : isIdleOnlyAmbient ? crewMoving ? 45 : 80 : 0;
-    if (nowMs - this.lastIdleAnimRenderMs >= minimumInterval) {
+    const visitorsMoving=!!(this.captureOutput||this.liveOnlyControls)&&this.photoFloor&&
+      input.liveGuests?.length&&!this.reduceStudioMotion?.matches;
+    const courierVisible=(this.captureOutput||this.liveOnlyControls)&&input.liveTransfers?.length;
+    if (nowMs - this.lastIdleAnimRenderMs >= (visitorsMoving||courierVisible||input.ownerVisit?Math.min(45,minimumInterval):minimumInterval)) {
       this.lastIdleAnimRenderMs = nowMs;
       this.renderNow(crewFrame);
     }
@@ -3043,6 +3090,23 @@ export class StageRenderer {
     const versionPoint=versionBoard?versionBoardPoint(tokenPoint,this.versionPending??input.versionBoardPlacement):null;
     const moviePoints=officePropsAllowed&&input.showMovieBillboards!==false?
       movieBillboardPositions(tokenPoint,versionPoint??undefined,input.movieBoardPlacements):[];
+    // Visitors are paint-only. The real desk, sign, worker and bot layers remain in front.
+    let visitors:ReturnType<typeof paintGuests>=[];
+    let guestSigns:readonly LayoutRect[]=[];
+    const liveGuests=(this.captureOutput||this.liveOnlyControls)&&petalScene?input.liveGuests:undefined;
+    const visit=petalScene&&snapshot.runtime.connected?input.ownerVisit:undefined;
+    this.scheduleGuestExpiry(liveGuests,speechNow,visit);
+    if(this.photoFloor&&(liveGuests?.length||visit)){
+      guestSigns=[...(tokenPoint?[officePropBody(STATIC_OFFICE_PROPS.tokenBoard,tokenPoint)]:[]),
+        ...(versionPoint?[versionBoardBody(versionPoint)]:[]),...moviePoints.map(movieBillboardBody)];
+    }
+    if(this.photoFloor&&liveGuests?.length){
+      this.guestWalk.setKeepouts(guestSigns);
+      visitors=paintGuests(ctx,this.guestWalk,liveGuests,this.photoFloor,vt,
+        strip?.stageW??cssW,strip?.stageH??cssH,speechNow,reducedPetal);
+    }
+    const royal=visit&&this.photoFloor?this.ownerVisitor.pose(visit,snapshot.botOrder,actors,this.photoFloor,guestSigns,speechNow,reducedPetal):null;
+    if(royal&&this.photoFloor)paintOwnerVisitor(ctx,vt,royal,this.photoFloor,strip?.stageW??cssW,strip?.stageH??cssH);
     if(moviePoints.length){
       ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
       const movieDrag=this.boardDrag?.moving&&this.boardDrag.part==='grab'&&
@@ -3405,6 +3469,14 @@ export class StageRenderer {
     }
     for (const courier of motion.couriers.slice(0, MAX_COURIERS)) {
       this.paintFlyingCourier(ctx, vt, courier);
+    }
+    // Public transfers follow the current actors. No enqueueEvents, chat bubble,
+    // desk visit or replay when the same projection arrives a second time.
+    if((this.captureOutput||this.liveOnlyControls)&&input.liveTransfers?.length){
+      for(const flight of input.liveTransfers){
+        const courier=sampleTransfer(flight,input.snapshot.botOrder,actors,speechNow,reducedPetal);
+        if(courier)this.paintFlyingCourier(ctx,vt,courier);
+      }
     }
     for (const p of motion.particles.slice(0, MAX_PARTICLES)) {
       this.paintParticle(ctx, vt, p);
@@ -3991,6 +4063,19 @@ export class StageRenderer {
       lines.forEach((line, i) => ctx.fillText(line, left + width / 2, top + 2 + (i + .5) * lineHeight));
     }
 
+    if((visitors.length||royal)&&this.photoFloor){
+      const blocked:Rect[]=[...obstacles,...speechScreens,...crewInk.values(),...workerBodies.values(),
+        [cssW*.64,cssH*.85,cssW*.36,cssH*.15]];
+      for(const [x,y,right,bottom] of [...guestSigns,this.photoFloor.photo.depth]){
+        blocked.push([vt.originX+x*vt.scale,vt.originY+y*vt.scale,(right-x)*vt.scale,(bottom-y)*vt.scale]);
+      }
+      for(const a of actors)if(a.isOwner){
+        const [x,y]=designToScreen(vt,a.footX,a.footY);
+        blocked.push([x-50*vt.scale,y-92*vt.scale,100*vt.scale,96*vt.scale]);
+      }
+      if(royal)paintVisitLabel(ctx,vt,royal,locale,viewport,blocked);
+      paintGuestLabels(ctx,visitors,vt.scale,viewport,blocked,botOverlays.map(o=>o.spriteRect),locale,reducedPetal);
+    }
     const artifact=this.artifact(input,speechNow);
     const effect=artifact?deliveryPreviewEffect(artifact,speechNow,!!this.reduceStudioMotion?.matches):null;
     if(!artifact||!effect){this.artifactPainter.clear();this.broadcastReport.clear();}
@@ -5251,6 +5336,9 @@ export class StageRenderer {
     if(this.privateSpeechTimer!==null)clearTimeout(this.privateSpeechTimer);
     this.privateBotSpeech=null;this.privateSpeechTimer=null;
     this.destroyed = true;
+    this.guestWalk.clear();
+    this.ownerVisitor.clear();
+    this.scheduleGuestExpiry(undefined,Date.now());
     this.recovery.stop();
     this.watchBackdrop(true);
     this.canvas.removeEventListener('contextlost',this.handleContextLoss);

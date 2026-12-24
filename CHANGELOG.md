@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.21 — 直播访客与同步动效 · Stream guests and sync signals · 방송 방문객과 동기화 효과
+
+- 直播访客默认关闭。本场开启后，直播画面和独立采集可显示访客的公开昵称与头顶弹幕气泡，随时可一键清场。Bot 之间发生真实同步时，纸飞机或信封会在匿名工位之间飞行 5 秒，不显示消息内容。
+- Stream guests are off by default. When enabled for this session, Live Mode and separate capture can show public nicknames and chat bubbles above guests. Clear guests with one click. A real bot sync triggers a five-second paper plane or envelope animation between anonymous slots without showing message content.
+- 방송 방문객은 기본적으로 꺼져 있습니다. 이번 방송에서 켜면 라이브 모드와 별도 캡처에서 방문객 머리 위에 공개 닉네임과 채팅 말풍선이 표시될 수 있습니다. 한 번 누르면 방문객이 모두 사라집니다. 봇이 실제로 동기화할 때 익명 자리 사이에 종이비행기나 봉투가 5초 동안 날아가며 메시지 내용은 표시되지 않습니다.
+
 ## 1.7.20 — 直播工作状态与成果展板 · Public office activity · 공개 작업 상태
 
 - 匿名工作状态、公开气泡和可选常驻成果展板。操作窗点击「开启成果展板」后，会持续展示最近已审公开成果，默认三条。

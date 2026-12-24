@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.20",
-  "description": "1.7.20 匿名工作状态、公开气泡和可选成果展板。 / Public status, speech and optional delivery board. / 익명 상태, 공개 말풍선 및 선택형 성과판.",
+  "version": "1.7.21",
+  "description": "1.7.21 可选本场展示公开昵称及弹幕。昵称缺失用短码，没有公开弹幕则不显示气泡。 / Optional public nicknames and chat this stream only. Missing names use short codes. No message, no bubble. / 이번 방송만 공개 닉네임 및 채팅 표시 선택 가능. 닉네임이 없으면 단축 코드를 표시하고 공개 채팅이 없으면 말풍선을 표시하지 않습니다.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",
