@@ -1,5 +1,5 @@
 import {assert,test} from 'orca/testing';
-import {captureFit,parseCaptureSearch,captureSearch,captureResolutionLink,captureDimensions,CAPTURE_PRESETS,DEFAULT_CAPTURE_RESOLUTION} from '../shared/capture-resolution.ts';
+import {captureViewportFit,captureFit,parseCaptureSearch,captureSearch,captureResolutionLink,captureDimensions,CAPTURE_PRESETS,DEFAULT_CAPTURE_RESOLUTION} from '../shared/capture-resolution.ts';
 
 test('strict capture output presets and matching dimensions preserve the legacy default',()=>{
  assert.equal(DEFAULT_CAPTURE_RESOLUTION,'1080p');
@@ -65,4 +65,11 @@ test('dedicated painter uses the requested pixel buffer instead of viewport dime
    }finally{painter.dispose();}
   }
  }finally{for(const restore of changes.reverse())restore();}
+});
+
+
+test('phone viewport fits the layout box, even when a transformed bitmap inflates innerWidth',()=>{
+ assert.equal(captureViewportFit(390,844,915,1981,'1080p'),390/1920);
+ assert.equal(captureViewportFit(0,0,1280,720,'1080p'),2/3);
+ assert.equal(captureViewportFit(2560,1440,2560,1440,'1440p'),1);
 });

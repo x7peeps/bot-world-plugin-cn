@@ -3,7 +3,7 @@
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
   "version": "1.7.23",
-  "description": "1.7.23 全景 LED 摄影棚，自定义授权背景与自动轮播。 / Panoramic LED studio, approved custom stills and editable rotation. / 파노라마 LED 스튜디오, 승인된 사용자 배경과 자동 전환.",
+  "description": "1.7.23 全景 LED 摄影棚，自定义授权背景与自动轮播。本场可选展示公开昵称及弹幕。 / Panoramic LED studio, approved custom stills and editable rotation. Optional public nicknames and chat this stream. / 파노라마 LED 스튜디오, 승인된 사용자 배경과 자동 전환. 이번 방송 공개 닉네임 및 채팅 선택 표시.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",

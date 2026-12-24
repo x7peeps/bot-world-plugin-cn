@@ -28,6 +28,13 @@ export function captureFit(viewWidth:number,viewHeight:number,id:CaptureResoluti
  if(!Number.isFinite(viewWidth)||!Number.isFinite(viewHeight)||viewWidth<=0||viewHeight<=0)return 1;
  return Math.min(1,viewWidth/width,viewHeight/height);
 }
+// A fixed-size transformed canvas can inflate innerWidth on small mobile
+// viewports. The root layout viewport is the actual containing block for the
+// centered capture plate; retain the old dimensions only as a startup fallback.
+export function captureViewportFit(layoutWidth:number,layoutHeight:number,innerWidth:number,innerHeight:number,id:CaptureResolution):number{
+ const usable=(value:number,fallback:number)=>Number.isFinite(value)&&value>0?value:fallback;
+ return captureFit(usable(layoutWidth,innerWidth),usable(layoutHeight,innerHeight),id);
+}
 /** The private operator controls validate the existing private capability; query is never a credential. */
 export function checkedCaptureLink(input:unknown):string|null{
  if(typeof input!=='string'||input.length>200)return null;

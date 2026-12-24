@@ -1,5 +1,5 @@
 import {CAPTURE_NOTICE} from '../shared/i18n-office-recovery.ts';
-import {captureDimensions,captureFit,captureSearch,parseCaptureSearch,DEFAULT_CAPTURE_RESOLUTION} from '../shared/capture-resolution.ts';
+import {captureDimensions,captureViewportFit,captureSearch,parseCaptureSearch,DEFAULT_CAPTURE_RESOLUTION} from '../shared/capture-resolution.ts';
 import {CAPTURE_POLL_MAX_MS} from '../shared/office-frame-clock.ts';
 import {LIVE_OWNER_ACTIVE_POLL_MS,LIVE_OWNER_IDLE_POLL_MS} from '../shared/live-owner-pose.ts';
 import {QQ_MUSIC_INTERVAL} from '../shared/qq-music.ts';
@@ -51,7 +51,7 @@ let ownerSignature='',discardedPublishedAt=-1,discardedCueUntil=0,deliverySince=
 let timer:ReturnType<typeof setTimeout>|null=null,hudTimer:ReturnType<typeof setTimeout>|null=null;
 let active:AbortController|null=null;
 function fit(){
-  main.style.setProperty('--capture-scale',String(captureFit(innerWidth,innerHeight,resolution)));
+  main.style.setProperty('--capture-scale',String(captureViewportFit(document.documentElement.clientWidth,document.documentElement.clientHeight,innerWidth,innerHeight,resolution)));
 }
 function paint(state:CaptureState){
   const {owner,deliveryPreview,...rest}=state.scene;
