@@ -519,6 +519,29 @@ describe('Sit sprites (item 245)', () => {
     });
   });
 
+  test('transient packaged character failure recovers its own art without a persistent square or a request storm',()=>{
+    withStage(stage=>{
+      const oldNow=Date.now;let now=oldNow();Date.now=()=>now;
+      try{
+        const paths:string[]=[];let blocked=true;
+        stage.failPaths=src=>{if(src.includes('/characters/ddochi/')){paths.push(src);return blocked;}return false;};
+        const snapshot=makeSnapshot(1),motion=stage.render(snapshot);
+        const cache=(stage.renderer as unknown as {imageCache:Map<string,HTMLImageElement>}).imageCache;
+        // Deterministic asynchronous image load error; no actual network.
+        for(const [path,image] of [...cache])if(path.includes('/characters/ddochi/'))image.onerror?.(new Event('error'));
+        const firstCount=paths.length;
+        assert.ok(firstCount>=2);
+        stage.draws.length=0;stage.render(snapshot,{motion});
+        assert.equal(paths.length,firstCount,'failed images do not hammer the serving host every frame');
+        assert.ok(!stage.fills.includes('#334155'),'unavailable character is not a full-size gray block');
+        blocked=false;now+=2000;stage.draws.length=0;
+        stage.render(snapshot,{motion});
+        assert.equal(findDraw(stage,'ddochi').src,BACK('ddochi'),'same character art retries and recovers after a temporary load error');
+        assert.ok(paths.length>firstCount);
+      }finally{stage.renderer.dispose();Date.now=oldNow;}
+    });
+  });
+
   test('渲染：sit.png 加载失败时回退 idle.png，不画占位灰块', () => {
     withStage((stage) => {
       stage.failPaths = (src) => /\/sit(?:-back)?\.png$/.test(src);

@@ -8,7 +8,7 @@ const summaryGroups=[
   ['advisorGestures','coworkerRoleNames','ownerIdleRoam','officeLayout','displayStock','directStockroom','captureLayoutSync','liveAutoEntry','publicOriginals','voiceThanksV3','remainingDecor'],
   ['versionBoard','movieBillboards','movieLightboxControls','movieImageOnly','photoCorner','ledStudio','mapLivePolish','studioRugRepair','studioOcclusion','captureLayoutRestore','roomPlay','twoLineLyrics','guestProgression','nasStudioAlbum'],
   ['deliveryPreview','toolbarHints','broadcastReports','rhythmPractice','cleanBotLabels','freeFloorPlacement','preciseFloorPlacement','helperTransfers','visitorPoll','ownerAvatarReplies','ownerStateQuestions','movingTree'],
-  ['ownerVoiceDefault','captureResolution','stableCaptureLink','liveConfiguration','compactLiveConfig','captureOfficeSelection','approvedLongReports','localCatalog','deliveryCardBatches','streamGeneration','privateAlbumRecovery'],
+  ['ownerVoiceDefault','captureResolution','stableCaptureLink','liveConfiguration','compactLiveConfig','captureOfficeSelection','approvedLongReports','localCatalog','deliveryCardBatches','streamGeneration','privateAlbumRecovery','spriteRecovery'],
 ] as const satisfies readonly (readonly VersionBoardDisplay['changes'][number][])[];
 export function versionBoardSummary(board:VersionBoardDisplay,locale:UiLocale):readonly string[]{
   const keys=new Set(board.currentChanges??board.changes),copy=VERSION_BOARD_COPY[locale].summary;

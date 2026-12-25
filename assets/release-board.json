@@ -1,5 +1,5 @@
 {
-  "packagedFor": "1.7.31",
+  "packagedFor": "1.7.32",
   "changes": [
     "advisorGestures",
     "versionBoard",
@@ -48,11 +48,10 @@
     "ownerStateQuestions",
     "remainingDecor",
     "movingTree",
-    "privateAlbumRecovery"
+    "privateAlbumRecovery",
+    "spriteRecovery"
   ],
   "currentChanges": [
-    "remainingDecor",
-    "movingTree",
-    "privateAlbumRecovery"
+    "spriteRecovery"
   ]
 }

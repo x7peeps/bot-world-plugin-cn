@@ -4,9 +4,9 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.7.31](https://img.shields.io/badge/version-1.7.31-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.32](https://img.shields.io/badge/version-1.7.32-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
-**1.7.31** Four more freestanding objects join the existing stockroom: the two café tables, gym roll holder and Christmas tree. Place or recall them freely on real empty floor; the tree’s visits and gift positions move with it. The same saved layout appears in Live Mode and capture; large private snapshots retain or retrieve the approved current album photo. [Layout](docs/office-layout.md) · [Release](docs/releases/1.7.31.md)
+**1.7.32** Bundled character images recover after temporary load failures, preferring the same character’s decoded pose rather than a persistent square. Saved layout, album and capture URL stay unchanged. [Release](docs/releases/1.7.32.md)
 
 **1.7.30** Approved local photo album on the movable LED studio, one picture every five seconds, private hold and original scenic backdrops; same-link authenticated photo projection, stream generation recovery and more exact owner-state questions. [Release notes](docs/releases/1.7.30.md)
 

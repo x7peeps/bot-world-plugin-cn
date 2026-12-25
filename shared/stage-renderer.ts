@@ -114,6 +114,7 @@ import {
   botStatusLabel,
   clampDeskCoordinate,
   isSafeKey,
+  isValidCharacterId,
   isWorkerUnverifiableWarning,
   isWorkerVisibleOnStage,
 } from '../src/types.ts';
@@ -469,6 +470,11 @@ export class StageRenderer {
   private readonly verticalWalk = new VerticalWalkFrames();
   private readonly imageCache = new Map<string, HTMLImageElement>();
   private readonly failedImagePaths = new Set<string>();
+  // Only the finite bundled character atlas can retry. A single transient
+  // host reload/404 must not poison an actor for the life of the window.
+  private readonly characterImageFailures = new Map<string,{attempts:number;retryAt:number}>();
+  private characterRecoveryWake:ReturnType<typeof setTimeout>|null=null;
+
   private readonly onRecordPlayer?:()=>void;
   private readonly onSelectBot: (botId: string) => void;
   private readonly onHoverBot?: (botId: string | null) => void;
@@ -809,6 +815,7 @@ export class StageRenderer {
       this.cancelChristmas();this.cancelPhotoStudio();this.albumPainter.clear();this.scheduleGuestExpiry(undefined,Date.now());
       this.abortGesture();
       this.cancelScreenWake();
+      this.cancelCharacterRecovery();
       this.stopFrameLoop();
       return;
     }
@@ -840,6 +847,7 @@ export class StageRenderer {
       this.cancelChristmas();this.cancelPhotoStudio();this.albumPainter.clear();this.scheduleGuestExpiry(undefined,Date.now());
       this.abortGesture();
       this.cancelScreenWake();
+      this.cancelCharacterRecovery();
       this.stopFrameLoop();
       return;
     }
@@ -854,6 +862,34 @@ export class StageRenderer {
     return this.pageVisible;
   }
 
+  private characterAssetId(path:string):CharacterId|null {
+    const match=/^\.\.\/assets\/characters\/([a-z_]+)\/(?:idle|sit|sit-back)\.png$/.exec(path);
+    return match&&isValidCharacterId(match[1])?match[1]:null;
+  }
+  private cancelCharacterRecovery(){
+    if(this.characterRecoveryWake!==null)clearTimeout(this.characterRecoveryWake);
+    this.characterRecoveryWake=null;
+  }
+  private scheduleCharacterRecovery(){
+    this.cancelCharacterRecovery();
+    if(this.destroyed||!this.active||!this.pageVisible||!this.canvas.isConnected)return;
+    const now=Date.now(),next=Math.min(...[...this.characterImageFailures.values()].map(v=>v.retryAt).filter(at=>at>now));
+    if(!Number.isFinite(next))return;
+    this.characterRecoveryWake=setTimeout(()=>{
+      this.characterRecoveryWake=null;
+      if(!this.destroyed&&this.active&&this.pageVisible&&this.canvas.isConnected){
+        this.renderNow();this.ensureAnimationLoopIfNeeded();this.scheduleCharacterRecovery();
+      }
+    },Math.max(1,next-now));
+  }
+  private cachedCharacterPose(path:string):{image:HTMLImageElement;path:string}|null{
+    const id=this.characterAssetId(path);if(!id)return null;
+    for(const pose of ['idle','sit','sit-back']){
+      const candidate=`../assets/characters/${id}/${pose}.png`,image=this.imageCache.get(candidate);
+      if(image?.complete&&image.naturalWidth>0)return {image,path:candidate};
+    }
+    return null;
+  }
   private loadImage(safePath: string): HTMLImageElement | null {
     if (!safePath.startsWith('../assets/')) {
       const validCustom =
@@ -862,6 +898,8 @@ export class StageRenderer {
       if (!validCustom) return null;
     }
     if (this.failedImagePaths.has(safePath)) return null;
+    const charId=this.characterAssetId(safePath),failure=this.characterImageFailures.get(safePath);
+    if(charId&&failure&&failure.retryAt>Date.now()){if(this.characterRecoveryWake===null)this.scheduleCharacterRecovery();return null;}
     const cached = this.imageCache.get(safePath);
     if (cached) {
       return cached.complete && cached.naturalWidth > 0 ? cached : null;
@@ -876,24 +914,27 @@ export class StageRenderer {
     }
     const img = new Image();
     img.onload = () => {
-      if (!this.destroyed) {
+      if (!this.destroyed&&this.imageCache.get(safePath)===img) {
+        if(charId){this.characterImageFailures.delete(safePath);this.scheduleCharacterRecovery();}
         this.renderNow();
         if (safePath === STUDIO_SCREEN_ATLAS || safePath === PETAL_GLASS_PATH) this.ensureAnimationLoopIfNeeded();
       }
     };
     img.onerror = () => {
-      // 加载失败（如 sit.png 缺失）：记下不再重试，让调用方回退到 idle.png。
-      // 自定义 data: 图保持原有行为，不记入失败表（避免集合随 data URL 增长）。
+      if(this.destroyed||this.imageCache.get(safePath)!==img)return;
       if (!safePath.startsWith('../assets/')) return;
-      this.failedImagePaths.add(safePath);
       this.imageCache.delete(safePath);
-      if (!this.destroyed) {
-        this.renderNow();
-      }
+      if(charId){
+        const attempts=Math.min(6,(this.characterImageFailures.get(safePath)?.attempts??0)+1);
+        this.characterImageFailures.set(safePath,{attempts,retryAt:Date.now()+[1200,3000,8000,16000,30000,60000][attempts-1]});
+        this.scheduleCharacterRecovery();
+      }else this.failedImagePaths.add(safePath);
+      this.renderNow();
     };
-    img.src = safePath;
     this.imageCache.set(safePath, img);
-    return img.complete && img.naturalWidth > 0 ? img : null;
+    img.src = safePath;
+    if(img.complete&&img.naturalWidth>0){if(charId)this.characterImageFailures.delete(safePath);return img;}
+    return null;
   }
 
   private resizeCanvas(contentRect?: { width: number; height: number }): void {
@@ -3465,10 +3506,14 @@ export class StageRenderer {
         : null;
       const stride = !reducedPetal && Math.sin(elapsedSecs*14)>0;
       const verticalFrame = verticalSource && this.verticalWalk.frame(actor.spritePath,verticalSource,stride,north);
-      const spriteImg = verticalFrame ??
+      let spriteImg = verticalFrame ??
         primarySprite ??
         fallbackSprite ??
         (actor.idleFallbackSpritePath ? this.loadImage(actor.idleFallbackSpritePath) : null);
+      // A decoded pose of this exact character is better than a square
+      // during a transient reload; never borrow another bot's appearance.
+      const recovered=!spriteImg?this.cachedCharacterPose(actor.spritePath):null;
+      if(recovered)spriteImg=recovered.image;
       if (actor.botId && !actor.isWorker) {
         const tilt = actor.studioTurn ?? 0;
         nextHitBoxes.push({botId:actor.botId,rect:fitness ?
@@ -3482,7 +3527,7 @@ export class StageRenderer {
       }
       const spriteKey = verticalFrame ? actor.spritePath+'#'+actor.facing+Number(stride) : outlineSourceKey(
         primarySprite ? actor.spritePath : fallbackSprite ? actor.fallbackSpritePath! :
-          actor.idleFallbackSpritePath ?? actor.spritePath,
+          recovered?.path ?? actor.idleFallbackSpritePath ?? actor.spritePath,
         Boolean(actor.isCustomAvatar),
       );
       const outlineWidth = outline ? outline.lineWidth * Math.max(0.85, uiScale) : 0;
@@ -3616,10 +3661,19 @@ export class StageRenderer {
           }
         }
       } else {
-        drawRoundedRect(ctx, sb[0], sb[1], sb[2], sb[3], 10);
-        ctx.fillStyle = '#334155';
-        ctx.fill();
-        if(holiday?.id==='christmas')paintBotOutfit(ctx,holiday,'custom',sb[0],sb[1],sb[2]);
+        // Neutral, deliberately small unresolved-asset silhouette. Never
+        // cover a desk or imply a different character was actually decoded.
+        const u=sb[2]/24,cx=sb[0]+sb[2]/2,fy=sb[1]+sb[3]*.88;
+        ctx.fillStyle='#57483e';
+        ctx.fillRect(cx-6*u,fy-12*u,12*u,9*u);
+        ctx.fillRect(cx-4*u,fy-17*u,8*u,5*u);
+        ctx.fillRect(cx-7*u,fy-15*u,2*u,5*u);ctx.fillRect(cx+5*u,fy-15*u,2*u,5*u);
+        ctx.fillStyle='#c7b9a4';
+        ctx.fillRect(cx-4*u,fy-11*u,8*u,7*u);
+        ctx.fillRect(cx-3*u,fy-15*u,6*u,5*u);
+        ctx.fillStyle='#57483e';
+        ctx.fillRect(cx-3*u,fy-13*u,u,u);ctx.fillRect(cx+2*u,fy-13*u,u,u);
+        ctx.fillRect(cx-4*u,fy-4*u,3*u,2*u);ctx.fillRect(cx+u,fy-4*u,3*u,2*u);
       }
       ctx.restore();
 
@@ -5620,8 +5674,10 @@ export class StageRenderer {
     this.canvas.removeEventListener('pointercancel', this.handlePointerCancel);
     this.canvas.removeEventListener('pointerleave', this.handlePointerLeave);
     this.canvas.removeEventListener('wheel', this.handleWheel);
+    this.cancelCharacterRecovery();
     this.imageCache.clear();
     this.failedImagePaths.clear();
+    this.characterImageFailures.clear();
     this.bgCacheCanvas = null;
     this.bgCacheCtx = null;
     this.bgCacheKey = '';

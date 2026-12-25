@@ -2,6 +2,11 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.32 — 角色图恢复 · Sprite recovery · 캐릭터 이미지 복구
+
+- 修复本地内置角色图一次暂时加载失败后永远不重试的情况；同角色已解码姿势优先、不可用时使用小型中性像素占位而非大方块。
+- Bounded local-only retry with one wake timer; no new permissions or external asset requests. Saved layouts, approved album, capture URL and live interaction remain unchanged. [Release](docs/releases/1.7.32.md)
+
 ## 1.7.31 — 自由摆放补充 · Freestanding décor · 독립 장식 배치
 
 - 两张咖啡圆桌、健身收纳筒、圣诞树进入现有库存注册。真实空地1px摆放/收回/撤销，原地物理占地释放，普通与直播/独立采集保留选定办公室布局。

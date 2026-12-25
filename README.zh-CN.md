@@ -4,9 +4,9 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.7.31](https://img.shields.io/badge/version-1.7.31-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.32](https://img.shields.io/badge/version-1.7.32-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
-**1.7.31** 两张咖啡圆桌、健身收纳筒、圣诞树加入现有拖放库存；空地直接摆放、收回与撤销，树的主人/访客及礼物位置随动。普通、直播与独立采集保持同一保存布局；大型内置状态包恢复已批准相册图。 [布局说明](docs/office-layout.md) · [版本说明](docs/releases/1.7.31.md)
+**1.7.32** 角色的本地姿势图暂时无法读取时自动退避重试，优先保留已解码的同一角色姿势，不再长期显示大色块。保存布局、摄影相册与固定采集链接均保留。 [版本说明](docs/releases/1.7.32.md)
 
 **1.7.30** 授权本地横屏摄影相册在现有可拖摄影棚 LED 五秒换景，私有暂停与原布景切换；沿用固定采集链接、兼容直播桥代际及真实主人状态短问。实际摄影须配置只读私有缓存。 [说明](docs/releases/1.7.30.md)
 
