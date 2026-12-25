@@ -3,7 +3,7 @@
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
   "version": "1.7.32",
-  "description": "1.7.32 修复本地角色图像暂时加载失败后长期显示方块，自动恢复同角色像素精灵；保留已保存布局与固定采集链接。 / Recover a character’s own bundled sprite after a temporary load failure without persistent square placeholders. Saved layout and capture URL remain. / 일시적 캐릭터 이미지 로딩 실패 자동 복구. 저장 배치와 캡처 링크 유지.",
+  "description": "1.7.32 修复本地角色图像暂时加载失败后长期显示方块，自动恢复同角色像素精灵；保留已保存布局与固定采集链接。可选展示已明确许可的公开昵称及弹幕。 / Recover a character’s own bundled sprite after a temporary load failure without persistent square placeholders. Saved layout and capture URL remain. Optional approved public nicknames and chat. / 일시적 캐릭터 이미지 로딩 실패 자동 복구. 저장 배치와 캡처 링크 유지. 승인된 공개 닉네임 및 채팅 선택 표시.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",
