@@ -3375,7 +3375,7 @@ export class StageRenderer {
     const liveGuests=(this.captureOutput||this.liveOnlyControls||input.showRoomGuests)&&petalScene?input.liveGuests:undefined;
     const visit=petalScene&&snapshot.runtime.connected?input.ownerVisit:undefined;
     this.scheduleGuestExpiry(liveGuests,speechNow,visit);
-    if(this.photoFloor&&(liveGuests?.length||visit)){
+    if(this.photoFloor){
       guestSigns=[...(tokenPoint?[officePropBody(STATIC_OFFICE_PROPS.tokenBoard,tokenPoint)]:[]),
         ...(versionPoint?[versionBoardBody(versionPoint)]:[]),...this.visibleMovieBodies(),...this.optionalDisplayBodies()];
     }
@@ -4481,6 +4481,12 @@ export class StageRenderer {
       for(const a of actors)if(a.isOwner){
         const [x,y]=designToScreen(vt,a.footX,a.footY);
         regionKeepouts.push([x-50*vt.scale,y-(reviewedSpeech||viewerWelcome||reaction?126:92)*vt.scale,100*vt.scale,(reviewedSpeech||viewerWelcome||reaction?130:96)*vt.scale]);
+      }
+      // The seated portrait is drawn by paintOwnerDesk, not the actors list.
+      // Protect its actual face, chair, crown / holiday outfit and hands.
+      if(seatedOwner){
+        const [x,y]=designToScreen(vt,...OWNER_DESK_FOOT);
+        regionKeepouts.push([x-36*vt.scale,y-58*vt.scale,72*vt.scale,76*vt.scale]);
       }
       if(canPaintRecord&&this.qqMusic.state==='playing'){
         const [rx,ry]=recordPoint(this.photoFloor.fixtures);

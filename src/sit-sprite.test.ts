@@ -705,6 +705,20 @@ describe('Sit sprites (item 245)', () => {
     });
   });
 
+  test('the actual area plaque never covers a seated owner who does not enter the roaming actor list',()=>{
+    withStage(stage=>{
+      stage.render(makeSnapshot(3),{projectedOwnerDesk:'sit',locale:'en'});
+      const labels=stage.texts.filter(t=>t.text===OFFICE_REGION_COPY.en.owner);
+      assert.equal(labels.length,1);
+      const plaque=labels[0];
+      // paintOwnerDesk owns x=692, y=108; the crown/head/chair reach 53px
+      // above the anchor and the actual body extends sideways by ~30px.
+      assert.ok(Math.abs(plaque.x-692)>60||plaque.y<43||plaque.y>125,
+        'a real seated owner is a protected visual surface even without a roaming actor');
+      assert.ok(Math.abs(plaque.x-692)<=105&&plaque.y>=45&&plaque.y<=215);
+    });
+  });
+
   test('native standing sprites face the current leg and clear the mirror on returning to a monitor',()=>{
     withStage(stage=>{
       const snap=makeSnapshot(1);
