@@ -520,7 +520,20 @@ export class StageRenderer {
   private readonly broadcastReport=new BroadcastReportPainter();
   private reportSince=Date.now();
   private artifactSince=Date.now();
+  private readonly artifactSurfaceAllowed?:()=>boolean;
+  private artifactSurfaceCovered=false;
   private artifact(input:StageRenderInput,now:number){
+    // Both office renderers can continue their existing background motion,
+    // but the covered ordinary canvas must not consume the operator's
+    // approved current media or replay it after the modal closes.
+    if(this.artifactSurfaceAllowed?.()===false){
+      if(!this.artifactSurfaceCovered){
+        this.artifactSurfaceCovered=true;this.artifactSince=now+1;
+        this.discardArtifactMedia();this.artifactPainter.clear();this.broadcastReport.clear();
+      }
+      return null;
+    }
+    if(this.artifactSurfaceCovered){this.artifactSurfaceCovered=false;this.artifactSince=now+1;}
     const d=input.deliveryPreview,v=readPreviewVisual(d,now);
     return (this.windowVisible||this.captureOutput)&&v&&v.startsAt>=this.artifactSince&&input.themeId==='startup_office'&&
       !input.customBackground&&!input.replay?.isReplay&&!input.timelapseActive&&!input.gitTheater?.isActive()&&
@@ -599,6 +612,7 @@ export class StageRenderer {
     options: {
       onRecordPlayer?:()=>void;
       artifactMediaReader?:ArtifactMediaReader;
+      artifactSurfaceAllowed?:()=>boolean;
       arrange?:StageRenderer['arrange'];
       onPhotoArrival?:(slot:number)=>void;
       onMovePhotoCorner?:(point:readonly [number,number]|null)=>boolean|Promise<boolean>;
@@ -624,6 +638,7 @@ export class StageRenderer {
     }
   ) {
     this.canvas = canvas;
+    this.artifactSurfaceAllowed=options.artifactSurfaceAllowed;
     this.artifactMedia=new ArtifactMediaClient(options.artifactMediaReader,()=>{
       if(this.active&&this.pageVisible&&!this.destroyed&&this.canvas.isConnected){this.renderNow();this.ensureAnimationLoopIfNeeded();}
     });
@@ -2318,6 +2333,13 @@ export class StageRenderer {
     if(this.active&&this.pageVisible&&!this.destroyed){this.renderNow();this.ensureAnimationLoopIfNeeded();}
   }
 
+  setLiveDeliveryPreview(preview:DeliveryPreview|null){
+    const input=this.lastInput;
+    if(!input?.publishRecordPlayer||!this.liveOnlyControls||this.captureOutput||this.destroyed)return;
+    input.deliveryPreview=preview;
+    if(this.active&&this.pageVisible){this.renderNow();this.ensureAnimationLoopIfNeeded();}
+  }
+
   setOperatorReaction(raw:unknown,rawPulse:unknown=null){
     if(!this.operatorDisplay||this.destroyed)return;
     const now=Date.now(),next=safeOperatorReaction(raw,now),old=this.operatorReaction;
@@ -2403,6 +2425,13 @@ export class StageRenderer {
 
   renderNow(sampledCrew?:StudioCrewFrame):boolean{
     if(!this.lastInput||this.destroyed||!this.active||!this.pageVisible||this.recovery.blocked)return false;
+    // The full-window private Live overlay already paints the scene.
+    // Keep advanceFrame's logical motion/owner clocks and worker updates,
+    // but don't spend a second raster pass on the completely covered canvas.
+    if(this.artifactSurfaceAllowed?.()===false){
+      this.artifact(this.lastInput,Date.now());
+      return false;
+    }
     try{
       if(!this.ctx||this.ctx.isContextLost?.()){this.failOfficeFrame('graphics');return false;}
       const didDraw=this.renderOfficeFrame(this.ctx,this.lastInput,sampledCrew);

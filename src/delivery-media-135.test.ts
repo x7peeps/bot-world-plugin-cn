@@ -262,3 +262,51 @@ test('largest four-card private group needs at most eight bounded serial IPC pie
   assert.equal(artifactPartSize(ref,pieces),0);
  }
 });
+
+test('only a genuinely changed approved media cue or its withdrawal wakes the operator scene',async()=>{
+ const {deliveryMediaCueChanged}=await import('../shared/delivery-preview.ts');
+ const cue={botId:bot,kind:'image' as const,publicCue:true,format:'media-v3' as const,startsAt:at,until:at+8000,cards:[{kind:'image' as const,media:media(1)}],remaining:0};
+ assert.equal(deliveryMediaCueChanged(null,cue),true);
+ assert.equal(deliveryMediaCueChanged(cue,structuredClone(cue)),false,'ordinary repeated state snapshots must not cause extra polling');
+ assert.equal(deliveryMediaCueChanged(cue,{...cue,remaining:1}),true);
+ assert.equal(deliveryMediaCueChanged(cue,null),true,'withdrawal wakes the visible operator without waiting for the interval');
+ assert.equal(deliveryMediaCueChanged(null,{...cue,publicCue:false}),false);
+ assert.equal(deliveryMediaCueChanged(null,{...cue,format:undefined}),false);
+});
+
+test('operator fast marker requires exactly the same already confirmed real roster; maps only an approved current anonymous slot',async()=>{
+ const {approvedOperatorMediaCue,sameOperatorMediaRoster}=await import('../shared/delivery-preview.ts');
+ const scope='a'.repeat(64),ids=['another-bot',bot],cue={botId:bot,kind:'image' as const,publicCue:true,format:'media-v3' as const,startsAt:at,until:at+8000,cards:[{kind:'image' as const,media:media(1)}],remaining:0};
+ assert.equal(sameOperatorMediaRoster(ids,[...ids]),true);
+ assert.equal(sameOperatorMediaRoster(ids,[bot,'another-bot']),false);
+ assert.equal(sameOperatorMediaRoster([],[]),false);
+ const projected=approvedOperatorMediaCue(cue,ids,ids,scope,scope,at)!;
+ assert.equal(projected.slot,1);assert.equal(projected.format,'media-v3');
+ assert.ok(!JSON.stringify(projected).includes(bot)&&!Object.hasOwn(projected,'publicCue'));
+ for(const current of [[],[bot,'another-bot'],['different',bot]])assert.equal(approvedOperatorMediaCue(cue,ids,current,scope,scope,at),undefined);
+ assert.equal(approvedOperatorMediaCue({...cue,publicCue:false},ids,ids,scope,scope,at),undefined);
+ assert.equal(approvedOperatorMediaCue({...cue,botId:'unknown'},ids,ids,scope,scope,at),undefined);
+ assert.equal(approvedOperatorMediaCue(cue,ids,ids,scope,scope,at+8000),undefined);
+ assert.equal(approvedOperatorMediaCue(cue,ids,ids,scope,'b'.repeat(64),at),undefined);
+ assert.equal(approvedOperatorMediaCue(cue,ids,ids,undefined,undefined,at),undefined);
+});
+
+test('only the private operator may read two parts of the same medium concurrently; cancellation drops both late parts and never requests another',async()=>{
+ const {readPrivateArtifactMedia}=await import('../shared/artifact-media-client.ts');
+ const original=media(2,'video'),bytes=raw(original.bytes);
+ for(let i=0;i<bytes.length;i++)bytes[i]=i%251;
+ const ref={...original,sha256:digest(bytes)};
+ const receipt=(part:number)=>({id:ref.id,sha256:ref.sha256,part,parts:Math.ceil(ref.bytes/ARTIFACT_MEDIA_PART),data:Buffer.from(bytes.subarray(part*ARTIFACT_MEDIA_PART,(part+1)*ARTIFACT_MEDIA_PART)).toString('base64')});
+ let running=0,max=0,total=0;
+ const actual=await readPrivateArtifactMedia(ref,async(id,part)=>{
+  assert.equal(id,ref.id);running++;max=Math.max(max,running);total++;
+  await new Promise<void>(done=>setImmediate(done));running--;
+  return receipt(part);
+ },new AbortController().signal,2);
+ assert.deepEqual(actual,bytes);assert.equal(max,2);assert.equal(total,5);
+ const abort=new AbortController(),pending:Array<{part:number;resolve:(value:unknown)=>void}>=[];
+ const late=readPrivateArtifactMedia(ref,(_id,part)=>new Promise(resolve=>pending.push({part,resolve})),abort.signal,2);
+ assert.equal(pending.length,2);abort.abort();
+ pending[1].resolve(receipt(pending[1].part));pending[0].resolve(receipt(pending[0].part));
+ assert.equal(await late,null);assert.equal(pending.length,2);
+});

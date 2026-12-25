@@ -24,7 +24,7 @@ import {AnonymousOfficeHelpers} from '../shared/live-office-helpers.ts';
 import {publicQqMusic} from '../shared/qq-music.ts';
 import {safeLocalReaction} from '../shared/local-reaction-policy.ts';
 import {LocalReactionChannel,readLocalReactionCommand,type LocalReactionArmBlock} from './local-reaction-channel.ts';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {AutoRoomVoiceService,autoSilent,readAutoVoiceCommand} from './auto-owner-voice-service.ts';
 import {autoVoiceLine,type AutoVoiceKind} from '../shared/auto-owner-voice.ts';
 import {NativeOwnerVoicePlayer} from './native-owner-voice.ts';
@@ -854,6 +854,7 @@ export class BotWorldWorkerController {
   private voiceCaptureEpoch:string|null=null;
   private captureCue:CaptureCue|null=null;
   private captureGeneration=0;
+  private readonly mediaViewInstance=randomUUID();
   private captureStarting=false;
   private captureRecoveryError:CaptureStartResult['error'];
   private preferredCaptureResolution:CaptureResolution=DEFAULT_CAPTURE_RESOLUTION;
@@ -1210,6 +1211,16 @@ export class BotWorldWorkerController {
     return this.workerSeqCounter;
   }
 
+  private mediaViewScope():string|undefined{
+    const runtime=this.session.snapshot.runtime;
+    if(!runtime.connected||!runtime.runtimeId||!this.captureOfficeLayout||this.captureStarting||this.captureRehearsal||this.companionTakeover||this.prefs.redactMode||
+      this.captureTheme()!=='startup_office'||this.captureOutput?.status().phase!=='ready')return undefined;
+    // Private, ephemeral equality stamp: changes on worker restart, capture
+    // selection/ownership, generation or source/geometry changes. No token
+    // or raw identifiers are sent to the operator or the public renderer.
+    return createHash('sha256').update(JSON.stringify([this.mediaViewInstance,runtime.runtimeId,this.captureGeneration,this.backgroundEpoch,
+      this.capturePanelId,this.captureOfficeLayout])).digest('hex');
+  }
   buildStatePayload(sinceMs?: number,pollDelivery=true): BotWorldStatePayload {
     const redact = this.prefs.redactMode;
     const locale = this.currentLocale();
@@ -1223,10 +1234,11 @@ export class BotWorldWorkerController {
       locale,
     });
     const {liveGuests:_omitted,...visuals}=this.visualState(false);
+    const mediaViewScope=this.mediaViewScope();
     const payload: BotWorldStatePayload = {
       snapshot: safeSnapshot,
       ownerSofaRest:this.ownerSofa,tokenBoard:this.currentTokenBoard('startup_office'),versionBoard:this.visibleVersionBoard(),showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),photoMedia:this.prefs.redactMode?undefined:this.photoMedia,photoStudio:visibleStudioSetting(this.photoMedia,!redact),...(!redact&&this.photoAlbum.configured?{photoAlbumConfigured:true,photoAlbum:this.photoAlbum.view()}:{}),deliveryPreview:this.deliveryPreviews.read(pollDelivery),publicDialogues:this.deliveryPreviews.dialogues,roomPublicDialogueReady:this.deliveryPreviews.enabled,
-      ...visuals,showOwnerVisits:this.visits.enabled,
+      ...visuals,...(mediaViewScope?{mediaViewScope}:{}),showOwnerVisits:this.visits.enabled,
       showDeliveryShowcase:this.lastSettings.showDeliveryShowcase,
       ...(this.captureDisplayInventory?{displayInventory:this.captureDisplayInventory}:{}),
       ...(this.captureOfficeLayout?{captureOfficeLayout:this.captureOfficeLayout}:{}),
@@ -2384,7 +2396,11 @@ export class BotWorldWorkerController {
 
   private registerHandlers(): void {
     this.disposables.push(
-      this.orca.panels.handle('botWorld.liveOfficeScene',()=>panelJson(this.currentLiveProjection())),
+      this.orca.panels.handle('botWorld.liveOfficeScene',(_input,ctx)=>{
+        const scene=this.currentLiveProjection();
+        const mediaViewScope=canControlCapture(ctx?.panel)&&!ctx.signal?.aborted?this.mediaViewScope():undefined;
+        return panelJson({...scene,...(mediaViewScope?{mediaViewScope}:{})});
+      }),
       this.orca.panels.handle('botWorld.deliveryMediaPart',(input,ctx)=>{
         if(this.disposed||this.prefs.redactMode||this.companionTakeover||!canControlCapture(ctx?.panel)||ctx.signal?.aborted)return null;
         return this.deliveryPreviews.mediaPart(input);

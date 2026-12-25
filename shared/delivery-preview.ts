@@ -12,6 +12,27 @@ export type PreviewKind='image'|'report'|'audio'|'video'|'text'|'file';
 export type PreviewVisual=Readonly<{kind:PreviewKind;startsAt:number;until:number;pixels?:string;report?:BroadcastReport;dialogue?:PublicDialogue;cards?:readonly ArtifactCard[];remaining?:number;format?:'media-v3'}>;
 export type DeliveryPreview=PreviewVisual&Readonly<{botId:string;publicCue:boolean}>;
 export type PublicDeliveryPreview=PreviewVisual&Readonly<{slot:number}>;
+/** The authoritative worker update is an edge-trigger for the visible
+ * operator, not an additional polling loop. No private cue can wake it. */
+export function deliveryMediaCueChanged(previous:DeliveryPreview|null|undefined,next:DeliveryPreview|null|undefined){
+ const key=(v:DeliveryPreview|null|undefined)=>v?.format==='media-v3'&&v.publicCue===true?JSON.stringify(v):null;
+ return key(previous)!==key(next);
+}
+// The stamp identifies an already selected private scene, not a bearer or
+// permission. Both private worker reads must carry the same fresh stamp.
+export function sameOperatorMediaScope(a:unknown,b:unknown):boolean{
+ return typeof a==='string'&&/^[a-f0-9]{64}$/u.test(a)&&a===b;
+}
+export function sameOperatorMediaRoster(a:readonly string[],b:readonly string[]):boolean{
+ return a.length>0&&a.length===b.length&&a.every((id,i)=>id===b[i]);
+}
+export function approvedOperatorMediaCue(cue:DeliveryPreview|null|undefined,sourceIds:readonly string[],confirmedIds:readonly string[],
+ sourceScope:unknown,confirmedScope:unknown,now:number):PublicDeliveryPreview|undefined{
+ if(!sameOperatorMediaScope(sourceScope,confirmedScope)||!sameOperatorMediaRoster(sourceIds,confirmedIds)||cue?.format!=='media-v3'||cue.publicCue!==true)return undefined;
+ const slot=sourceIds.indexOf(cue.botId),visual=readPreviewVisual(cue,now);
+ return slot>=0&&visual?{...visual,slot}:undefined;
+}
+
 
 const kinds=new Set<unknown>(['image','report','audio','video','text','file'] satisfies PreviewKind[]);
 export function previewObject(v:unknown):Record<string,unknown>|null{

@@ -1,3 +1,4 @@
+import {deliveryMediaCueChanged} from '../shared/delivery-preview.ts';
 import {readPrivateArtifactMedia,type ArtifactMediaReader} from '../shared/artifact-media-client.ts';
 import {captureLayoutFields,captureLayoutToken,monitorSelectedOffice,type CaptureOfficeLayout} from '../shared/capture-office-layout.ts';
 import {DEFAULT_PHOTO_LAYOUT} from '../shared/photo-layout-contract.ts';
@@ -532,11 +533,12 @@ const privateAlbum=new PrivateStudioAlbum(id=>orca.plugin.request('botWorld.phot
 function privateAlbumView(){return privateAlbum.observe(state.payload.photoAlbum);}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)privateAlbum.clear();});
 const readArtifactMedia:ArtifactMediaReader=(ref,signal)=>readPrivateArtifactMedia(ref,(id,part)=>orca.plugin.request('botWorld.deliveryMediaPart',{id,part}),signal);
+const readOperatorArtifactMedia:ArtifactMediaReader=(ref,signal)=>readPrivateArtifactMedia(ref,(id,part)=>orca.plugin.request('botWorld.deliveryMediaPart',{id,part}),signal,2);
 const liveScene=new OfficeLiveSceneOverlay(async()=>{
  const live=await orca.plugin.request('botWorld.liveOfficeScene');
  const scene=live.scene.photoAlbum?{...live.scene,photoAlbum:privateAlbum.observe(live.scene.photoAlbum)}:live.scene;
  return {...live,scene:state.payload.captureOfficeLayout?scene:{...scene,owner:currentLiveOwner()??scene.owner},locale:currentLocale(),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot)};
-},document.body,{artifactMediaReader:readArtifactMedia,toolbar,closeMenu:()=>captureMenu.close(),initialScene:monitorOfficeScene,visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});
+},document.body,{artifactMediaReader:readOperatorArtifactMedia,toolbar,closeMenu:()=>captureMenu.close(),initialScene:monitorOfficeScene,visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);if(!visible)queueMicrotask(()=>{if(!liveScene.dialog.open&&!document.hidden)renderer.renderNow();});queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});
 const guestControl=new GuestControl(toolbarChrome.liveSceneBtn,()=>({
   locale:currentLocale(),visible:showcaseVisible(),
   enabled:livePayload.showLiveGuests===true,anonymous:livePayload.showAnonymousLiveGuests===true,capacity:livePayload.liveGuestCapacity,
@@ -986,6 +988,7 @@ const qqMusicView=new QqMusicPanelPoll(()=>orca.plugin.request('botWorld.qqMusic
 
 const renderer = new StageRenderer(canvasEl, {
   artifactMediaReader:readArtifactMedia,
+  artifactSurfaceAllowed:()=>!liveScene.dialog.open,
   backgroundOffice:true,qqStatusHelp:true,
 
   deliveryIds:()=>deliverables.ids,
@@ -3264,6 +3267,8 @@ function renderUi(): void {
 }
 
 function applyIncomingPayload(nextPayload: BotWorldStatePayload): void {
+  const mediaChanged=deliveryMediaCueChanged(livePayload.deliveryPreview,nextPayload.deliveryPreview)||
+    (livePayload.mediaViewScope!==nextPayload.mediaViewScope&&(livePayload.deliveryPreview?.format==='media-v3'||nextPayload.deliveryPreview?.format==='media-v3'));
   livePayload = nextPayload;
   guestControl.sync();ownerVisitControl.sync();
   if (nextPayload.bossRaidStats) {
@@ -3328,6 +3333,7 @@ function applyIncomingPayload(nextPayload: BotWorldStatePayload): void {
   }
   prevLiveSnapshot = nextPayload.snapshot;
   state.payload = nextPayload;
+  if(mediaChanged&&liveScene.dialog.open)liveScene.observeApprovedMediaCue(nextPayload.deliveryPreview,liveOfficeCoworkerIds(nextPayload.snapshot),nextPayload.mediaViewScope);
   if (
     typeof nextPayload.creatorUpdatedAtMs === 'number' &&
     nextPayload.creatorUpdatedAtMs !== lastCreatorFetchedAtMs

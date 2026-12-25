@@ -1237,6 +1237,8 @@ export type BotWorldStatePayload = {
   /** Read-only current capture selection; unrelated document editors ignore it. */
   captureOfficeLayout?:import('../shared/capture-office-layout.ts').CaptureOfficeLayout;
   deliveryPreview?: import('../shared/delivery-preview.ts').DeliveryPreview|null;
+  /** Ephemeral private scene matching only; never a capability or capture field. */
+  mediaViewScope?:string;
   publicDialogues?:readonly import('../shared/public-dialogue-log.ts').RegisteredPublicDialogue[];
   roomPublicDialogueReady?:boolean;
   allowQuickSend?: boolean;

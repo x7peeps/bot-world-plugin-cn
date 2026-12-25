@@ -60,7 +60,7 @@ test('guest controls are operator-only, trilingual and not persistent',()=>{
   }else{
    assert.equal(source.match(/^\s*liveGuests:/gm)?.length,1);
    assert.equal(source.match(/^\s*liveTransfers:/gm)?.length,1);
-   assert.match(source,/showcaseVisible\(\)&&captureOwnerPublisher.active\?await orca.plugin.request\('botWorld.captureOutputStatus'/);
+   assert.match(source,/const \[selected,qqMusic\]=await Promise\.all\(\[showcaseVisible\(\)&&captureOwnerPublisher.active\?orca.plugin.request\('botWorld.captureOutputStatus'/);
    assert.match(source,/status.phase==='ready'&&status.canManage===true/);
    assert.match(source,/scene:scene\?\?ownOfficeLiveScene\(\)/);
    assert.match(source,/selectedAnonymousRoom\(\)\?livePayload.roomPublishedAnswer:undefined/);

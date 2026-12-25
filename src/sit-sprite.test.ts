@@ -1415,3 +1415,21 @@ test('startup office displays compact real area names without owner roaming in n
   },false,mode==='capture'?{captureOutput:{width:1920,height:1080,frameMs:50},readOnlyDisplay:true}:{});
  }
 });
+
+test('covered ordinary canvas never reads a live media cue or replays it when the operator modal closes',()=>{
+ let visible=false,reads=0;
+ withStage(stage=>{
+  const snap=makeSnapshot(1,true),oldClock=Date.now;
+  let now=oldClock()+20;Date.now=()=>now;
+  try{
+   const cue={kind:'image' as const,botId:'b0',publicCue:true,startsAt:now,until:now+8000,format:'media-v3' as const,remaining:0,cards:[{kind:'image' as const,media:{id:'a'.repeat(32),codec:'rgb565-le-v1' as const,w:320,h:180,frameCount:1,fps:0,durationMs:0,bytes:115200,sha256:'0'.repeat(64)}}]};
+   stage.render(snap,{deliveryPreview:cue});
+   assert.equal(reads,0,'covered canvas does not compete for private media');
+   assert.equal(stage.draws.length,0,'covered surface does not rasterize an unseen duplicate office');
+   visible=true;now+=10;stage.render(snap,{deliveryPreview:cue});
+   assert.equal(reads,0,'closing the modal does not replay an already covered cue');
+   now+=20;stage.render(snap,{deliveryPreview:{...cue,startsAt:now,until:now+8000}});
+   assert.equal(reads,1,'next actual cue belongs to the visible office');
+  }finally{Date.now=oldClock;}
+ },true,{artifactSurfaceAllowed:()=>visible,artifactMediaReader:()=>{reads++;return new Promise<Uint8Array|null>(()=>{});}});
+});

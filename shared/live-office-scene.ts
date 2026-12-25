@@ -1,3 +1,4 @@
+import {approvedOperatorMediaCue,sameOperatorMediaScope,sameOperatorMediaRoster,type DeliveryPreview,type PublicDeliveryPreview} from './delivery-preview.ts';
 import type {ArtifactMediaReader} from './artifact-media-client.ts';
 import {DEFAULT_PHOTO_LAYOUT} from './photo-layout-contract.ts';
 import {captureDimensions,DEFAULT_CAPTURE_RESOLUTION,type CaptureResolution} from './capture-resolution.ts';
@@ -21,7 +22,7 @@ import {StageRenderer,type OperatorStageSpeech} from './stage-renderer.ts';
 import type {UiLocale} from '../src/types.ts';
 
 const fresh=()=>safeOfficeScene(null);
-type SceneEnvelope={scene:LiveOfficeScene;locale:UiLocale;qqMusic?:QqMusicDisplay;privateBotIds?:readonly string[];publicAnswer?:PublishedRoomAnswer|null};
+type SceneEnvelope={scene:LiveOfficeScene;locale:UiLocale;qqMusic?:QqMusicDisplay;privateBotIds?:readonly string[];mediaViewScope?:string;publicAnswer?:PublishedRoomAnswer|null};
 type LiveOperator={
   floor?:(nx:number,ny:number)=>void;
   key?:(key:string,down:boolean)=>boolean;
@@ -70,6 +71,14 @@ export class LiveScenePainter{
     this.scene={...envelope,scene:clean};
     this.stage.setLiveOwnerPose(avatar,desk);
   }
+  setDeliveryPreview(preview:PublicDeliveryPreview|undefined){
+    const envelope=this.scene;
+    if(this.dedicatedOutput||!envelope)return;
+    const clean=safeOfficeScene({...envelope.scene,deliveryPreview:preview});
+    this.scene={...envelope,scene:clean};
+    const next=clean.deliveryPreview?{...clean.deliveryPreview,publicCue:true,botId:'live-'+(clean.deliveryPreview.slot+1)}:null;
+    this.stage.setLiveDeliveryPreview(next);
+  }
   setQqMusic(music:unknown){this.stage.setQqMusic(music);}
   setOperatorReaction(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null=null){this.stage.setOperatorReaction(cue,pulse);}
   setOperatorAdvisor(cue:AdvisorPublicVisual|null){this.stage.setOperatorAdvisor(cue);}
@@ -99,10 +108,14 @@ export class OfficeLiveSceneOverlay{
   private loop:ReturnType<typeof setInterval>|null=null;
   private generation=0;
   private reading=false;
+  private refreshQueued=false;
   private anchor:HTMLElement|null=null;
   private locale:UiLocale='zh-CN';
   // Never include real ids in the scene projection; this lookup lives only in the private dialog.
   private privateBotIds:readonly string[]=[];
+  private mediaViewScope:string|undefined;
+  private mediaNoticeRevision=0;
+  private mediaNotice:{ids:readonly string[];scope:string|undefined;preview:PublicDeliveryPreview|undefined}|null=null;
   private privateSpeech:PrivateBotSpeech|null=null;
   private layoutScene:LiveOfficeScene|null=null;
   private readonly visibility=()=>{
@@ -146,7 +159,7 @@ export class OfficeLiveSceneOverlay{
   }
   open(locale:UiLocale,anchor:HTMLElement|null=null){
     if(this.dialog.open)return;
-    this.locale=locale;this.anchor=anchor;this.generation++;this.reading=false;
+    this.locale=locale;this.anchor=anchor;this.generation++;this.reading=false;this.refreshQueued=false;this.mediaViewScope=undefined;this.mediaNotice=null;this.mediaNoticeRevision=0;
     this.owner?.closeMenu();
     this.dialog.showModal();this.repaintCopy();(this.owner?.operator?this.canvas:this.dialog).focus({preventScroll:true});
     this.drawer?.mount(locale);
@@ -163,20 +176,49 @@ export class OfficeLiveSceneOverlay{
   }
   private async sync(){
     if(this.reading||!this.dialog.open)return;
-    const gen=this.generation;this.reading=true;
+    const gen=this.generation,seenMedia=this.mediaNoticeRevision;this.reading=true;
     try{
       const payload=await this.read();
       if(gen!==this.generation||!this.dialog.open)return;
       if(payload.locale==='en'||payload.locale==='ko'||payload.locale==='zh-CN')this.locale=payload.locale;
       this.repaintCopy();
-      this.layoutScene=safeOfficeScene(payload.scene);this.painter?.render(this.layoutScene,this.locale);
       this.privateBotIds=this.owner?.operator?payload.privateBotIds??[]:[];
+      this.mediaViewScope=this.owner?.operator?payload.mediaViewScope:undefined;
+      let clean=safeOfficeScene(payload.scene);
+      // An older full-scene reply may not resurrect a withdrawn current
+      // cue or overwrite a newer worker marker. Preserve its other fields.
+      if(seenMedia!==this.mediaNoticeRevision&&this.mediaNotice){
+        const n=this.mediaNotice;
+        const marker=sameOperatorMediaScope(n.scope,this.mediaViewScope)&&sameOperatorMediaRoster(n.ids,this.privateBotIds)?n.preview:undefined;
+        if(marker||clean.deliveryPreview?.format==='media-v3')clean=safeOfficeScene({...clean,deliveryPreview:marker});
+      }
+      this.layoutScene=clean;this.painter?.render(this.layoutScene,this.locale);
       this.paintPrivateBotSpeech();
       this.painter?.setQqMusic(payload.qqMusic);this.painter?.setPublishedOwnerAnswer(payload.publicAnswer??null);
     }catch{if(gen===this.generation&&this.dialog.open){
       this.privateBotIds=[];this.paintPrivateBotSpeech();this.painter?.render(anonymousLayoutFallback(this.layoutScene),this.locale);this.painter?.setQqMusic(null);this.painter?.setPublishedOwnerAnswer(null);
     }}
-    finally{if(gen===this.generation)this.reading=false;}
+    finally{if(gen===this.generation){
+      this.reading=false;
+      // A fresh approved marker/withdrawal may arrive during the prior
+      // read. Coalesce it into one follow-up; never overlap scene reads.
+      if(this.refreshQueued&&this.dialog.open){this.refreshQueued=false;queueMicrotask(()=>{void this.sync();});}
+    }}
+  }
+  observeApprovedMediaCue(cue:DeliveryPreview|null|undefined,ids:readonly string[],scope:string|undefined){
+    if(!this.dialog.open||!this.owner?.operator)return;
+    this.mediaNoticeRevision++;
+    const same=sameOperatorMediaScope(scope,this.mediaViewScope)&&sameOperatorMediaRoster(ids,this.privateBotIds);
+    const marker=same&&this.layoutScene?.connected&&this.layoutScene.theme==='startup_office'?
+      approvedOperatorMediaCue(cue,ids,this.privateBotIds,scope,this.mediaViewScope,Date.now()):undefined;
+    this.mediaNotice={ids,scope,preview:marker};
+    // Worker-projected approval only. Never copy raw Bot ids, a private cue,
+    // another office or a stale anonymous slot into the selected scene.
+    if(this.layoutScene&&(marker||this.layoutScene.deliveryPreview?.format==='media-v3')){
+      this.layoutScene=safeOfficeScene({...this.layoutScene,deliveryPreview:marker});
+      this.painter?.setDeliveryPreview(this.layoutScene.deliveryPreview);
+    }
+    if(!same||!this.layoutScene?.connected)this.refresh();
   }
   setOwnerPose(owner:LiveOwnerPose|null){if(this.dialog.open)this.painter?.setOwnerPose(owner);}
   setOperatorReaction(cue:OperatorReaction|null,pulse:OwnerReactionPulse|null=null){if(this.dialog.open)this.painter?.setOperatorReaction(cue,pulse);}
@@ -189,7 +231,7 @@ export class OfficeLiveSceneOverlay{
     const cue=this.privateSpeech,slot=cue?this.privateBotIds.indexOf(cue.botId):-1;
     this.painter?.setPrivateBotSpeech(cue&&slot!==-1&&!document.hidden&&document.hasFocus()?{slot,text:cue.text,until:cue.until}:null);
   }
-  refresh(){void this.sync();}
+  refresh(){if(this.reading&&this.dialog.open){this.refreshQueued=true;return;}void this.sync();}
   setCaptureMenuOpen(open:boolean){this.drawer?.setMenuOpen(open);}
   close(){
     const anchor=this.anchor;
@@ -198,7 +240,7 @@ export class OfficeLiveSceneOverlay{
     if(anchor?.isConnected)anchor.focus({preventScroll:true});
   }
   private cleanup(){
-    this.owner?.visible?.(false);this.generation++;
+    this.owner?.visible?.(false);this.generation++;this.refreshQueued=false;this.mediaViewScope=undefined;this.mediaNotice=null;this.mediaNoticeRevision=0;
     this.privateBotIds=[];this.privateSpeech=null;this.layoutScene=null;
     if(this.loop)clearInterval(this.loop);this.loop=null;
     this.painter?.dispose();this.painter=null;

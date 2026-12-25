@@ -7,16 +7,25 @@ type PartReader=(id:string,part:number)=>Promise<unknown>;
 const record=(v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
 /** Private Orca IPC cannot carry a whole video. Read only exact, bounded
  * current-cue pieces, one at a time; the whole body is verified before paint. */
-export async function readPrivateArtifactMedia(ref:ArtifactMediaRef,request:PartReader,signal:AbortSignal):Promise<Uint8Array|null>{
- const parts=artifactPartCount(ref),out=new Uint8Array(ref.bytes);
+export async function readPrivateArtifactMedia(ref:ArtifactMediaRef,request:PartReader,signal:AbortSignal,maxParallel:1|2=1):Promise<Uint8Array|null>{
+ const parts=artifactPartCount(ref),out=new Uint8Array(ref.bytes),width=maxParallel===2?2:1;
+ const readPart=async(part:number):Promise<string|null>=>{
+  if(signal.aborted)return null;
+  const r=record(await request(ref.id,part)),size=artifactPartSize(ref,part);
+  if(signal.aborted||!r||Object.keys(r).length!==5||r.id!==ref.id||r.sha256!==ref.sha256||r.part!==part||r.parts!==parts||
+    typeof r.data!=='string'||r.data.length!==Math.ceil(size/3)*4||!/^[A-Za-z0-9+/]+={0,2}$/u.test(r.data))return null;
+  const decoded=atob(r.data);return decoded.length===size&&btoa(decoded)===r.data?decoded:null;
+ };
  try{
-  for(let part=0;part<parts;part++){
+  // Only the foreground trusted operator opts into two parts of the same
+  // approved body. Await the entire bounded group before asking for another.
+  for(let start=0;start<parts;start+=width){
    if(signal.aborted)return null;
-   const r=record(await request(ref.id,part)),size=artifactPartSize(ref,part);
-   if(signal.aborted||!r||Object.keys(r).length!==5||r.id!==ref.id||r.sha256!==ref.sha256||r.part!==part||r.parts!==parts||
-     typeof r.data!=='string'||r.data.length!==Math.ceil(size/3)*4||!/^[A-Za-z0-9+/]+={0,2}$/u.test(r.data))return null;
-   const decoded=atob(r.data);if(decoded.length!==size||btoa(decoded)!==r.data)return null;
-   for(let i=0;i<size;i++)out[part*ARTIFACT_MEDIA_PART+i]=decoded.charCodeAt(i);
+   const decoded=await Promise.all(Array.from({length:Math.min(width,parts-start)},(_,i)=>readPart(start+i)));
+   if(signal.aborted||decoded.some(v=>v===null))return null;
+   for(let index=0;index<decoded.length;index++){
+    const value=decoded[index]!;for(let i=0;i<value.length;i++)out[(start+index)*ARTIFACT_MEDIA_PART+i]=value.charCodeAt(i);
+   }
   }
   return signal.aborted?null:out;
  }catch{return null;}

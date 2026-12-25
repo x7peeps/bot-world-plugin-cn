@@ -1,3 +1,4 @@
+import {deliveryMediaCueChanged} from '../shared/delivery-preview.ts';
 import {readPrivateArtifactMedia,type ArtifactMediaReader} from '../shared/artifact-media-client.ts';
 import {captureLayoutToken,captureOfficeLayoutFromDocument,documentWithSelectedCaptureLayout,monitorSelectedOffice,isBlankOfficeArrangement,sameCaptureOfficeLayout,type CaptureOfficeLayout} from '../shared/capture-office-layout.ts';
 import {DEFAULT_DISPLAY_INVENTORY,isDisplayId,readDisplayInventory,type DisplayId,type DisplayInventory} from '../shared/display-inventory.ts';
@@ -809,12 +810,13 @@ const privateAlbum=new PrivateStudioAlbum(id=>orca.plugin.request('botWorld.phot
 function privateAlbumView(){return privateAlbum.observe(state.payload.photoAlbum);}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)privateAlbum.clear();});
 const readArtifactMedia:ArtifactMediaReader=(ref,signal)=>readPrivateArtifactMedia(ref,(id,part)=>orca.plugin.request('botWorld.deliveryMediaPart',{id,part}),signal);
+const readOperatorArtifactMedia:ArtifactMediaReader=(ref,signal)=>readPrivateArtifactMedia(ref,(id,part)=>orca.plugin.request('botWorld.deliveryMediaPart',{id,part}),signal,2);
 const liveScene=new OfficeLiveSceneOverlay(async()=>{
-  const selected=showcaseVisible()&&captureOwnerPublisher.active?await orca.plugin.request('botWorld.captureOutputStatus').then(status=>status.phase==='ready'&&status.canManage===true?orca.plugin.request('botWorld.liveOfficeScene'):undefined).catch(()=>undefined):undefined;
+  const [selected,qqMusic]=await Promise.all([showcaseVisible()&&captureOwnerPublisher.active?orca.plugin.request('botWorld.captureOutputStatus').then(status=>status.phase==='ready'&&status.canManage===true?orca.plugin.request('botWorld.liveOfficeScene'):undefined).catch(()=>undefined):Promise.resolve(undefined),orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined)]);
   const source=selected?.scene;
   const scene=source?.photoAlbum?{...source,photoAlbum:privateAlbum.observe(source.photoAlbum)}:source;
-  return {locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),publicAnswer:selected?.publicAnswer??(selectedAnonymousRoom()?livePayload.roomPublishedAnswer:undefined),scene:scene??ownOfficeLiveScene()};
-},document.body,{artifactMediaReader:readArtifactMedia,toolbar,closeMenu:()=>captureMenu.close(),initialScene:()=>ownOfficeLiveScene(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);if(visible&&(arrangingRoom||layoutObject))setRoomArrange(false);queueMicrotask(()=>layoutEditor.sync(currentLocale()));queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});
+  return {locale:currentLocale(),qqMusic,mediaViewScope:selected?.mediaViewScope,privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),publicAnswer:selected?.publicAnswer??(selectedAnonymousRoom()?livePayload.roomPublishedAnswer:undefined),scene:scene??ownOfficeLiveScene()};
+},document.body,{artifactMediaReader:readOperatorArtifactMedia,toolbar,closeMenu:()=>captureMenu.close(),initialScene:()=>ownOfficeLiveScene(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);if(!visible)queueMicrotask(()=>{if(!liveScene.dialog.open&&!document.hidden)renderer.renderNow();});if(visible&&(arrangingRoom||layoutObject))setRoomArrange(false);queueMicrotask(()=>layoutEditor.sync(currentLocale()));queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});
 const guestControl=new GuestControl(toolbarChrome.liveSceneBtn,()=>({
   locale:currentLocale(),visible:showcaseVisible(),
   enabled:livePayload.showLiveGuests===true,anonymous:livePayload.showAnonymousLiveGuests===true,capacity:livePayload.liveGuestCapacity,
@@ -1389,6 +1391,7 @@ const qqMusicView=new QqMusicPanelPoll(()=>orca.plugin.request('botWorld.qqMusic
 
 const renderer = new StageRenderer(canvasEl, {
   artifactMediaReader:readArtifactMedia,
+  artifactSurfaceAllowed:()=>!liveScene.dialog.open,
   backgroundOffice:true,qqStatusHelp:true,
   arrange:{change:onRoomObjectMove,select:id=>{layoutObject=id;layoutEditor.sync(currentLocale());},anchor:at=>layoutEditor.setSelectedAnchor(at),result:ok=>layoutEditor.result(ok)},
   onPhotoArrival:slot=>{if(photoArrivals.size<3)photoArrivals.add(slot);},
@@ -4036,6 +4039,8 @@ function exitDemoMode(): void {
 }
 
 function applyIncomingPayload(nextPayload: BotWorldStatePayload): void {
+  const mediaChanged=deliveryMediaCueChanged(livePayload.deliveryPreview,nextPayload.deliveryPreview)||
+    (livePayload.mediaViewScope!==nextPayload.mediaViewScope&&(livePayload.deliveryPreview?.format==='media-v3'||nextPayload.deliveryPreview?.format==='media-v3'));
   livePayload = nextPayload;
   guestControl.sync();ownerVisitControl.sync();
   if (nextPayload.bossRaidStats) {
@@ -4101,6 +4106,7 @@ function applyIncomingPayload(nextPayload: BotWorldStatePayload): void {
   }
   prevLiveSnapshot = nextPayload.snapshot;
   state.payload = nextPayload;
+  if(mediaChanged&&liveScene.dialog.open)liveScene.observeApprovedMediaCue(nextPayload.deliveryPreview,liveOfficeCoworkerIds(nextPayload.snapshot),nextPayload.mediaViewScope);
   if (
     typeof nextPayload.creatorUpdatedAtMs === 'number' &&
     nextPayload.creatorUpdatedAtMs !== lastCreatorFetchedAtMs

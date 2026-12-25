@@ -31,7 +31,23 @@ test('quiet live toolbar preserves background recovery and the worker owner revo
  assert.doesNotMatch(scene,/document.hidden&&this.dialog.open\)this.mask\(\)/);
  assert.match(css,/\.bw-live-quiet-toolbar\{position:absolute;[^\n]*transform:translateY\(calc\(-100%/);
  assert.match(worker,/this.capturePanelId!==null&&ctx.panel.id!==this.capturePanelId/);
- for(const name of ['panel','editor'])assert.match(file(name+'/main.ts'),/document.body,\{artifactMediaReader:readArtifactMedia,toolbar,closeMenu:\(\)=>captureMenu.close\(\),[^\n]+?operator:/);
+ for(const name of ['panel','editor'])assert.match(file(name+'/main.ts'),/document.body,\{artifactMediaReader:readOperatorArtifactMedia,toolbar,closeMenu:\(\)=>captureMenu.close\(\),[^\n]+?operator:/);
+});
+
+test('media-only worker updates refresh the visible operator without starting extra recurring polls or showing the covered canvas',()=>{
+ const scene=file('shared/live-office-scene.ts');
+ assert.match(scene,/this\.loop=setInterval\(\(\)=>void this.sync\(\),2000\)/);
+ assert.match(scene,/if\(this.reading\|\|!this.dialog.open\)return/);
+ assert.match(scene,/refresh\(\)\{if\(this.reading&&this.dialog.open\)\{this.refreshQueued=true;return;\}/);
+ assert.match(scene,/if\(this.refreshQueued&&this.dialog.open\)\{this.refreshQueued=false;queueMicrotask/);
+ assert.match(scene,/seenMedia!==this.mediaNoticeRevision&&this.mediaNotice/);
+ assert.match(scene,/sameOperatorMediaScope\(n.scope,this.mediaViewScope\)&&sameOperatorMediaRoster\(n.ids,this.privateBotIds\)/);
+ for(const name of ['panel','editor']){
+  const source=file(name+'/main.ts');
+  assert.match(source,/mediaChanged=deliveryMediaCueChanged\(livePayload.deliveryPreview,nextPayload.deliveryPreview\)/);
+  assert.match(source,/if\(mediaChanged&&liveScene.dialog.open\)liveScene.observeApprovedMediaCue\(nextPayload.deliveryPreview,liveOfficeCoworkerIds\(nextPayload.snapshot\),nextPayload.mediaViewScope\)/);
+  assert.match(source,/artifactSurfaceAllowed:\(\)=>!liveScene.dialog.open/);
+ }
 });
 
 test('capability expiration distinguishes access rejected and protective stop from a retryable outage',async()=>{
@@ -67,4 +83,15 @@ test('protective stop keeps the room black and only probes the same valid link a
  assert.match(entry,/if\(waitingForOwner\)\{schedule\(STOPPED_PROBE_MS\);return;\}/);
  assert.match(entry,/if\(resume\)\{painter\.setActive\(true\);painter\.setCaptureVisual\(null\);\}/);
  assert.doesNotMatch(entry,/fetch\(['"]\/[^'"]*(?:start|resume|rotate|ticket|renew)/);
+});
+
+
+test('only the visible operator uses at most two private parts; ordinary renderer keeps its serial reader',()=>{
+ for(const name of ['panel','editor']){
+  const source=file(name+'/main.ts');
+  assert.match(source,/const readArtifactMedia:ArtifactMediaReader=\(ref,signal\)=>readPrivateArtifactMedia\(ref,.*?,signal\);/);
+  assert.match(source,/const readOperatorArtifactMedia:ArtifactMediaReader=\(ref,signal\)=>readPrivateArtifactMedia\(ref,.*?,signal,2\);/);
+  assert.equal((source.match(/artifactMediaReader:readOperatorArtifactMedia/g)||[]).length,1);
+  assert.equal((source.match(/artifactMediaReader:readArtifactMedia/g)||[]).length,1);
+ }
 });
