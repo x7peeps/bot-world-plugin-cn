@@ -1,5 +1,6 @@
 import {test,assert} from 'orca/testing';
 import {createHash} from 'node:crypto';
+import {ARTIFACT_MEDIA_PART,type ArtifactMediaRef} from '../shared/delivery-media.ts';
 import {decodePreviewBatch,DeliveryPreviewQueue} from './delivery-preview-bridge.ts';
 import {readPreviewVisual,DELIVERY_PREVIEW_MS} from '../shared/delivery-preview.ts';
 import {safeCaptureState,serializeBoundedCaptureState,CAPTURE_STATE_MAX_BYTES} from '../shared/live-output-state.ts';
@@ -9,7 +10,7 @@ import {createEmptySnapshot,type BotState} from './types.ts';
 const at=1800000000000,bot='11111111-1111-4111-8111-111111111111',runtime='fixture-runtime',epoch='approved-generation-a';
 const raw=(bytes:number)=>new Uint8Array(bytes);
 const digest=(b:Uint8Array)=>createHash('sha256').update(b).digest('hex');
-const media=(n:number,kind:'image'|'video'|'file'='image',frames=25)=>{
+const media=(n:number,kind:'image'|'video'|'file'='image',frames=25):ArtifactMediaRef=>{
  const video=kind==='video',bytes=video?160*90*2*frames:320*180*2;
  return {id:n.toString(16).padStart(32,'0'),codec:video?'rgb565-le-frames-v1':'rgb565-le-v1',w:video?160:320,h:video?90:180,frameCount:video?frames:1,fps:video?5:0,durationMs:video?frames*200:0,bytes,sha256:digest(raw(bytes))};
 };
@@ -91,7 +92,8 @@ test('real loopback registry fetches only exact current approved media body and 
   assert.equal(bridge.mediaBytes(media(2,'video').id)?.bytes.length,720000);
   assert.equal(bridge.mediaBytes(media(1).id),null);
   const part=bridge.mediaPart({id:media(2,'video').id,part:0})!;
-  assert.equal(part.data.length,65536);assert.equal(part.part,0);
+  assert.equal(part.data.length,196608);
+  assert.ok(Buffer.byteLength(JSON.stringify(part))+1024<220*1024);assert.equal(part.part,0);
   assert.equal(bridge.mediaPart({id:media(2,'video').id,part:100}),null);
   assert.doesNotMatch(JSON.stringify(current),/AAAA{20}|not-member|artifact-media\//);
   allowed=false;events=[];now+=3000;bridge.read();
@@ -161,13 +163,13 @@ test('actual capture media route requires existing capability, current approved 
 
 test('browser media client assembles only exact bounded private parts, verifies content, and discards late bytes at revocation',async()=>{
  const {ArtifactMediaClient,readPrivateArtifactMedia}=await import('../shared/artifact-media-client.ts');
- const ref=media(2,'video'),bytes=raw(ref.bytes),partSize=49152;
+ const ref=media(2,'video'),bytes=raw(ref.bytes),partSize=ARTIFACT_MEDIA_PART;
  let now=at,n=0;
  const request=async(id:string,part:number)=>{
   assert.equal(id,ref.id);n++;
   return {id,sha256:ref.sha256,part,parts:Math.ceil(ref.bytes/partSize),data:Buffer.from(bytes.subarray(part*partSize,(part+1)*partSize)).toString('base64')};
  };
- assert.deepEqual(await readPrivateArtifactMedia(ref,request,new AbortController().signal),bytes);assert.equal(n,15);
+ assert.deepEqual(await readPrivateArtifactMedia(ref,request,new AbortController().signal),bytes);assert.equal(n,5);
  assert.equal(await readPrivateArtifactMedia(ref,async(id,part)=>({...await request(id,part),part:99}),new AbortController().signal),null);
  const cue={kind:'video' as const,startsAt:at,until:at+8000,format:'media-v3' as const,cards:[{kind:'video' as const,media:ref}],remaining:0};
  let complete=0,release:((v:Uint8Array)=>void)|null=null;
@@ -240,4 +242,23 @@ test('media group counts only still approved queued records, without restarting 
  assert.equal(unchanged.remaining,0,'an active card group immediately loses withdrawn queued count');
  assert.equal(unchanged.startsAt,current.startsAt);assert.equal(unchanged.until,current.until);
  assert.deepEqual(unchanged.cards,current.cards);
+});
+
+test('largest four-card private group needs at most eight bounded serial IPC pieces; each JSON response fits the existing 220KiB budget',async()=>{
+ const {artifactPartCount,artifactPartSize}=await import('../shared/delivery-media.ts');
+ const refs=[media(1,'image'),media(2,'video'),media(3,'file'),media(4,'image')];
+ assert.ok(refs.reduce((sum,m)=>sum+artifactPartCount(m),0)<=8,
+   'avoid the measured private-view startup deadline loss from too many serial round-trips');
+ for(const ref of refs){
+  const pieces=artifactPartCount(ref);
+  let delivered=0;
+  for(let part=0;part<pieces;part++){
+   const size=artifactPartSize(ref,part);delivered+=size;
+   assert.ok(size<=ARTIFACT_MEDIA_PART&&size>0);
+   const envelope={id:ref.id,sha256:ref.sha256,part,parts:pieces,data:Buffer.alloc(size).toString('base64')};
+   assert.ok(Buffer.byteLength(JSON.stringify(envelope))+1024<=220*1024,'serialized response plus IPC envelope headroom');
+  }
+  assert.equal(delivered,ref.bytes);
+  assert.equal(artifactPartSize(ref,pieces),0);
+ }
 });

@@ -3,7 +3,10 @@
 export const ARTIFACT_MEDIA_SOURCE='approved-deliverables-v3';
 export const ARTIFACT_METADATA_MAX=56*1024;
 export const ARTIFACT_MEDIA_MAX=720000;
-export const ARTIFACT_MEDIA_PART=49152;
+// One exact bounded private IPC payload per part. 144KiB raw becomes
+// 192KiB base64 plus a small envelope (<220KiB). A full video needs five
+// serial requests rather than 15, preserving the real paint startup runway.
+export const ARTIFACT_MEDIA_PART=147456;
 export const ARTIFACT_VISIBLE_MS=5000;
 // The local worker waits for bytes first. At most 3s of handoff/placement
 // runway lets each actual visible renderer start its own real five seconds;
