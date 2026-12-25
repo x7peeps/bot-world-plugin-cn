@@ -285,4 +285,4 @@ A real owner click in the foreground enables automatic reactions in the current 
 The editable Startup Office document may retain numeric placement anchors for registered room objects. Placement is local and requires the private editor; live and independent capture receive only validated final geometry, never the layout toolbar, drafts, document paths, or interaction controls. This feature does not add permissions or change capture credentials. See [Office arrangement](office-layout.md) for controls and fixed features.
 
 ### 1.7.31 office inventory
-The four additional freestanding props use the existing selected-office inventory and measured contact/contour, with tree visits and gifts resolving the actual saved tree anchor. The owner can return the tree to stock. See [layout](office-layout.md) and [release](releases/1.7.31.md).
+The four additional freestanding props use the existing selected-office inventory and measured contact/contour and bounded edge-matched material repair, with tree visits and gifts resolving the actual saved tree anchor. The owner can return the tree to stock. See [layout](office-layout.md) and [release](releases/1.7.31.md).

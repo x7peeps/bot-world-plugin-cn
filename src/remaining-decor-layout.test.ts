@@ -123,3 +123,21 @@ test('the newly separable background parts do not invalidate legal historical in
  const moved=photoMovePlacement(DEFAULT_PHOTO_LAYOUT,[655,390])!;assert.ok(moved);
  assert.deepEqual(photoMovePlacement(moved,null)?.positions['photo-corner'],DEFAULT_PHOTO_LAYOUT.positions['photo-corner']);
 });
+
+test('seamless restoration matches real horizontal band illumination without copying a bright silhouette',async()=>{
+ const {repairDecorPixels}=await import('../shared/office-decor-backdrop.ts');
+ const area=[0,0,100,50] as const,outline=[[20,14],[35,14],[37,34],[19,34]] as const;
+ const source=new Uint8ClampedArray(100*50*4),under=(x:number,y:number)=>65+Math.round(x/3)+(y%3)*5;
+ for(let y=0;y<50;y++)for(let x=0;x<100;x++){
+  const i=(y*100+x)*4,covered=x>=19&&x<=37&&y>=14&&y<=34;
+  // Bright neighbouring strip (simulates a pool of light) must not become
+  // an obvious object-shaped patch, while row material grain is available.
+  const color=covered?240:x>=60?175+(y%3)*5+(x%2)*3:under(x,y);
+  source[i]=source[i+1]=source[i+2]=color;source[i+3]=255;
+ }
+ const out=repairDecorPixels(source,area,outline,[{bounds:[19,14,38,35],source:[60,14,92,35]}]);
+ const center=(24*100+28)*4;assert.equal(out[center+3],255);assert.ok(Math.abs(out[center]-under(28,24))<=3);
+ const edge=(24*100+13)*4;assert.ok(out[edge+3]>0&&out[edge+3]<255,'narrow soft edge');
+ assert.equal(out[(24*100+2)*4+3],0);assert.equal(out[(2*100+28)*4+3],0,'untouched floor remains transparent');
+ assert.equal(out[(24*100+70)*4+3],0,'never paint opaque donor rectangle');
+});
