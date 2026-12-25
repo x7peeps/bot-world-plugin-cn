@@ -563,15 +563,17 @@ test('auto optical session draws only a tagged safe short answer or a fixed fall
  answer=await step(ts=>[question(3,ts,'楼下有休息区。',{replyTrusted:true})]);
  assert.equal(answer?.kind,'answer');
  assert.equal(channel.publishedAnswer()?.scope,'session-safe');
- assert.equal(channel.publishedAnswer()?.text,'楼下有休息区。');
+ assert.match(channel.publishedAnswer()?.text??'',/沙发/u,'specific rest question uses the actual movable landmark, not stale fixed floor wording');
  assert.equal(channel.review(host),null);
  assert.ok(channel.voiceOffer(host,t),'manual voice is still expressly offered');
  for(let i=0;i<9;i++)await step(()=>[],5000);
- assert.equal(await step(()=>[],5000).then(r=>r?.kind),'office');
+ assert.equal(await step(()=>[],5000),null,'no automatic guide even after a full idle period');
  assert.equal(channel.voiceOffer(host,t),null,'stock idle creates no voice offer');
  for(let i=0;i<9;i++)await step(()=>[],5000);
  const stock=await step(()=>[],5000);
- assert.equal(stock?.kind,'roomAside');assert.equal(stock&&'speaker' in stock?stock.speaker:null,0);
+ assert.equal(stock,null,'no alternate idle guide on the second period');
+ assert.equal(safeLocalReaction({kind:'roomAside',scope:'live',startsAt:t,endsAt:t+1000},t),null,'stale guide wire input cannot paint');
+ assert.equal(await step(ts=>[event(4,'今天吃水果了',ts)]),null,'ordinary unknown comments never manufacture a guide');
  assert.equal(channel.publishedAnswer(),null);
  assert.equal(channel.pause(host),true);assert.equal(channel.read(),null);
 });
@@ -677,7 +679,7 @@ test('only Boolean replyTrusted passes exact safe novel text to both automatic p
  const c=new LocalReactionChannel(async()=>json(body),()=>t),owner='operator';
  const step=async(row?:Record<string,unknown>,offset=4800)=>{
   t+=offset;assert.equal(c.lease(owner,true),true);
-  body=room(t,row?[{...event(++seq,'休息区在哪里？',t),...row}]:[]);
+  body=room(t,row?[{...event(++seq,'这里有什么特别之处？',t),...row}]:[]);
   c.read();await tick();return c.read();
  };
  c.configure(opts);assert.equal(c.startAuto(owner,true),true);await step();
@@ -1011,7 +1013,7 @@ test('exact office and true owner-state questions never answer a game or product
  for(let i=0;i<5;i++)await step();
  await step('主播在吗');await step();assert.match(c.publishedAnswer()?.text??'',/AI助手.*不能确认/u);
  for(let i=0;i<5;i++)await step();
- await step('休息区在哪');await step();assert.match(c.publishedAnswer()?.text??'',/沙发/u);
+ await step('休息区在哪',{replyTrusted:true,replyText:'休息区也可以逛逛。'});await step();assert.match(c.publishedAnswer()?.text??'',/沙发/u);assert.doesNotMatch(c.publishedAnswer()?.text??'',/也可以逛逛/u);
  for(let i=0;i<5;i++)await step();
  await step('你在做什么',{replyTrusted:true,replyText:'小黄车商品清单等主人提供。'});
  assert.equal(c.takeOwnerStateQuestion(owner)?.kind,'whatDoing','exact actual virtual state goes to the selected owner, not a static product sentence');
@@ -1037,4 +1039,104 @@ test('numeric bridge process epochs and optional hexadecimal migration rebase wi
  await step(a,ts=>[approved(103,ts)]);assert.equal(c.publishedAnswer(),null,'late old numeric epoch must not switch back from new hex');
  await step(hex,ts=>[approved(104,ts)]);assert.equal(c.publishedAnswer()?.text,'老铁好，咱们边看边聊。');assert.equal(c.nextAutomaticVoice(owner,'ctrl')?.text,'老铁好，咱们边看边聊。');
  assert.equal(c.nextAutomaticVoice(owner,'ctrl'),null);
+});
+
+test('selected-office approval shows a verified public event nickname on a declared weak-name bridge, never a stable identity or command',async()=>{
+ let t=now,items:unknown[]=[],publicProof=true,weakProof=true;
+ const c=new LocalReactionChannel(async()=>json({...room(t,items),...(publicProof?{guestIdentity:'public-viewer-v1'}:{}),...(weakProof?{viewerIdentity:'nickname-hash-only-v1'}:{})}),()=>t);
+ const owner='selected';
+ const step=async(make:(at:number)=>unknown[]=()=>[])=>{t+=REACTION_POLL_MS+1;assert.ok(c.lease(owner,true));items=make(t);c.read();await tick();c.guestView();};
+ const viewer=(seq:number,at:number,type:'enter'|'danmu'='enter',extra:Record<string,unknown>={})=>({...event(seq,'',at,type),viewerAliasStable:false,viewerAlias:null,nickname:'公开测试访客',...extra});
+ c.configure(opts);assert.ok(c.startAuto(owner,true));await step();
+ await step(ts=>[viewer(1,ts)]);assert.equal(c.guestView().liveGuests?.[0].nickname,undefined);
+ c.setDurablePublicGuests(true);await step(ts=>[viewer(2,ts)]);
+ assert.equal(c.guestView().showLiveGuests,true);assert.equal(c.guestView().liveGuests?.[0].nickname,'公开测试访客');
+ await step(ts=>[viewer(3,ts,'danmu',{text:'四处走走'})]);assert.equal(c.guestView().liveGuests?.[0].facilityIntent,undefined);
+ assert.equal(c.guestView().liveGuests?.[0].localLevel,undefined);
+ await step(ts=>[viewer(4,ts,'danmu',{nickname:'加微信123456'})]);assert.ok(c.guestView().liveGuests?.every(g=>g.nickname!=='加微信123456'));assert.equal(c.guestView().liveGuests?.find(g=>!g.speechOnly)?.nickname,'公开测试访客','a weak chat cannot update an older avatar identity');
+ await step(ts=>[viewer(5,ts)]);assert.equal(c.guestView().liveGuests?.[0].nickname,'公开测试访客');
+ weakProof=false;await step(ts=>[viewer(6,ts)]);assert.ok(c.guestView().liveGuests?.every(g=>!g.nickname));assert.equal(c.guestView().showLiveGuests,true,'current public event marker and approval remain, but no verified ongoing name');
+ weakProof=true;await step(ts=>[viewer(7,ts)]);assert.equal(c.guestView().liveGuests?.[0].nickname,'公开测试访客');
+ publicProof=false;await step(ts=>[viewer(8,ts)]);assert.ok(c.guestView().liveGuests?.every(g=>!g.nickname));
+ c.setDurablePublicGuests(false);assert.equal(c.guestView().showLiveGuests,false);c.pause(owner);assert.equal(c.guestView().liveGuests,undefined);c.dispose();
+});
+
+test('a verified self-walk is consumed once for the matching present avatar, never the virtual owner or a different visitor; proof loss cancels it',async()=>{
+ let t=now,items:unknown[]=[],stable=true;
+ const c=new LocalReactionChannel(async()=>json({...room(t,items),guestIdentity:'public-viewer-v1',viewerIdentity:stable?'stable-room-person-v1':'nickname-hash-only-v1',items}),()=>t);
+ const owner='selected',a='0123456789abcdef0123456789abcdef',b='fedcba9876543210fedcba9876543210';
+ const step=async(make:(at:number)=>unknown[]=()=>[])=>{t+=REACTION_POLL_MS+1;assert.ok(c.lease(owner,true));items=make(t);c.read();await tick();c.guestView();};
+ const viewer=(seq:number,at:number,person:string,type:'enter'|'danmu',extra:Record<string,unknown>={})=>({...event(seq,'',at,type),aliasHash:person.slice(0,12),viewerAliasStable:stable,viewerAlias:stable?person:null,nickname:person===a?'验收甲':'验收乙',...extra});
+ c.configure(opts);assert.ok(c.startAuto(owner,true));await step();c.setDurablePublicGuests(true);
+ await step(ts=>[viewer(1,ts,a,'enter')]);await step(ts=>[viewer(2,ts,b,'enter')]);
+ await step(ts=>[viewer(3,ts,a,'danmu',{text:'去逛逛'})]);
+ let g=c.guestView().liveGuests!;assert.equal(g.find(x=>x.nickname==='验收甲')?.facilityIntent?.action,'wander');assert.equal(g.find(x=>x.nickname==='验收乙')?.facilityIntent,undefined);
+ assert.equal(c.publishedAnswer(),null,'a self walk is not converted into a generic answer');
+ const wire=JSON.stringify(g);assert.doesNotMatch(wire,new RegExp(a+'|'+b+'|viewerAlias|aliasHash|eventId'));
+ const prior=g.find(x=>x.nickname==='验收甲')?.facilityIntent;await step(ts=>[viewer(3,ts,a,'danmu',{text:'去逛逛'})]);assert.deepEqual(c.guestView().liveGuests?.find(x=>x.nickname==='验收甲')?.facilityIntent,prior);
+ stable=false;await step(ts=>[viewer(4,ts,a,'danmu',{text:'四处走走'})]);assert.ok(c.guestView().liveGuests?.every(x=>!x.facilityIntent&&!x.localLevel));c.dispose();
+});
+
+test('declared per-event delta count object and old string show only exact event counts; aggregate and ambiguous metadata are ignored',async()=>{
+ let t=now,items:unknown[]=[],semantics:unknown={version:'per-event-delta-v1',aggregate:false,aliasField:'aliasHash'};
+ const c=new LocalReactionChannel(async()=>json({...room(t,items),guestIdentity:'public-viewer-v1',viewerIdentity:'nickname-hash-only-v1',countSemantics:semantics,items}),()=>t);
+ const owner='selected';const step=async(make:(at:number)=>unknown[]=()=>[])=>{t+=REACTION_POLL_MS+1;assert.ok(c.lease(owner,true));items=make(t);c.read();await tick();c.guestView();};
+ const e=(seq:number,at:number,type='like',count:unknown=3)=>({...event(seq,'',at,type),viewerAliasStable:false,viewerAlias:null,nickname:'验收观众',count});
+ c.configure(opts);assert.ok(c.startAuto(owner,true));await step();await step(ts=>[e(1,ts,'enter',1)]);
+ await step(ts=>[e(2,ts)]);assert.equal(c.guestView().liveGuests?.[0].effectCount,3);
+ const repeated=items.slice();await step(()=>repeated);await step(()=>repeated);assert.equal(c.guestView().liveGuests?.[0].effectCount,undefined,'replay never renews the exact count');
+ semantics='per-event-delta-v1';await step(ts=>[e(3,ts,'like',4)]);assert.equal(c.guestView().liveGuests?.[0].effectCount,4);
+ let seq=4;for(const bad of [{version:'per-event-delta-v1',aggregate:true},{version:'per-event-delta-v1'},{version:'other',aggregate:false},{version:'per-event-delta-v1',aggregate:'false'},['per-event-delta-v1'],'total']){
+  semantics=bad;await step(ts=>[e(seq++,ts)]);assert.equal(c.guestView().liveGuests?.[0].effectCount,undefined);
+ }
+ semantics={version:'per-event-delta-v1',aggregate:false};await step(ts=>[e(seq++,ts,'like',0)]);assert.equal(c.guestView().liveGuests?.[0].effectCount,undefined);
+ c.dispose();
+});
+
+test('approved weak public chat gets its own bounded event-local speaker instead of attaching text to another weak identity',async()=>{
+ let t=now,items:unknown[]=[],marker=true;
+ const c=new LocalReactionChannel(async()=>json({...room(t,items),...(marker?{guestIdentity:'public-viewer-v1',viewerIdentity:'nickname-hash-only-v1'}:{})}),()=>t);
+ const owner='selected',step=async(make:(at:number)=>unknown[]=()=>[])=>{t+=REACTION_POLL_MS+1;assert.ok(c.lease(owner,true));items=make(t);c.read();await tick();c.guestView();};
+ const e=(seq:number,at:number,type='danmu',text='真好看！😊',extra:Record<string,unknown>={})=>({...event(seq,text,at,type),viewerAliasStable:false,viewerAlias:null,nickname:'公开验收甲',...extra});
+ c.configure(opts);assert.ok(c.startAuto(owner,true));await step();
+ await step(ts=>[e(1,ts,'danmu')]);assert.ok(!c.guestView().liveGuests?.some(g=>g.speech));
+ c.setDurablePublicGuests(true);await step(ts=>[e(2,ts,'danmu')]);
+ const early=c.guestView().liveGuests?.find(g=>g.speechOnly);assert.ok(early);assert.equal(early!.speech,'真好看！😊');assert.equal(early!.nickname,'公开验收甲');assert.ok(early!.expiresAt-early!.enteredAt>=3000&&early!.expiresAt-early!.enteredAt<=5000);assert.equal(early!.facilityIntent,undefined);assert.equal(early!.localLevel,undefined);
+ await step(ts=>[e(3,ts,'enter','',{nickname:'公开验收甲'})]);await step(ts=>[e(4,ts,'danmu','四处走走',{nickname:'另一位事件作者'})]);
+ const guests=c.guestView().liveGuests!;assert.ok(guests.some(g=>!g.speechOnly&&!g.speech&&g.nickname==='公开验收甲'));assert.ok(guests.some(g=>g.speechOnly&&g.speech==='四处走走'&&g.nickname==='另一位事件作者'));assert.ok(guests.every(g=>!g.facilityIntent));
+ assert.doesNotMatch(JSON.stringify(guests),/aliasHash|viewerAlias|ax-dm-|0123456789ab/);
+ await step();await step();await step();assert.ok(c.guestView().liveGuests?.every(g=>!g.speechOnly));
+ await step(ts=>[e(5,ts,'danmu','安全公开留言')]);assert.ok(c.guestView().liveGuests?.some(g=>g.speechOnly));
+ c.setDurablePublicGuests(false);assert.ok(c.guestView().liveGuests?.every(g=>!g.speech&&!g.speechOnly));
+ c.setDurablePublicGuests(true);marker=false;await step(ts=>[e(6,ts,'danmu')]);assert.ok(c.guestView().liveGuests?.every(g=>!g.speechOnly));c.pause(owner);c.dispose();
+});
+
+
+test('approved stable public chat attaches to exactly its existing avatar or admits the verified actual new speaker',async()=>{
+ let t=now,items:unknown[]=[];
+ const c=new LocalReactionChannel(async()=>json({...room(t,items),guestIdentity:'public-viewer-v1',viewerIdentity:'stable-room-person-v1'}),()=>t);
+ const owner='selected',step=async(make:(at:number)=>unknown[]=()=>[])=>{t+=REACTION_POLL_MS+1;assert.ok(c.lease(owner,true));items=make(t);c.read();await tick();c.guestView();};
+ const e=(seq:number,at:number,type:string,text:string,alias:string,nickname:string)=>({...event(seq,text,at,type),viewerAliasStable:true,viewerAlias:alias,nickname});
+ const a='0123456789abcdef0123456789abcdef',b='fedcba9876543210fedcba9876543210';
+ c.configure(opts);assert.ok(c.startAuto(owner,true));await step();c.setDurablePublicGuests(true);
+ await step(ts=>[e(1,ts,'enter','',a,'检验甲')]);const a0=c.guestView().liveGuests?.[0];assert.ok(a0);
+ await step(ts=>[e(2,ts,'danmu','真好看！🌈',a,'检验甲')]);const spoken=c.guestView().liveGuests?.find(g=>g.speech);assert.ok(spoken&&!spoken.speechOnly);assert.equal(spoken!.slot,a0!.slot);assert.equal(spoken!.speech,'真好看！🌈');
+ await step(ts=>[e(3,ts,'danmu','新到访，大家好',b,'检验乙')]);const current=c.guestView().liveGuests!;const second=current.find(g=>g.nickname==='检验乙');assert.ok(second&&!second.speechOnly);assert.equal(second!.speech,'新到访，大家好');assert.notEqual(second!.slot,a0!.slot);
+ c.setDurablePublicGuests(false);assert.ok(c.guestView().liveGuests?.every(g=>!g.speech&&!g.nickname));c.pause(owner);c.dispose();
+});
+
+test('actual simultaneous verified arrivals and speaker are projected once with a receipt-bounded caption, not requeued on repeated packets',async()=>{
+ let t=now,items:unknown[]=[];
+ const c=new LocalReactionChannel(async()=>json({...room(t,items),guestIdentity:'public-viewer-v1',viewerIdentity:'stable-room-person-v1'}),()=>t);
+ const owner='selected',step=async(make:(at:number)=>unknown[]=()=>[])=>{t+=REACTION_POLL_MS+1;assert.ok(c.lease(owner,true));items=make(t);c.read();await tick();return c.guestView().liveGuests;};
+ const e=(seq:number,at:number,type:string,i:number,text='')=>({...event(seq,text,at,type),viewerAliasStable:true,viewerAlias:String(i).padStart(32,'0'),aliasHash:String(i).padStart(12,'0'),nickname:'同时验收'+i});
+ c.configure(opts);assert.ok(c.startAuto(owner,true));await step(ts=>[e(1,ts,'danmu',99,'旧包绝不能重播')]);c.setDurablePublicGuests(true);
+ let packet:unknown[]=[];
+ const visible=await step(ts=>packet=[...Array.from({length:12},(_,i)=>e(i+2,ts,'enter',i+1)),e(14,ts,'danmu',12,'刚进来我先说话👩‍💻')]);
+ const heard=visible?.find(g=>g.nickname==='同时验收12'&&g.speech);assert.ok(heard&&!heard.speechOnly);
+ const timestamp=heard!.speechAt;assert.ok(timestamp);
+ const duplicate=await step(()=>packet);assert.equal(duplicate?.find(g=>g.slot===heard!.slot)?.speechAt,timestamp);
+ await step(()=>packet);await step(()=>packet);
+ assert.ok(c.guestView().liveGuests?.every(g=>!g.speech&&g.nickname!=='同时验收99'));
+ c.pause(owner);c.dispose();
 });

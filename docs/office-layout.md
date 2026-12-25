@@ -1,26 +1,26 @@
 # Arrange the Startup Office / 摆放初创办公室 / 스타트업 사무실 배치
 
-## 中文
+## 中文（当前用法）
 
-1. 打开可编辑的 `.botworld` 文件，选择「初创办公室」，退出直播、回放、演示和宠物视图。左下「摆放物品」进入。
-2. 拖动物件轮廓或先在列表选择。红色禁止、绿色可放；落点按八个设计像素吸附。方向按钮可微调一格，「撤销上一次」可回退最近移动，「复位所选」回本物件默认位置。完成后点「完成摆放」或 Esc。
-3. 保存的是这间办公室文件。直播控制窗和独立采集只接收最终合法位置，不显示编辑器、网格、拖放手柄，也不能写入位置。不同 `.botworld` 文件不共享布局。
+1. 打开可编辑的 `.botworld` 文件并选择「初创办公室」；退出直播、回放、演示和宠物视图。普通办公室里直接拖动已经摆好的可移动物件，不必另进编辑模式。也可点击顶部工具栏的「仓库」图标，从抽屉直接拖出库存卡片放到实际空地。
+2. 绿色落点合法，红色表示物件、墙、必要通道或工位冲突；非法松手不改变原位置。落位精确到一个设计像素，不强制八像素吸附。短点选中物件后才出现「收回」按钮，点空地或 Esc 收起。仓库保留撤销、复位、布局备份和键盘放置操作，收回物件时素材及原锚点不丢。
+3. 这间办公室的已保存布局及库存会同步到同一选定办公室的直播模式和独立只读采集；直播/采集不显示仓库或编辑控件。另一文件或工作区不会覆盖当前直播布局，切换采集办公室时使用明确的同链接选项。
 
-本版可摆放 13 件：Token 牌（已启用时）、版本牌、双电影灯箱（未隐藏时）、摄影展台、街机、唱片机、动感单车、沙发、书架、瑜伽/拉伸垫和哑铃。已存在的照片、海报授权数据以及旧坐标保留。有角色使用的设施不能搬动；有角色的落点、门墙、工位、保护通道和无法通行的落点均拒绝。书架、沙发等过大的物件只在能容纳整组及其出入口的空地上可放；搬移这些旧背景物件会用同一时段原图的小块地毯或地板修补原位，可能看出纹理接缝。
+已注册的牌、电影灯箱、成果展板、摄影棚、办公室家具及独立摆件都按实际可用空地摆放。包括最近新增的两张咖啡圆桌、健身收纳筒和圣诞树。设施访问点、树下集合及礼物位置随合法锚点移动；收回圣诞树时访客在合法空地集合而不是使用不存在的树。墙窗、门口通行、固定工位和连墙水槽仍受保护。使用中的设施及碰撞或不可达落点不允许搬移；新增可移动对象需登记实际尺寸、图层、锚点及通行数据。
 
-固定建筑（墙窗、门、主管和同事工位、自动化板、与墙相连的咖啡水槽）、季节布景、固定装饰、其他地图和自定义背景本版不开放。新增可放物件在注册表填写尺寸、默认锚点、访问和渲染数据后默认是可移动的；只有标明固定理由的项目不进入编辑列表。
+## English (current guide)
 
-## English
+Open an editable Startup Office `.botworld` in ordinary mode. Drag placed objects directly, or click the stockroom icon in the existing top toolbar and drag a stock card straight to real empty floor. Green is valid; red means a physical collision, boundary or required access restriction, so releasing there keeps the original position. Save to the nearest design pixel, without a forced eight-pixel snap. A short click selects the object and reveals its recall action; click away or press Esc to dismiss it. The private stockroom also preserves undo, reset, layout backup and keyboard placement. Recalled objects retain their materials and prior anchor.
 
-Open an editable `.botworld` Startup Office and choose **Arrange office**. Drag an outline to empty floor, or select an object and use the arrow buttons. Green means the complete object fits; red means the move is rejected. **Undo last move**, **Reset selected**, and **Done arranging** are available. A room stores its own settings. Live and capture read only the committed layout, without editor controls.
+The same saved office and stock appear in Live Mode and read-only capture without editing controls; another document or workspace cannot overwrite the selected capture. Choose another office explicitly using the same-link option. Registered props, including the two café tables, gym roll holder and decorative tree, can move; access points, guest gathering and festive gift positions follow legal placement. When the tree is stored, guests use safe empty floor instead of a nonexistent tree. Structural walls, windows, the necessary doorway, assigned workstations and plumbing remain fixed; occupied fixtures and invalid or inaccessible placements are rejected. New movable objects need their real geometry, artwork layers, anchor and access data in the registry.
 
-This release covers the token display, release board, two movie lightboxes, photo corner, arcade, record player, bikes, sofa, shelves, yoga pad, stretching pad, and weights. Busy fixtures, fixed workstations, exit or service walls, seasonal props, custom backgrounds, and other themes cannot be moved. Large objects require space for their full shape and reachable seats. Relocating a formerly painted piece restores its old floor with matching local textures, where a seam may be visible.
+## 한국어 (현재 안내)
 
-## 한국어
+편집 가능한 스타트업 사무실 `.botworld`의 일반 화면에서 배치된 물건을 바로 끕니다. 기존 위쪽 도구 모음의 보관함 아이콘을 눌러 보관함 카드도 바로 빈 바닥으로 끌 수 있습니다. 초록색은 이동 가능, 빨간색은 충돌·경계·필수 통로 제한이며, 잘못된 위치에 놓으면 원래 위치가 유지됩니다. 8픽셀 강제 스냅 없이 디자인 1픽셀 단위로 저장합니다. 짧게 클릭해 선택한 물건에만 회수 버튼이 나타나며 빈 바닥이나 Esc로 닫습니다. 비공개 보관함에서 실행 취소, 초기화, 배치 백업과 키보드 배치를 사용할 수 있고 회수한 물건의 소재와 기존 위치를 유지합니다.
 
-편집 가능한 스타트업 사무실 `.botworld`에서 **사무실 배치**를 누릅니다. 빈 바닥으로 끌거나 목록에서 물건을 골라 화살표로 옮깁니다. 초록색은 이동 가능, 빨간색은 이동 불가입니다. **마지막 이동 취소**, **선택 항목 초기화**, **배치 완료**를 사용할 수 있습니다. 일반 화면, 라이브, 읽기 전용 캡처가 저장 위치를 공유하지만 캡처에는 편집 도구가 보이지 않습니다.
+동일한 사무실의 저장 배치와 보관함 상태가 라이브 및 읽기 전용 캡처에 반영되고 편집 도구는 표시되지 않습니다. 다른 문서·작업 공간이 현재 방송 사무실을 덮어쓰지 않으며, 사무실 전환은 동일 링크 옵션에서 명시적으로 선택합니다. 등록된 가구와 전시물, 카페 원탁 두 개, 운동 매트 보관통과 트리를 이동할 수 있습니다. 이동하면 접근 지점, 트리 모임 및 선물 위치가 함께 바뀌며 트리를 회수하면 안전한 빈 바닥에서 기다립니다. 벽·창·필수 출입 통로·고정 책상·배관은 고정되고 사용 중인 시설·충돌·접근 불가 위치는 거부됩니다. 새 이동 물건은 실제 크기, 레이어, 기준점과 접근 정보를 등록합니다.
 
-토큰 보드, 공지판, 영화 라이트박스 두 개, 사진 전시대, 오락기, 턴테이블, 자전거, 소파, 책장, 요가 및 스트레칭 매트, 덤벨 배치를 지원합니다. 사용 중인 시설, 벽과 출입구, 고정 책상, 벽에 연결된 카운터, 계절 장식, 다른 테마 또는 사용자 배경은 이동할 수 없습니다. 가구가 크면 접근로와 좌석에 맞는 공간이 필요합니다.
+## Historical implementation notes / 历史实现 / 이전 버전 설명
 
 ## 1.7.25 stockroom and direct placement
 In an ordinary editable startup office, drag placed objects directly (a short click still selects or uses the original interaction). The stockroom icon beside Creator Studio in the existing top toolbar opens the private compact drawer: drag a stock card straight onto the floor. Selected storable objects reveal one contextual recall action; click away or Esc to hide it. Undo/reset/backup and accessible keyboard placement remain in the drawer. A stored board retains its material and previous anchor. The modern inventory validates actual physical shapes, boundary and door access, not historical broad lane keepouts. A moved fixture frees its former position. Committed inventory feet also participate in navigation. The capture viewer and Live Mode never show these editing controls.

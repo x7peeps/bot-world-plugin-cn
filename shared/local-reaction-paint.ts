@@ -17,13 +17,12 @@ const pixels:Readonly<Record<OperatorReaction['kind'],readonly string[]>>={
  answer:['0111110','1111111','1010101','1111111','1111111','0111110','0001000'],
  nod:['0111110','1111111','1101011','1111111','0011100','0001000'],
  question:['0111110','1111111','1010101','1111111','1111111','0111110','0001000'],
- roomAside:['0001000','0011100','0111110','1111111','0110110','0110110','0111110'],
  namedWave:['0010000','1010010','1010110','1010111','1111111','0111110','0011100'],
  likeBurst:['0110110','1111111','1111111','0111110','0011100','0001000'],
  voiceTest:['0111110','1111111','1010101','1111111','1111111','0111110','0001000'],
 };
 const tint:Readonly<Record<OperatorReaction['kind'],string>>={
- wave:'#ffce7a',heart:'#ffa4b2',office:'#9fe3d4',idea:'#ffe58e',music:'#cdbcff',thanks:'#ffe0a8',like:'#ff92ad',gift:'#ffc685',answer:'#a9e3dc',nod:'#acdcca',voiceTest:'#cdbcff',enter:'#ffce7a',question:'#a9e3dc',roomAside:'#9fe3d4',namedWave:'#ffce7a',likeBurst:'#ff89a0',
+ wave:'#ffce7a',heart:'#ffa4b2',office:'#9fe3d4',idea:'#ffe58e',music:'#cdbcff',thanks:'#ffe0a8',like:'#ff92ad',gift:'#ffc685',answer:'#a9e3dc',nod:'#acdcca',voiceTest:'#cdbcff',enter:'#ffce7a',question:'#a9e3dc',namedWave:'#ffce7a',likeBurst:'#ff89a0',
 };
 export function reactionPlacement(foot:OfficePoint,age:number,reduced:boolean):OfficePoint{
  // The owner desk is near the upper wall (design y=108). Clamp to
@@ -47,7 +46,7 @@ export function roomReactionLines(text:string,measure:(line:string)=>number):str
 export function paintLocalReaction(ctx:CanvasRenderingContext2D,reaction:OperatorReaction,foot:OfficePoint,
    locale:UiLocale,now:number,reduced:boolean,secondary=false):void{
  const age=Math.max(0,now-reaction.startsAt),remaining=reaction.endsAt-now;
- if(remaining<=0)return;
+ if(remaining<=0||!Object.hasOwn(pixels,reaction.kind))return;
  const [anchorX,anchorY]=reactionPlacement(foot,age,reduced),color=tint[reaction.kind];
  const text=reaction.kind==='answer'?(reaction.scope==='preview'?PREVIEW_LOCAL_ANSWER[locale]:reaction.answer):
    reaction.kind==='nod'?OWNER_GESTURE_COPY[locale].nodLine:reaction.kind==='voiceTest'?OWNER_VOICE_COPY[locale].line:LOCAL_REACTION_LINES[locale][reaction.kind];

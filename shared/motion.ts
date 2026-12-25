@@ -218,6 +218,12 @@ export type SpeechBubble = {
   banterBeat?: 'a' | 'b';
 };
 
+/** Simulation encounters can still animate, but their invented conversation
+ * is never presented as an actual message in an ordinary or live room. */
+export function visibleMotionBubbles(bubbles:readonly SpeechBubble[]):SpeechBubble[]{
+  return bubbles.filter(b=>!b.encounter&&b.banterPairIdx===undefined);
+}
+
 export type ParticleKind =
   | 'GreenCheckConfetti'
   | 'MilestoneConfetti'

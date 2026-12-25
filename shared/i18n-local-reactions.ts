@@ -3,9 +3,9 @@ import type {LocalReactionKind} from './local-reaction-policy.ts';
 import type {LocalReactionArmBlock} from '../src/local-reaction-channel.ts';
 
 export const LOCAL_REACTION_LINES:Readonly<Record<UiLocale,Readonly<Record<LocalReactionKind,string>>>>={
- 'zh-CN':{wave:'你好呀！',heart:'谢谢喜欢！',office:'这里是小伙伴的办公室。',idea:'谢谢建议！',music:'主人可以手动挑一首。',thanks:'谢谢你来玩！',like:'收到点赞，谢谢！',gift:'谢谢送的礼物，感谢支持！',enter:'欢迎来到直播间！',nod:'好呀。',question:'谢谢提问，我记下了。',roomAside:'休息区也可以逛逛。',namedWave:'你好，很高兴见到你！',likeBurst:'谢谢大家的点赞！'},
- en:{wave:'Hello!',heart:'Glad you like it!',office:'This is the bots’ office.',idea:'Thanks for the idea!',music:'The host can pick a song.',thanks:'Thanks for stopping by!',like:'Thanks for the likes!',gift:'Thank you for the gift!',enter:'Welcome to the stream!',nod:'Okay!',question:'Thanks for the question!',roomAside:'Feel free to look around the lounge.',namedWave:'Nice to see you!',likeBurst:'Thanks for all the likes!'},
- ko:{wave:'안녕하세요!',heart:'마음에 든다니 기뻐요!',office:'여기는 동료들의 사무실이에요.',idea:'제안 고마워요!',music:'호스트가 직접 고를 수 있어요.',thanks:'들러 주셔서 고마워요!',like:'좋아요 고마워요!',gift:'선물 고마워요!',enter:'라이브 방송에 오신 걸 환영해요!',nod:'좋아요!',question:'질문해 주셔서 고마워요!',roomAside:'휴게실도 둘러보세요.',namedWave:'만나서 반가워요!',likeBurst:'좋아요 모두 고마워요!'},
+ 'zh-CN':{wave:'你好呀！',heart:'谢谢喜欢！',office:'这里是小伙伴的办公室。',idea:'谢谢建议！',music:'主人可以手动挑一首。',thanks:'谢谢你来玩！',like:'收到点赞，谢谢！',gift:'谢谢送的礼物，感谢支持！',enter:'欢迎来到直播间！',nod:'好呀。',question:'谢谢提问，我记下了。',namedWave:'你好，很高兴见到你！',likeBurst:'谢谢大家的点赞！'},
+ en:{wave:'Hello!',heart:'Glad you like it!',office:'This is the bots’ office.',idea:'Thanks for the idea!',music:'The host can pick a song.',thanks:'Thanks for stopping by!',like:'Thanks for the likes!',gift:'Thank you for the gift!',enter:'Welcome to the stream!',nod:'Okay!',question:'Thanks for the question!',namedWave:'Nice to see you!',likeBurst:'Thanks for all the likes!'},
+ ko:{wave:'안녕하세요!',heart:'마음에 든다니 기뻐요!',office:'여기는 동료들의 사무실이에요.',idea:'제안 고마워요!',music:'호스트가 직접 고를 수 있어요.',thanks:'들러 주셔서 고마워요!',like:'좋아요 고마워요!',gift:'선물 고마워요!',enter:'라이브 방송에 오신 걸 환영해요!',nod:'좋아요!',question:'질문해 주셔서 고마워요!',namedWave:'만나서 반가워요!',likeBurst:'좋아요 모두 고마워요!'},
 };
 export const PREVIEW_LOCAL_ANSWER:Readonly<Record<UiLocale,string>>={
  'zh-CN':'这里是花瓣办公室，空闲同事会去休息。',

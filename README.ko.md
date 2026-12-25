@@ -4,9 +4,13 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.7.32](https://img.shields.io/badge/version-1.7.32-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.33](https://img.shields.io/badge/version-1.7.33-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.33** 방문객은 현재 트리 옆에 모여 대기하고 검증된 본인의 요청으로만 잠시 산책합니다. 승인된 공개 이름 또는 방문객 번호의 표시를 키웠으며 캡처 링크는 유지합니다. 승인된 실제 채팅 표시 및 무작위 안내 제거. [Release](docs/releases/1.7.33.md)
 
 **1.7.32** 일시적으로 로딩에 실패한 내장 캐릭터 이미지를 자동 복구합니다. 같은 캐릭터의 이전 이미지 우선, 배치·앨범·캡처 링크 유지. [릴리스](docs/releases/1.7.32.md)
+
+**1.7.31** 카페 원탁 두 개, 운동 매트 보관통과 크리스마스 트리를 기존 보관함에서 자유롭게 이동·회수할 수 있습니다. 트리 방문 및 선물 위치가 함께 이동합니다. 저장된 배치는 방송과 캡처에도 적용됩니다. 큰 상태 데이터의 비공개 앨범 사진 로딩도 복구합니다. [배치 안내](docs/office-layout.md) · [릴리스](docs/releases/1.7.31.md)
 
 **1.7.30** 승인된 로컬 가로 사진 앨범의 촬영장 표시, 5초 순환, 비공개 고정과 기존 배경 선택; 동일 캡처 링크, 방송 세대와 주인 상태 질문 호환. [릴리스](docs/releases/1.7.30.md)
 
@@ -22,7 +26,7 @@
 
 **1.7.18**: 기존 비공개 도구 모음에서 방송 반응과 음성 상태, 필요한 다음 조작 및 로컬 재생 결과와 실패 이유를 보여 줍니다. 별도 캡처는 화면만 제공합니다. [1.7.18](docs/releases/1.7.18.md).
 
-**1.7.17**: 편집 가능한 스타트업 사무실에서 열세 개의 물건과 시설을 배치하고 이동, 취소, 초기화할 수 있습니다. 라이브와 전용 캡처에는 저장 위치만 표시됩니다. [배치 안내](docs/office-layout.md) · [릴리스 노트](docs/releases/1.7.17.md).
+**1.7.17 (이전 버전)**: 열세 개의 물건과 시설 배치를 처음 지원했습니다. 현재 위쪽 보관함, 직접 끌기 및 정밀 위치는 [현행 배치 안내](docs/office-layout.md), 이전 내용은 [릴리스 노트](docs/releases/1.7.17.md)를 참조하세요.
 
 **1.7.16**: 다음 결과물 카드가 준비되면 일반 오피스가 바로 갱신됩니다. 읽기 전용 캡처가 먼저 읽어도 기다리지 않으며, 지난 카드를 다시 재생하지 않습니다. [1.7.16](docs/releases/1.7.16.md).
 

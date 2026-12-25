@@ -5,10 +5,10 @@ import type {UiLocale} from '../src/types.ts';
 
 type Phase='day'|'sunset'|'night';
 const summaryGroups=[
-  ['advisorGestures','coworkerRoleNames','ownerIdleRoam','officeLayout','displayStock','directStockroom','captureLayoutSync','liveAutoEntry','publicOriginals','voiceThanksV3','remainingDecor'],
-  ['versionBoard','movieBillboards','movieLightboxControls','movieImageOnly','photoCorner','ledStudio','mapLivePolish','studioRugRepair','studioOcclusion','captureLayoutRestore','roomPlay','twoLineLyrics','guestProgression','nasStudioAlbum'],
-  ['deliveryPreview','toolbarHints','broadcastReports','rhythmPractice','cleanBotLabels','freeFloorPlacement','preciseFloorPlacement','helperTransfers','visitorPoll','ownerAvatarReplies','ownerStateQuestions','movingTree'],
-  ['ownerVoiceDefault','captureResolution','stableCaptureLink','liveConfiguration','compactLiveConfig','captureOfficeSelection','approvedLongReports','localCatalog','deliveryCardBatches','streamGeneration','privateAlbumRecovery','spriteRecovery'],
+  ['advisorGestures','coworkerRoleNames','ownerIdleRoam','officeLayout','displayStock','directStockroom','captureLayoutSync','liveAutoEntry','publicOriginals','voiceThanksV3','remainingDecor','guestGathering'],
+  ['versionBoard','movieBillboards','movieLightboxControls','movieImageOnly','photoCorner','ledStudio','mapLivePolish','studioRugRepair','studioOcclusion','captureLayoutRestore','roomPlay','twoLineLyrics','guestProgression','nasStudioAlbum','guestReadableNames','guestChatMoments'],
+  ['deliveryPreview','toolbarHints','broadcastReports','rhythmPractice','cleanBotLabels','freeFloorPlacement','preciseFloorPlacement','helperTransfers','visitorPoll','ownerAvatarReplies','ownerStateQuestions','movingTree','guestSelfWalk','noIdleGuides'],
+  ['ownerVoiceDefault','captureResolution','stableCaptureLink','liveConfiguration','compactLiveConfig','captureOfficeSelection','approvedLongReports','localCatalog','deliveryCardBatches','streamGeneration','privateAlbumRecovery','spriteRecovery','eventCountCompat'],
 ] as const satisfies readonly (readonly VersionBoardDisplay['changes'][number][])[];
 export function versionBoardSummary(board:VersionBoardDisplay,locale:UiLocale):readonly string[]{
   const keys=new Set(board.currentChanges??board.changes),copy=VERSION_BOARD_COPY[locale].summary;

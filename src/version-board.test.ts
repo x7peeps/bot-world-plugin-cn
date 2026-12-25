@@ -13,7 +13,7 @@ const receipt={source:'catalog-confirmed',releaseId:'release-17',version:'1.7.4'
 const exact={runningVersion:'1.7.4',changes:['versionBoard']};
 
 test('the actual plugin manifest and packaged notes load without inventing a release receipt',async()=>{
-  assert.deepEqual(await loadVersionBoardPackage(),{runningVersion:'1.7.32',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout','ledStudio','mapLivePolish','liveConfiguration','cleanBotLabels','displayStock','directStockroom','freeFloorPlacement','studioRugRepair','studioOcclusion','compactLiveConfig','captureLayoutSync','captureLayoutRestore','captureOfficeSelection','preciseFloorPlacement','liveAutoEntry','roomPlay','helperTransfers','approvedLongReports','publicOriginals','twoLineLyrics','visitorPoll','localCatalog','voiceThanksV3','guestProgression','ownerAvatarReplies','deliveryCardBatches','nasStudioAlbum','streamGeneration','ownerStateQuestions','remainingDecor','movingTree','privateAlbumRecovery','spriteRecovery'],currentChanges:['spriteRecovery']});
+  assert.deepEqual(await loadVersionBoardPackage(),{runningVersion:'1.7.33',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout','ledStudio','mapLivePolish','liveConfiguration','cleanBotLabels','displayStock','directStockroom','freeFloorPlacement','studioRugRepair','studioOcclusion','compactLiveConfig','captureLayoutSync','captureLayoutRestore','captureOfficeSelection','preciseFloorPlacement','liveAutoEntry','roomPlay','helperTransfers','approvedLongReports','publicOriginals','twoLineLyrics','visitorPoll','localCatalog','voiceThanksV3','guestProgression','ownerAvatarReplies','deliveryCardBatches','nasStudioAlbum','streamGeneration','ownerStateQuestions','remainingDecor','movingTree','privateAlbumRecovery','spriteRecovery','guestGathering','guestReadableNames','guestSelfWalk','eventCountCompat','guestChatMoments','noIdleGuides'],currentChanges:['guestGathering','guestReadableNames','guestSelfWalk','eventCountCompat','guestChatMoments','noIdleGuides']});
   assert.deepEqual(versionBoardFromPackage(running,undefined),{runningVersion:'1.7.4',changes:[]});
   assert.deepEqual(versionBoardFromPackage(running,{...bundled,packagedFor:'1.7.3',receipt}),{runningVersion:'1.7.4',changes:[]});
   assert.equal(versionBoardFromPackage(undefined,bundled),null);
@@ -65,7 +65,8 @@ test('both authored bays clear furniture and never overlap any committed Token b
 
 test('the packaged board keeps the cumulative history and includes the stable link, image-only lightboxes and rhythm game',async()=>{
  const listed=(await loadVersionBoardPackage())?.changes;
- assert.equal(listed?.length,49);
+ assert.equal(listed?.length,55);
+ assert.ok(listed?.includes('guestGathering')&&listed.includes('guestReadableNames')&&listed.includes('guestSelfWalk')&&listed.includes('eventCountCompat'));
  assert.ok(listed?.includes('remainingDecor')&&listed.includes('movingTree'));
  assert.ok(listed?.includes('ledStudio'));
  assert.ok(listed?.includes('officeLayout'));
@@ -131,9 +132,9 @@ test('the real board painter lays out the current left-aligned numbered rows and
  const {VERSION_BOARD_COPY}=await import('../shared/i18n-version-board.ts');
  const actual=await loadVersionBoardPackage();assert.ok(actual);
  const cases=[
-   ['zh-CN',['角色恢复']],
-   ['en',['Sprite fix']],
-   ['ko',['캐릭터 복구']],
+   ['zh-CN',['树下集合','访客名字 · 访客弹幕','本人漫步 · 去随机提示','点赞计数']],
+   ['en',['Tree meeting','Names · Chat','Walk · No idle tips','Like delta']],
+   ['ko',['트리 모임','방문객 이름 · 채팅','본인 산책 · 무작위 안내 없음','좋아요 증가량']],
  ] as const;
  for(const [locale,expected] of cases)for(const publishedVersion of [undefined,actual.runningVersion,'8.2.0']){
    type Draw={text:string;x:number;y:number;w:number;align:CanvasTextAlign};

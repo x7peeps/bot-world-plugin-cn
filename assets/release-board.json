@@ -1,5 +1,5 @@
 {
-  "packagedFor": "1.7.32",
+  "packagedFor": "1.7.33",
   "changes": [
     "advisorGestures",
     "versionBoard",
@@ -49,9 +49,20 @@
     "remainingDecor",
     "movingTree",
     "privateAlbumRecovery",
-    "spriteRecovery"
+    "spriteRecovery",
+    "guestGathering",
+    "guestReadableNames",
+    "guestSelfWalk",
+    "eventCountCompat",
+    "guestChatMoments",
+    "noIdleGuides"
   ],
   "currentChanges": [
-    "spriteRecovery"
+    "guestGathering",
+    "guestReadableNames",
+    "guestSelfWalk",
+    "eventCountCompat",
+    "guestChatMoments",
+    "noIdleGuides"
   ]
 }

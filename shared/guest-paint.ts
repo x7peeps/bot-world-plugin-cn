@@ -5,8 +5,8 @@ import type {OfficePoint} from './assets-catalog.ts';
 import type {ViewportTransform} from './camera.ts';
 import type {Rect} from './motion.ts';
 import type {PhotoOfficeFloorPlan} from './office-floor-plan.ts';
-import {guestGraphemes,GUEST_EXIT,GUEST_FX,SPEECH_MS,type LiveGuest} from './live-guests.ts';
-import {placeSpeechBubble,speechTail} from './speech-layout.ts';
+import {guestGraphemes,guestText,guestEndAt,GUEST_FX,SPEECH_MS,type LiveGuest} from './live-guests.ts';
+import {placeSpeechBubble,speechHeadVisible,speechTail} from './speech-layout.ts';
 import type {GuestWalk} from './guest-walk.ts';
 import {clipPetalFurniture} from './petal-depth.ts';
 
@@ -23,9 +23,11 @@ const ink='#352821',cream='#fff1d5';
 
 const palette=(g:LiveGuest)=>palettes[g.style&7];
 export function guestName(g:LiveGuest,locale:UiLocale){
-  const name=g.nickname??prefix[locale]+' #'+(typeof g.code==='string'&&/^[0-9a-f]{3}$/.test(g.code)?g.code:'???');
+  const ordinal=Number.isInteger(g.ordinal)&&g.ordinal!>=1&&g.ordinal!<=1_000_000?g.ordinal:g.slot;
+  const name=guestText(g.nickname,16)??prefix[locale]+' '+ordinal;
   const level=Number.isInteger(g.localLevel)&&g.localLevel!>=1&&g.localLevel!<=7?' · '+GUEST_LEVEL_COPY[locale].local+g.localLevel:'';
   const badge=Number.isInteger(g.badgeLevel)&&g.badgeLevel!>=1&&g.badgeLevel!<=999?' · '+GUEST_LEVEL_COPY[locale].badge+g.badgeLevel:'';
+  if(g.speechOnly)return name+' · '+GUEST_LEVEL_COPY[locale].chat;
   return name+level+badge; // prevalidated whole names and actual separate levels only
 }
 function block(c:Ctx,col:string,x:number,y:number,w:number,h:number){
@@ -61,7 +63,7 @@ function celebration(c:Ctx,{guest,age,beat,pose}:Sprite,reduced:boolean){
         block(c,palettes[i%8][0],x,y,2,4);
       }
     }
-  }else if(pose.exploring||age<900)glint(c,14,-30,'#ffdc78');
+  }else if(pose.exploring||age<900&&!guest.speechOnly)glint(c,14,-30,'#ffdc78');
 }
 
 // A round face, scarf and interchangeable headpiece at the helper's ~35px scale.
@@ -93,7 +95,7 @@ function traveller(c:Ctx,s:Sprite,reduced:boolean,avatarCache:Map<string,Offscre
   const {guest,age,pose,lift}=s;
   const [light,shade,accent]=palette(guest);
   const hat=(guest.style>>3)&3,step=pose.moving&&!reduced?Math.floor(age/140)%2:0;
-  const wave=age<900,blink=!reduced&&(age+guest.style)%3300<120;
+  const wave=age<900&&!guest.speechOnly,blink=!reduced&&(age+guest.style)%3300<120;
   block(c,'rgba(34,20,32,.35)',-11,-3,22,5);
   c.translate(0,-lift);
   for(const side of [-1,1]){
@@ -140,9 +142,9 @@ export function paintGuests(c:Ctx,walk:GuestWalk,guests:readonly LiveGuest[],pla
   const sprites:Sprite[]=[];
   walk.prepareFacilities(guests,plan,now,occupied);
   for(const guest of guests.slice(0,30)){
-    const age=now-guest.enteredAt,left=guest.expiresAt+GUEST_EXIT-now;
+    const age=now-guest.enteredAt,left=guestEndAt(guest)-now;
     if(age<0||left<=0)continue;
-    const pose=walk.pose(guest.slot,guest.enteredAt,now,plan,reduced,now>=guest.expiresAt?guest.expiresAt:undefined);
+    const pose=walk.pose(guest.slot,guest.enteredAt,now,plan,reduced||guest.speechOnly===true,!guest.speechOnly&&now>=guest.expiresAt?guest.expiresAt:undefined);
     if(!pose)continue;
     const x=vt.originX+pose.point[0]*vt.scale,y=vt.originY+pose.point[1]*vt.scale;
     const beat=guest.effectAt===undefined||guest.effect!=='like'&&guest.effect!=='gift'?-1:now-guest.effectAt;
@@ -168,8 +170,8 @@ function free([left,top,w,h]:Rect,[vx,vy,vw,vh]:Rect,obstacles:readonly Rect[]){
     !obstacles.some(([x,y,bw,bh])=>x<left+w+1&&y<top+h+1&&x+bw>left-1&&y+bh>top-1);
 }
 export function namePosition(x:number,y:number,top:number,w:number,h:number,view:Rect,obstacles:readonly Rect[]){
-  for(const left of [x-w/2,x-w*.25,x-w*.75]){
-    for(const ty of [y+4,top-h-2]){
+  for(const left of [x-w/2,x-w*.25,x-w*.75,x+16,x-w-16]){
+    for(const ty of [y+4,top-h-2,y+h+6,top-2*h-4]){
       const area:Rect=[Math.round(left),Math.round(ty),w,h];
       if(free(area,view,obstacles))return area;
     }
@@ -190,12 +192,69 @@ function applause(c:Ctx,x:number,y:number,beat:number,reduced:boolean){
 }
 
 // Only already approved public captions. No raw messages or content lookups.
-export function guestLines(text:string){
+export function guestLines(text:string,compact?:number){
   const chars=guestGraphemes(text);
   if(!chars.length||chars.length>50)return [];
-  const lines:string[]=[],per=chars.length>48?17:16;
+  const lines:string[]=[],per=compact??(chars.length>48?17:16);
+  if(per<1||Math.ceil(chars.length/per)>3)return [];
   for(let i=0;i<chars.length;i+=per)lines.push(chars.slice(i,i+per).join(''));
   return lines;
+}
+type GuestSpeechTail={edge:'bottom'|'left'|'right';tx:number;ty:number;hx:number;hy:number};
+/** The side slot points back to the actual speaker's head, never to the
+ * center of an adjacent visitor. Its complete visible tail is tested. */
+export function guestSpeechTail(body:Rect,area:Rect):GuestSpeechTail{
+  const [bx,by,bw]=body,[x,y,w,h]=area,hx=bx+bw/2,hy=by-1;
+  if(y+h>by-3&&x+w<=bx-3)return {edge:'right',tx:x+w,ty:Math.max(y+5,Math.min(y+h-5,by-2)),hx,hy};
+  if(y+h>by-3&&x>=bx+bw+3)return {edge:'left',tx:x,ty:Math.max(y+5,Math.min(y+h-5,by-2)),hx,hy};
+  const [tx,ty]=speechTail(body,area);return {edge:'bottom',tx,ty,hx,hy};
+}
+/** Give an approved caption a few near-head slots around the actual tree.
+ * It never covers protected furniture or another actor, or points elsewhere.
+ * A completely full scene still suppresses it instead of misattributing it. */
+export function guestSpeechPosition(body:Rect,width:number,height:number,view:Rect,occupied:readonly Rect[]):Rect|null {
+  if(!speechHeadVisible(body,view)||!Number.isFinite(width)||!Number.isFinite(height)||width<10||height<1)return null;
+  const [bx,by,bw,bh]=body,cx=bx+bw/2,[vx,vy,vw]=view;
+  if(cx<vx||cx>=vx+vw||vw<width+6||by<vy+3)return null;
+  const tailClear=(area:Rect)=>{
+    const {edge,tx,ty,hx,hy}=guestSpeechTail(body,area),dx=hx-tx,dy=hy-ty,len=Math.hypot(dx,dy);
+    if(len<2||len>58||Math.abs(dx)>46||Math.abs(dy)>32||edge==='bottom'&&dy<2)return false;
+    // Evaluate the actual taper cross-section (horizontal on a bottom
+    // tail, vertical on a side tail), not a wide arbitrary bounding box.
+    // Only the speaker's matching head/body contact is allowed at the tip.
+    const steps=Math.ceil(len);
+    for(let step=0;step<=steps;step++){
+      const f=step/steps,x=tx+dx*f,y=ty+dy*f,r=Math.max(.1,4*(1-f));
+      const px=edge==='bottom'?r:.05,py=edge==='bottom'?.05:r;
+      if(occupied.some(([ox,oy,ow,oh])=>{
+        if(Math.abs(oy-by)<.02&&Math.abs(oh-bh)<.02&&Math.abs(ox+ow/2-cx)<.02&&ow<=bw*2)return false;
+        return x+px>ox&&x-px<ox+ow&&y+py>oy&&y-py<oy+oh;
+      }))return false;
+    }
+    return true;
+  };
+  const centered=placeSpeechBubble(body,width,height,view,occupied);
+  if(centered&&tailClear(centered))return centered;
+  const offsets=[0,width*.25,-width*.25,width*.5,-width*.5,width*.5+12,-width*.5-12,width*.5+24,-width*.5-24];
+  for(const gap of [4,8,12,16,24,32]){
+    for(const offset of offsets){
+      const x=Math.round(Math.max(vx+3,Math.min(vx+vw-width-3,cx-width/2+offset)));
+      const area:Rect=[x,Math.round(by-height-gap),width,height];
+      if(free(area,view,occupied)&&tailClear(area))return area;
+    }
+  }
+  // The tree may end immediately above this head while another guest
+  // occupies every above-left slot. A side box sits beside, not over,
+  // the speaker and uses a short sideways tail to the same head.
+  for(const gap of [6,12,18,24,32]){
+    for(const offset of [4,8,12]){
+      for(const side of [-1,1]){
+        const area:Rect=[Math.round(side<0?bx-gap-width:bx+bw+gap),Math.round(by-height+offset),width,height];
+        if(free(area,view,occupied)&&tailClear(area))return area;
+      }
+    }
+  }
+  return null;
 }
 function guestSpeech(c:Ctx,sprites:readonly Sprite[],size:number,view:Rect,occupied:Rect[],
     top:(s:Sprite)=>number,reduced:boolean){
@@ -204,18 +263,27 @@ function guestSpeech(c:Ctx,sprites:readonly Sprite[],size:number,view:Rect,occup
   if(!active.length)return;
   c.save();c.font='600 '+(size+2)+'px system-ui,sans-serif';
   for(const s of active){
-    const lines=guestLines(s.guest.speech!);
-    if(!lines.length)continue;
-    const lineH=size+5,width=Math.ceil(Math.max(...lines.map(l=>c.measureText(l).width)))+14;
-    const height=lines.length*lineH+8,body:Rect=[s.x-12,top(s),24,s.y-top(s)];
-    const area=placeSpeechBubble(body,width,height,view,occupied);
+    const lineH=size+5,body:Rect=[s.x-12,top(s),24,s.y-top(s)];
+    let lines:string[]=[],area:Rect|null=null;
+    // Try a narrower, whole-grapheme layout when a short wide line cannot
+    // fit. Never truncate or split emoji to manufacture a visible caption.
+    for(const compact of [undefined,12,8]){
+      const candidate=guestLines(s.guest.speech!,compact);
+      if(!candidate.length||candidate.join('\n')===lines.join('\n'))continue;
+      lines=candidate;
+      const width=Math.ceil(Math.max(...lines.map(l=>c.measureText(l).width)))+14,height=lines.length*lineH+8;
+      area=guestSpeechPosition(body,width,height,view,occupied);if(area)break;
+    }
     if(!area)continue;
-    const [x,y]=area,[tx,ty,hx,hy]=speechTail(body,area);
-    occupied.push([x,y,width,hy-y]);
+    const [x,y,width,height]=area,{edge,tx,ty,hx,hy}=guestSpeechTail(body,area);
+    occupied.push(area,[Math.min(tx,hx)-4,Math.min(ty,hy)-4,Math.abs(tx-hx)+8,Math.abs(ty-hy)+8]);
     c.save();c.globalAlpha*=s.alpha*(reduced?1:Math.min(1,(SPEECH_MS-s.speechAge)/600));
     c.fillStyle='#fff8e7';c.strokeStyle='#483549';c.lineWidth=1.5;
     c.beginPath();c.roundRect(x,y,width,height,6);c.fill();c.stroke();
-    c.beginPath();c.moveTo(tx-4,ty-1);c.lineTo(hx,Math.min(hy,ty+7));c.lineTo(tx+4,ty-1);c.stroke();c.fill();
+    c.beginPath();
+    if(edge==='bottom'){c.moveTo(tx-4,ty-1);c.lineTo(hx,hy);c.lineTo(tx+4,ty-1);}
+    else{const inset=edge==='right'?-1:1;c.moveTo(tx+inset,ty-4);c.lineTo(hx,hy);c.lineTo(tx+inset,ty+4);}
+    c.stroke();c.fill();
     block(c,palette(s.guest)[1],x+3,y+5,2,height-10);
     c.fillStyle='#312330';
     lines.forEach((line,i)=>c.fillText(line,x+width/2+1,y+4+lineH*(i+.5)));
@@ -224,6 +292,8 @@ function guestSpeech(c:Ctx,sprites:readonly Sprite[],size:number,view:Rect,occup
   c.restore();
 }
 
+export function guestLabelFontSize(scale:number){return Math.max(13,Math.min(17,Math.round(13*scale)));}
+
 /** Draw tags after speech placement. No audience feature may displace a bot,
  * register a hitbox, or feed a gesture back into the bot's work state. */
 export function paintGuestLabels(c:Ctx,sprites:readonly Sprite[],scale:number,view:Rect,blocked:readonly Rect[],
@@ -231,6 +301,7 @@ export function paintGuestLabels(c:Ctx,sprites:readonly Sprite[],scale:number,vi
   if(!sprites.length)return;
   const occupied=blocked.slice();
   const size=Math.max(10,Math.min(13,Math.round(10*scale)));
+  const labelSize=guestLabelFontSize(scale);
   c.save();c.font='650 '+size+'px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';
   const top=(s:Sprite)=>s.y-((s.beat>=0&&s.beat<GUEST_FX?54:38)+s.lift)*scale*s.bodyScale;
   for(const s of sprites)occupied.push([s.x-14*scale*s.bodyScale,top(s),28*scale*s.bodyScale,s.y-top(s)]);
@@ -262,19 +333,27 @@ export function paintGuestLabels(c:Ctx,sprites:readonly Sprite[],scale:number,vi
       if(++count===3)break;
     }
   }
-  for(const s of sprites){
-    const text=guestName(s.guest,locale),natural=Math.ceil(c.measureText(text).width);
-    // Keep the approved original name whole. Prefer omitting the caption
-    // over squeezing, shortening, or covering a coworker.
-    const h=size+5;
-    const area=namePosition(s.x,s.y,top(s),natural+10,h,view,occupied);
+  c.font='700 '+labelSize+'px system-ui,sans-serif';
+  for(const s of [...sprites].sort((a,b)=>Number(!!b.guest.nickname)-Number(!!a.guest.nickname)||a.guest.slot-b.guest.slot)){
+    const text=guestName(s.guest,locale),lineH=labelSize+3;
+    let lines=[text],h=labelSize+5;
+    const width=()=>Math.ceil(Math.max(...lines.map(line=>c.measureText(line).width)))+10;
+    let area=namePosition(s.x,s.y,top(s),width(),h,view,occupied);
+    // Prioritize the whole approved name. If an adjacent slot cannot fit
+    // the long name plus both level fields, use a nearby two-line label;
+    // never squeeze, abbreviate, or cross another actor or protected overlay.
+    if(!area&&s.guest.nickname){
+      const name=s.guest.nickname,tail=text.slice(name.length).replace(/^ · /u,'');
+      const chars=guestGraphemes(name);
+      if(tail)lines=[name,tail];
+      else if(chars.length>8)lines=[chars.slice(0,Math.ceil(chars.length/2)).join(''),chars.slice(Math.ceil(chars.length/2)).join('')];
+      h=lines.length*lineH+2;area=namePosition(s.x,s.y,top(s),width(),h,view,occupied);
+    }
     if(!area)continue;
     occupied.push(area);
     const [px,py,w]=area;
-    c.save();c.globalAlpha*=s.alpha;
-    c.strokeStyle='#39291e';c.lineWidth=2;c.lineJoin='round';
-    c.strokeText(text,px+w/2,py+h/2+.4);
-    c.fillStyle='#fff3dc';c.fillText(text,px+w/2,py+h/2+.4);c.restore();
+    c.save();c.globalAlpha*=s.alpha;c.strokeStyle='#39291e';c.lineWidth=2.6;c.lineJoin='round';c.fillStyle='#fff3dc';
+    lines.forEach((line,i)=>{const y=py+(h-lines.length*lineH)/2+lineH*(i+.5)+.4;c.strokeText(line,px+w/2,y);c.fillText(line,px+w/2,y);});c.restore();
   }
   c.restore();
 }

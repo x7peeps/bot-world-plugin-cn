@@ -76,8 +76,11 @@ export class RoomThanksInbox{
   if(e.kind==='like'){
    const v=count(e.verifiedCount);
    next.likeEvents++;
-   if(!stable||v===null||next.likes+v>10000)next.exact=false;
-   else next.likes+=v;
+   // The producer may prove a single real delta without proving a
+   // person. Preserve that one event's count only; never sum a second
+   // weak/anonymous event into a purported same-viewer total.
+   if(v===null||next.likes+v>10000||!stable&&next.likeEvents>1)next.exact=false;
+   else{next.likes+=v;if(!stable&&next.likeEvents===1)next.exact=true;}
   }
   if(approved)next.nickname=approved.display;else delete next.nickname;
   if(stable&&e.returning===true)next.returning=true;

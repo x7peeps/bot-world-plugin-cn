@@ -44,7 +44,7 @@ test('guest controls are operator-only, trilingual and not persistent',()=>{
   const copy=GUEST_CONTROL_COPY[locale];
   assert.match(copy.enable,/本场展示公开昵称及弹幕|public nicknames and chat this stream|이번 방송 공개 닉네임 및 채팅/);
   assert.match(copy.showHint,/公开弹幕缺失时不显示气泡|No public message means no bubble|공개 채팅이 없으면 말풍선을 표시하지 않습니다/);
-  assert.match(copy.showHint,/短码|short codes|단축 코드/);
+  assert.match(copy.showHint,/访客序号|room visitor numbers|방문객 번호/);
   assert.match(copy.showHint,/不保存|does not persist|저장하지 않습니다/);
   assert.deepEqual(Object.keys(copy),Object.keys(GUEST_CONTROL_COPY.en));
   for(const text of Object.values(copy))assert.deepEqual(foreignScripts(locale,text),[]);

@@ -68,8 +68,10 @@ test('only consenting live owner on configured bridge, no initial replay or leak
   assert.equal(c.guestView().liveGuests,undefined);
   now+=2100;items=[event(2,'enter'),event(3,'danmu'),event(4,'gift'),{...event(5,'enter'),aliasHash:id(4),riskTags:['blocked']}];await pump();
   const liveGuests=c.guestView().liveGuests!;
-  assert.equal(liveGuests.length,1);assert.equal(liveGuests[0].nickname,'小雨 🌈');
-  assert.equal(liveGuests[0].effect,'gift');assert.equal(liveGuests[0].speech,'大家好');
+  assert.equal(liveGuests.length,2);
+  const visitor=liveGuests.find(g=>!g.speechOnly)!,speaker=liveGuests.find(g=>g.speechOnly)!;
+  assert.equal(visitor.nickname,'小雨 🌈');assert.equal(visitor.effect,'gift');assert.equal(visitor.speech,undefined);
+  assert.equal(speaker.nickname,'小雨 🌈');assert.equal(speaker.speech,'大家好');assert.equal(speaker.effect,undefined);
   const scene={theme:'startup_office',connected:true,liveGuests};
   const projected=safeCaptureState({scene,feed:'offline'},now).scene;
   assert.deepEqual(projected.liveGuests,liveGuests);
@@ -79,7 +81,7 @@ test('only consenting live owner on configured bridge, no initial replay or leak
   assert.equal(safeCaptureState({scene,feed:'retrying'},now).scene.liveGuests,undefined);
   assert.equal(safeLiveGuests([...liveGuests,...liveGuests],now),undefined);
   now+=2100;items=[{...event(6,'like'),nickname:null}];await pump();
-  assert.equal(c.guestView().liveGuests?.[0].nickname,undefined);
+  assert.equal(c.guestView().liveGuests?.find(g=>!g.speechOnly)?.nickname,undefined);
   now+=2100;status='idle';items=[];await pump();
   assert.equal(c.guestView().showLiveGuests,false);assert.equal(c.guestView().liveGuests,undefined);
   c.dispose();

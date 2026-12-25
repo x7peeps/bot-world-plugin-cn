@@ -7,7 +7,7 @@ import {PublicLines,type PublicWork} from './public-work.ts';
 import {sampleTransfer,TRANSFER_MS,type LiveTransfer} from './live-transfers.ts';
 import {LIVE_CONTENT_COPY} from './i18n-live-content.ts';
 import {safeVoteView,type VoteView} from './room-vote.ts';
-import {GUEST_EXIT,GUEST_FX,SPEECH_MS,type LiveGuest} from './live-guests.ts';
+import {guestAnimationNeeded,guestNextWake,type LiveGuest} from './live-guests.ts';
 import {GuestWalk} from './guest-walk.ts';
 import {clearGuestAvatars,paintGuests,paintGuestLabels} from './guest-paint.ts';
 import type {OwnerVisit} from './owner-visit.ts';
@@ -161,6 +161,7 @@ import {
   type FlyingProp,
   type HuddleSparkle,
   MAX_BUBBLES,
+  visibleMotionBubbles,
   MAX_COURIERS,
   MAX_PARTICLES,
   type MilestoneBanner,
@@ -733,28 +734,20 @@ export class StageRenderer {
     this.screenWake = null;
   }
 
-  // A reduced-motion office can have no frame loop. Clear a timed caption or
-  // departing visitor even when subsequent polls return an unchanged scene.
+  // A calm/reduced-motion office can have no frame loop. Wake for a real
+  // departure or clear a timed caption even when unchanged polls arrive.
   private scheduleGuestExpiry(guests:readonly LiveGuest[]|undefined,now:number,visit?:OwnerVisit){
     let next=Infinity;
     if(visit&&visit.at+12000>now&&this.active&&this.pageVisible&&this.canvas.isConnected)next=visit.at+12000;
-    if(this.reduceStudioMotion?.matches&&guests?.length&&this.active&&this.pageVisible&&this.canvas.isConnected){
-      for(const g of guests){
-        const exit=g.expiresAt+GUEST_EXIT;
-        if(exit<=now)continue;
-        next=Math.min(next,exit);
-        const wave=g.enteredAt+900;
-        if(wave>now)next=Math.min(next,wave);
-        if(g.effectAt!==undefined&&g.effectAt+GUEST_FX>now)next=Math.min(next,g.effectAt+GUEST_FX);
-        if(g.speechAt!==undefined&&g.speechAt+SPEECH_MS>now)next=Math.min(next,g.speechAt+SPEECH_MS);
-      }
+    if(guests?.length&&this.active&&this.pageVisible&&this.canvas.isConnected){
+      for(const g of guests)next=Math.min(next,guestNextWake(g,now));
     }
     if(next===this.guestWakeAt)return;
     if(this.guestAlarm!==null)clearTimeout(this.guestAlarm);
     this.guestWakeAt=next;
     this.guestAlarm=Number.isFinite(next)?setTimeout(()=>{
       this.guestAlarm=null;this.guestWakeAt=Infinity;
-      if(!this.destroyed&&this.active&&this.pageVisible)this.renderNow();
+      if(!this.destroyed&&this.active&&this.pageVisible){this.renderNow();this.ensureAnimationLoopIfNeeded();}
     },Math.max(1,next-now)):null;
   }
 
@@ -1216,7 +1209,7 @@ export class StageRenderer {
     if((this.captureOutput||this.liveOnlyControls||input.showRoomGuests)&&input.liveTransfers?.some(f=>now>=f.at&&now-f.at<TRANSFER_MS))return true;
     if(this.artifact(input,now)||this.publicLines.read(now).length)return true;
     if((this.captureOutput||this.liveOnlyControls||input.showRoomGuests)&&this.photoFloor&&
-      input.liveGuests?.some(g=>g.expiresAt+GUEST_EXIT>now)&&!this.reduceStudioMotion?.matches)return true;
+      input.liveGuests?.some(g=>guestAnimationNeeded(g,now))&&!this.reduceStudioMotion?.matches)return true;
     if((this.officeReaction(input,now)||input.viewerWelcome&&safeLocalReaction(input.viewerWelcome,now)||this.approvedOwnerSpeech(input,now)||this.officeReactionPulse(input,now))&&!this.reduceStudioMotion?.matches)return true;
     if(input.ownerAvatar?.ownerSofaResting&&!this.reduceStudioMotion?.matches&&this.allowsStudioDeskProps(input))return true;
     if(this.qqMusic.state==='playing'&&'until' in this.qqMusic&&this.qqMusic.until>Date.now()&&
@@ -1380,7 +1373,7 @@ export class StageRenderer {
     const minimumInterval = santaFlying ? 49 : input.officeLife?.party ? 32 : quietPetalWeather ? crewMoving ? 45 : PETAL_WEATHER_MS
       : quietStudio ? crewMoving ? 45 : STUDIO_SCREEN_TICK_MS : isIdleOnlyAmbient ? crewMoving ? 45 : 80 : 0;
     const visitorsMoving=!!(this.captureOutput||this.liveOnlyControls||input.showRoomGuests)&&this.photoFloor&&
-      input.liveGuests?.length&&!this.reduceStudioMotion?.matches;
+      input.liveGuests?.some(g=>guestAnimationNeeded(g,Date.now()))&&!this.reduceStudioMotion?.matches;
     const courierVisible=(this.captureOutput||this.liveOnlyControls||input.showRoomGuests)&&input.liveTransfers?.length;
     if (nowMs - this.lastIdleAnimRenderMs >= (visitorsMoving||courierVisible||input.ownerVisit?Math.min(45,minimumInterval):minimumInterval)) {
       this.lastIdleAnimRenderMs = nowMs;
@@ -3806,8 +3799,7 @@ export class StageRenderer {
     }
 
     // Route preset facility lines through the same collision and head anchor as real dialogue.
-    const rankedBubbles = (input.publicWork?[]:motion.bubbles).slice(0,MAX_BUBBLES).sort((a,b) =>
-      Number(a.encounter===true)-Number(b.encounter===true) ||
+    const rankedBubbles = (input.publicWork?[]:visibleMotionBubbles(motion.bubbles)).slice(0,MAX_BUBBLES).sort((a,b) =>
       Number(b.kind==='Alert'||b.kind==='Boss')-Number(a.kind==='Alert'||a.kind==='Boss') ||
       a.id-b.id);
     const cue=!input.publicWork&&this.operatorDisplay&&this.liveOnlyControls&&!this.captureOutput&&this.windowVisible?this.privateBotSpeech:null;

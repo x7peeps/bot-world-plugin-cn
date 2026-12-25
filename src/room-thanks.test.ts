@@ -90,3 +90,14 @@ test('an approved stable room name may be remembered without leaking it to an un
  inbox.offer(event('like',4,now+126000,{stableViewer:true,viewerAlias:viewer}),now+126000);
  assert.equal(inbox.take(now+127400)?.nickname,undefined);
 });
+
+test('one anonymous verified delta may show that single event count, not a person count or sum of weak events',()=>{
+ const inbox=new RoomThanksInbox();inbox.start(now);
+ const single=event('like',1,now+10,{verifiedCount:3});
+ assert.equal(inbox.offer(single,now+10),'queued');assert.equal(inbox.offer(single,now+11),'duplicate');
+ const batch=inbox.take(now+1400)!;assert.equal(batch.likeCount,3);assert.equal(batch.nickname,undefined);assert.equal(batch.cacheSubject,undefined);assert.equal(batch.multipleLikes,undefined);
+ inbox.offer(event('like',2,now+62000,{verifiedCount:3}),now+62000);inbox.offer(event('like',3,now+62500,{verifiedCount:4}),now+62500);
+ const merged=inbox.take(now+64000)!;assert.equal(merged.likeCount,undefined);assert.equal(merged.multipleLikes,undefined);
+ inbox.offer(event('like',4,now+125000,{verifiedCount:3}),now+125000);inbox.offer(event('like',5,now+125200,{}),now+125200);
+ assert.equal(inbox.take(now+127000)?.likeCount,undefined);
+});

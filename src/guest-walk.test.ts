@@ -20,10 +20,10 @@ test('the guest walk supports exactly 30 slots and static, distinct reduced moti
     spots.add(pose.point.join(','));
   }
   assert.equal(spots.size,30);
-  assert.ok([...spots].some(p=>Number(p.split(',')[0])<635),'guests also spread into clear left-office aisles');
+  assert.ok([...spots].some(p=>Number(p.split(',')[1])>=692),'visible front tree ring uses legal empty floor');
 });
 
-test('guests use legal public corridors, pause to explore and agree in a late capture',()=>{
+test('guests use legal public corridors to gather and stay still, agreeing in a late capture',()=>{
   const walk=new GuestWalk(),late=new GuestWalk();
   const moved=photoOfficeFloorPlan(photoMovePlacement(DEFAULT_PHOTO_LAYOUT,[655,390]))!;
   assert.ok(moved);
@@ -39,7 +39,7 @@ test('guests use legal public corridors, pause to explore and agree in a late ca
       assert.equal(walk.pose(slot,start,start+910,plan,false)?.moving,true);
       for(let age=0;age<=32_000;age+=175){
         const pose=walk.pose(slot,start,start+age,plan,false)!;
-        assert.ok(pose.point[0]>=55&&pose.point[0]<=1316&&pose.point[1]<=668);
+        assert.ok(pose.point[0]>=55&&pose.point[0]<=1316&&pose.point[1]<=731);
         assert.ok(petalFloorSegmentClear(pose.point,pose.point,floor));
         if(pose.moving)moving++;
         if(pose.exploring)exploring++;
@@ -47,7 +47,7 @@ test('guests use legal public corridors, pause to explore and agree in a late ca
       const now=start+326_789;
       assert.deepEqual(walk.pose(slot,start,now,plan,false),late.pose(slot,start,now,plan,false));
     }
-    assert.ok(moving>0&&exploring>0);
+    assert.ok(moving>0);assert.equal(exploring,0);
   }
 });
 
@@ -86,7 +86,7 @@ test('new visitors first walk toward distinct safe collection places beside the 
   for(let ms=7000;ms<12200;ms+=100){
    const p=walk.pose(slot,start,start+ms,home,false)!;
    assert.ok(petalFloorSegmentClear(p.point,p.point,home.floor));
-   if(!p.moving&&p.exploring)samples.push(p.point);
+   if(!p.moving&&!p.exploring)samples.push(p.point);
   }
   const near=samples.find(([x,y])=>Math.abs(x-775)+Math.abs(y-675)<220);
   assert.ok(near,'a guest reaches a real open collection point near the tree');
@@ -95,7 +95,7 @@ test('new visitors first walk toward distinct safe collection places beside the 
  assert.equal(slots.size,6);
 });
 
-test('approved guest facility intents follow reachable real zone points, use distinct finite capacity and return to natural path',()=>{
+test('approved guest facility intents follow reachable real zone points, use distinct finite capacity and return to the stationary gathering point',()=>{
  const walk=new GuestWalk(),late=new GuestWalk(),issued=start+20000,sceneTime=issued+6300;
  const requests=Array.from({length:4},(_,i)=>({slot:i+1,enteredAt:start,expiresAt:start+360000,style:0,code:String(i).padStart(3,'0'),
   facilityIntent:{action:'yoga' as const,issuedAt:issued,expiresAt:issued+30000}}));

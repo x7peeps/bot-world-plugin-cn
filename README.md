@@ -4,9 +4,13 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.7.32](https://img.shields.io/badge/version-1.7.32-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.33](https://img.shields.io/badge/version-1.7.33-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.33** Guests meet at the current tree and stay until a verified self-only walk is requested. Approved public names or room admission numbers now have larger outlined labels, without changing the capture URL. Approved real guest chat is shown without claiming an unverified identity; invented idle hints are removed. [Release](docs/releases/1.7.33.md)
 
 **1.7.32** Bundled character images recover after temporary load failures, preferring the same character’s decoded pose rather than a persistent square. Saved layout, album and capture URL stay unchanged. [Release](docs/releases/1.7.32.md)
+
+**1.7.31** Four more freestanding objects join the existing stockroom: the two café tables, gym roll holder and Christmas tree. Place or recall them freely on real empty floor; the tree’s visits and gift positions move with it. The same saved layout appears in Live Mode and capture; large private snapshots retain or retrieve the approved current album photo. [Layout](docs/office-layout.md) · [Release](docs/releases/1.7.31.md)
 
 **1.7.30** Approved local photo album on the movable LED studio, one picture every five seconds, private hold and original scenic backdrops; same-link authenticated photo projection, stream generation recovery and more exact owner-state questions. [Release notes](docs/releases/1.7.30.md)
 
@@ -22,7 +26,7 @@
 
 **1.7.18**: The existing private toolbar now shows live-reaction and owner-voice status, including the next required action, local playback results, and safe failure reasons. Dedicated capture remains picture-only. [1.7.18](docs/releases/1.7.18.md).
 
-**1.7.17**: **Arrange office** lets you move thirteen objects and facilities in an editable Startup Office, with snapped placement, undo and reset. Live and capture see only committed positions. [Layout guide](docs/office-layout.md) · [Release notes](docs/releases/1.7.17.md).
+**1.7.17 (historical)**: Introduced placement for thirteen objects and facilities. For the current top-toolbar stockroom, direct drag and exact-pixel placement, use the [current layout guide](docs/office-layout.md); [old release notes](docs/releases/1.7.17.md).
 
 **1.7.16**: Queued delivery cards now notify the ordinary office as soon as the next card is ready, even if the read-only capture sees it first. No expired cards are replayed. [1.7.16](docs/releases/1.7.16.md).
 

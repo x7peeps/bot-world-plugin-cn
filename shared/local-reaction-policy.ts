@@ -1,7 +1,7 @@
 import {isSafeLiveDisplayText} from './live-reply-policy.ts';
 import type {UiLocale} from '../src/types.ts';
 import {OFFICE_QUESTION_ALIASES,OFFICE_QUESTION_COPY} from './i18n-local-reactions.ts';
-export const LOCAL_REACTION_KINDS=['wave','heart','office','idea','music','thanks','like','gift','enter','nod','question','roomAside','namedWave','likeBurst'] as const;
+export const LOCAL_REACTION_KINDS=['wave','heart','office','idea','music','thanks','like','gift','enter','nod','question','namedWave','likeBurst'] as const;
 export type LocalReactionKind=typeof LOCAL_REACTION_KINDS[number];
 export type LocalReactionScope='preview'|'live';
 type ReactionTiming=Readonly<{scope:LocalReactionScope;startsAt:number;endsAt:number}>;
@@ -68,7 +68,7 @@ export function safeLocalReaction(raw:unknown,now:number,scope?:LocalReactionSco
  if(!timing)return null;
  const r=raw as Record<string,unknown>,kind=r.kind as LocalReactionKind,speaker=r.speaker;
  if(!LOCAL_REACTION_KINDS.includes(kind)||kind==='namedWave'&&speaker===undefined||(kind==='namedWave'||kind==='likeBurst')&&timing.scope!=='live')return null;
- if(speaker!==undefined&&(kind!=='office'&&kind!=='roomAside'&&kind!=='namedWave'||timing.scope!=='live'||typeof speaker!=='number'||!Number.isSafeInteger(speaker)||speaker<0||speaker>=20))return null;
+ if(speaker!==undefined&&(kind!=='office'&&kind!=='namedWave'||timing.scope!=='live'||typeof speaker!=='number'||!Number.isSafeInteger(speaker)||speaker<0||speaker>=20))return null;
  return {kind,...timing,...(typeof speaker==='number'?{speaker}:{})};
 }
 /** Treat bridge answers as data. Do not trim/truncate/repair them. The extra
@@ -98,7 +98,7 @@ export function exactOfficeQuestion(raw:unknown,locale:UiLocale,approvedReply:st
  if(!safeRoomConversationInput(raw)||typeof raw!=='string')return approvedReply;
  const q=raw.normalize('NFKC').trim().toLowerCase().replace(/[?？。！!]$/u,'');
  for(const kind of Object.keys(OFFICE_QUESTION_ALIASES['zh-CN']) as (keyof typeof OFFICE_QUESTION_ALIASES['zh-CN'])[]){
-  if(Object.values(OFFICE_QUESTION_ALIASES).some(aliases=>(aliases[kind] as readonly string[]).includes(q)))return kind==='rest'&&approvedReply?approvedReply:safeRoomAnswer(OFFICE_QUESTION_COPY[locale][kind]);
+  if(Object.values(OFFICE_QUESTION_ALIASES).some(aliases=>(aliases[kind] as readonly string[]).includes(q)))return safeRoomAnswer(OFFICE_QUESTION_COPY[locale][kind]);
  }
  return approvedReply;
 }

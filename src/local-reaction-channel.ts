@@ -1,6 +1,6 @@
 import {createHmac,randomBytes} from 'node:crypto';
 import {GuestRoster,GUEST_PORT,type GuestSignal} from './guest-roster.ts';
-import {guestAvatarPixels,guestText} from '../shared/live-guests.ts';
+import {guestAvatarPixels,guestText,guestSpeechText} from '../shared/live-guests.ts';
 import {publicGuestBadgeLevel,type GuestEngagementSignal} from '../shared/guest-engagement.ts';
 import {OwnerVirtualActionInbox,OwnerStateQuestionInbox,readVirtualRoomAction,readOwnerStateQuestion,type OwnerVirtualFacility,type OwnerStateQuestionKind,type OwnerQuestionSignal,type OwnerStateAnswer} from '../shared/owner-virtual-action.ts';
 import {RoomThanksInbox,RoomThanksPhrases,thanksNickname,type ThanksEvent} from '../shared/room-thanks.ts';
@@ -18,12 +18,11 @@ export const REACTION_POLL_MS=2000;
 export const REACTION_COOLDOWN_MS=9750;
 export const REACTION_LEASE_MS=12_000;
 export const WELCOME_COOLDOWN_MS=15_000;
-export const AUTO_IDLE_STOCK_MS=50_000;
 type Fetch=(url:string,init:RequestInit)=>Promise<Response>;
 type Effect={kind:Exclude<LocalReactionKind,'namedWave'>}|{kind:'namedWave';botId:string}|{kind:'answer';answer:string;publicSafe?:true;fallback?:LocalReactionKind};
-type DecodedItem={id:string;seq:number;at:number;effect:Effect|null;guest?:GuestSignal;ballot?:VerifiedBallot;ownerMove?:{event:GuestEngagementSignal;facility:OwnerVirtualFacility;nickname?:string};ownerQuestion?:{event:OwnerQuestionSignal;kind:OwnerStateQuestionKind;nickname?:string};thanks?:ThanksEvent};
-const priorities:Record<Effect['kind'],number>={gift:4,answer:3,like:2,wave:1,heart:1,office:1,idea:1,music:1,thanks:1,enter:0,nod:0,question:0,roomAside:0,namedWave:2,likeBurst:2};
-type DecodedBatch={mode:'waiting'|'live';at:number;items:DecodedItem[];ended?:true;stableVoters?:true;publicViewer?:true;stableViewers?:true;streamEpoch?:string;streamEpochMs?:number};
+type DecodedItem={id:string;seq:number;at:number;effect:Effect|null;guest?:GuestSignal;speechGuest?:GuestSignal;ballot?:VerifiedBallot;ownerMove?:{event:GuestEngagementSignal;facility:OwnerVirtualFacility;nickname?:string};ownerQuestion?:{event:OwnerQuestionSignal;kind:OwnerStateQuestionKind;nickname?:string};thanks?:ThanksEvent};
+const priorities:Record<Effect['kind'],number>={gift:4,answer:3,like:2,wave:1,heart:1,office:1,idea:1,music:1,thanks:1,enter:0,nod:0,question:0,namedWave:2,likeBurst:2};
+type DecodedBatch={mode:'waiting'|'live';at:number;items:DecodedItem[];ended?:true;stableVoters?:true;publicViewer?:true;stableViewers?:true;weakPublicNames?:true;streamEpoch?:string;streamEpochMs?:number};
 export type VerifiedRoomObservation=Readonly<{mode:'live'|'ended'|'unavailable';at:number}>;
 export type LocalReactionStatus=Readonly<{configured:boolean;armed:boolean;mode:'off'|'waiting'|'live'|'preview';hasFreshEffect?:true;automatic?:true}>;
 export type LocalReactionArmBlock='capture-not-ready'|'different-capture-owner'|'rehearsal'|'takeover'|'office-required'|'bridge-not-configured';
@@ -77,6 +76,12 @@ function parse(raw:unknown,now:number,withGuests=false,roster:NamedRoster=[],pub
  if(r.roomStatus!=='live'||r.reason!==null||r.isPreview===true||r.mode==='preview_offline')return null;
  const stableVoters=r.voteIdentity==='stable-room-person-v1',publicViewer=r.guestIdentity==='public-viewer-v1';
  const stableViewers=r.viewerIdentity==='stable-room-person-v1';
+ const weakPublicNames=publicViewer&&r.viewerIdentity==='nickname-hash-only-v1';
+ // The bridge may advertise the audited older string or a structured count
+ // contract. Only an explicit *non-aggregate* delta is an exact event count;
+ // neither format is evidence of stable viewer identity.
+ const countContract=obj(r.countSemantics);
+ const deltaLikeCounts=r.countSemantics==='per-event-delta-v1'||countContract?.version==='per-event-delta-v1'&&countContract.aggregate===false;
  const hexEpoch=(value:unknown)=>typeof value==='string'&&/^[a-f0-9]{32}$/u.test(value)?value:undefined;
  // Older audited producers use their process start time in Unix milliseconds;
  // newer producers may include an opaque hex instance ID during migration.
@@ -128,27 +133,41 @@ function parse(raw:unknown,now:number,withGuests=false,roster:NamedRoster=[],pub
   const legacyKey=typeof i.aliasHash==='string'&&aliasHash.test(i.aliasHash)?i.aliasHash:null;
   const guestKey=viewerKey??legacyKey;
   const showGuestIdentity=publicIdentity||durableIdentity&&viewerKey!==null;
+  // Explicit public name approval permits display of a current event field
+  // even on the producer's documented nickname-hash-only channel. It never
+  // grants a stable-person identity, name speech/cache, avatar/chat linkage
+  // or a self-control action. Missing/unsafe current names clear the label.
+  const showWeakName=durableGuestDisplay&&weakPublicNames&&legacyKey!==null&&i.viewerAliasStable===false&&i.viewerAlias===null;
+  // The selected-office public-display grant plus the trusted source's
+  // public-event marker permits this specific public caption. Stable viewers
+  // can keep it on their exact existing avatar; weak/unavailable identity is
+  // event-local only and never impersonates another existing guest.
+  const publicSpeech=withGuests&&safeDanmu&&(publicIdentity||durableGuestDisplay&&publicViewer)?guestSpeechText(i.text):undefined;
+  const speechGuest:GuestSignal|undefined=publicSpeech&&!viewerKey?{key:'speech:'+i.eventId,kind:'danmu',speechOnly:true,
+    nickname:guestText(i.nickname,16)??null,speech:publicSpeech}:undefined;
   const positiveCount=(v:unknown)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=1&&v<=10000?v:undefined;
-  const guest:GuestSignal|undefined=withGuests&&!(i.type==='enter'&&typeof i.count==='number'&&i.count>1)&&guestKey&&
+  // Weak chat is deliberately never a touch/update of an older avatar: the
+  // public string cannot prove that its current author owns that presence.
+  const guest:GuestSignal|undefined=withGuests&&(i.type!=='danmu'||viewerKey!==null)&&!(i.type==='enter'&&typeof i.count==='number'&&i.count>1)&&guestKey&&
     (i.riskTags===undefined||Array.isArray(i.riskTags)&&!i.riskTags.length)?
     {key:guestKey,kind:i.type,...(viewerKey?{engagement:{eventId:i.eventId,at:i.tsMs,kind:i.type,stableViewer:true,viewerAlias:viewerKey}}:{}),
-      ...(showGuestIdentity&&Object.hasOwn(i,'nickname')?{nickname:guestText(i.nickname,16)??null}:{}),
+      ...(showWeakName||showGuestIdentity&&Object.hasOwn(i,'nickname')?{nickname:guestText(i.nickname,16)??null}:{}),
       ...(showGuestIdentity&&Object.hasOwn(i,'badgeLevel')?{badgeLevel:publicGuestBadgeLevel(i.badgeLevel,true)??null}:{}),
       ...(showGuestIdentity&&(Object.hasOwn(i,'avatarPixels')||i.avatarApproved===false)?{avatar:i.avatarApproved===true?guestAvatarPixels(i.avatarPixels)??null:null}:{}),
       ...(i.type==='gift'?{effectCount:positiveCount(i.giftCount),...(showGuestIdentity?{giftLabel:guestText(i.giftName,24)}:{})}:{}),
-      ...(i.type==='like'&&r.countSemantics==='per-event-delta-v1'?{effectCount:positiveCount(i.count)}:{}),
-      ...(i.type==='danmu'?{...(showGuestIdentity?{speech:guestText(i.text,50)}:{}),...(viewerKey?{actionText:guestText(i.text,50)}:{})}:{})}:undefined;
+      ...(i.type==='like'&&deltaLikeCounts?{effectCount:positiveCount(i.count)}:{}),
+      ...(i.type==='danmu'?{...(viewerKey&&publicSpeech?{speech:publicSpeech}:{}),...(viewerKey?{actionText:guestText(i.text,50)}:{})}:{})}:undefined;
   const ballot=i.type==='danmu'&&(i.riskTags===undefined||Array.isArray(i.riskTags)&&!i.riskTags.length)?decodeRoomVote(i,stableVoters):null;
   const thanks:ThanksEvent|undefined=!requestedMove&&!ownerQuestion&&(i.type!=='danmu'||trustedAnswer!==null||safeRoomConversationInput(i.text))&&(i.riskTags===undefined||Array.isArray(i.riskTags)&&!i.riskTags.length)?
    {eventId:i.eventId,at:i.tsMs,kind:i.type,...(viewerKey?{stableViewer:true,viewerAlias:viewerKey}:{}),
-    ...(i.type==='like'&&r.countSemantics==='per-event-delta-v1'&&positiveCount(i.count)?{verifiedCount:positiveCount(i.count)}:{}),
+    ...(i.type==='like'&&deltaLikeCounts&&positiveCount(i.count)?{verifiedCount:positiveCount(i.count)}:{}),
     ...(thanksIdentity&&viewerKey&&Object.hasOwn(i,'nickname')?{nicknameApproved:true,nickname:guestText(i.nickname,16)}:{}),
     ...(trustedAnswer?{replyTrusted:true,replyText:trustedAnswer}:{})}:undefined;
-  items.push({id:i.eventId,seq:i.seq,at:i.tsMs,effect,...(guest?{guest}:{}),...(ballot?{ballot}:{}),...(thanks?{thanks}:{}),
+  items.push({id:i.eventId,seq:i.seq,at:i.tsMs,effect,...(guest?{guest}:{}),...(speechGuest?{speechGuest}:{}),...(ballot?{ballot}:{}),...(thanks?{thanks}:{}),
    ...(viewerKey&&localMove?.target==='owner'?{ownerMove:{event:{eventId:i.eventId,at:i.tsMs,kind:'danmu',stableViewer:true,viewerAlias:viewerKey},facility:localMove.facility,...(approvedName?{nickname:approvedName}:{})}}:{}),
    ...(ownerQuestion?{ownerQuestion:{event:{eventId:i.eventId,at:i.tsMs,kind:'danmu',...(viewerKey?{stableViewer:true as const,viewerAlias:viewerKey}:{})},kind:ownerQuestion,...(approvedName?{nickname:approvedName}:{})}}:{})});
  }
- return {mode:'live',at,items:items.sort((a,b)=>a.seq-b.seq),...(stableVoters?{stableVoters:true}:{}),...(publicViewer?{publicViewer:true}:{}),...(stableViewers?{stableViewers:true}:{}),...(streamEpoch?{streamEpoch}:{}),...(streamEpochMs!==undefined?{streamEpochMs}:{})};
+ return {mode:'live',at,items:items.sort((a,b)=>a.seq-b.seq),...(stableVoters?{stableVoters:true}:{}),...(publicViewer?{publicViewer:true}:{}),...(stableViewers?{stableViewers:true}:{}),...(weakPublicNames?{weakPublicNames:true}:{}),...(streamEpoch?{streamEpoch}:{}),...(streamEpochMs!==undefined?{streamEpochMs}:{})};
 }
 export function readLocalReactionCommand(raw:unknown):LocalReactionCommand|null{
  const x=obj(raw);
@@ -177,10 +196,11 @@ export class LocalReactionChannel{
  private readonly vote=new RoomVote();
  private stableVoters=false;
  private publicViewer=false;
+ private weakPublicNames=false;
  private publicGuests=false;
  private durablePublicGuests=false;
  private rememberedGuestsHidden=false;
- private publicGuestView(){return this.publicGuests||this.durablePublicGuests&&this.publicViewer&&this.stableViewers;}
+ private publicGuestView(){return this.publicGuests||this.durablePublicGuests&&this.publicViewer;}
  private hideAutoGuests=false;
  private legacyGuestSource(){return !!this.address&&Number(new URL(this.address).port)===GUEST_PORT;}
  private guestSource(){return !!this.address&&(this.legacyGuestSource()||this.publicViewer);}
@@ -233,9 +253,6 @@ export class LocalReactionChannel{
  private advisorArm=0;
  private advisorSeq=0;
  private advisorSignals:AdvisorSignal[]=[];
- private idleAt=0;
- private idleRound=0;
- private idleCueAt=-1;
  private publicFallback:LocalReaction|null=null;
  private readonly autoVoiceInbox=new AutoVoiceInbox();
  private readonly ownerVirtualActions=new OwnerVirtualActionInbox();
@@ -296,7 +313,7 @@ export class LocalReactionChannel{
  private publishedSlot:PublishedRoomAnswer|null=null;
  private publishedThanks=false;
  private voiceSlot:Readonly<{at:number;kind:'gift'|'answer';answer?:string}>|null=null;
- constructor(private readonly transport:Fetch=fetch,private readonly now=Date.now,private readonly coworkerCount:()=>number=()=>0,private readonly roster:()=>NamedRoster=()=>[],private readonly locale:()=>UiLocale=()=> 'zh-CN'){}
+ constructor(private readonly transport:Fetch=fetch,private readonly now=Date.now,_coworkerCount:()=>number=()=>0,private readonly roster:()=>NamedRoster=()=>[],private readonly locale:()=>UiLocale=()=> 'zh-CN'){}
  configure(raw:unknown){
   const r=obj(raw),address=r?.localRoomReactionsEnabled===true?localReactionUrl(r.localRoomReactionsUrl):null;
   if(this.address!==address){this.stop();this.probeAbort?.abort();this.probeAbort=null;this.probe=null;this.probeSample=null;}
@@ -369,7 +386,7 @@ export class LocalReactionChannel{
  }
  dropPrivateAuthority(){
   this.clearAutomaticVoice();this.clearReview();this.voiceSlot=null;this.fixed=null;
-  this.publicGuests=false;this.guests.anonymize();this.vote.stop();this.thanksTagKey=randomBytes(32);this.thanksInbox.anonymize();this.ownerVirtualActions.anonymize();this.ownerStateQuestions.anonymize();
+  this.publicGuests=false;this.guests.anonymize();this.guests.revokeSelfActions(this.now());this.vote.stop();this.thanksTagKey=randomBytes(32);this.thanksInbox.anonymize();this.ownerVirtualActions.anonymize();this.ownerStateQuestions.anonymize();
  }
  pause(owner:string){
   if(this.holder&&this.holder!==owner||this.previewHolder&&this.previewHolder!==owner)return false;
@@ -377,13 +394,13 @@ export class LocalReactionChannel{
  }
  stop(){
   if(this.probeSample?.batch?.mode==='live')this.probeSample=null;
-  this.fixed=null;this.autoRoom=false;this.durablePublicGuests=false;this.rememberedGuestsHidden=false;this.idleAt=0;this.idleRound=0;this.idleCueAt=-1;this.publicFallback=null;
+  this.fixed=null;this.autoRoom=false;this.durablePublicGuests=false;this.rememberedGuestsHidden=false;this.publicFallback=null;
   this.holder=this.previewHolder=null;this.pending?.abort();this.pending=null;
   this.cue=null;this.nextCue=0;this.nextPoll=0;this.holdUntil=0;this.recent.clear();this.physicalRecent.clear();this.retiredEpochs.clear();this.highestNumericEpoch=0;this.clearWindow();
  }
  private clearReview(){this.reviewSlot=null;this.publishedSlot=null;}
  private clearWindow(){
-  this.clearGuests();this.hideAutoGuests=false;this.vote.stop();this.stableVoters=false;this.publicViewer=false;this.stableViewers=false;this.ownerVirtualActions.stop();this.ownerStateQuestions.stop();this.thanksTagKey=randomBytes(32);this.thanksInbox.stop();this.thanksPhrases.clear();
+  this.clearGuests();this.hideAutoGuests=false;this.vote.stop();this.stableVoters=false;this.publicViewer=false;this.stableViewers=false;this.weakPublicNames=false;this.ownerVirtualActions.stop();this.ownerStateQuestions.stop();this.thanksTagKey=randomBytes(32);this.thanksInbox.stop();this.thanksPhrases.clear();
   this.clearReview();this.clearAutomaticVoice();
   this.welcomePublicAt=this.welcomeBaseline=-1;
   this.nextViewerWelcome=0;this.viewerWelcome=null;this.viewerPending=this.welcomeVoicePending=-1;
@@ -399,7 +416,7 @@ export class LocalReactionChannel{
   if(this.cue)return this.cue;
   // Explicit and clearly synthetic, regardless of bridge configuration.
   this.previewHolder=owner;
-  const options=['like','gift','answer',...LOCAL_REACTION_KINDS.filter(k=>k!=='like'&&k!=='gift'&&k!=='enter'&&k!=='nod'&&k!=='question'&&k!=='roomAside'&&k!=='namedWave'&&k!=='likeBurst')] as const;
+  const options=['like','gift','answer',...LOCAL_REACTION_KINDS.filter(k=>k!=='like'&&k!=='gift'&&k!=='enter'&&k!=='nod'&&k!=='question'&&k!=='namedWave'&&k!=='likeBurst')] as const;
   this.cue=Object.freeze({kind:options[this.previewRound++%options.length],scope:'preview',
     startsAt:now,endsAt:now+REACTION_DURATION_MS});
   return this.cue;
@@ -596,15 +613,14 @@ export class LocalReactionChannel{
   if(this.cue?.scope==='live')this.cue=null;
   this.likeWindow=[];this.advisorSignals=[];
   this.recent.clear();this.watermark=-1;this.sequenceFloor=this.lastPacket=this.welcomeBaseline=b.at;
-  this.stableVoters=b.stableVoters===true;this.publicViewer=b.publicViewer===true;this.stableViewers=b.stableViewers===true;
+  this.stableVoters=b.stableVoters===true;this.publicViewer=b.publicViewer===true;this.stableViewers=b.stableViewers===true;this.weakPublicNames=b.weakPublicNames===true;
   if(this.allowPublicFixed&&!this.hideAutoGuests)this.guests.open(now,20);
-  this.idleAt=now+AUTO_IDLE_STOCK_MS;
   for(const item of b.items){this.remember(item);this.watermark=Math.max(this.watermark,item.seq);}
  }
  private apply(data:unknown,now:number){
   const b=parse(data,now,this.guests.enabled||this.autoRoom&&this.allowPublicFixed&&!this.hideAutoGuests,this.autoRoom&&this.allowPublicFixed?this.roster():[],this.publicGuests,this.legacyGuestSource(),this.durableThanksNames,this.durablePublicGuests,this.locale(),this.autoRoom&&this.allowPublicFixed);
   this.applyDecoded(b,now);
-  if(b)for(const i of b.items){delete i.guest;delete i.ballot;delete i.ownerMove;delete i.ownerQuestion;delete i.thanks;}
+  if(b)for(const i of b.items){delete i.guest;delete i.speechGuest;delete i.ballot;delete i.ownerMove;delete i.ownerQuestion;delete i.thanks;}
   this.probeSample={batch:b,receivedAt:now};
  }
  private applyDecoded(b:DecodedBatch|null,now:number){
@@ -625,9 +641,8 @@ export class LocalReactionChannel{
   }
   if(!this.bridgeReady||epochChanged||seqReset){
    this.clearWindow();this.bridgeReady=true;this.streamEpoch=b.streamEpoch??null;if(b.streamEpochMs!==undefined)this.highestNumericEpoch=Math.max(this.highestNumericEpoch,b.streamEpochMs);this.lastPacket=this.welcomeBaseline=b.at;
-   this.stableVoters=b.stableVoters===true;this.publicViewer=b.publicViewer===true;this.stableViewers=b.stableViewers===true;
+   this.stableVoters=b.stableVoters===true;this.publicViewer=b.publicViewer===true;this.stableViewers=b.stableViewers===true;this.weakPublicNames=b.weakPublicNames===true;
    if(this.autoRoom&&this.allowPublicFixed&&!this.hideAutoGuests)this.guests.open(now,20);
-   this.idleAt=now+AUTO_IDLE_STOCK_MS;
    if(this.autoRoom&&this.ownerVirtualEnabled){this.ownerVirtualActions.start(now);this.ownerStateQuestions.start(now);}
    if(this.autoRoom&&this.thanksActive)this.thanksInbox.start(now);
    for(const i of b.items){this.remember(i);this.watermark=Math.max(this.watermark,i.seq);}
@@ -638,10 +653,11 @@ export class LocalReactionChannel{
   // suspend), accept a new baseline rather than greeting that snapshot.
   if(now-this.lastPacket>FRESH_MS){this.clearGuests();this.welcomeBaseline=b.at;this.ownerVirtualActions.stop();this.ownerStateQuestions.stop();if(this.autoRoom&&this.ownerVirtualEnabled){this.ownerVirtualActions.start(now);this.ownerStateQuestions.start(now);}}
   this.stableVoters=b.stableVoters===true;if(!this.stableVoters)this.vote.stop();
-  if((this.publicViewer&&!b.publicViewer)||(this.stableViewers&&!b.stableViewers)){this.guests.anonymize();this.revokeThanksNames();}
-  this.publicViewer=b.publicViewer===true;this.stableViewers=b.stableViewers===true;if(this.publicGuests&&!this.guestSource())this.clearGuests();
+  if((this.publicViewer&&!b.publicViewer)||(this.stableViewers&&!b.stableViewers)||(this.weakPublicNames&&!b.weakPublicNames)){this.guests.anonymize();this.revokeThanksNames();}
+  if(this.stableViewers&&!b.stableViewers)this.guests.revokeSelfActions(now);
+  this.publicViewer=b.publicViewer===true;this.stableViewers=b.stableViewers===true;this.weakPublicNames=b.weakPublicNames===true;if(this.publicGuests&&!this.guestSource())this.clearGuests();
   if(this.autoRoom&&this.allowPublicFixed&&!this.hideAutoGuests&&!this.guests.enabled)this.guests.open(now,20);
-  let best:Effect|null=null,enter=false,ownerRequest=false;this.lastPacket=b.at;
+  let best:Effect|null=null,enter=false;this.lastPacket=b.at;
   this.likeWindow=this.likeWindow.filter(at=>now-at<=60_000);
   this.advisorSignals=[];
   for(const i of b.items){
@@ -651,9 +667,12 @@ export class LocalReactionChannel{
    this.watermark=i.seq;
    if(!this.remember(i))continue;
    if(this.autoRoom&&this.stableVoters&&i.ballot&&i.at>=this.armedAt)this.vote.accept(i.ballot,i.at,now);
-   if(i.guest&&i.at>this.welcomeBaseline&&i.at>=this.armedAt)this.guests.accept(i.guest,i.at,now);
-   if(this.autoRoom&&this.ownerVirtualEnabled&&i.ownerMove&&i.at>this.welcomeBaseline&&i.at>=this.armedAt){ownerRequest=true;this.ownerVirtualActions.offerFacility(i.ownerMove.event,i.ownerMove.facility,now,i.ownerMove.nickname);}
-   if(this.autoRoom&&this.ownerVirtualEnabled&&i.ownerQuestion&&i.at>this.welcomeBaseline&&i.at>=this.armedAt){ownerRequest=true;this.ownerStateQuestions.offer(i.ownerQuestion.event,i.ownerQuestion.kind,now,i.ownerQuestion.nickname);}
+   if(i.at>this.welcomeBaseline&&i.at>=this.armedAt){
+    if(i.guest)this.guests.accept(i.guest,i.at,now);
+    if(i.speechGuest)this.guests.accept(i.speechGuest,i.at,now);
+   }
+   if(this.autoRoom&&this.ownerVirtualEnabled&&i.ownerMove&&i.at>this.welcomeBaseline&&i.at>=this.armedAt){this.ownerVirtualActions.offerFacility(i.ownerMove.event,i.ownerMove.facility,now,i.ownerMove.nickname);}
+   if(this.autoRoom&&this.ownerVirtualEnabled&&i.ownerQuestion&&i.at>this.welcomeBaseline&&i.at>=this.armedAt){this.ownerStateQuestions.offer(i.ownerQuestion.event,i.ownerQuestion.kind,now,i.ownerQuestion.nickname);}
    if(this.autoRoom&&this.thanksActive&&this.allowPublicFixed&&i.thanks&&i.at>this.welcomeBaseline&&i.at>=this.armedAt&&
      (i.thanks.kind!=='enter'||this.allowPublicWelcome))this.thanksInbox.offer(i.thanks,now);
    if(i.at<this.armedAt||!i.effect)continue;
@@ -672,10 +691,6 @@ export class LocalReactionChannel{
   }
   // Every newly suitable sample gets one wordless, coalesced visual beat,
   // even during the text cooldown. Never store a pending reply or event count.
-  if(enter||best||ownerRequest){
-   if(this.cue?.startsAt===this.idleCueAt)this.cue=null;
-   this.idleAt=now+AUTO_IDLE_STOCK_MS;
-  }
   if(best){this.pulse=Object.freeze({startsAt:now,endsAt:now+OWNER_PULSE_MS});this.hasFreshEffect=true;}
   if(best&&now>=this.nextCue){
    const timing={scope:'live' as const,startsAt:now,endsAt:now+reactionDuration(best.kind)};
@@ -715,14 +730,6 @@ export class LocalReactionChannel{
    if(this.autoRoom&&this.allowPublicWelcome)this.responded=Math.min(1_000_000,this.responded+1);
    if(this.autoRoom&&this.allowPublicWelcome)this.autoVoiceInbox.offer({kind:'welcome',at:now},now);
    this.hasFreshEffect=true;
-  }
-  if(this.autoRoom&&this.allowPublicFixed&&!best&&!enter&&!ownerRequest&&!this.cue&&!this.fixed&&now>=this.idleAt){
-   // An obvious stock office line, not a viewer event, working-state change or
-   // speech offer. Alternate owner and an anonymous coworker when available.
-   this.targetBotId=null;const count=Math.min(20,this.coworkerCount()),index=this.idleRound++;
-   const speaker=index%2===1&&count>0?Math.floor(index/2)%count:undefined;
-   this.cue={kind:index%2===0?'office':'roomAside',scope:'live',startsAt:now,endsAt:now+REACTION_DURATION_MS,...(speaker!==undefined?{speaker}:{})};
-   this.idleCueAt=now;this.idleAt=now+AUTO_IDLE_STOCK_MS;
   }
  }
  private drainThanks(now:number){

@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {deskActivity,idleForOfficeBreak} from '../shared/office-breaks.ts';
 import {getThemeConfig} from '../shared/assets-catalog.ts';
 import {projectOfficeForLive,liveSceneSnapshot} from '../shared/live-office-model.ts';
-import {MotionDirector} from '../shared/motion.ts';
+import {MotionDirector,visibleMotionBubbles,type SpeechBubble} from '../shared/motion.ts';
 import {StageRenderer,type StageRenderInput} from '../shared/stage-renderer.ts';
 import {createEmptySnapshot,type BotState,type WorldSnapshot} from './types.ts';
 
@@ -154,4 +154,12 @@ test('ordinary stage accumulates real monotonic seconds rather than subtracting 
  now+=17;
  [...raf.values()][0](now-60_000);
  assert.ok(motion.elapsedSecs>beforeRestart&&motion.elapsedSecs-beforeRestart<.1);
+});
+
+
+test('only real or explicitly triggered bubble content reaches the ordinary renderer; simulated banter still allows office motion',()=>{
+ const base:SpeechBubble={id:1,anchorActorKey:'bot:fixture',fallbackPos:[0,0],normalText:'真实交付',redactedText:'真实交付',kind:'Normal',ttl:2,maxTtl:2};
+ const banter={...base,id:2,banterPairIdx:0,normalText:'虚构闲谈'},encounter={...base,id:3,encounter:true,normalText:'虚构相遇'};
+ const alert={...base,id:4,kind:'Alert' as const};
+ assert.deepEqual(visibleMotionBubbles([banter,encounter,base,alert]),[base,alert]);
 });
