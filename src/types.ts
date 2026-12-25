@@ -1250,6 +1250,7 @@ export type BotWorldStatePayload = {
   deskKeepsakes?: Readonly<Record<string, DeskKeepsake>>;
   rpgProfiles?: Record<string, BotRpgProfile>;
   showBotLevels?: boolean;
+  showOfficeRegionLabels?:boolean;
   pollIntervalSec: number;
   locale: UiLocale;
   languageSetting: LanguageSetting;

@@ -6,7 +6,7 @@ import {versionBoardSummary} from '../shared/version-board-paint.ts';
 import { computeBotRpgProfile } from '../shared/bot-rpg.ts';
 import { liveSceneSnapshot, projectOfficeForLive } from '../shared/live-office-model.ts';
 import { actorAt, type ActorHit } from '../shared/actor-hit.ts';
-import { PETAL_FACILITIES,petalFacilityLabel } from '../shared/petal-recreation.ts';
+import { OFFICE_REGION_COPY } from '../shared/office-region-labels.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { assert, describe, test } from 'orca/testing';
@@ -697,11 +697,11 @@ describe('Sit sprites (item 245)', () => {
         stage.click(pt.x,pt.y);
         assert.equal(stage.selected.at(-1),snap.botOrder[i]);
       }
-      const plaque=stage.texts.find(t=>t.text.includes('★ Owner Desk'))!;
-      assert.equal(plaque.x,692);
-      assert.ok(plaque.y>=149 && plaque.y<=166);
-      assert.ok(stage.texts.some(t=>t.text.includes('Entrance')));
-      assert.ok(stage.texts.some(t=>t.text.includes('Automation Board')));
+      const plaque=stage.texts.find(t=>t.text===OFFICE_REGION_COPY.en.owner)!;
+      assert.ok(plaque,'compact owner area remains visible with twenty coworkers');
+      assert.ok(Math.abs(plaque.x-692)<=85&&plaque.y>=65&&plaque.y<=205);
+      assert.ok(stage.texts.some(t=>t.text===OFFICE_REGION_COPY.en.entry));
+      assert.ok(stage.texts.some(t=>t.text===OFFICE_REGION_COPY.en.automation));
     });
   });
 
@@ -765,7 +765,7 @@ describe('Sit sprites (item 245)', () => {
       for (const themeId of ['startup_office','cozy_cafe'] as const) {
         stage.texts.length=0;
         stage.render(snap,{themeId});
-        const rows=stage.texts.filter(t=>t.text && name.includes(t.text));
+        const rows=stage.texts.filter(t=>t.text && name.includes(t.text)&&!Object.values(OFFICE_REGION_COPY.en).includes(t.text as never));
         assert.equal(rows.map(r=>r.text).join(''),name);
         assert.ok(rows.length>1 && rows.some(r=>r.text.includes('👩‍💻')));
         for (let i=1;i<rows.length;i++) assert.ok(rows[i].y-rows[i-1].y>=10);
@@ -801,12 +801,8 @@ describe('Sit sprites (item 245)', () => {
         stage.texts.length=0;
         stage.render(snap,{motion,locale,ownerAvatar});
         const labels=stage.texts.map(t=>t.text);
-        const theme=getThemeConfig('startup_office',locale);
-        assert.ok(labels.includes('★ '+theme.bossDesk.label));
-        assert.ok(labels.includes('▸ '+theme.officeDoor.label));
-        assert.ok(labels.includes('◷ '+theme.automationBoard.label));
+        for(const label of Object.values(OFFICE_REGION_COPY[locale]))assert.ok(labels.includes(label),label);
         assert.ok(labels.includes({'zh-CN':'你',en:'YOU',ko:'나'}[locale]));
-        for(const k of PETAL_FACILITIES)assert.ok(labels.includes(petalFacilityLabel(k,locale)),k);
         if(locale!=='zh-CN')assert.ok(!labels.some(text=>/\p{Script=Han}/u.test(text)),labels.join('|'));
       }
     });
@@ -1391,3 +1387,17 @@ test('the real approved current welcome/answer remains readable in the matching 
  stage.render(snap,{showRoomGuests:false,roomPublishedAnswer:publicAnswer,viewerWelcome:welcome,locale:'zh-CN'});
  assert.ok(!stage.texts.some(t=>t.text.includes('小鱼')),'unselected office must not display');
 },true));
+
+test('startup office displays compact real area names without owner roaming in normal and read-only live rendering',()=>{
+ const expected=['办公区','主人工位','自动化看板','摄影区','书架区','瑜伽区','拉伸区','单车区','力量区','咖啡吧','休息区','音乐台','游戏机','圣诞树','入口'];
+ for(const mode of ['normal','capture'] as const){
+  withStage(stage=>{
+   const snapshot=makeSnapshot(0);
+   stage.texts.length=0;stage.render(snapshot,{locale:'zh-CN',showZones:false,showMovieBillboards:false});
+   const labels=stage.texts.map(t=>t.text);
+   for(const name of expected)assert.ok(labels.includes(name),'public area '+name+' should be present in '+mode);
+   stage.texts.length=0;stage.render(snapshot,{locale:'zh-CN',showZones:false,showOfficeRegionLabels:false,showMovieBillboards:false} as StageRenderInput);
+   assert.ok(stage.texts.every(t=>!expected.includes(t.text)),'explicit area-label off applies to '+mode);
+  },false,mode==='capture'?{captureOutput:{width:1920,height:1080,frameMs:50},readOnlyDisplay:true}:{});
+ }
+});

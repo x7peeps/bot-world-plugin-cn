@@ -1,3 +1,4 @@
+import {ARTIFACT_CAPTURE_ROUTE,isArtifactMediaId,sameArtifactMedia,type ArtifactMediaBytes} from '../shared/delivery-media.ts';
 import {decodeStudioAlbumJpeg,hasStudioAlbumImage,isStudioAlbumId} from '../shared/studio-photo-album.ts';
 import {parseCaptureSearch,type CaptureResolution} from '../shared/capture-resolution.ts';
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
@@ -63,7 +64,7 @@ export class LiveOutputServer{
   visualCancel(owner:string,revision:unknown){return this.revisions.cancel(owner,revision);}
   pauseVisualChanges(){this.revisions.suspend();}
   constructor(private readonly root:string,private readonly readProjection:()=>unknown,
-    private readonly options:{port?:number;clock?:()=>number;rehearsalFixtures?:boolean;keyStore?:CaptureKeySource}={}){}
+    private readonly options:{port?:number;clock?:()=>number;rehearsalFixtures?:boolean;keyStore?:CaptureKeySource;readArtifactMedia?:(id:string)=>ArtifactMediaBytes|null}={}){}
   private now(){return (this.options.clock??Date.now)();}
   status():CaptureOutputStatus{
     return {phase:this.activeKey?'ready':this.resetting?'closing':'stopped',
@@ -302,6 +303,24 @@ export class LiveOutputServer{
       const bytes=hasStudioAlbumImage(photo)&&photo.id===id?decodeStudioAlbumJpeg(photo.jpeg):null;
       if(!bytes||createHash('sha256').update(bytes).digest('hex')!==id){this.deny(res,404);return;}
       this.end(res,200,'image/jpeg',bytes,head,undefined,true);return;
+    }
+    // A current public delivery preview is a bounded inert pixel packet,
+    // not a source file, external URL, image/video player or audio route.
+    // Same existing bearer, Host/Origin, read-only policy and no-store.
+    if(path.startsWith(ARTIFACT_CAPTURE_ROUTE)){
+      const auth=req.headers.authorization,id=path.slice(ARTIFACT_CAPTURE_ROUTE.length);
+      if(this.retiredKey&&authMatches(auth,this.retiredKey)){this.end(res,410);return;}
+      if(!this.activeKey||!authMatches(auth,this.activeKey)){this.deny(res,401);return;}
+      if(req.headers['sec-fetch-site']!==undefined&&req.headers['sec-fetch-site']!=='same-origin'){this.deny(res,403);return;}
+      if(!isArtifactMediaId(id)){this.deny(res,404);return;}
+      let raw:unknown=null;
+      try{raw=this.readProjection();}catch{}
+      const scene=safeCaptureState(raw,this.now(),!!this.options.rehearsalFixtures).scene,cue=scene.deliveryPreview;
+      const ref=scene.connected&&scene.theme==='startup_office'&&cue?.format==='media-v3'?cue.cards?.find(c=>c.media?.id===id)?.media:undefined;
+      const value=ref?this.options.readArtifactMedia?.(id):null;
+      if(!value||!sameArtifactMedia(ref,value.ref)||value.bytes.length!==ref!.bytes||
+        createHash('sha256').update(value.bytes).digest('hex')!==ref!.sha256){this.deny(res,404);return;}
+      this.end(res,200,'application/octet-stream',value.bytes,head,undefined,true);return;
     }
     const assets=this.assets;
     const local=assets?.static.get(path)??(assets?.images.has(path)?await assets.resolveImage(path):null);

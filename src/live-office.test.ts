@@ -235,3 +235,11 @@ test('the actual equipped desktop cosmetics are projected by synthetic slot only
  const bad=safeOfficeScene({connected:true,coworkers:[{status:'Idle',deskProp:'/private/path',deskKeepsake:'token'}]});
  assert.ok(!Object.hasOwn(bad.coworkers[0],'deskProp')&&!Object.hasOwn(bad.coworkers[0],'deskKeepsake'));
 });
+
+test('startup region label setting is a single safe boolean shared by capture, and never publishes caller-defined zone names',()=>{
+ const off=safeOfficeScene({theme:'startup_office',connected:true,coworkers:[],showOfficeRegionLabels:false,zones:[{label:'PRIVATE CUSTOM NAME'}],regionLabels:['PRIVATE CUSTOM NAME']});
+ assert.equal(off.showOfficeRegionLabels,false);
+ assert.doesNotMatch(JSON.stringify(off),/PRIVATE CUSTOM NAME|zones|regionLabels/);
+ const invalid=safeOfficeScene({theme:'startup_office',connected:true,coworkers:[],showOfficeRegionLabels:'false'});
+ assert.equal(invalid.showOfficeRegionLabels,undefined,'only actual explicit false may disable labels');
+});

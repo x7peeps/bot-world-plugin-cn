@@ -62,7 +62,7 @@ test('new image cues coexist with the already configured showcase; stable v2 gro
  const q=new DeliveryPreviewQueue();q.consume(decoded(0,[]),now,all);
  q.consume(decoded(1,[item(1)]),now,all);
  assert.equal(q.read(now,all)?.cards?.length,1);
- assert.equal(q.read(now+2500,all),null);
- q.consume(decoded(2,[item(2,{ordinal:1,at:now+2500})]),now+2500,all);
- assert.equal(q.read(now+2500,all),null);
+ assert.equal(q.read(now+DELIVERY_CARD_GROUP_MS,all),null);
+ q.consume(decoded(2,[item(2,{ordinal:1,at:now+DELIVERY_CARD_GROUP_MS})]),now+DELIVERY_CARD_GROUP_MS,all);
+ assert.equal(q.read(now+DELIVERY_CARD_GROUP_MS,all),null);
 });

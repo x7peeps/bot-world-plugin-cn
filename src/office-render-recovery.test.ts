@@ -31,7 +31,7 @@ test('quiet live toolbar preserves background recovery and the worker owner revo
  assert.doesNotMatch(scene,/document.hidden&&this.dialog.open\)this.mask\(\)/);
  assert.match(css,/\.bw-live-quiet-toolbar\{position:absolute;[^\n]*transform:translateY\(calc\(-100%/);
  assert.match(worker,/this.capturePanelId!==null&&ctx.panel.id!==this.capturePanelId/);
- for(const name of ['panel','editor'])assert.match(file(name+'/main.ts'),/document.body,\{toolbar,closeMenu:\(\)=>captureMenu.close\(\),[^\n]+?operator:/);
+ for(const name of ['panel','editor'])assert.match(file(name+'/main.ts'),/document.body,\{artifactMediaReader:readArtifactMedia,toolbar,closeMenu:\(\)=>captureMenu.close\(\),[^\n]+?operator:/);
 });
 
 test('capability expiration distinguishes access rejected and protective stop from a retryable outage',async()=>{
@@ -54,7 +54,7 @@ test('dedicated capture resumes the same page using online and restored navigati
  assert.match(entry,/const fragment=location\.hash/);
  assert.match(entry,/captureCapability\(fragment,stored\)/);
  assert.match(entry,/history\.replaceState\(null,'','\/capture\/'\+\(location\.search\?captureSearch\(resolution\):''\)\)/);
- assert.match(entry,/new LiveScenePainter\(canvas,true,false,undefined,resolution\)/);
+ assert.match(entry,/new LiveScenePainter\(canvas,true,false,undefined,resolution,\(ref,signal\)=>readCaptureArtifactMedia\(ref,key,signal\)\)/);
  assert.match(entry,/captureResponse\(r\.status\)/);
  assert.doesNotMatch(entry,/location\.reload|setInterval|localStorage/);
 });

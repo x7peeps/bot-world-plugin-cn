@@ -20,7 +20,7 @@ export function safePublicDialogueLog(raw:unknown,slots:ReadonlyMap<number,numbe
 /** Bounded live-only reading shelf, no screen partition or input controls.
  * Role labels are separate; never shorten or rewrite the actual message. */
 export function paintPublicDialogueLog(ctx:CanvasRenderingContext2D,log:PublicDialogueLog,role:(slot:number)=>string,now:number,
- view:ReportBox,obstacles:readonly ReportBox[],locale:UiLocale):boolean{
+ view:ReportBox,obstacles:readonly ReportBox[],locale:UiLocale,painted?:(box:ReportBox)=>void):boolean{
  const rows=log.filter(r=>r.at<=now&&now-r.at<PUBLIC_DIALOGUE_LOG_MS).slice(-2);
  if(!rows.length||view[2]<280||view[3]<295)return false;
  const k=Math.max(.82,Math.min(1.35,view[2]/1000)),width=Math.floor(view[2]<500?Math.min(view[2]-24,view[2]*.72):Math.min(680,view[2]*.4)),available=width-26*k;
@@ -48,7 +48,7 @@ export function paintPublicDialogueLog(ctx:CanvasRenderingContext2D,log:PublicDi
    ctx.font='550 '+Math.round(13*k)+'px system-ui,sans-serif';ctx.fillStyle='#fff4e6';
    for(const line of row.lines){ctx.fillText(line,x+inset,lineY);lineY+=19*k;}
   }
-  ctx.restore();return true;
+  ctx.restore();painted?.(box);return true;
  }
  ctx.restore();return false;
 }

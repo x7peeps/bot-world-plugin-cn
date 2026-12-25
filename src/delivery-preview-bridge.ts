@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto';
+import {ARTIFACT_MEDIA_SOURCE,ARTIFACT_METADATA_MAX,ARTIFACT_MEDIA_WINDOW_MS,ARTIFACT_PRODUCER_ROUTE,ARTIFACT_MEDIA_PART,artifactPartCount,artifactPartSize,readArtifactPartRequest,readArtifactMediaBody,readArtifactMediaRef,isArtifactMediaId,sameArtifactMedia,type ArtifactMediaRef,type ArtifactMediaBytes} from '../shared/delivery-media.ts';
 import {PUBLIC_DIALOGUE_LOG_MS,type RegisteredPublicDialogue} from '../shared/public-dialogue-log.ts';
 import {publicDialogueDuration,readPublicDialogue,type PublicDialogue} from '../shared/approved-public-content.ts';
 import {safeShowcase,type DeliveryShowcase} from '../shared/delivery-showcase.ts';
@@ -6,8 +8,8 @@ import {DELIVERY_PREVIEW_MS,DELIVERY_CARD_GROUP_MS,DELIVERY_CARD_MAX,DELIVERY_BA
 import {deliveryPreviewUrl} from '../shared/local-integration-settings.ts';
 
 type RegisteredDelivery=Readonly<{seq:number;at:number;eventId:string;botId:string;kind:PreviewKind;
-  scope:'public'|'type'|'private';expiresAt?:number;pixels?:string;thumbnail?:ArtifactThumbnail;batch?:Readonly<{id:string;ordinal:number;count:number}>;report?:BroadcastReport;dialogue?:PublicDialogue;transfer?:Readonly<{toBotId:string;kind:'handoff'|'reply'}>}>;
-type Batch=Readonly<{epoch:string;cursor:number;events:readonly RegisteredDelivery[]}>;
+  scope:'public'|'type'|'private';expiresAt?:number;pixels?:string;thumbnail?:ArtifactThumbnail;wide?:true;media?:ArtifactMediaRef;batch?:Readonly<{id:string;ordinal:number;count:number}>;report?:BroadcastReport;dialogue?:PublicDialogue;transfer?:Readonly<{toBotId:string;kind:'handoff'|'reply'}>}>;
+type Batch=Readonly<{epoch:string;cursor:number;events:readonly RegisteredDelivery[];v3?:true}>;
 type Scope=Readonly<{runtimeId:string;member?:(botId:string)=>boolean;eligible:(botId:string)=>boolean}>;
 type Fetch=(url:string,options:RequestInit)=>Promise<Response>;
 type ScheduleExpiry=(wake:()=>void,delay:number)=>()=>void;
@@ -22,11 +24,11 @@ const natural=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger
 /** Accept only registry records belonging to the authenticated current Orca runtime. */
 export function decodePreviewBatch(value:unknown,runtimeId:string,showReports=true):Batch|null{
  const r=previewObject(value);
- if(!r||r.source!=='registered-deliverables-v1'&&r.source!=='registered-deliverables-v2'||r.runtimeId!==runtimeId||!id(r.epoch)||!natural(r.cursor)||
+ if(!r||r.source!=='registered-deliverables-v1'&&r.source!=='registered-deliverables-v2'&&r.source!==ARTIFACT_MEDIA_SOURCE||r.runtimeId!==runtimeId||!id(r.epoch)||!natural(r.cursor)||
     !Array.isArray(r.events)||r.events.length>WINDOW_SIZE)return null;
  const events:RegisteredDelivery[]=[];
  const seqs=new Set<number>(),ids=new Set<string>(),batchOrdinals=new Set<string>(),batchCounts=new Map<string,number>();
- const v2=r.source==='registered-deliverables-v2';
+ const v2=r.source==='registered-deliverables-v2',v3=r.source===ARTIFACT_MEDIA_SOURCE,mediaIds=new Set<string>();
  for(const item of r.events){
   const e=previewObject(item);
   if(!e||!natural(e.seq)||e.seq===0||e.seq>r.cursor||seqs.has(e.seq))return null;
@@ -46,22 +48,26 @@ export function decodePreviewBatch(value:unknown,runtimeId:string,showReports=tr
   const transfer=dialogue&&e.transferApproved===true&&edge?.source==='approved-bot-transfer-v1'&&Object.keys(edge).length===3&&
     id(edge.toBotId)&&edge.toBotId!==e.botId&&(edge.kind==='handoff'||edge.kind==='reply')?{toBotId:edge.toBotId,kind:edge.kind} as const:null;
   let group:RegisteredDelivery['batch'];
-  if(v2&&e.scope!=='private'&&!report&&!dialogue&&id(e.batchId)&&natural(e.ordinal)&&natural(e.batchCount)&&
+  if((v2||v3)&&e.scope!=='private'&&!report&&!dialogue&&id(e.batchId)&&natural(e.ordinal)&&natural(e.batchCount)&&
     e.batchCount>=1&&e.batchCount<=DELIVERY_BATCH_MAX&&e.ordinal>=1&&e.ordinal<=e.batchCount){
    const key=JSON.stringify([e.botId,e.batchId]),ordinal=JSON.stringify([key,e.ordinal]);
    if(batchOrdinals.has(ordinal)||batchCounts.has(key)&&batchCounts.get(key)!==e.batchCount)return null;
    batchOrdinals.add(ordinal);batchCounts.set(key,e.batchCount);
    group={id:e.batchId,ordinal:e.ordinal,count:e.batchCount};
   }
-  const thumbnail=group&&e.scope==='public'&&e.thumbnailApproved===true&&(e.kind==='image'||e.kind==='video')?readArtifactThumbnail(e.thumbnail):null;
-  events.push({seq:e.seq,at:e.at,eventId:e.eventId,botId:e.botId,kind:e.kind,scope:e.scope,...(natural(e.expiresAt)?{expiresAt:e.expiresAt}:{}),...(report?{report}:{}),...(dialogue?{dialogue}:{}),...(transfer?{transfer}:{}),...(group?{batch:group}:{}),...(thumbnail?{thumbnail}:{}),
-    ...(e.scope==='public'&&e.previewApproved===true&&previewPixels(e.pixels)?{pixels:e.pixels}:{})});
+  const thumbnail=v2&&group&&e.scope==='public'&&e.thumbnailApproved===true&&(e.kind==='image'||e.kind==='video')?readArtifactThumbnail(e.thumbnail):null;
+  const wide=v3&&(e.kind==='image'||e.kind==='video'||e.kind==='file')&&!report&&!dialogue;
+  const media=wide&&e.scope==='public'&&e.mediaApproved===true&&natural(e.expiresAt)?readArtifactMediaRef(e.media,e.kind):null;
+  if(media){if(mediaIds.has(media.id))return null;mediaIds.add(media.id);}
+  events.push({seq:e.seq,at:e.at,eventId:e.eventId,botId:e.botId,kind:e.kind,scope:e.scope,...(natural(e.expiresAt)?{expiresAt:e.expiresAt}:{}),...(report?{report}:{}),...(dialogue?{dialogue}:{}),...(transfer?{transfer}:{}),...(group?{batch:group}:{}),...(thumbnail?{thumbnail}:{}),...(wide?{wide:true as const}:{}),...(media?{media}:{}),
+    ...(!v3&&e.scope==='public'&&e.previewApproved===true&&previewPixels(e.pixels)?{pixels:e.pixels}:{})});
  }
  events.sort((a,b)=>a.seq-b.seq);
- return {epoch:r.epoch,cursor:r.cursor,events};
+ return {epoch:r.epoch,cursor:r.cursor,events,...(v3?{v3:true as const}:{})};
 }
 
 /** No history replay, unbounded dedupe or simultaneous overlays. */
+type PendingMedia=Readonly<{records:readonly RegisteredDelivery[];refs:readonly ArtifactMediaRef[]}>;
 export class DeliveryPreviewQueue{
  private epoch:string|null=null;
  private cursor=0;
@@ -70,14 +76,16 @@ export class DeliveryPreviewQueue{
  private waiting:RegisteredDelivery[]=[];
  private active:DeliveryPreview|null=null;
  private activeEvents:RegisteredDelivery[]=[];
+ private loading:PendingMedia|null=null;
  /** A complete window can remove or amend a record without raising its cursor. */
  reconcile(batch:Batch){
   const retained=(e:RegisteredDelivery)=>batch.events.some(x=>x.seq===e.seq&&JSON.stringify(x)===JSON.stringify(e));
   this.waiting=this.waiting.filter(retained);
+  if(this.loading?.records.some(e=>!retained(e)))this.loading=null;
   if(this.activeEvents.some(e=>!retained(e))){this.active=null;this.activeEvents=[];}
  }
  reset(){
-  this.epoch=null;this.cursor=0;this.oldIds.clear();this.oldOrdinals.clear();this.waiting=[];this.active=null;this.activeEvents=[];
+  this.epoch=null;this.cursor=0;this.oldIds.clear();this.oldOrdinals.clear();this.waiting=[];this.active=null;this.activeEvents=[];this.loading=null;
  }
  private remember(key:string,ordinals=false){
   const seen=ordinals?this.oldOrdinals:this.oldIds;
@@ -97,10 +105,10 @@ export class DeliveryPreviewQueue{
    if(e.seq<=this.cursor||this.oldIds.has(e.eventId))continue;
    this.remember(e.eventId);
    const ordinal=this.ordinalKey(e);if(ordinal){if(this.oldOrdinals.has(ordinal))continue;this.remember(ordinal,true);}
-   if(e.at>now||now-e.at>(e.dialogue||e.report?.original||e.batch?30_000:FRESH_MS)||!eligible(e.botId))continue;
+   if(e.at>now||now-e.at>(e.dialogue||e.report?.original||e.batch||e.wide?30_000:FRESH_MS)||!eligible(e.botId))continue;
    // Explicit v2 groups use a separate bounded admission budget; legacy behavior and report queues stay compatible.
-   if(e.batch){
-    if(this.waiting.filter(q=>q.batch).length+this.activeEvents.filter(q=>q.batch).length>=DELIVERY_BATCH_MAX)continue;
+   if(e.batch||e.wide){
+    if(this.waiting.filter(q=>q.batch||q.wide).length+this.activeEvents.filter(q=>q.batch||q.wide).length+(this.loading?.records.length??0)>=DELIVERY_BATCH_MAX)continue;
    }else if(!e.dialogue&&e.botId===this.active?.botId||this.waiting.some(q=>!q.batch&&q.botId===e.botId)||
       this.waiting.filter(q=>!q.batch).length+(this.active&&!this.active.cards?1:0)>=QUEUE_LIMIT)continue;
    this.waiting.push(e);
@@ -108,14 +116,45 @@ export class DeliveryPreviewQueue{
   this.cursor=batch.cursor;
   this.read(now,eligible);
  }
+ private mediaRemaining(records:readonly RegisteredDelivery[],now:number,eligible:Scope['eligible']){
+  const e=records[0];
+  if(!e?.batch||e.scope==='private')return 0;
+  const nextUntil=now+ARTIFACT_MEDIA_WINDOW_MS;
+  return Math.min(DELIVERY_BATCH_MAX-records.length,this.waiting.filter(q=>q.wide&&q.scope!=='private'&&q.botId===e.botId&&q.batch?.id===e.batch!.id&&
+    q.at<=now&&now-q.at<=210_000&&eligible(q.botId)&&(q.expiresAt===undefined||q.expiresAt>=nextUntil)).length);
+ }
  read(now:number,eligible:Scope['eligible']):DeliveryPreview|null{
   if(this.active?.until!==undefined&&(this.active.until<=now||!eligible(this.active.botId)))this.active=null;
-  if(this.active)return this.active;
+  if(this.active){
+   if(this.active.format==='media-v3'){
+    const remaining=this.mediaRemaining(this.activeEvents,now,eligible);
+    if(remaining!==this.active.remaining)this.active={...this.active,remaining};
+   }
+   return this.active;
+  }
+  if(this.loading){if(this.loading.records.some(e=>!eligible(e.botId)||e.expiresAt!==undefined&&e.expiresAt<now))this.loading=null;else return null;}
   this.activeEvents=[];
-  const fresh=(e:RegisteredDelivery)=>now-e.at<=(e.dialogue||e.report?.original||e.batch?30_000:FRESH_MS)&&now>=e.at&&eligible(e.botId);
+  const fresh=(e:RegisteredDelivery)=>now-e.at<=(e.wide?210_000:e.dialogue||e.report?.original||e.batch?30_000:FRESH_MS)&&now>=e.at&&eligible(e.botId);
   while(this.waiting.length){
    const e=this.waiting.shift()!;
    if(!fresh(e))continue;
+   if(e.wide){
+    const until=now+ARTIFACT_MEDIA_WINDOW_MS;
+    if(e.expiresAt!==undefined&&until>e.expiresAt)continue;
+    const same=(q:RegisteredDelivery)=>e.batch&&q.wide&&q.scope!=='private'&&q.botId===e.botId&&q.batch?.id===e.batch.id&&fresh(q)&&(q.expiresAt===undefined||q.expiresAt>=until);
+    const records=[e];
+    // At most one actual animated preview in an ordered group, with the
+    // second video (and following records) held for its own full window.
+    while(e.scope!=='private'&&records.length<DELIVERY_CARD_MAX&&this.waiting.length&&same(this.waiting[0])){
+      const next=this.waiting[0];
+      if(next.media?.codec==='rgb565-le-frames-v1'&&records.some(r=>r.media?.codec==='rgb565-le-frames-v1'))break;
+      records.push(this.waiting.shift()!);
+    }
+    const refs=records.flatMap(r=>r.media?[r.media]:[]);
+    const job={records,refs};this.loading=job;
+    if(!refs.length)return this.completeMedia(job,new Set(),now,eligible);
+    return null;
+   }
    if(e.batch){
     const until=now+DELIVERY_CARD_GROUP_MS;
     if(e.expiresAt!==undefined&&until>e.expiresAt)continue;
@@ -135,6 +174,17 @@ export class DeliveryPreviewQueue{
    return this.active={botId:e.botId,kind:e.kind,publicCue:e.scope!=='private',startsAt:now,until,...(e.report?{report:e.report}:{}),...(e.dialogue?{dialogue:e.dialogue}:{}),...(e.pixels?{pixels:e.pixels}:{})};
   }
   return null;
+ }
+ mediaPending(){return this.loading;}
+ completeMedia(job:PendingMedia,ready:ReadonlySet<string>,now:number,eligible:Scope['eligible']):DeliveryPreview|null{
+  if(this.loading!==job)return null;
+  this.loading=null;
+  const until=now+ARTIFACT_MEDIA_WINDOW_MS;
+  const records=job.records.filter(e=>e.at<=now&&now-e.at<=210_000&&eligible(e.botId)&&(e.expiresAt===undefined||e.expiresAt>=until));
+  if(!records.length)return null;
+  const cards:ArtifactCard[]=records.map(e=>({kind:e.kind,...(e.media&&ready.has(e.media.id)?{media:e.media}:{})}));
+  this.activeEvents=records.slice();
+  return this.active={botId:records[0].botId,kind:cards[0].kind,publicCue:records[0].scope!=='private',format:'media-v3',startsAt:now,until,cards,remaining:this.mediaRemaining(records,now,eligible)};
  }
 }
 
@@ -156,8 +206,21 @@ async function readRegistry(url:string,signal:AbortSignal,fetcher:Fetch):Promise
    }
    if(signal.aborted||!used||header!==null&&used!==Number(header))return null;
    const parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,used)));
-   return used<=LIMIT||previewObject(parsed)?.source==='registered-deliverables-v2'?parsed:null;
+   const source=previewObject(parsed)?.source;
+   return source===ARTIFACT_MEDIA_SOURCE?used<=ARTIFACT_METADATA_MAX?parsed:null:used<=LIMIT||source==='registered-deliverables-v2'?parsed:null;
   }finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+ }catch{return null;}
+}
+
+async function readRegisteredMedia(address:string,ref:ArtifactMediaRef,signal:AbortSignal,fetcher:Fetch):Promise<ArtifactMediaBytes|null>{
+ try{
+  // Only this exact configured IPv4 loopback origin, not a producer-
+  // supplied path/URL; no credentials, redirects, or source file access.
+  const url=new URL(address).origin+ARTIFACT_PRODUCER_ROUTE+ref.id;
+  const response=await fetcher(url,{method:'GET',redirect:'error',credentials:'omit',cache:'no-store',
+    headers:{Accept:'application/octet-stream'},signal});
+  const bytes=await readArtifactMediaBody(response,ref,signal,url);
+  return bytes&&createHash('sha256').update(bytes).digest('hex')===ref.sha256&&!signal.aborted?{ref,bytes}:null;
  }catch{return null;}
 }
 
@@ -195,6 +258,10 @@ export class DeliveryPreviewBridge{
  private scopeId:string|null=null;
  private feed=new DeliveryPreviewQueue();
  private current:DeliveryPreview|null=null;
+ private mediaLeaseUntil=0;
+ private mediaJob:{job:PendingMedia;abort:AbortController}|null=null;
+ private mediaCue:DeliveryPreview|null=null;
+ private media=new Map<string,ArtifactMediaBytes>();
  private reported:DeliveryPreview|null=null;
  private noticeQueued=false;
  private disposed=false;
@@ -240,11 +307,17 @@ export class DeliveryPreviewBridge{
  // v1 is an authoritative recent window, not an infinite local archive.
  // A successful fetch renews its lease; 304 capture traffic cannot renew it.
  private updateBoard(now:number,s:Scope){
-  if(!this.count)return;
-  if(this.window&&now>=this.leaseUntil){this.window=null;this.feed.reset();}
+  if(!this.count&&!this.mediaLeaseUntil){this.refresh?.cancel?.();this.refresh=null;return;}
+  if(this.mediaLeaseUntil&&now>=this.mediaLeaseUntil){
+    // A media approval snapshot has a short, actual freshness lease.
+    // Stop the current cue and clear in-flight bytes even without a poll.
+    this.mediaLeaseUntil=0;this.feed.reset();this.dropMedia();
+  }
+  if(this.count&&this.window&&now>=this.leaseUntil){this.window=null;this.feed.reset();}
   const items:DeliveryShowcase[number][]=[];
   let due=this.pending?Infinity:this.nextPoll;
-  if(this.window){
+  if(this.mediaLeaseUntil)due=Math.min(due,this.mediaLeaseUntil);
+  if(this.count&&this.window){
    due=Math.min(due,this.leaseUntil);
    for(let i=this.window.length-1;i>=0&&items.length<this.count;i--){
     const e=this.window[i];
@@ -253,7 +326,7 @@ export class DeliveryPreviewBridge{
     if(e.expiresAt!==undefined)due=Math.min(due,e.expiresAt);
    }
   }
-  this.setBoard(items);
+  if(this.count)this.setBoard(items);
   if(this.refresh?.due===due)return;
   this.refresh?.cancel?.();this.refresh=null;
   if(!Number.isFinite(due))return;
@@ -267,8 +340,68 @@ export class DeliveryPreviewBridge{
  private reset(){
   this.refresh?.cancel?.();this.refresh=null;this.window=null;this.watermark=null;this.leaseUntil=0;this.dialogueWindow=[];this.dialogueLease=0;
   this.setBoard(this.count&&!this.disposed?[]:undefined);
-  this.pending?.abort();this.pending=null;this.feed.reset();this.scopeId=null;this.nextPoll=0;
+  this.pending?.abort();this.pending=null;this.feed.reset();this.scopeId=null;this.nextPoll=0;this.mediaLeaseUntil=0;this.dropMedia();
   this.observe(null,this.clock());
+ }
+ private dropMedia(){
+  this.mediaJob?.abort.abort();this.mediaJob=null;this.mediaCue=null;this.media.clear();
+ }
+ /** Current cue only; no arbitrary registry references or older data can
+  * be resolved through the private or capture-output read channels. */
+ mediaBytes(id:unknown):ArtifactMediaBytes|null{
+  if(!isArtifactMediaId(id))return null;
+  const cue=this.read(false),media=this.media.get(id);
+  return cue&&cue===this.mediaCue&&cue.publicCue&&cue.format==='media-v3'&&this.clock()<this.mediaLeaseUntil&&media&&
+    cue.cards?.some(c=>sameArtifactMedia(c.media,media.ref))?media:null;
+ }
+ mediaPart(raw:unknown){
+  const request=readArtifactPartRequest(raw);if(!request)return null;
+  const value=this.mediaBytes(request.id);if(!value)return null;
+  const size=artifactPartSize(value.ref,request.part);if(!size)return null;
+  const offset=request.part*ARTIFACT_MEDIA_PART;
+  return {id:value.ref.id,sha256:value.ref.sha256,part:request.part,parts:artifactPartCount(value.ref),data:Buffer.from(value.bytes.subarray(offset,offset+size)).toString('base64')};
+ }
+ private advance(now:number,s:Scope){
+  const cue=this.feed.read(now,s.eligible);
+  if(this.mediaCue!==cue){
+   // A live +N change must not restart the active approved frame clock or
+   // evict the exact currently approved media. A different/revoked cue does.
+   if(cue?.format==='media-v3'&&cue.publicCue&&this.mediaCue?.format==='media-v3'&&cue.startsAt===this.mediaCue.startsAt&&cue.until===this.mediaCue.until&&cue.botId===this.mediaCue.botId){
+    for(const [id,media] of this.media)if(!cue.cards?.some(c=>sameArtifactMedia(c.media,media.ref)))this.media.delete(id);
+    this.mediaCue=cue;
+   }else{this.mediaCue=null;this.media.clear();}
+  }
+  const job=this.feed.mediaPending();
+  if(this.mediaJob&&this.mediaJob.job!==job){this.mediaJob.abort.abort();this.mediaJob=null;}
+  const url=this.address;
+  if(job&&!this.mediaJob&&url&&now<this.mediaLeaseUntil){
+   const abort=new AbortController(),pending={job,abort};
+   this.mediaJob=pending;
+   const runtime=s.runtimeId,allowed=()=>this.mediaJob===pending&&!abort.signal.aborted&&!this.disposed&&this.address===url&&
+      this.scope()?.runtimeId===runtime&&this.feed.mediaPending()===job&&this.clock()<this.mediaLeaseUntil;
+   void (async()=>{
+     const frames=new Map<string,ArtifactMediaBytes>();
+     // One bounded fetch at a time, with a total load deadline. A failed or
+     // unavailable frame simply uses its existing generic type icon.
+     const signal=AbortSignal.any([abort.signal,AbortSignal.timeout(3500)]);
+     for(const ref of job.refs){
+      if(!allowed()||signal.aborted)break;
+      const value=await readRegisteredMedia(url,ref,signal,this.fetcher);
+      if(!allowed())return;
+      if(value)frames.set(ref.id,value);
+     }
+     if(!allowed())return;
+     this.mediaJob=null;
+     const currentScope=this.scope();if(!currentScope||currentScope.runtimeId!==runtime)return;
+     const at=this.clock(),next=this.feed.completeMedia(job,new Set(frames.keys()),at,currentScope.eligible);
+     if(next){this.mediaCue=next;this.media=new Map([...frames].filter(([,media])=>next.cards?.some(c=>sameArtifactMedia(c.media,media.ref))));}
+     this.updateBoard(at,currentScope);this.observe(next,at);
+     // If the whole pending batch expired meanwhile, the next read can
+     // promote a genuinely new still-approved record, never this old job.
+     if(!next)this.advance(at,currentScope);
+   })().catch(()=>{if(this.mediaJob===pending){this.mediaJob=null;const current=this.scope();if(current?.runtimeId===runtime){const at=this.clock();this.observe(this.feed.completeMedia(job,new Set(),at,current.eligible),at);}}});
+  }
+  return this.observe(cue,now);
  }
  private observe(cue:DeliveryPreview|null,now:number){
   this.current=cue;
@@ -327,6 +460,7 @@ export class DeliveryPreviewBridge{
      }
      this.dialogueLease=at+LEASE_MS;
      this.watermark={epoch:batch.epoch,cursor:batch.cursor};
+     this.mediaLeaseUntil=batch.v3?at+LEASE_MS:0;
      // Public reports keep their independent showcase policy. New image artifacts
      // also float over their author, even when the persistent board is enabled.
      const cues=this.count?{...batch,events:batch.events.filter(e=>!!e.batch||e.kind==='image'||!approvedKind(e)||e.report?.original===true)}:batch;
@@ -341,13 +475,13 @@ export class DeliveryPreviewBridge{
       }
       this.leaseUntil=at+LEASE_MS;
      }
-    }else{this.feed.reset();this.window=null;this.dialogueWindow=[];this.dialogueLease=0;}
+    }else{this.feed.reset();this.window=null;this.dialogueWindow=[];this.dialogueLease=0;this.mediaLeaseUntil=0;this.dropMedia();}
     this.updateBoard(at,current);
-    this.observe(this.feed.read(at,current.eligible),at);
+    this.advance(at,current);
    });
   }
   this.updateBoard(now,s);
-  return this.observe(this.feed.read(now,s.eligible),now);
+  return this.advance(now,s);
  }
  dispose(){this.disposed=true;this.address=null;this.reset();this.reported=null;this.reportedBoard=undefined;}
 }

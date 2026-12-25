@@ -4,7 +4,9 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.7.34](https://img.shields.io/badge/version-1.7.34-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.35](https://img.shields.io/badge/version-1.7.35-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.35** 近期真实互动访客从实际门口进出，按时退出而不冒充在线人数；各实际区域小标签随保存布局，普通/直播/采集一致。明确批准的图片、静音短视频原帧、文档封面采用有界本地登记接口，五秒浮卡。[版本说明](docs/releases/1.7.35.md) · [登记协议 v3](docs/delivery-preview-media-v3.md)
 
 **1.7.34** 保护当前选定直播布局，普通办公室自动保存并可明确恢复；仓库快捷收回圣诞树，Bot 详情与仓库共用桌面摆件，普通/直播/采集一致；批准相册等比铺满 LED。 [Release](docs/releases/1.7.34.md)
 

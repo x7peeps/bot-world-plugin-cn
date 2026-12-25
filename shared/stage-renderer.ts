@@ -1,3 +1,5 @@
+import {ArtifactMediaClient,type ArtifactMediaReader} from './artifact-media-client.ts';
+import {ArtifactDisplayClock} from './delivery-media.ts';
 import {StudioPhotoAlbumPainter} from './studio-photo-album-paint.ts';
 import type {StudioAlbumView} from './studio-photo-album.ts';
 import {LIVE_FEEDBACK_COPY} from './i18n-local-reactions.ts';
@@ -80,7 +82,8 @@ import { clipPetalFurniture } from './petal-depth.ts';
 import { cargoSpeech, paintPetalCargo, petalCargoKind, type PetalCargo } from './petal-cargo.ts';
 import { petalFacilityDrop, resolvePetalDrop,type DeskPlacement } from './petal-seats.ts';
 import { petalFacilityAt, type PetalFacility } from './petal-recreation.ts';
-import {paintPetalFacilities,paintPetalFacilityAction,paintPetalFacilityHints,paintPetalSocial} from './petal-recreation-paint.ts';
+import {paintPetalFacilities,paintPetalFacilityAction,paintPetalSocial} from './petal-recreation-paint.ts';
+import {paintOfficeRegionLabels} from './office-region-labels.ts';
 import { fitnessPose, paintFitness, maskIdleGrip } from './fitness-motion.ts';
 import {deskActivity,idleForOfficeBreak,isOfficeVisitAway,officeWorkItemOwners,type OfficeBreakVisual} from './office-breaks.ts';
 import { paintPetalScreenSpill, PETAL_GLASS_PATH, PETAL_WEATHER_MS, PetalWindowWeather,
@@ -376,6 +379,7 @@ export type StageRenderInput = {
   deliveryShowcase?:DeliveryShowcase;
   displayInventory?:DisplayInventory|null;
   showBotLevels?:boolean;
+  showOfficeRegionLabels?:boolean;
   /** Read-only live/capture input, with anonymous stage IDs and level scalars only. */
   botLevels?:Readonly<Record<string,number>>;
   officeLife?: OfficeLife;
@@ -507,6 +511,12 @@ export class StageRenderer {
   private readonly onDoubleClickFloor?: (normX: number, normY: number) => void;
   private readonly onStrikeBoss?: () => void;
   private readonly artifactPainter=new DeliveryPreviewPainter();
+  private readonly artifactMedia:ArtifactMediaClient;
+  private readonly artifactDisplayClock=new ArtifactDisplayClock();
+  private artifactMediaGroupKey:string|null=null;
+  private discardArtifactMedia(){
+    this.artifactMedia.clear();this.artifactDisplayClock.clear();this.artifactMediaGroupKey=null;
+  }
   private readonly broadcastReport=new BroadcastReportPainter();
   private reportSince=Date.now();
   private artifactSince=Date.now();
@@ -588,6 +598,7 @@ export class StageRenderer {
     canvas: HTMLCanvasElement,
     options: {
       onRecordPlayer?:()=>void;
+      artifactMediaReader?:ArtifactMediaReader;
       arrange?:StageRenderer['arrange'];
       onPhotoArrival?:(slot:number)=>void;
       onMovePhotoCorner?:(point:readonly [number,number]|null)=>boolean|Promise<boolean>;
@@ -613,6 +624,9 @@ export class StageRenderer {
     }
   ) {
     this.canvas = canvas;
+    this.artifactMedia=new ArtifactMediaClient(options.artifactMediaReader,()=>{
+      if(this.active&&this.pageVisible&&!this.destroyed&&this.canvas.isConnected){this.renderNow();this.ensureAnimationLoopIfNeeded();}
+    });
     this.captureOutput=options.captureOutput;
     this.operatorDisplay=!options.readOnlyDisplay&&!options.captureOutput;
     this.qqStatusHelp=options.qqStatusHelp&&!options.readOnlyDisplay&&!options.captureOutput?new QqRecordStatusHint(canvas):null;
@@ -806,7 +820,7 @@ export class StageRenderer {
     if (this.active === active) return;
     this.active = active;
     if (!active) {
-      this.artifactSince=Date.now()+1;this.artifactPainter.clear();this.broadcastReport.clear();
+      this.artifactSince=Date.now()+1;this.discardArtifactMedia();this.artifactPainter.clear();this.broadcastReport.clear();
       this.qqStatusHelp?.hide();
       this.cancelChristmas();this.cancelPhotoStudio();this.albumPainter.clear();this.scheduleGuestExpiry(undefined,Date.now());
       this.abortGesture();
@@ -834,7 +848,7 @@ export class StageRenderer {
   }
 
   setPageVisible(visible: boolean): void {
-    if(!visible&&!this.captureOutput){this.artifactSince=Date.now()+1;this.artifactPainter.clear();this.broadcastReport.clear();}
+    if(!visible&&!this.captureOutput){this.artifactSince=Date.now()+1;this.discardArtifactMedia();this.artifactPainter.clear();this.broadcastReport.clear();}
     this.windowVisible=visible;
     visible=visible||this.keepOfficeLive||this.ordinaryBackground;
     if (this.pageVisible === visible) return;
@@ -980,7 +994,7 @@ export class StageRenderer {
   private updateOffice(input:StageRenderInput):void{
     const previous = this.lastInput;
     if((previous&&previous.themeId!==input.themeId)||input.replay?.isReplay||input.timelapseActive||input.gitTheater?.isActive()){
-      this.artifactSince=Date.now()+1;this.artifactPainter.clear();this.broadcastReport.clear();
+      this.artifactSince=Date.now()+1;this.discardArtifactMedia();this.artifactPainter.clear();this.broadcastReport.clear();
     }
     if(previous?.themeId!==input.themeId||!input.ownerAvatar?.isMoving)this.projectedOwnerWalk=null;
     this.lastInput = input;
@@ -2599,7 +2613,6 @@ export class StageRenderer {
       }
       if(petalScene&&layer==='above'&&input.ownerAvatar?.roaming){
         if(motion.ownerSocial)paintPetalSocial(ctx,motion.ownerSocial,reducedPetal);
-        paintPetalFacilityHints(ctx,geometry,locale,officeVisits.map(v=>v.kind),input.ownerAvatar.facility);
       }
       ctx.restore();
     };
@@ -3727,23 +3740,27 @@ export class StageRenderer {
     }
 
     paintBreak('above');
+    const reactionBoxes:Rect[]=[];
+    const keepReaction=(box:readonly [number,number,number,number]|undefined)=>{
+      if(box)reactionBoxes.push([vt.originX+box[0]*vt.scale,vt.originY+box[1]*vt.scale,box[2]*vt.scale,box[3]*vt.scale]);
+    };
     if(reaction||viewerWelcome||reviewedSpeech){
       const owner=actors.find(a=>a.isOwner);
       const spot:readonly [number,number]=owner?[owner.footX,owner.footY]:OWNER_DESK_FOOT;
       ctx.save();
       ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
-      if(reaction&&reactionSpeaker===undefined)paintLocalReaction(ctx,reaction,spot,locale,speechNow,reducedPetal);
+      if(reaction&&reactionSpeaker===undefined)keepReaction(paintLocalReaction(ctx,reaction,spot,locale,speechNow,reducedPetal));
       else if(reaction&&reactionSpeaker!==undefined){
         const bot=actors.find(a=>!a.isOwner&&a.botId===input.snapshot.botOrder[reactionSpeaker]);
         if(bot){
-          paintLocalReaction(ctx,reaction,[bot.footX,bot.footY],locale,speechNow,reducedPetal);
+          keepReaction(paintLocalReaction(ctx,reaction,[bot.footX,bot.footY],locale,speechNow,reducedPetal));
           if(reaction.kind==='namedWave')paintOwnerReactionBeat(ctx,bot.footX,bot.footY,1,reaction,null,speechNow,reducedPetal,false);
         }
       }
       // A current approved real spoken line supersedes the stock greeting so a named
       // welcome/answer is never hidden behind its own anonymous animation.
-      if(viewerWelcome&&!reviewedSpeech)paintLocalReaction(ctx,viewerWelcome,spot,locale,speechNow,reducedPetal,Boolean(reaction));
-      if(reviewedSpeech)paintLocalReaction(ctx,reviewedSpeech,spot,locale,speechNow,reducedPetal,Boolean(reaction));
+      if(viewerWelcome&&!reviewedSpeech)keepReaction(paintLocalReaction(ctx,viewerWelcome,spot,locale,speechNow,reducedPetal,Boolean(reaction)));
+      if(reviewedSpeech)keepReaction(paintLocalReaction(ctx,reviewedSpeech,spot,locale,speechNow,reducedPetal,Boolean(reaction)));
       ctx.restore();
     }
     if(social){
@@ -3834,6 +3851,7 @@ export class StageRenderer {
     }
     // Overlays & obstacles for speech bubbles
     const obstacles: Rect[] = this.optionalDisplayBodies().map(([l,t,r,b])=>[vt.originX+l*vt.scale,vt.originY+t*vt.scale,(r-l)*vt.scale,(b-t)*vt.scale]);
+    obstacles.push(...reactionBoxes);
     if(versionPoint){
       const [x0,y0,x1,y1]=versionBoardBody(versionPoint),[left,top]=designToScreen(vt,x0,y0);
       obstacles.push([left,top,(x1-x0)*vt.scale,(y1-y0)*vt.scale]);
@@ -3854,7 +3872,7 @@ export class StageRenderer {
       [theme.officeDoor.x, theme.officeDoor.y - 30, `▸ ${theme.officeDoor.label}`, 'rgba(28, 118, 156, 0.92)'],
       [theme.automationBoard.x, theme.automationBoard.y - 26, `◷ ${theme.automationBoard.label}`, 'rgba(98, 48, 166, 0.92)'],
     ];
-    for (const [lx, ly, label, bg] of landmarks) {
+    for (const [lx, ly, label, bg] of petalScene ? [] : landmarks) {
       const rect = this.paintLandmark(ctx, vt, lx, ly, label, bg, uiScale, bgLeft, bgTop, bgRight, bgBottom);
       obstacles.push(rect);
     }
@@ -4338,11 +4356,20 @@ export class StageRenderer {
         const [x,y]=designToScreen(vt,a.footX,a.footY);
         blocked.push([x-50*vt.scale,y-92*vt.scale,100*vt.scale,96*vt.scale]);
       }
+      const beforeVisit=blocked.length;
       if(royal)paintVisitLabel(ctx,vt,royal,locale,viewport,blocked);
-      paintGuestLabels(ctx,visitors,vt.scale,viewport,blocked,botOverlays.map(o=>o.spriteRect),locale,reducedPetal);
+      obstacles.push(...blocked.slice(beforeVisit),...paintGuestLabels(ctx,visitors,vt.scale,viewport,blocked,botOverlays.map(o=>o.spriteRect),locale,reducedPetal));
     }
-    const artifact=this.artifact(input,speechNow);
-    const effect=artifact?deliveryPreviewEffect(artifact,speechNow,!!this.reduceStudioMotion?.matches):null;
+    const artifact=this.artifact(input,speechNow),artifactReduced=!!this.reduceStudioMotion?.matches;
+    const mediaCue=artifact?.format==='media-v3'?{startsAt:artifact.startsAt,until:artifact.until,key:JSON.stringify([artifact.botId,artifact.cards])}:null;
+    if(mediaCue){
+      const key=JSON.stringify(mediaCue);
+      if(key!==this.artifactMediaGroupKey){this.artifactPainter.clear();this.artifactMediaGroupKey=key;}
+    }else if(this.artifactMediaGroupKey!==null){this.discardArtifactMedia();this.artifactPainter.clear();}
+    const mediaPotential=mediaCue?this.artifactDisplayClock.effect(mediaCue,speechNow,true,artifactReduced):null;
+    if(mediaCue&&!mediaPotential)this.artifactMedia.clear();
+    const mediaReady=mediaCue&&mediaPotential?this.artifactMedia.observe(artifact):false;
+    const effect=artifact?(mediaCue?this.artifactDisplayClock.effect(mediaCue,speechNow,mediaReady,artifactReduced):deliveryPreviewEffect(artifact,speechNow,artifactReduced)):null;
     if(!artifact||!effect){this.artifactPainter.clear();this.broadcastReport.clear();}
     let expanded=false;
     if(artifact&&effect&&!reviewedSpeech&&!motion.milestoneBanner&&!(advisor&&advisorAction&&advisorBody)&&!this.dragCandidate?.isDragging){
@@ -4376,10 +4403,16 @@ export class StageRenderer {
       if(!expanded&&target&&speechHeadVisible(target.speechRect,safeViewport)){
         if(artifact.cards){
           const boxes=placeDeliveryCards(target.speechRect,safeViewport,reserved,zoom,effect.rise,artifact.cards.length);
-          if(boxes)boxes.forEach((box,i)=>{
-            this.artifactPainter.draw(ctx,artifact.cards![i],locale,box,effect.alpha,i===boxes.length-1?artifact.remaining:0);
-            obstacles.push(box);
-          });
+          if(boxes){
+            if(mediaCue)this.artifactDisplayClock.painted(mediaCue,speechNow);
+            const elapsed=mediaCue?this.artifactDisplayClock.elapsed(mediaCue,speechNow):0;
+            boxes.forEach((box,i)=>{
+              const card=artifact.cards![i];
+              this.artifactPainter.draw(ctx,card,locale,box,effect.alpha,i===boxes.length-1?artifact.remaining:0,
+                mediaCue?this.artifactMedia.bytesFor(card.media):null,elapsed,artifactReduced);
+              obstacles.push(box);
+            });
+          }
         }else{
           const card=placeDeliveryPreview(target.speechRect,safeViewport,reserved,zoom,effect.rise);
           if(card){this.artifactPainter.draw(ctx,artifact,locale,card,effect.alpha);obstacles.push(card);}
@@ -4387,9 +4420,10 @@ export class StageRenderer {
       }
     }
 
+    if(expanded){const box=this.broadcastReport.paintedBox();if(box)obstacles.push([...box] as Rect);}
     if(input.publicDialogueLog?.length&&(this.captureOutput||this.liveOnlyControls||input.showRoomGuests)&&!artifact?.report&&!reviewedSpeech&&!motion.milestoneBanner){
       paintPublicDialogueLog(ctx,input.publicDialogueLog,slot=>input.snapshot.bots[input.snapshot.botOrder[slot]]?.name??'',speechNow,viewport,
-        [...obstacles,...speechScreens,...crewInk.values(),...workerBodies.values(),...botOverlays.map(o=>o.spriteRect)],locale);
+        [...obstacles,...speechScreens,...crewInk.values(),...workerBodies.values(),...botOverlays.map(o=>o.spriteRect)],locale,box=>obstacles.push([...box] as Rect));
     }
 
     // The advisor is lower priority than every name, warning and speech bubble. A crowded,
@@ -4422,7 +4456,7 @@ export class StageRenderer {
       const candidates:Rect[]=[[vx+8,vy+8,w,h],[vx+vw-w-8,vy+8,w,h],[vx+8,vy+vh-h-80,w,h]];
       const reserved=[...obstacles,...speechScreens,...crewInk.values(),...botOverlays.map(o=>o.spriteRect)];
       const box=candidates.find(([x,y,a,b])=>x>=vx&&y>=vy&&x+a<=vx+vw&&y+b<=vy+vh-12&&!reserved.some(([l,t,lw,lh])=>x<l+lw&&x+a>l&&y<t+lh&&y+b>t));
-      if(box){const [x,y]=box;drawRoundedRect(ctx,x,y,w,h,6);ctx.fillStyle='rgba(32,49,42,.89)';ctx.fill();ctx.fillStyle='#ffeed0';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(label,x+9,y+h*.5);}
+      if(box){const [x,y]=box;drawRoundedRect(ctx,x,y,w,h,6);ctx.fillStyle='rgba(32,49,42,.89)';ctx.fill();ctx.fillStyle='#ffeed0';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(label,x+9,y+h*.5);obstacles.push(box);}
       ctx.restore();
     }
     const vote=(this.captureOutput||this.liveOnlyControls)?safeVoteView(input.roomVote,speechNow):undefined;
@@ -4434,8 +4468,30 @@ export class StageRenderer {
       const boxes:Rect[]=[[vx+vw-w-8,vy+36,w,h],[vx+8,vy+36,w,h],[vx+8,vy+vh-h-118,w,h]];
       const box=boxes.find(([x,y,a,b])=>x>=vx&&y>=vy&&x+a<=vx+vw&&y+b<vy+vh-10&&!reserved.some(([l,t,lw,lh])=>x<l+lw&&x+a>l&&y<t+lh&&y+b>t));
       if(box){const [x,y]=box;drawRoundedRect(ctx,x,y,w,h,6);ctx.fillStyle='#372f48ed';ctx.fill();ctx.fillStyle='#f7e6c2';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(label,x+10,y+h*.5-2);
-       if(vote.a+vote.b){const span=w-14,part=span*vote.a/(vote.a+vote.b);ctx.fillStyle='#82b5ac';ctx.fillRect(x+7,y+h-6,part,2);ctx.fillStyle='#e2b17a';ctx.fillRect(x+7+part,y+h-6,span-part,2);}
+       obstacles.push(box);if(vote.a+vote.b){const span=w-14,part=span*vote.a/(vote.a+vote.b);ctx.fillStyle='#82b5ac';ctx.fillRect(x+7,y+h-6,part,2);ctx.fillStyle='#e2b17a';ctx.fillRect(x+7+part,y+h-6,span-part,2);}
       }ctx.restore();
+    }
+    if(petalScene&&this.photoFloor&&input.showOfficeRegionLabels!==false&&!motion.milestoneBanner&&!input.gitTheater?.isActive()){
+      const regionKeepouts:Rect[]=[...obstacles,...speechScreens,...crewInk.values(),...workerBodies.values(),...botOverlays.map(o=>o.spriteRect)];
+      // Keep the actual existing board, portrait/owner answer, gallery,
+      // and bottom music strip clear, even when no guest list is active.
+      for(const [l,t,r,b] of [...guestSigns,...decorationBodies(this.photoFloor),...photoVisibleSolidRects(this.photoFloor.placement.positions['photo-corner'])]){
+        regionKeepouts.push([vt.originX+l*vt.scale,vt.originY+t*vt.scale,(r-l)*vt.scale,(b-t)*vt.scale]);
+      }
+      for(const a of actors)if(a.isOwner){
+        const [x,y]=designToScreen(vt,a.footX,a.footY);
+        regionKeepouts.push([x-50*vt.scale,y-(reviewedSpeech||viewerWelcome||reaction?126:92)*vt.scale,100*vt.scale,(reviewedSpeech||viewerWelcome||reaction?130:96)*vt.scale]);
+      }
+      if(canPaintRecord&&this.qqMusic.state==='playing'){
+        const [rx,ry]=recordPoint(this.photoFloor.fixtures);
+        regionKeepouts.push([vt.originX+(rx-74)*vt.scale,vt.originY+(ry-120)*vt.scale,148*vt.scale,158*vt.scale]);
+      }
+      if(this.captureVisual&&this.captureOutput){
+        const [x,y,w,h]=this.captureVisual.box;
+        regionKeepouts.push([vt.originX+x*vt.scale,vt.originY+y*vt.scale,w*vt.scale,h*vt.scale]);
+      }
+      const pending=input.ownerAvatar?.facility;
+      paintOfficeRegionLabels(ctx,this.photoFloor,vt,viewport,regionKeepouts,locale,pending==='tea'?'coffee':pending);
     }
     this.paintArrangement(ctx,vt,locale);
 
@@ -5651,6 +5707,7 @@ export class StageRenderer {
     if(this.privateSpeechTimer!==null)clearTimeout(this.privateSpeechTimer);
     this.privateBotSpeech=null;this.privateSpeechTimer=null;
     this.destroyed = true;
+    this.discardArtifactMedia();this.artifactPainter.clear();
     this.guestWalk.clear();clearGuestAvatars(this.guestWalk);
     this.ownerVisitor.clear();
     this.scheduleGuestExpiry(undefined,Date.now());

@@ -1,3 +1,4 @@
+import {readCaptureArtifactMedia} from '../shared/artifact-media-client.ts';
 import {CaptureStudioAlbum} from './capture-studio-album.ts';
 import {CAPTURE_NOTICE} from '../shared/i18n-office-recovery.ts';
 import {captureDimensions,captureViewportFit,captureSearch,parseCaptureSearch,DEFAULT_CAPTURE_RESOLUTION} from '../shared/capture-resolution.ts';
@@ -37,7 +38,7 @@ if(fragment){
   history.replaceState(null,'','/capture/'+(location.search?captureSearch(resolution):''));
 }
 
-const painter=new LiveScenePainter(canvas,true,false,undefined,resolution);
+const painter=new LiveScenePainter(canvas,true,false,undefined,resolution,(ref,signal)=>readCaptureArtifactMedia(ref,key,signal));
 const createVisuals=()=>new CaptureVisualBuffer(material=>painter.setCaptureVisual(material),async report=>{
   if(!key||closed||suspended||waitingForOwner)return false;
   const r=await fetch(VISUAL_ACK_URL,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},

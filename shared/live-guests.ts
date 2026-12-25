@@ -2,9 +2,9 @@ import {isSafeLiveDisplayText} from './live-reply-policy.ts';
 import {GUEST_ACTION_PHRASES} from './i18n-guest-actions.ts';
 import {GUEST_WANDER_TTL} from './guest-intent-timing.ts';
 import type {GuestFacilityIntent} from './guest-engagement.ts';
-export const GUEST_IDLE=360000,GUEST_EXIT=15000,GUEST_FX=2500,SPEECH_MS=4000,GUEST_SPEECH_MOMENT_MS=4500,GUEST_ARRIVAL_MS=9400,GUEST_FACILITY_VISIT_MS=14000;
+export const GUEST_IDLE=90_000,GUEST_ACTIVITY=120_000,GUEST_RECENT_CAP=180_000,GUEST_EXIT=15_000,GUEST_FX=2500,SPEECH_MS=4000,GUEST_SPEECH_MOMENT_MS=4500,GUEST_ARRIVAL_MS=9400,GUEST_FACILITY_VISIT_MS=14000;
 export type GuestEffect='like'|'gift'|'danmu';
-export type LiveGuest=Readonly<{slot:number;enteredAt:number;expiresAt:number;style:number;code:string;ordinal?:number;speechOnly?:true;
+export type LiveGuest=Readonly<{slot:number;enteredAt:number;expiresAt:number;style:number;code:string;ordinal?:number;speechOnly?:true;retiring?:true;
   nickname?:string;avatar?:string;effect?:GuestEffect;effectAt?:number;effectCount?:number;giftLabel?:string;speech?:string;speechAt?:number;
   localLevel?:number;badgeLevel?:number;facilityIntent?:GuestFacilityIntent}>;
 /** Calm guests do not force a continuous canvas loop. Active transients
@@ -61,9 +61,11 @@ export function safeLiveGuests(raw:unknown,now:number):readonly LiveGuest[]|unde
   let bubbles=0;
   for(const r of raw){
     if(!r||typeof r!=='object'||Array.isArray(r))return;
-    const {slot,enteredAt,expiresAt,style,code,effect,effectAt,speechAt}=r,speechOnly=r.speechOnly===true;
+    const {slot,enteredAt,expiresAt,style,code,effect,effectAt,speechAt}=r,speechOnly=r.speechOnly===true,retiring=r.retiring===true;
     if(!Number.isInteger(slot)||slot<1||slot>30||!Number.isSafeInteger(enteredAt)||enteredAt<=0||enteredAt>now+250||
-      !Number.isSafeInteger(expiresAt)||(speechOnly?expiresAt!==enteredAt+GUEST_SPEECH_MOMENT_MS:expiresAt<enteredAt+GUEST_IDLE||expiresAt>now+GUEST_IDLE+250)||
+      !Number.isSafeInteger(expiresAt)||(speechOnly?retiring||expiresAt!==enteredAt+GUEST_SPEECH_MOMENT_MS:
+        expiresAt<enteredAt||expiresAt>Math.min(enteredAt+GUEST_RECENT_CAP,now+GUEST_ACTIVITY+250)||
+        (retiring?expiresAt>now+250:expiresAt<enteredAt+GUEST_IDLE-20_000))||
       typeof code!=='string'||!/^[0-9a-f]{3}$/u.test(code)||!Number.isInteger(style)||style<0||style>65535||
       codes.has(code)||slots.has(slot))return;
     const ordinal=r.ordinal===undefined?undefined:Number.isInteger(r.ordinal)&&r.ordinal>=1&&r.ordinal<=1_000_000?r.ordinal:null;
@@ -86,9 +88,9 @@ export function safeLiveGuests(raw:unknown,now:number):readonly LiveGuest[]|unde
     const effectCount=valid&&Number.isSafeInteger(r.effectCount)&&r.effectCount>=1&&r.effectCount<=10000?r.effectCount:undefined;
     const giftLabel=valid&&effect==='gift'?guestText(r.giftLabel,24):undefined;
     const f=r.facilityIntent,facilityIntent=f&&typeof f==='object'&&Object.hasOwn(GUEST_ACTION_PHRASES['zh-CN'],f.action)&&
-      Number.isSafeInteger(f.issuedAt)&&f.issuedAt>=enteredAt&&f.issuedAt<=now+250&&f.expiresAt===f.issuedAt+(f.action==='wander'?GUEST_WANDER_TTL:30000)&&f.expiresAt>now?
+      Number.isSafeInteger(f.issuedAt)&&f.issuedAt>=enteredAt&&f.issuedAt<=now+250&&f.expiresAt===f.issuedAt+(f.action==='wander'?GUEST_WANDER_TTL:30000)&&f.expiresAt>Math.min(now,expiresAt)&&f.issuedAt<=expiresAt?
       {action:f.action,issuedAt:f.issuedAt,expiresAt:f.expiresAt}:undefined;
-    out.push({slot,enteredAt,expiresAt,style,code,...(ordinal!==undefined?{ordinal}:{}),...(nickname?{nickname}:{}),...(avatar?{avatar}:{}),
+    out.push({slot,enteredAt,expiresAt,style,code,...(retiring?{retiring:true as const}:{}),...(ordinal!==undefined?{ordinal}:{}),...(nickname?{nickname}:{}),...(avatar?{avatar}:{}),
       ...(localLevel?{localLevel}:{}),...(badgeLevel?{badgeLevel}:{}),...(facilityIntent?{facilityIntent}:{}),
       ...(valid?{effect,effectAt,...(effectCount?{effectCount}:{}),...(giftLabel?{giftLabel}:{})}:{}),...(speech?{speech,speechAt}:{})});
   }

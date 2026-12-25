@@ -5,9 +5,9 @@ import type {UiLocale} from '../src/types.ts';
 
 type Phase='day'|'sunset'|'night';
 const summaryGroups=[
-  ['advisorGestures','coworkerRoleNames','ownerIdleRoam','officeLayout','displayStock','directStockroom','captureLayoutSync','liveAutoEntry','publicOriginals','voiceThanksV3','remainingDecor','guestGathering','protectedLiveLayout'],
-  ['versionBoard','movieBillboards','movieLightboxControls','movieImageOnly','photoCorner','ledStudio','mapLivePolish','studioRugRepair','studioOcclusion','captureLayoutRestore','roomPlay','twoLineLyrics','guestProgression','nasStudioAlbum','guestReadableNames','guestChatMoments','sharedDeskOrnaments','ornamentStockroom'],
-  ['deliveryPreview','toolbarHints','broadcastReports','rhythmPractice','cleanBotLabels','freeFloorPlacement','preciseFloorPlacement','helperTransfers','visitorPoll','ownerAvatarReplies','ownerStateQuestions','movingTree','guestSelfWalk','noIdleGuides','treeStockroom'],
+  ['advisorGestures','coworkerRoleNames','ownerIdleRoam','officeLayout','displayStock','directStockroom','captureLayoutSync','liveAutoEntry','publicOriginals','voiceThanksV3','remainingDecor','guestGathering','protectedLiveLayout','guestDoorRecency'],
+  ['versionBoard','movieBillboards','movieLightboxControls','movieImageOnly','photoCorner','ledStudio','mapLivePolish','studioRugRepair','studioOcclusion','captureLayoutRestore','roomPlay','twoLineLyrics','guestProgression','nasStudioAlbum','guestReadableNames','guestChatMoments','sharedDeskOrnaments','ornamentStockroom','regionNames'],
+  ['deliveryPreview','toolbarHints','broadcastReports','rhythmPractice','cleanBotLabels','freeFloorPlacement','preciseFloorPlacement','helperTransfers','visitorPoll','ownerAvatarReplies','ownerStateQuestions','movingTree','guestSelfWalk','noIdleGuides','treeStockroom','deliveryMediaV3'],
   ['ownerVoiceDefault','captureResolution','stableCaptureLink','liveConfiguration','compactLiveConfig','captureOfficeSelection','approvedLongReports','localCatalog','deliveryCardBatches','streamGeneration','privateAlbumRecovery','spriteRecovery','eventCountCompat','layoutSaveRecovery','albumCover'],
 ] as const satisfies readonly (readonly VersionBoardDisplay['changes'][number][])[];
 export function versionBoardSummary(board:VersionBoardDisplay,locale:UiLocale):readonly string[]{

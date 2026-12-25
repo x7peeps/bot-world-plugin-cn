@@ -26,13 +26,17 @@ test('pacing, duplicate enter, LRU, timeout, walkout, reentry, clear and 30 cap'
     for(let i=1;i<cap;i++){t+=550;assert.equal(r.read(t)?.length,i+1);}
     const list=r.read(t)!;assert.equal(new Set(list.map(g=>g.code)).size,cap);
     const first=list.at(-1)!;
-    t+=550;enter(0);enter(cap);
+    t+=10_000;enter(0);enter(cap);
     const now=r.read(t)!;
-    assert.equal(now.length,cap);assert.equal(now.some(g=>g.nickname==='星1'),false);
+    assert.equal(now.length,cap);assert.equal(now.some(g=>g.nickname==='星1'),true,'visible victim must walk out');
+    assert.equal(now.find(g=>g.nickname==='星1')?.expiresAt,t);
+    assert.equal(now.some(g=>g.nickname==='星'+cap),false);
     assert.equal(now.find(g=>g.nickname==='星0')?.slot,first.slot);
-    assert.equal(r.read(t+GUEST_IDLE+GUEST_EXIT-1)?.length,2);
-    assert.equal(r.read(t+GUEST_IDLE+GUEST_EXIT),undefined);
-    t+=GUEST_IDLE+GUEST_EXIT;enter(0);
+    assert.equal(r.read(t+GUEST_EXIT-1)?.length,cap);
+    const replaced=r.read(t+GUEST_EXIT)!;assert.equal(replaced.length,cap);
+    assert.equal(replaced.some(g=>g.nickname==='星1'),false);assert.ok(replaced.some(g=>g.nickname==='星'+cap));
+    assert.equal(r.read(t+GUEST_IDLE+GUEST_EXIT*2),undefined);
+    t+=GUEST_IDLE+GUEST_EXIT*2;enter(0);
     assert.equal(r.read(t)?.[0].style,first.style);
     r.close();assert.equal(r.read(t),undefined);
   }

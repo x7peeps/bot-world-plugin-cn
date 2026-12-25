@@ -9,6 +9,7 @@ export class BroadcastReportPainter{
  private key:string|null=null;
  private box:ReportBox|null=null;
  clear(){this.key=null;this.box=null;}
+ paintedBox(){return this.box;}
  draw(ctx:CanvasRenderingContext2D,report:BroadcastReport,startsAt:number,until:number,now:number,
    viewport:ReportBox,obstacles:readonly ReportBox[],locale:UiLocale,reduced:boolean):boolean{
   const key=startsAt+':'+viewport.join(',');

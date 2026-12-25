@@ -1,14 +1,15 @@
+import {ARTIFACT_MEDIA_WINDOW_MS,readArtifactMediaRef,type ArtifactMediaRef} from './delivery-media.ts';
 import {publicDialogueDuration,readPublicDialogue,type PublicDialogue} from './approved-public-content.ts';
 import {broadcastReportDuration,readBroadcastReport,type BroadcastReport} from './broadcast-report.ts';
 
 export const PREVIEW_W=24,PREVIEW_H=16,PREVIEW_PIXEL_COUNT=PREVIEW_W*PREVIEW_H;
 export const DELIVERY_PREVIEW_MS=5000;
-export const DELIVERY_CARD_GROUP_MS=2500,DELIVERY_CARD_MAX=4,DELIVERY_BATCH_MAX=24;
+export const DELIVERY_CARD_GROUP_MS=5000,DELIVERY_CARD_MAX=4,DELIVERY_BATCH_MAX=24;
 export const ARTIFACT_THUMBNAIL_MAX_PIXELS=2304;
 export type ArtifactThumbnail=Readonly<{codec:'rgb565-v1';width:number;height:number;data:string}>;
-export type ArtifactCard=Readonly<{kind:PreviewKind;thumbnail?:ArtifactThumbnail;pixels?:string}>;
+export type ArtifactCard=Readonly<{kind:PreviewKind;thumbnail?:ArtifactThumbnail;pixels?:string;media?:ArtifactMediaRef}>;
 export type PreviewKind='image'|'report'|'audio'|'video'|'text'|'file';
-export type PreviewVisual=Readonly<{kind:PreviewKind;startsAt:number;until:number;pixels?:string;report?:BroadcastReport;dialogue?:PublicDialogue;cards?:readonly ArtifactCard[];remaining?:number}>;
+export type PreviewVisual=Readonly<{kind:PreviewKind;startsAt:number;until:number;pixels?:string;report?:BroadcastReport;dialogue?:PublicDialogue;cards?:readonly ArtifactCard[];remaining?:number;format?:'media-v3'}>;
 export type DeliveryPreview=PreviewVisual&Readonly<{botId:string;publicCue:boolean}>;
 export type PublicDeliveryPreview=PreviewVisual&Readonly<{slot:number}>;
 
@@ -31,24 +32,31 @@ export function readArtifactThumbnail(v:unknown):ArtifactThumbnail|null{
  try{const bytes=atob(r.data);if(bytes.length!==size||btoa(bytes)!==r.data)return null;}catch{return null;}
  return {codec:'rgb565-v1',width:r.width,height:r.height,data:r.data};
 }
-function readArtifactCard(v:unknown):ArtifactCard|null{
+function readArtifactCard(v:unknown,wide=false):ArtifactCard|null{
  const r=previewObject(v);if(!r||!previewKind(r.kind))return null;
- const thumb=r.kind==='image'||r.kind==='video'?readArtifactThumbnail(r.thumbnail):null;
- return {kind:r.kind,...(thumb?{thumbnail:thumb}:previewPixels(r.pixels)&&(r.kind==='image'||r.kind==='video')?{pixels:r.pixels}:{})};
+ const media=wide?readArtifactMediaRef(r.media,r.kind):null;
+ const thumb=!wide&&(r.kind==='image'||r.kind==='video')?readArtifactThumbnail(r.thumbnail):null;
+ return {kind:r.kind,...(media?{media}:{}),...(thumb?{thumbnail:thumb}:!wide&&previewPixels(r.pixels)&&(r.kind==='image'||r.kind==='video')?{pixels:r.pixels}:{})};
 }
 export function readPreviewVisual(v:unknown,now:number):PreviewVisual|null{
  const r=previewObject(v);
  if(!r||!previewKind(r.kind)||typeof r.startsAt!=='number'||!Number.isSafeInteger(r.startsAt)||
     typeof r.until!=='number'||!Number.isSafeInteger(r.until)||r.startsAt<0||r.startsAt>now||
     r.until<=now)return null;
+ if(r.format!==undefined&&r.format!=='media-v3')return null;
  if(r.cards!==undefined){
+  const wide=r.format==='media-v3';
   if(!Array.isArray(r.cards)||r.cards.length<1||r.cards.length>DELIVERY_CARD_MAX||
     typeof r.remaining!=='number'||!Number.isSafeInteger(r.remaining)||r.remaining<0||
-    r.remaining+r.cards.length>DELIVERY_BATCH_MAX||r.until!==r.startsAt+DELIVERY_CARD_GROUP_MS)return null;
-  const cards=r.cards.map(readArtifactCard);
-  if(cards.some(c=>!c)||cards[0]?.kind!==r.kind)return null;
-  return {kind:r.kind,startsAt:r.startsAt,until:r.until,cards:cards as ArtifactCard[],remaining:r.remaining};
+    r.remaining+r.cards.length>DELIVERY_BATCH_MAX||
+    (wide?r.until!==r.startsAt+ARTIFACT_MEDIA_WINDOW_MS:r.until!==r.startsAt+DELIVERY_CARD_GROUP_MS&&r.until!==r.startsAt+2500))return null;
+  const cards=r.cards.map(c=>readArtifactCard(c,wide));
+  const ids=cards.flatMap(c=>c?.media?[c.media.id]:[]);
+  if(cards.some(c=>!c)||cards[0]?.kind!==r.kind||wide&&cards.some(c=>c?.kind!=='image'&&c?.kind!=='video'&&c?.kind!=='file')||
+    cards.filter(c=>c?.media?.codec==='rgb565-le-frames-v1').length>1||new Set(ids).size!==ids.length)return null;
+  return {kind:r.kind,startsAt:r.startsAt,until:r.until,cards:cards as ArtifactCard[],remaining:r.remaining,...(wide?{format:'media-v3' as const}:{})};
  }
+ if(r.format!==undefined)return null;
  const report=r.kind==='report'?readBroadcastReport(r.report):null;
  const dialogue=r.kind==='text'?readPublicDialogue(r.dialogue):null;
  const duration=dialogue?publicDialogueDuration(dialogue):report?broadcastReportDuration(report):DELIVERY_PREVIEW_MS;
@@ -70,7 +78,7 @@ export function placeDeliveryPreview(
  const [x,y,w,h]=head,[vx,vy,vw,vh]=viewport,cx=x+w*.5;
  if(cx<vx||cx>=vx+vw||y+h*.25<=vy||y>=vy+vh)return null;
  const overlaps=([ax,ay,aw,ah]:Box,[bx,by,bw,bh]:Box)=>ax<bx+bw&&ax+aw>bx&&ay<by+bh&&ay+ah>by;
- for(const [nw,nh] of [[58,44],[52,37]]){
+ for(const [nw,nh] of [[64,49],[58,45],[52,41]]){
   const cw=nw*zoom,ch=nh*zoom;
   if(cw>vw-6)continue;
   for(const d of [4,10,16,22,28,36,44,55]){
@@ -94,7 +102,7 @@ export function placeDeliveryCards(head:Box,viewport:Box,obstacles:readonly Box[
  const [x,y,w,h]=head,[vx,vy,vw,vh]=viewport,cx=x+w*.5;
  if(cx<vx||cx>=vx+vw||y+h*.25<=vy||y>=vy+vh)return null;
  const overlaps=([ax,ay,aw,ah]:Box,[bx,by,bw,bh]:Box)=>ax<bx+bw&&ax+aw>bx&&ay<by+bh&&ay+ah>by;
- for(const [nw,nh] of [[56,42],[48,36],[42,32]]){
+ for(const [nw,nh] of [[64,49],[58,45],[52,41]]){
   const cw=nw*zoom,ch=nh*zoom,gap=3*zoom;
   for(const cols of [Math.min(2,count),count]){
    const rows=Math.ceil(count/cols),gw=cols*cw+(cols-1)*gap,gh=rows*ch+(rows-1)*gap;

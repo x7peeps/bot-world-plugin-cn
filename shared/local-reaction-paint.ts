@@ -44,7 +44,7 @@ export function roomReactionLines(text:string,measure:(line:string)=>number):str
  return words;
 }
 export function paintLocalReaction(ctx:CanvasRenderingContext2D,reaction:OperatorReaction,foot:OfficePoint,
-   locale:UiLocale,now:number,reduced:boolean,secondary=false):void{
+   locale:UiLocale,now:number,reduced:boolean,secondary=false):readonly [number,number,number,number]|undefined{
  const age=Math.max(0,now-reaction.startsAt),remaining=reaction.endsAt-now;
  if(remaining<=0||!Object.hasOwn(pixels,reaction.kind))return;
  const [anchorX,anchorY]=reactionPlacement(foot,age,reduced),color=tint[reaction.kind];
@@ -93,6 +93,7 @@ export function paintLocalReaction(ctx:CanvasRenderingContext2D,reaction:Operato
   ctx.fillStyle='#ffe7ad';ctx.fillText(safeLabel,0,h+30);
  }
  ctx.restore();
+ return [x-w/2-8,y-49,w+16,h+66+(reaction.scope==='preview'?18:0)];
 }
 
 export function ownerGestureNod(cue:OperatorReaction|null,now:number,reduced:boolean):number{

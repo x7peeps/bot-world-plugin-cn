@@ -1,3 +1,4 @@
+import {readPrivateArtifactMedia,type ArtifactMediaReader} from '../shared/artifact-media-client.ts';
 import {captureLayoutToken,captureOfficeLayoutFromDocument,documentWithSelectedCaptureLayout,monitorSelectedOffice,isBlankOfficeArrangement,sameCaptureOfficeLayout,type CaptureOfficeLayout} from '../shared/capture-office-layout.ts';
 import {DEFAULT_DISPLAY_INVENTORY,isDisplayId,readDisplayInventory,type DisplayId,type DisplayInventory} from '../shared/display-inventory.ts';
 import {OwnerVisitControl,mapLiveVisit} from '../panel/owner-visit-control.ts';
@@ -797,7 +798,7 @@ const showcaseControl=new ShowcaseControl(toolbarChrome.liveSceneBtn,()=>({
 }),enabled=>orca.plugin.request('botWorld.setDeliveryShowcase',{enabled}),captureMenu.optionalFeatureRoot);
 const ownOfficeLiveScene=(liveGuests?:import('../shared/live-office-model.ts').LiveOfficeScene['liveGuests'])=>projectOfficeForLive(state.payload.snapshot,{
   theme:activeThemeId(),atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
-  showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,deskKeepsakes:state.payload.deskKeepsakes,
+  showBotLevels:state.payload.showBotLevels,showOfficeRegionLabels:state.payload.showOfficeRegionLabels,rpgProfiles:state.payload.rpgProfiles,deskKeepsakes:state.payload.deskKeepsakes,
   liveGuests:liveGuests??(selectedAnonymousRoom()?livePayload.roomAnonymousGuests:undefined),
   viewerWelcome:selectedAnonymousRoom()?livePayload.roomViewerWelcome:undefined,
   liveTransfers:showcaseVisible()?state.payload.liveTransfers:undefined,
@@ -807,12 +808,13 @@ const ownOfficeLiveScene=(liveGuests?:import('../shared/live-office-model.ts').L
 const privateAlbum=new PrivateStudioAlbum(id=>orca.plugin.request('botWorld.photoAlbumFrame',{id}),()=>{renderUi(true);if(liveScene.dialog.open)liveScene.refresh();},()=>!document.hidden&&!activeRedactMode()&&!isDemoMode()&&!isPetMode()&&!isBroadcastMode()&&!replay.isReplay&&activeThemeId()==='startup_office'&&!companionFestivePaused);
 function privateAlbumView(){return privateAlbum.observe(state.payload.photoAlbum);}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)privateAlbum.clear();});
+const readArtifactMedia:ArtifactMediaReader=(ref,signal)=>readPrivateArtifactMedia(ref,(id,part)=>orca.plugin.request('botWorld.deliveryMediaPart',{id,part}),signal);
 const liveScene=new OfficeLiveSceneOverlay(async()=>{
   const selected=showcaseVisible()&&captureOwnerPublisher.active?await orca.plugin.request('botWorld.captureOutputStatus').then(status=>status.phase==='ready'&&status.canManage===true?orca.plugin.request('botWorld.liveOfficeScene'):undefined).catch(()=>undefined):undefined;
   const source=selected?.scene;
   const scene=source?.photoAlbum?{...source,photoAlbum:privateAlbum.observe(source.photoAlbum)}:source;
   return {locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),publicAnswer:selected?.publicAnswer??(selectedAnonymousRoom()?livePayload.roomPublishedAnswer:undefined),scene:scene??ownOfficeLiveScene()};
-},document.body,{toolbar,closeMenu:()=>captureMenu.close(),initialScene:()=>ownOfficeLiveScene(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);if(visible&&(arrangingRoom||layoutObject))setRoomArrange(false);queueMicrotask(()=>layoutEditor.sync(currentLocale()));queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});
+},document.body,{artifactMediaReader:readArtifactMedia,toolbar,closeMenu:()=>captureMenu.close(),initialScene:()=>ownOfficeLiveScene(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);if(visible&&(arrangingRoom||layoutObject))setRoomArrange(false);queueMicrotask(()=>layoutEditor.sync(currentLocale()));queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});
 const guestControl=new GuestControl(toolbarChrome.liveSceneBtn,()=>({
   locale:currentLocale(),visible:showcaseVisible(),
   enabled:livePayload.showLiveGuests===true,anonymous:livePayload.showAnonymousLiveGuests===true,capacity:livePayload.liveGuestCapacity,
@@ -1386,6 +1388,7 @@ function syncDeliverables(locale:UiLocale,redact:boolean,replaying:boolean,offic
 const qqMusicView=new QqMusicPanelPoll(()=>orca.plugin.request('botWorld.qqMusicStatus'),q=>renderer.setQqMusic(q),true);
 
 const renderer = new StageRenderer(canvasEl, {
+  artifactMediaReader:readArtifactMedia,
   backgroundOffice:true,qqStatusHelp:true,
   arrange:{change:onRoomObjectMove,select:id=>{layoutObject=id;layoutEditor.sync(currentLocale());},anchor:at=>layoutEditor.setSelectedAnchor(at),result:ok=>layoutEditor.result(ok)},
   onPhotoArrival:slot=>{if(photoArrivals.size<3)photoArrivals.add(slot);},
@@ -2271,7 +2274,7 @@ function syncOwnerRoamLoop(): void {
             botAppearances: appearances,
             customDeskPositions: activeCustomPositions(),
             rpgProfiles: activeRpgProfiles(),
-            showBotLevels:state.payload.showBotLevels,
+            showBotLevels:state.payload.showBotLevels,showOfficeRegionLabels:state.payload.showOfficeRegionLabels,
             deskKeepsakes: isDemoMode()
               ? (demoDeskKeepsakes=awardDeskKeepsakes(demoDeskKeepsakes,snap.bots)) : state.payload.deskKeepsakes,
             holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
@@ -3525,7 +3528,7 @@ function renderStageFrame(
         : state.payload.deskKeepsakes,
       customDeskPositions: activeCustomPositions(),
       rpgProfiles: activeRpgProfiles(),
-      showBotLevels:state.payload.showBotLevels,
+      showBotLevels:state.payload.showBotLevels,showOfficeRegionLabels:state.payload.showOfficeRegionLabels,
       holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
       ...anonymousRoomPaint(),
       officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,

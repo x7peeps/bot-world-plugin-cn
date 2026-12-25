@@ -298,7 +298,7 @@ export function guestLabelFontSize(scale:number){return Math.max(13,Math.min(17,
  * register a hitbox, or feed a gesture back into the bot's work state. */
 export function paintGuestLabels(c:Ctx,sprites:readonly Sprite[],scale:number,view:Rect,blocked:readonly Rect[],
   bots:readonly Rect[],locale:UiLocale,reduced:boolean){
-  if(!sprites.length)return;
+  if(!sprites.length)return [];
   const occupied=blocked.slice();
   const size=Math.max(10,Math.min(13,Math.round(10*scale)));
   const labelSize=guestLabelFontSize(scale);
@@ -356,4 +356,5 @@ export function paintGuestLabels(c:Ctx,sprites:readonly Sprite[],scale:number,vi
     lines.forEach((line,i)=>{const y=py+(h-lines.length*lineH)/2+lineH*(i+.5)+.4;c.strokeText(line,px+w/2,y);c.fillText(line,px+w/2,y);});c.restore();
   }
   c.restore();
+  return occupied.slice(blocked.length);
 }

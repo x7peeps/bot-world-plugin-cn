@@ -71,6 +71,7 @@ export type LiveOfficeScene = {
   readonly advisor?:AdvisorPublicVisual;
   readonly helpers?:readonly AnonymousOfficeHelper[];
   readonly showBotLevels?:false;
+  readonly showOfficeRegionLabels?:false;
   /** Bounded level and an optional closed occupational role; never raw names, titles, XP or task counts. */
   readonly deliveryShowcase?:DeliveryShowcase;
   readonly coworkers:readonly (PublicWork & {character:CharacterId|null;level?:number;role?:PublicBotRole;deskProp?:DeskPropId;deskKeepsake?:DeskKeepsake})[];
@@ -162,6 +163,7 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
     weather:isValidWeatherMode(row?.weather)?row.weather:'auto',
     connected,
     ...(!showBotLevels?{showBotLevels:false as const}:{}),
+    ...(row?.showOfficeRegionLabels===false?{showOfficeRegionLabels:false as const}:{}),
     ...(row?.festivePaused===true?{festivePaused:true as const}:{}),
     ...(row?.theme==='startup_office'&&row.ownerSofaRest===true?{ownerSofaRest:true as const}:{}),
     ...(liveGuests?{liveGuests}:{}),...(liveTransfers?{liveTransfers}:{}),...(ownerVisit?{ownerVisit}:{}),
@@ -177,7 +179,7 @@ export function liveOfficeCoworkerIds(snapshot:WorldSnapshot):string[]{
   return snapshot.runtime.connected?snapshot.botOrder.filter(id=>Object.hasOwn(snapshot.bots,id)).slice(0,LIVE_MAX_COWORKERS):[];
 }
 export function projectOfficeForLive(
-  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;versionBoard?:VersionBoardDisplay|null;versionBoardPlacement?:readonly [number,number]|null;movieBoardPlacements?:MovieBoardPlacements|null;photoLayout?:OfficeLayout|null;officeFixtures?:OfficeFixturePlacements|null;displayInventory?:DisplayInventory|null;liveGuests?:readonly LiveGuest[];liveTransfers?:readonly LiveTransfer[];ownerVisit?:OwnerVisit;photoVisitors?:OfficePhotoFrame|null;photoMedia?:PhotoMediaView|null;photoStudio?:PhotoStudioSetting|null;photoAlbum?:StudioAlbumView|null;showMovieBillboards?:boolean;approvedMoviePosters?:PublicMoviePosters|null;deliveryShowcase?:DeliveryShowcase;deliveryPreview?:DeliveryPreview|null;publicDialogues?:readonly RegisteredPublicDialogue[];deliveryPreviewReady?:boolean;reaction?:LocalReaction|null;viewerWelcome?:LocalReaction|null;reactionPulse?:OwnerReactionPulse|null;reactionFeedback?:ReactionFeedback|null;roomVote?:VoteView;showBotLevels?:boolean;rpgProfiles?:MapLevelInputs;deskKeepsakes?:Readonly<Record<string,DeskKeepsake>>;advisor?:AdvisorPublicVisual|null},
+  snapshot:WorldSnapshot,preferences:{theme:ThemeId;atmosphere:AtmosphereMode;weather:WeatherMode;appearances:Readonly<Record<string,CharacterId>>;festivePaused?:boolean;ownerSofaRest?:boolean;owner?:LiveOwnerPose|null;tokenBoard?:TokenBoardDisplay|null;versionBoard?:VersionBoardDisplay|null;versionBoardPlacement?:readonly [number,number]|null;movieBoardPlacements?:MovieBoardPlacements|null;photoLayout?:OfficeLayout|null;officeFixtures?:OfficeFixturePlacements|null;displayInventory?:DisplayInventory|null;liveGuests?:readonly LiveGuest[];liveTransfers?:readonly LiveTransfer[];ownerVisit?:OwnerVisit;photoVisitors?:OfficePhotoFrame|null;photoMedia?:PhotoMediaView|null;photoStudio?:PhotoStudioSetting|null;photoAlbum?:StudioAlbumView|null;showMovieBillboards?:boolean;approvedMoviePosters?:PublicMoviePosters|null;deliveryShowcase?:DeliveryShowcase;deliveryPreview?:DeliveryPreview|null;publicDialogues?:readonly RegisteredPublicDialogue[];deliveryPreviewReady?:boolean;reaction?:LocalReaction|null;viewerWelcome?:LocalReaction|null;reactionPulse?:OwnerReactionPulse|null;reactionFeedback?:ReactionFeedback|null;roomVote?:VoteView;showBotLevels?:boolean;showOfficeRegionLabels?:boolean;rpgProfiles?:MapLevelInputs;deskKeepsakes?:Readonly<Record<string,DeskKeepsake>>;advisor?:AdvisorPublicVisual|null},
   helperAliases=new AnonymousOfficeHelpers(),now=Date.now(),
 ):LiveOfficeScene{
   const ids=liveOfficeCoworkerIds(snapshot);

@@ -3,34 +3,77 @@ import {petalFloorSegmentClear,type PetalFloorObstacles} from './map-navigation.
 import type {PhotoOfficeFloorPlan} from './office-floor-plan.ts';
 import {officeObjectGeometry,startupRoomObjects as room} from './office-layout.ts';
 import {fixtureAt} from './office-fixture-placement.ts';
-import {GUEST_ARRIVAL_MS,GUEST_FACILITY_VISIT_MS,type LiveGuest} from './live-guests.ts';
+import {GUEST_FACILITY_VISIT_MS,type LiveGuest} from './live-guests.ts';
 import {GUEST_WANDER_TTL,type GuestFacilityAction,type GuestFacilityIntent} from './guest-engagement.ts';
 
 // Authored public aisles only. The desk rows, parcel/tree area, caption strip,
-// owner seat and actual door threshold are outside the visitor grid.
+// owner seat and the non-door margins remain outside the visitor grid.
 // A low tree can use two extra legal floor rows for a visible front ring;
 // the same measured bodies/boards still block every path.
 const XS=[55,100,154,210,266,322,378,434,490,546,602,635,698,763,823,874,895,935,981,1028,1070,1111,1157,1195,1237,1284,1316];
 const YS=[201,239,283,296,326,355,379,405,449,469,492,529,557,565,604,621,647,668];
-const LIMIT=30, WELCOME=900, EXIT=14_500,FACILITY_VISIT=GUEST_FACILITY_VISIT_MS,FACILITY_TRAVEL=6000, WANDER_TRAVEL=7000;
+const LIMIT=30, WELCOME=0, EXIT=14_950,FACILITY_VISIT=GUEST_FACILITY_VISIT_MS,FACILITY_TRAVEL=6000, WANDER_TRAVEL=7000;
 type Stop={point:OfficePoint;edges:Stop[]};
-type Network={gate:Stop;starts:Stop[];stops:Stop[];collection:Stop[];floor:PetalFloorObstacles};
+type Network={gate:Stop;exitGate:Stop;starts:Stop[];stops:Stop[];collection:Stop[];floor:PetalFloorObstacles;arrivals:Map<Stop,Path>;exitTransit:Transit};
 type Pose={point:OfficePoint;moving:boolean;exploring:boolean;facility?:GuestFacilityAction};
 type Path={nodes:Stop[];length:number};
 type Trip={start:number;route:Path;departure?:{at:number;route:Path}};
 const taxi=(a:OfficePoint,b:OfficePoint)=>Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1]);
-const door:OfficePoint=[1240,621];
+const door:OfficePoint=[1290,630];
+// Two directed lanes cross the same measured physical doorway. The
+// remaining threshold margins are still solid keepouts; no wall bypass.
+const arrivalDoor:OfficePoint=[1316,604],departureDoor:OfficePoint=[1316,647];
 const apart=(a:OfficePoint,b:OfficePoint)=>Math.abs(a[0]-b[0])>=30||Math.abs(a[1]-b[1])>=40;
+const seatClearance=22;
+function clearSeatEdge(a:OfficePoint,b:OfficePoint,seats:readonly Stop[],except:readonly Stop[]=[]){
+  const x=Math.min(a[0],b[0]),r=Math.max(a[0],b[0]),y=Math.min(a[1],b[1]),d=Math.max(a[1],b[1]);
+  return seats.every(s=>except.includes(s)||r<=s.point[0]-seatClearance||x>=s.point[0]+seatClearance||
+    d<=s.point[1]-seatClearance||y>=s.point[1]+seatClearance);
+}
+// The seated visitors are floor bodies, not navigation nodes. Reserve
+// a real transit aisle plus short final approaches even when all 30 seats
+// are occupied. Old paths through the middle of the tree ring are invalid.
+type Transit={prev:Map<Stop,Stop|null>;distance:Map<Stop,number>};
+function transit(gate:Stop,seats:readonly Stop[]):Transit{
+  const prev=new Map<Stop,Stop|null>([[gate,null]]),distance=new Map<Stop,number>([[gate,0]]),queue=[gate],waiting=new Set([gate]);
+  for(let i=0;i<queue.length;i++){
+    const node=queue[i];waiting.delete(node);
+    for(const link of node.edges){
+      const n=distance.get(node)!+taxi(node.point,link.point);
+      if(n>=(distance.get(link)??Infinity)||!clearSeatEdge(node.point,link.point,seats))continue;
+      prev.set(link,node);distance.set(link,n);
+      if(!waiting.has(link)){waiting.add(link);queue.push(link);}
+    }
+  }
+  return {prev,distance};
+}
+function approach(seat:Stop,seats:readonly Stop[],seen:Transit){
+  return seat.edges.filter(n=>seen.prev.has(n)&&clearSeatEdge(n.point,seat.point,seats,[seat]))
+    .sort((a,b)=>seen.distance.get(a)!+taxi(a.point,seat.point)-seen.distance.get(b)!-taxi(b.point,seat.point))[0];
+}
+function seatDistance(seat:Stop,seats:readonly Stop[],seen:Transit){
+  const near=approach(seat,seats,seen);
+  return near?seen.distance.get(near)!+taxi(near.point,seat.point):Infinity;
+}
+function fromPrev(prev:Map<Stop,Stop|null>,to:Stop):Path|null{
+ if(!prev.has(to))return null;
+ const nodes:Stop[]=[];let length=0;
+ for(let n:Stop|null=to;n;n=prev.get(n)??null){
+   if(nodes.length)length+=taxi(n.point,nodes[nodes.length-1].point);
+   nodes.push(n);
+ }
+ return {nodes:nodes.reverse(),length};
+}
 
 function network(plan:PhotoOfficeFloorPlan,boards:PetalFloorObstacles):Network|null{
   const floor:PetalFloorObstacles=[
     ...plan.floor.map(([l,t,r,b])=>[l-7,t-5,r+7,b+5] as const),
     ...boards.map(([l,t,r,b])=>[l-16,t-2,r+16,b+42] as const),
-    [1254,575,1335,744],
+    [1254,575,1335,597],[1254,654,1335,744],
   ];
   const ys=plan.treeAnchor&&plan.treeAnchor[1]>=620?[...YS,692,714,731]:YS;
   const grid:(Stop|null)[]=[];
-  let gate:Stop|null=null;
+  let gate:Stop|null=null,exitGate:Stop|null=null;
   for(const y of ys)for(const x of XS){
     const point:OfficePoint=[x,y];
     if(!petalFloorSegmentClear(point,point,floor)){grid.push(null);continue;}
@@ -40,15 +83,17 @@ function network(plan:PhotoOfficeFloorPlan,boards:PetalFloorObstacles):Network|n
         node.edges.push(near);near.edges.push(node);
       }
     }
-    if(!gate||taxi(door,point)<taxi(door,gate.point))gate=node;
+    if(taxi(arrivalDoor,point)===0)gate=node;
+    if(taxi(departureDoor,point)===0)exitGate=node;
     grid.push(node);
   }
-  if(!gate||taxi(door,gate.point)>120)return null;
+  if(!gate||!exitGate)return null;
   // Retain only the door's connected component, even with relocated scenery.
   const reachable=new Set([gate]);
   for(const n of reachable)for(const to of n.edges)reachable.add(to);
+  if(!reachable.has(exitGate))return null;
   const starts=[...reachable].sort((a,b)=>taxi(door,a.point)-taxi(door,b.point));
-  const stops=starts.filter(({point:[x,y]})=>x!==895&&y!==621&&y!==355).sort((a,b)=>a.point[0]-b.point[0]||a.point[1]-b.point[1]);
+  const stops=starts.filter(({point:[x,y]})=>x<1254&&x!==895&&y!==621&&y!==355).sort((a,b)=>a.point[0]-b.point[0]||a.point[1]-b.point[1]);
   const tree:OfficePoint=plan.treeAnchor??gate.point;
   // One deterministic non-overlapping standing position per occupied slot.
   // Fill the nearest legal tree-side rows first, expanding to more aisle
@@ -58,27 +103,31 @@ function network(plan:PhotoOfficeFloorPlan,boards:PetalFloorObstacles):Network|n
   // Without the decoration, use a quiet nearby aisle, not the doorway
   // itself. Reserve both the physical threshold and actual route gate.
   // These points remain usable for arrivals/exits, never stationary seats.
-  const clearStoredEntry=(n:Stop)=>!!plan.treeAnchor||taxi(n.point,door)>=80&&taxi(n.point,gate.point)>=70;
+  const clearStoredEntry=(n:Stop)=>taxi(n.point,door)>=80&&taxi(n.point,[1240,621])>=80&&taxi(n.point,gate.point)>=70&&taxi(n.point,exitGate.point)>=70;
   const candidates=stops.filter(n=>visible(n)&&clearStoredEntry(n)).sort((a,b)=>taxi(a.point,tree)-taxi(b.point,tree)||a.point[1]-b.point[1]||a.point[0]-b.point[0]);
   const collection:Stop[]=[];
-  for(const stop of candidates){if(collection.every(other=>apart(other.point,stop.point)))collection.push(stop);if(collection.length>=LIMIT)break;}
-  return stops.length>=2&&collection.length?{gate,starts,stops,collection,floor}:null;
+  for(const stop of candidates){
+    if(!collection.every(other=>apart(other.point,stop.point)))continue;
+    const next=[...collection,stop],seen=transit(gate,next);
+    if(!seen.prev.has(exitGate)||next.some(seat=>seatDistance(seat,next,seen)>1500))continue;
+    collection.push(stop);if(collection.length>=LIMIT)break;
+  }
+  const seen=transit(gate,collection),exitTransit=transit(exitGate,collection),arrivals=new Map<Stop,Path>();
+  for(const seat of collection){
+    const near=approach(seat,collection,seen),route=near&&fromPrev(seen.prev,near);
+    if(route){route.length+=taxi(near!.point,seat.point);route.nodes.push(seat);arrivals.set(seat,route);}
+  }
+  return stops.length>=2&&collection.length?{gate,exitGate,starts,stops,collection,floor,arrivals,exitTransit}:null;
 }
 
 // Only invoked once per new leg, never pathfind on each animation frame.
-function path(from:Stop,to:Stop):Path{
+function path(from:Stop,to:Stop,seats:readonly Stop[]=[]):Path|null{
   const prev=new Map<Stop,Stop|null>([[from,null]]);
   for(const node of prev.keys()){
     if(node===to)break;
-    for(const link of node.edges)if(!prev.has(link))prev.set(link,node);
+    for(const link of node.edges)if(!prev.has(link)&&clearSeatEdge(node.point,link.point,seats,[from,to]))prev.set(link,node);
   }
-  const nodes:Stop[]=[];
-  let length=0;
-  for(let n:Stop|null=to;n;n=prev.get(n)??null){
-    if(nodes.length)length+=taxi(n.point,nodes[nodes.length-1].point);
-    nodes.push(n);
-  }
-  return {nodes:nodes.reverse(),length};
+  return fromPrev(prev,to);
 }
 function sample(route:Path,distance:number){
   const nodes=route.nodes;
@@ -107,12 +156,25 @@ function facilityGeometry(action:Exclude<GuestFacilityAction,'wander'>,plan:Phot
  return {access:geometry.access,capacity:Math.min(6,geometry.seats.length)};
 }
 function joinPath(from:OfficePoint,to:OfficePoint,map:Network):Path|null{
+ const endpointSeats=map.collection.filter(s=>taxi(s.point,from)<seatClearance*2||taxi(s.point,to)<seatClearance*2);
  const nearest=(p:OfficePoint)=>[...map.starts].sort((a,b)=>taxi(p,a.point)-taxi(p,b.point))
-   .find(stop=>petalFloorSegmentClear(p,stop.point,map.floor));
+   .find(stop=>petalFloorSegmentClear(p,stop.point,map.floor)&&clearSeatEdge(p,stop.point,map.collection,endpointSeats));
  const a=nearest(from),b=nearest(to);if(!a||!b)return null;
- const route=path(a,b);const i=taxi(from,a.point),o=taxi(to,b.point);
+ const route=path(a,b,map.collection.filter(s=>!endpointSeats.includes(s)));if(!route)return null;
+ const i=taxi(from,a.point),o=taxi(to,b.point);
  if(i){route.nodes.unshift({point:from,edges:[]});route.length+=i;}
  if(o){route.nodes.push({point:to,edges:[]});route.length+=o;}
+ return route;
+}
+function exitPath(from:OfficePoint,map:Network):Path|null{
+ const seat=map.collection.find(s=>taxi(s.point,from)===0);
+ const endpointSeats=seat?[seat]:map.collection.filter(s=>Math.abs(s.point[0]-from[0])<seatClearance&&Math.abs(s.point[1]-from[1])<seatClearance);
+ const near=seat?approach(seat,map.collection,map.exitTransit):[...map.exitTransit.prev.keys()]
+   .filter(n=>petalFloorSegmentClear(from,n.point,map.floor)&&clearSeatEdge(from,n.point,map.collection,endpointSeats))
+   .sort((a,b)=>taxi(from,a.point)+map.exitTransit.distance.get(a)!-taxi(from,b.point)-map.exitTransit.distance.get(b)!)[0];
+ const route=near&&fromPrev(map.exitTransit.prev,near);if(!route)return null;
+ route.nodes.reverse();const extra=taxi(from,near!.point);
+ if(extra){route.nodes.unshift({point:from,edges:[]});route.length+=extra;}
  return route;
 }
 /** Local choreography only. A late capture can sample the current segment
@@ -131,8 +193,10 @@ export class GuestWalk{
   prepareFacilities(guests:readonly Pick<LiveGuest,'slot'|'enteredAt'|'expiresAt'|'facilityIntent'>[],plan:PhotoOfficeFloorPlan,now:number,
     occupied:readonly OfficePoint[]=[]){
     const map=this.ensure(plan);if(!map)return;
-    const active=guests.filter(g=>g.facilityIntent&&g.facilityIntent.issuedAt<=now&&now<g.facilityIntent.issuedAt+this.duration(g.facilityIntent)&&
-      now<g.expiresAt&&g.facilityIntent.issuedAt>=g.enteredAt)
+    // A departure can interrupt a legitimate facility trip. Retain the
+    // target as of the retirement clock, including in a late capture.
+    const active=guests.filter(g=>{const t=Math.min(now,g.expiresAt);
+      return g.facilityIntent&&g.facilityIntent.issuedAt<=t&&t<g.facilityIntent.issuedAt+this.duration(g.facilityIntent)&&g.facilityIntent.issuedAt>=g.enteredAt;})
       .sort((a,b)=>a.facilityIntent!.issuedAt-b.facilityIntent!.issuedAt||a.slot-b.slot);
     const next=new Map<number,Target>(),used=new Set<Stop>(),slots=new Map<GuestFacilityAction,number>();
     const meeting=guests.flatMap(g=>{const p=map.collection[g.slot-1];return p?[[g.slot,p] as const]:[];});
@@ -151,12 +215,12 @@ export class GuestWalk{
         if(!point){const seed=mix(intent.issuedAt^Math.imul(g.slot,0x9e3779b1));
           const choices=map.stops.filter(s=>s!==origin&&free(s)&&taxi(s.point,origin.point)>=110&&taxi(s.point,origin.point)<=380)
             .sort((a,b)=>mix(seed+map.stops.indexOf(a))-mix(seed+map.stops.indexOf(b)));
-          point=choices.find(s=>path(origin,s).length<=450);
+          point=choices.find(s=>(path(origin,s,map.collection)?.length??Infinity)<=450);
         }
       }else{
         const geo=facilityGeometry(intent.action,plan);if(count>=geo.capacity)continue;
         const distance=(n:Stop)=>Math.min(...geo.access.map(a=>taxi(a,n.point)));
-        if(!point)point=[...map.starts].filter(s=>free(s)&&distance(s)<=155)
+        if(!point)point=[...map.stops].filter(s=>free(s)&&distance(s)<=155)
           .sort((a,b)=>distance(a)-distance(b)||a.point[0]-b.point[0]||a.point[1]-b.point[1])[0];
       }
       if(!point)continue;
@@ -195,7 +259,7 @@ export class GuestWalk{
         return {point:v.point,moving:v.moving,exploring:false};
       }
     }
-    const {starts,gate,collection}=map;
+    const {collection}=map;
     const gathering=collection[slot-1];
     // If an unusually crowded relocated office has fewer accessible floor
     // positions, never stack a guest on another. Keep them pending/off-map
@@ -205,20 +269,27 @@ export class GuestWalk{
     const elapsed=(leaving?leavingAt:now)-enteredAt-WELCOME;
     let trip=this.trips.get(slot);
     if(!trip||trip.start!==enteredAt){
-      let from=starts[(slot-1)%starts.length];if(from===gathering)from=starts[(slot)%starts.length]??from;
-      trip={start:enteredAt,route:path(from,gathering)};this.trips.set(slot,trip);
+      const route=map.arrivals.get(gathering);if(!route)return null;
+      trip={start:enteredAt,route};this.trips.set(slot,trip);
     }
-    const speed=Math.max(.105,trip.route.length/(GUEST_ARRIVAL_MS-WELCOME)),pose=sample(trip.route,Math.max(0,elapsed)*speed);
-    if(!leaving)return {point:pose.point,moving:elapsed>=0&&pose.moving,exploring:false};
+    const speed=.18,pose=sample(trip.route,Math.max(0,elapsed)*speed);
+    if(!leaving)return {point:pose.point,moving:elapsed>0&&pose.moving,exploring:false};
     if(trip.departure?.at!==leavingAt){
-      // Join the next point on the already-validated segment before turning.
-      const route=path(pose.next,gate);
-      const gap=taxi(pose.point,pose.next.point);
-      if(gap){route.nodes.unshift({point:pose.point,edges:[]});route.length+=gap;}
+      // Sample the actual commanded pose at the exact expiration instant,
+      // not the seat that the visitor was going to return to. Connect that
+      // current legal floor point to the measured exit lane.
+      const actual=this.pose(slot,enteredAt,leavingAt,plan,false);
+      const route=actual&&exitPath(actual.point,map);
+      if(!route)return null;
       trip.departure={at:leavingAt,route};
     }
     const route=trip.departure.route;
-    const exit=sample(route,(now-leavingAt)*route.length/EXIT);
-    return {point:exit.point,moving:exit.moving,exploring:false};
+    // Backtime the common exit spine from its reserved threshold clock.
+    // Different-length routes join the same directed tree without
+    // overtaking another departing visitor; short routes wait at their
+    // safe current location rather than stacking at the doorway.
+    const exitSpeed=Math.max(.18,route.length/EXIT),distance=Math.max(0,route.length-(EXIT-(now-leavingAt))*exitSpeed);
+    const exit=sample(route,distance);
+    return {point:exit.point,moving:distance>0&&exit.moving,exploring:false};
   }
 }

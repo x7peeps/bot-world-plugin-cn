@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.34",
-  "description": "1.7.34 保存布局时保护已选择的直播办公室，普通办公室可明确恢复布局；圣诞树可在仓库选中收回/再摆，Bot 桌面摆件两处统一并与直播/采集共享，批准相册按原比例铺满屏幕。已明确许可的公开昵称及弹幕、固定采集链接不变。 / Protect the selected live office, explicitly restore its arrangement in the editor, store and place the tree, share desk ornaments in both private menus and all views, and fill the LED with approved photos without stretching. Approved public nicknames and chat and the stable capture URL are unchanged. / 선택한 라이브 사무실 보호 및 명시적 복원, 트리 회수와 배치, 양쪽 메뉴와 모든 화면의 책상 소품 공유, 승인 사진의 화면 채우기. 승인된 공개 닉네임 및 채팅과 고정 캡처 링크 유지.",
+  "version": "1.7.35",
+  "description": "1.7.35 近期互动访客走实际门口进退、限时集合，实体布局随动；小型真实区域名称三视图统一；支持授权本地登记的图片、静音原帧短视频和文档封面浮卡。没有真实在线人数/离场源，已明确许可的公开昵称及弹幕、固定采集链接不变，不扫描个人文件。 / Recent guest events enter and exit the real doorway; compact actual area labels; approved local image, silent video frame and document-cover cards. No claimed live attendance or source scanning; approved public nicknames and chat and the stable capture URL are unchanged. / 최근 상호 작용 방문객의 실제 문 출입, 작은 구역 이름, 승인 이미지·무음 영상 프레임·문서 표지 카드. 실제 접속자 수 주장이나 원본 스캔 없음. 승인된 공개 닉네임 및 채팅과 고정 캡처 링크 유지.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",
@@ -255,6 +255,13 @@
         "type": "boolean",
         "default": true,
         "description": "默认开启。关闭后普通办公室、直播模式和独立采集均隐藏等级牌。采集仅显示匿名等级，不包含经验值或统计。 / On by default. Turning it off hides the tags in the office, Live Mode and separate capture. Capture shows only the anonymous level, never XP or statistics. / 기본으로 표시하며 끄면 사무실, 라이브 모드 및 별도 캡처에서 모두 숨깁니다. 캡처에는 익명 레벨만 표시하며 경험치나 통계는 포함하지 않습니다."
+      },
+      {
+        "key": "showOfficeRegionLabels",
+        "title": "显示办公室区域名称 / Show office area labels / 사무실 구역 이름 표시",
+        "type": "boolean",
+        "default": true,
+        "description": "初创办公室的真实区域小标签，随摆放移动；普通、直播和独立采集一致。不公开自定义团队区域名称。 / Compact labels for actual Startup office areas follow the saved layout in the office, Live Mode and capture. Custom team zone names remain private. / 실제 스타트업 사무실 구역 이름이 배치를 따르며 사무실, 라이브 및 캡처에 동일하게 표시됩니다. 사용자 지정 팀 구역 이름은 비공개입니다."
       },
       {
         "key": "showVersionBoard",

@@ -35,3 +35,6 @@ See [Live content sources](live-content-source-contract.md) for the exact
 dialogueApproved and reportOriginalApproved contract, whole-text validation,
 new-only rolling dialogue shelf, and expanded report timing. Existing
 metadata-only records and approved summaries remain compatible.
+
+## 1.7.35 approved media v3
+See [the exact v3 local protocol](delivery-preview-media-v3.md) for the separate bounded pixel transfer, full current approval window, document-cover and no-audio five-second original-frame preview. Existing v1/v2 and independent public report/dialogue registration remain supported. The visible v2 group now lasts five seconds; old 2.5s projections remain readable.

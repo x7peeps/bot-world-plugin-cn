@@ -1,3 +1,4 @@
+import {readPrivateArtifactMedia,type ArtifactMediaReader} from '../shared/artifact-media-client.ts';
 import {captureLayoutFields,captureLayoutToken,monitorSelectedOffice,type CaptureOfficeLayout} from '../shared/capture-office-layout.ts';
 import {DEFAULT_PHOTO_LAYOUT} from '../shared/photo-layout-contract.ts';
 import {officeThemeWithLayout,photoOfficeFloorPlan,withInventoryFloor} from '../shared/office-floor-plan.ts';
@@ -520,7 +521,7 @@ function monitorOfficeScene(){
   const layout=state.payload.captureOfficeLayout;
   return projectOfficeForLive(state.payload.snapshot,{
     theme:layout?.theme??state.payload.activeTheme,atmosphere:layout?.atmosphere??state.payload.atmosphereMode,weather:layout?.weather??state.payload.weatherMode??'auto',appearances:state.payload.botAppearances,
-    showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,deskKeepsakes:state.payload.deskKeepsakes,reactionFeedback:state.payload.reactionFeedback,
+    showBotLevels:state.payload.showBotLevels,showOfficeRegionLabels:state.payload.showOfficeRegionLabels,rpgProfiles:state.payload.rpgProfiles,deskKeepsakes:state.payload.deskKeepsakes,reactionFeedback:state.payload.reactionFeedback,
     ...captureLayoutFields(layout),tokenBoard:captureLayoutToken(layout,state.payload.tokenBoard),versionBoard:state.payload.versionBoard,
     showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,
     photoStudio:state.payload.photoStudio,photoAlbum:privateAlbumView(),photoMedia:!state.payload.redactMode&&state.payload.photoMedia?publicPhotoMedia(state.payload.photoMedia):undefined,
@@ -530,11 +531,12 @@ function monitorOfficeScene(){
 const privateAlbum=new PrivateStudioAlbum(id=>orca.plugin.request('botWorld.photoAlbumFrame',{id}),()=>{renderUi();if(liveScene.dialog.open)liveScene.refresh();},()=>!document.hidden&&!state.payload.redactMode&&!isDemoMode()&&!isPetMode()&&!isBroadcastMode()&&!replay.isReplay&&panelPresentedTheme()==='startup_office'&&!companionFestivePaused);
 function privateAlbumView(){return privateAlbum.observe(state.payload.photoAlbum);}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)privateAlbum.clear();});
+const readArtifactMedia:ArtifactMediaReader=(ref,signal)=>readPrivateArtifactMedia(ref,(id,part)=>orca.plugin.request('botWorld.deliveryMediaPart',{id,part}),signal);
 const liveScene=new OfficeLiveSceneOverlay(async()=>{
  const live=await orca.plugin.request('botWorld.liveOfficeScene');
  const scene=live.scene.photoAlbum?{...live.scene,photoAlbum:privateAlbum.observe(live.scene.photoAlbum)}:live.scene;
  return {...live,scene:state.payload.captureOfficeLayout?scene:{...scene,owner:currentLiveOwner()??scene.owner},locale:currentLocale(),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot)};
-},document.body,{toolbar,closeMenu:()=>captureMenu.close(),initialScene:monitorOfficeScene,visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});
+},document.body,{artifactMediaReader:readArtifactMedia,toolbar,closeMenu:()=>captureMenu.close(),initialScene:monitorOfficeScene,visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});
 const guestControl=new GuestControl(toolbarChrome.liveSceneBtn,()=>({
   locale:currentLocale(),visible:showcaseVisible(),
   enabled:livePayload.showLiveGuests===true,anonymous:livePayload.showAnonymousLiveGuests===true,capacity:livePayload.liveGuestCapacity,
@@ -983,6 +985,7 @@ function syncDeliverables(locale:UiLocale,redact:boolean,replaying:boolean,offic
 const qqMusicView=new QqMusicPanelPoll(()=>orca.plugin.request('botWorld.qqMusicStatus'),q=>renderer.setQqMusic(q),true);
 
 const renderer = new StageRenderer(canvasEl, {
+  artifactMediaReader:readArtifactMedia,
   backgroundOffice:true,qqStatusHelp:true,
 
   deliveryIds:()=>deliverables.ids,
@@ -1839,7 +1842,7 @@ function syncOwnerRoamLoop(): void {
               ? theaterEngine.buildCastAppearances()
               : state.payload.botAppearances,
             rpgProfiles: activeRpgProfiles(),
-            showBotLevels:state.payload.showBotLevels,
+            showBotLevels:state.payload.showBotLevels,showOfficeRegionLabels:state.payload.showOfficeRegionLabels,
             deskKeepsakes: isDemoMode()
               ? (demoDeskKeepsakes=awardDeskKeepsakes(demoDeskKeepsakes,snap.bots)) : state.payload.deskKeepsakes,
             holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
@@ -3112,7 +3115,7 @@ function renderUi(): void {
         ? theaterEngine.buildCastAppearances()
         : botAppearances,
       rpgProfiles: activeRpgProfiles(),
-      showBotLevels:state.payload.showBotLevels,
+      showBotLevels:state.payload.showBotLevels,showOfficeRegionLabels:state.payload.showOfficeRegionLabels,
       holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
       ...anonymousRoomPaint(),
       officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,

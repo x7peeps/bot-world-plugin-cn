@@ -1,5 +1,5 @@
 {
-  "packagedFor": "1.7.34",
+  "packagedFor": "1.7.35",
   "changes": [
     "advisorGestures",
     "versionBoard",
@@ -61,14 +61,14 @@
     "sharedDeskOrnaments",
     "ornamentStockroom",
     "treeStockroom",
-    "albumCover"
+    "albumCover",
+    "guestDoorRecency",
+    "regionNames",
+    "deliveryMediaV3"
   ],
   "currentChanges": [
-    "protectedLiveLayout",
-    "layoutSaveRecovery",
-    "sharedDeskOrnaments",
-    "ornamentStockroom",
-    "treeStockroom",
-    "albumCover"
+    "guestDoorRecency",
+    "regionNames",
+    "deliveryMediaV3"
   ]
 }

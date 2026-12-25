@@ -117,12 +117,15 @@ test('verified participant chat never waits behind an entrance queue or restarts
  const heard=at+100;const words='刚进来，大家好👩‍💻';
  r.accept(signal(12,13,'danmu',heard,words),heard,heard);
  const guest=r.read(heard)?.find(g=>g.nickname==='验收12');assert.ok(guest,'the actual speaker is visible immediately despite entrance backlog');
- assert.equal(guest!.speech,words);assert.equal(guest!.speechAt,heard);assert.equal(guest!.speechOnly,undefined);
+ assert.equal(guest!.speech,words);assert.equal(guest!.speechAt,heard);assert.equal(guest!.speechOnly,true,'blocked doorway shows the current public event without a second prematurely admitted person');
  assert.equal(r.read(heard+3999)?.find(g=>g.slot===guest!.slot)?.speech,words);
- assert.equal(r.read(heard+4000)?.find(g=>g.slot===guest!.slot)?.speech,undefined);
+ assert.equal(r.read(heard+4000)?.find(g=>g.speechOnly)?.speech,undefined);
+ let admitted=false;
  for(let i=1;i<=14;i++){
-  const list=r.read(heard+4000+i*550)!;assert.equal(list.filter(g=>g.nickname==='验收12').length,1);assert.ok(list.every(g=>g.speech!==words),'queued entrances cannot replay speech');
+  const list=r.read(heard+4000+i*550)!;assert.ok(list.filter(g=>g.nickname==='验收12').length<=1);assert.ok(list.every(g=>g.speech!==words),'queued entrances cannot replay speech');
+  if(list.some(g=>g.nickname==='验收12'&&!g.speechOnly))admitted=true;
  }
+ assert.ok(admitted,'the actual participant subsequently walks through the doorway once');
 });
 
 test('whole joined emoji survives the visual ellipsis; an unsafe suffix after it is still rejected',async()=>{

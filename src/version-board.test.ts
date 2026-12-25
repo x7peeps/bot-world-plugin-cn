@@ -13,7 +13,7 @@ const receipt={source:'catalog-confirmed',releaseId:'release-17',version:'1.7.4'
 const exact={runningVersion:'1.7.4',changes:['versionBoard']};
 
 test('the actual plugin manifest and packaged notes load without inventing a release receipt',async()=>{
-  assert.deepEqual(await loadVersionBoardPackage(),{runningVersion:'1.7.34',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout','ledStudio','mapLivePolish','liveConfiguration','cleanBotLabels','displayStock','directStockroom','freeFloorPlacement','studioRugRepair','studioOcclusion','compactLiveConfig','captureLayoutSync','captureLayoutRestore','captureOfficeSelection','preciseFloorPlacement','liveAutoEntry','roomPlay','helperTransfers','approvedLongReports','publicOriginals','twoLineLyrics','visitorPoll','localCatalog','voiceThanksV3','guestProgression','ownerAvatarReplies','deliveryCardBatches','nasStudioAlbum','streamGeneration','ownerStateQuestions','remainingDecor','movingTree','privateAlbumRecovery','spriteRecovery','guestGathering','guestReadableNames','guestSelfWalk','eventCountCompat','guestChatMoments','noIdleGuides','protectedLiveLayout','layoutSaveRecovery','sharedDeskOrnaments','ornamentStockroom','treeStockroom','albumCover'],currentChanges:['protectedLiveLayout','layoutSaveRecovery','sharedDeskOrnaments','ornamentStockroom','treeStockroom','albumCover']});
+  assert.deepEqual(await loadVersionBoardPackage(),{runningVersion:'1.7.35',changes:['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner','officeLayout','ledStudio','mapLivePolish','liveConfiguration','cleanBotLabels','displayStock','directStockroom','freeFloorPlacement','studioRugRepair','studioOcclusion','compactLiveConfig','captureLayoutSync','captureLayoutRestore','captureOfficeSelection','preciseFloorPlacement','liveAutoEntry','roomPlay','helperTransfers','approvedLongReports','publicOriginals','twoLineLyrics','visitorPoll','localCatalog','voiceThanksV3','guestProgression','ownerAvatarReplies','deliveryCardBatches','nasStudioAlbum','streamGeneration','ownerStateQuestions','remainingDecor','movingTree','privateAlbumRecovery','spriteRecovery','guestGathering','guestReadableNames','guestSelfWalk','eventCountCompat','guestChatMoments','noIdleGuides','protectedLiveLayout','layoutSaveRecovery','sharedDeskOrnaments','ornamentStockroom','treeStockroom','albumCover','guestDoorRecency','regionNames','deliveryMediaV3'],currentChanges:['guestDoorRecency','regionNames','deliveryMediaV3']});
   assert.deepEqual(versionBoardFromPackage(running,undefined),{runningVersion:'1.7.4',changes:[]});
   assert.deepEqual(versionBoardFromPackage(running,{...bundled,packagedFor:'1.7.3',receipt}),{runningVersion:'1.7.4',changes:[]});
   assert.equal(versionBoardFromPackage(undefined,bundled),null);
@@ -65,7 +65,8 @@ test('both authored bays clear furniture and never overlap any committed Token b
 
 test('the packaged board keeps the cumulative history and includes the stable link, image-only lightboxes and rhythm game',async()=>{
  const listed=(await loadVersionBoardPackage())?.changes;
- assert.equal(listed?.length,61);
+ assert.equal(listed?.length,64);
+ assert.ok(listed?.includes('guestDoorRecency')&&listed.includes('regionNames')&&listed.includes('deliveryMediaV3'));
  assert.ok(listed?.includes('guestGathering')&&listed.includes('guestReadableNames')&&listed.includes('guestSelfWalk')&&listed.includes('eventCountCompat'));
  assert.ok(listed?.includes('remainingDecor')&&listed.includes('movingTree'));
  assert.ok(listed?.includes('ledStudio'));
@@ -132,9 +133,9 @@ test('the real board painter lays out the current left-aligned numbered rows and
  const {VERSION_BOARD_COPY}=await import('../shared/i18n-version-board.ts');
  const actual=await loadVersionBoardPackage();assert.ok(actual);
  const cases=[
-   ['zh-CN',['直播保护','桌面摆件 · 统一仓库','圣诞树收回','保存恢复 · 相册铺满']],
-   ['en',['Live guard','Desk props · One picker','Tree stock','Save/restore · Photo fill']],
-   ['ko',['라이브 보호','책상 소품 · 통합 보관함','트리 회수','저장 복원 · 사진 채우기']],
+   ['zh-CN',['访客进退门','区域小标签','产物媒体卡']],
+   ['en',['Door visits','Area labels','Media cards']],
+   ['ko',['방문객 출입','구역 이름','미디어 카드']],
  ] as const;
  for(const [locale,expected] of cases)for(const publishedVersion of [undefined,actual.runningVersion,'8.2.0']){
    type Draw={text:string;x:number;y:number;w:number;align:CanvasTextAlign};

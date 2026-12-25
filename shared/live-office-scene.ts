@@ -1,3 +1,4 @@
+import type {ArtifactMediaReader} from './artifact-media-client.ts';
 import {DEFAULT_PHOTO_LAYOUT} from './photo-layout-contract.ts';
 import {captureDimensions,DEFAULT_CAPTURE_RESOLUTION,type CaptureResolution} from './capture-resolution.ts';
 import {officeThemeWithLayout,photoOfficeFloorPlan,withInventoryFloor} from './office-floor-plan.ts';
@@ -36,8 +37,8 @@ export class LiveScenePainter{
   private observedHoliday:HolidayId|null=null;
   private readonly timer:ReturnType<typeof setInterval>;
   private active=true;
-  constructor(readonly canvas:HTMLCanvasElement,private readonly dedicatedOutput=false,privateRecovery=false,operator?:LiveOperator,resolution:CaptureResolution=DEFAULT_CAPTURE_RESOLUTION){
-    this.stage=new StageRenderer(canvas,{onSelectBot:()=>{},readOnlyDisplay:!privateRecovery,liveOnlyControls:privateRecovery,keepAnimatingWhenHidden:privateRecovery,qqStatusHelp:privateRecovery,
+  constructor(readonly canvas:HTMLCanvasElement,private readonly dedicatedOutput=false,privateRecovery=false,operator?:LiveOperator,resolution:CaptureResolution=DEFAULT_CAPTURE_RESOLUTION,artifactMediaReader?:ArtifactMediaReader){
+    this.stage=new StageRenderer(canvas,{onSelectBot:()=>{},artifactMediaReader,readOnlyDisplay:!privateRecovery,liveOnlyControls:privateRecovery,keepAnimatingWhenHidden:privateRecovery,qqStatusHelp:privateRecovery,
       ...(operator&&privateRecovery&&!dedicatedOutput?{onLiveFloorClick:operator.floor}:{}),
       captureOutput:dedicatedOutput?{...captureDimensions(resolution),frameMs:CAPTURE_STEP_MS}:undefined});
     this.timer=setInterval(()=>{
@@ -56,7 +57,7 @@ export class LiveScenePainter{
       plan?.floor,officeThemeWithLayout(getThemeConfig(clean.theme,locale),plan).officeInteractions);
     const preview=clean.deliveryPreview?{...clean.deliveryPreview,publicCue:true,botId:'live-'+(clean.deliveryPreview.slot+1)}:null;
     this.stage.update({themeId:clean.theme,atmosphereMode:clean.atmosphere,weatherMode:clean.weather,
-      snapshot,botLevels,deskProfiles,deskKeepsakes,liveGuests:clean.liveGuests,liveTransfers:clean.liveTransfers,ownerVisit:clean.ownerVisit,publicWork:clean.connected?clean.coworkers:[],publicDialogueLog:clean.publicDialogueLog,publicDialogueReady:clean.deliveryPreviewReady,deliveryShowcase:clean.deliveryShowcase,showBotLevels:clean.showBotLevels,advisor:clean.advisor,ownerAvatar:avatar,projectedOwnerDesk:desk,tokenBoard:clean.tokenBoard,versionBoard:clean.versionBoard,versionBoardPlacement:clean.versionBoardPlacement,movieBoardPlacements:clean.movieBoardPlacements,photoLayout:clean.photoLayout,officeFixtures:clean.officeFixtures,displayInventory:clean.displayInventory,photoVisitors:clean.photoVisitors,publicPhotoMedia:clean.photoMedia,photoStudio:clean.photoStudio,photoAlbum:clean.photoAlbum,showMovieBillboards:clean.showMovieBillboards,approvedMoviePosters:clean.approvedMoviePosters,deliveryPreview:preview,expandDeliveryReports:true,localReaction:clean.reaction,viewerWelcome:clean.viewerWelcome,localReactionPulse:clean.reactionPulse,reactionFeedback:clean.reactionFeedback,roomVote:clean.roomVote,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
+      snapshot,botLevels,deskProfiles,deskKeepsakes,liveGuests:clean.liveGuests,liveTransfers:clean.liveTransfers,ownerVisit:clean.ownerVisit,publicWork:clean.connected?clean.coworkers:[],publicDialogueLog:clean.publicDialogueLog,publicDialogueReady:clean.deliveryPreviewReady,deliveryShowcase:clean.deliveryShowcase,showBotLevels:clean.showBotLevels,showOfficeRegionLabels:clean.showOfficeRegionLabels,advisor:clean.advisor,ownerAvatar:avatar,projectedOwnerDesk:desk,tokenBoard:clean.tokenBoard,versionBoard:clean.versionBoard,versionBoardPlacement:clean.versionBoardPlacement,movieBoardPlacements:clean.movieBoardPlacements,photoLayout:clean.photoLayout,officeFixtures:clean.officeFixtures,displayInventory:clean.displayInventory,photoVisitors:clean.photoVisitors,publicPhotoMedia:clean.photoMedia,photoStudio:clean.photoStudio,photoAlbum:clean.photoAlbum,showMovieBillboards:clean.showMovieBillboards,approvedMoviePosters:clean.approvedMoviePosters,deliveryPreview:preview,expandDeliveryReports:true,localReaction:clean.reaction,viewerWelcome:clean.viewerWelcome,localReactionPulse:clean.reactionPulse,reactionFeedback:clean.reactionFeedback,roomVote:clean.roomVote,selectedBotId:null,redactMode:true,publishRecordPlayer:true,botAppearances:appearances,motion:this.motion,locale,
       holiday:this.observedHoliday,christmasPaused:clean.festivePaused,christmasPreview:christmasPreviewSelected(),showZones:false,showCollabNetwork:false,bossRaidSuppressed:true});
   }
   setOwnerPose(owner:LiveOwnerPose|null){
@@ -79,7 +80,7 @@ export class LiveScenePainter{
   protect(){this.setActive(false);this.stage.clearRenderRecovery();}
   dispose(){clearInterval(this.timer);this.scene=null;this.active=false;this.stage.dispose();}
 }
-type OwnerSceneControls=Readonly<{initialScene?:()=>LiveOfficeScene;toolbar:HTMLElement;closeMenu:()=>void;operator?:LiveOperator;visible?:(active:boolean)=>void}>;
+type OwnerSceneControls=Readonly<{artifactMediaReader?:ArtifactMediaReader;initialScene?:()=>LiveOfficeScene;toolbar:HTMLElement;closeMenu:()=>void;operator?:LiveOperator;visible?:(active:boolean)=>void}>;
 /** Private operator view only. Leaving it does not touch the separate capture server. */
 /** An IPC failure removes transient conversation/guest data without replacing
  * the last anonymous office geometry with an unrelated default map. */
@@ -87,7 +88,7 @@ export function anonymousLayoutFallback(v:LiveOfficeScene|null):LiveOfficeScene{
  if(!v)return fresh();
  return safeOfficeScene({...fresh(),theme:v.theme,atmosphere:v.atmosphere,weather:v.weather,
   versionBoardPlacement:v.versionBoardPlacement,movieBoardPlacements:v.movieBoardPlacements,photoLayout:v.photoLayout,
-  officeFixtures:v.officeFixtures,displayInventory:v.displayInventory,showMovieBillboards:v.showMovieBillboards,
+  officeFixtures:v.officeFixtures,displayInventory:v.displayInventory,showMovieBillboards:v.showMovieBillboards,showOfficeRegionLabels:v.showOfficeRegionLabels,
   ...(v.tokenBoard?{tokenBoard:{point:v.tokenBoard.point}}:{}),versionBoard:v.versionBoard});
 }
 export class OfficeLiveSceneOverlay{
@@ -149,7 +150,7 @@ export class OfficeLiveSceneOverlay{
     this.owner?.closeMenu();
     this.dialog.showModal();this.repaintCopy();(this.owner?.operator?this.canvas:this.dialog).focus({preventScroll:true});
     this.drawer?.mount(locale);
-    this.painter=new LiveScenePainter(this.canvas,false,true,this.owner?.operator);this.layoutScene=this.owner?.initialScene?.()??null;this.painter.render(this.layoutScene??fresh(),locale);
+    this.painter=new LiveScenePainter(this.canvas,false,true,this.owner?.operator,undefined,this.owner?.artifactMediaReader);this.layoutScene=this.owner?.initialScene?.()??null;this.painter.render(this.layoutScene??fresh(),locale);
     this.owner?.visible?.(!document.hidden);
     void this.sync();
     this.loop=setInterval(()=>void this.sync(),2000);
