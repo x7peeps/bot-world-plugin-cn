@@ -4,9 +4,9 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.7.33](https://img.shields.io/badge/version-1.7.33-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.34](https://img.shields.io/badge/version-1.7.34-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
-**1.7.33** 访客在可移动圣诞树旁合法集合并静候，可信本人明确请求短走才离开并自动归位；已授权的公开昵称原样、更大字号，缺名使用本场序号。固定采集链接不变。 获准真实弹幕在对应角色头顶短显，去除无事件随机导览及虚构闲谈文字。[Release](docs/releases/1.7.33.md)
+**1.7.34** 保护当前选定直播布局，普通办公室自动保存并可明确恢复；仓库快捷收回圣诞树，Bot 详情与仓库共用桌面摆件，普通/直播/采集一致；批准相册等比铺满 LED。 [Release](docs/releases/1.7.34.md)
 
 **1.7.32** 角色的本地姿势图暂时无法读取时自动退避重试，优先保留已解码的同一角色姿势，不再长期显示大色块。保存布局、摄影相册与固定采集链接均保留。 [版本说明](docs/releases/1.7.32.md)
 

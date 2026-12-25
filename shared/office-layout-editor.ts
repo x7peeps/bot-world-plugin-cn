@@ -1,11 +1,12 @@
 import {isDisplayId,type DisplayId} from './display-inventory.ts';
-import type {UiLocale} from '../src/types.ts';
+import type {DeskPropId,UiLocale} from '../src/types.ts';
 import type {StartupRoomObjectId,LayoutPoint} from './office-layout.ts';
 import {crossedLayoutDragThreshold} from './direct-layout-gesture.ts';
 import {LAYOUT_COPY,layoutObjectLabel} from './i18n-office-layout.ts';
 import {svgIcon} from './icons.ts';
 import {setTooltip} from './tooltip.ts';
 import {TOOLBAR_HINT_STATE} from './i18n-toolbar-hint.ts';
+import {deskOrnamentPicker,type DeskPickerBot} from './desk-ornament-picker.ts';
 
 type Direction=readonly [number,number];
 type Host={
@@ -16,6 +17,8 @@ type Host={
   stock?():readonly DisplayId[];store?(id:DisplayId):boolean;canRestore?():boolean;restore?():boolean;
   previewStock(id:DisplayId,client?:LayoutPoint):boolean;
   moveStock(by:Direction):boolean;finishStock():boolean;cancelStock():void;
+  save?():Promise<boolean>;canRestoreLive?():boolean;restoreLive?():Promise<boolean>;
+  deskBots?():readonly DeskPickerBot[];deskEquip?(botId:string,prop:DeskPropId):void;
 };
 function button(cls:string){const b=document.createElement('button');b.className=cls;b.type='button';return b;}
 const stockGlyph:Partial<Record<DisplayId,string>>={'token-board':'▦','version-board':'▤','movie.owner':'▣','movie.cinema':'▣','showcase-board':'▧','display-rack':'▥',whiteboard:'▭','decor.cafe-west':'◉','decor.cafe-east':'◉','decor.roll-holder':'▤','decor.tree':'♠'};
@@ -37,6 +40,16 @@ export class OfficeLayoutEditor {
   private readonly reset=button('bw-layout-reset');
   private readonly store=button('bw-layout-store');
   private readonly backup=button('bw-layout-restore');
+  private readonly placed=document.createElement('small');
+  private readonly placedStore=button('bw-layout-recall');
+  private readonly tree=button('bw-layout-tree');
+  private readonly save=button('bw-layout-save');
+  private readonly recover=button('bw-layout-recover');
+  private readonly desk=document.createElement('details');
+  private readonly deskTitle=document.createElement('summary');
+  private readonly deskList=document.createElement('select');
+  private readonly deskPicker=document.createElement('div');
+  private deskListKey='';private deskPickerKey='';private saving=false;
   private readonly arrows:Array<[HTMLButtonElement,'left'|'right'|'up'|'down']>=[];
   private locale:UiLocale='en';
   private stockKey='';private itemKey='';
@@ -50,7 +63,7 @@ export class OfficeLayoutEditor {
     this.trigger.setAttribute('aria-controls','bw-office-stockroom');this.trigger.setAttribute('aria-expanded','false');
     this.drawer.className='bw-layout-warehouse';this.drawer.id='bw-office-stockroom';this.drawer.setAttribute('role','group');
     this.stockGrid.className='bw-layout-stock-grid';
-    this.hint.className=this.empty.className='bw-layout-hint';
+    this.hint.className=this.empty.className=this.placed.className='bw-layout-hint';
     this.controls.className='bw-layout-controls';
     this.status.className='bw-layout-status';this.status.setAttribute('role','status');this.status.setAttribute('aria-live','polite');
     this.list.addEventListener('change',()=>{this.host.select(this.host.items().find(v=>v===this.list.value)??null);this.sync(this.locale);});
@@ -63,12 +76,23 @@ export class OfficeLayoutEditor {
     const allowed=(e:Event)=>e.isTrusted&&this.host.allowed()&&!document.hidden&&document.hasFocus();
     this.undo.addEventListener('click',e=>{if(allowed(e))this.result(this.host.undo());});
     this.reset.addEventListener('click',e=>{if(allowed(e))this.perform(null);});
-    this.store.addEventListener('click',e=>{
+    const recall=(e:Event)=>{
       const id=this.host.current();
       if(allowed(e)&&isDisplayId(id)){
         const ok=!!this.host.store?.(id);if(ok)this.host.select(null);this.result(ok);
       }
-    });
+    };
+    this.store.addEventListener('click',recall);this.placedStore.addEventListener('click',recall);
+    this.tree.addEventListener('click',e=>{if(allowed(e)&&this.host.items().includes('decor.tree')){this.host.select('decor.tree');this.sync(this.locale);}});
+    const save=async(e:Event,restore:boolean)=>{
+      if(!allowed(e)||this.saving)return;this.saving=true;this.sync(this.locale);
+      try{const ok=await (restore?this.host.restoreLive?.():this.host.save?.());this.status.textContent=LAYOUT_COPY[this.locale][ok?(restore?'restoredLive':'savedLocal'):'saveFailed'];}
+      finally{this.saving=false;this.sync(this.locale);}
+    };
+    this.save.addEventListener('click',e=>void save(e,false));this.recover.addEventListener('click',e=>void save(e,true));
+    this.desk.className='bw-layout-desk-section';this.deskPicker.className='bw-layout-desk-picker';
+    this.desk.append(this.deskTitle,this.deskList,this.deskPicker);
+    this.deskList.addEventListener('change',()=>this.syncDesk());this.desk.addEventListener('toggle',()=>this.syncDesk());
     this.backup.addEventListener('click',e=>{if(allowed(e))this.result(!!this.host.restore?.());});
     const directions=[['left','←',[-8,0]],['up','↑',[0,-8]],['down','↓',[0,8]],['right','→',[8,0]]] as const;
     for(const [name,glyph,change] of directions){
@@ -86,8 +110,8 @@ export class OfficeLayoutEditor {
     document.addEventListener('scroll',()=>this.positionPopover(),true);
     window.addEventListener('blur',()=>this.dismiss());
     document.addEventListener('visibilitychange',()=>{if(document.hidden)this.dismiss();});
-    this.controls.append(this.list,...this.arrows.map(([b])=>b),this.reset,this.undo,this.backup);
-    this.drawer.append(this.heading,this.hint,this.stockGrid,this.empty,this.controls);
+    this.controls.append(this.placed,this.tree,this.list,this.placedStore,...this.arrows.map(([b])=>b),this.reset,this.undo,this.backup,this.save,this.recover);
+    this.drawer.append(this.heading,this.hint,this.stockGrid,this.empty,this.controls,this.desk);
     this.root.append(this.store,this.status);document.body.append(this.drawer);
     this.root.hidden=this.drawer.hidden=this.store.hidden=true;
   }
@@ -191,6 +215,22 @@ export class OfficeLayoutEditor {
     b.addEventListener('blur',()=>{if(this.keyboard===id&&!this.pointer)this.abortStock();});
     return b;
   }
+  private syncDesk(){
+    if(!this.desk.open||!this.host.deskBots)return;
+    const bots=this.host.deskBots(),copy=LAYOUT_COPY[this.locale],current=this.deskList.value;
+    const listKey=JSON.stringify([this.locale,bots.map(b=>[b.id,b.name])]);
+    if(listKey!==this.deskListKey){
+      this.deskListKey=listKey;this.deskList.replaceChildren(...bots.map(b=>{const o=document.createElement('option');o.value=b.id;o.textContent=b.name;return o;}));
+      if(bots.some(b=>b.id===current))this.deskList.value=current;
+    }
+    this.deskList.setAttribute('aria-label',copy.chooseBot);
+    const bot=bots.find(b=>b.id===this.deskList.value);
+    const key=JSON.stringify([this.locale,bot??null]);
+    if(key===this.deskPickerKey)return;this.deskPickerKey=key;
+    this.deskPicker.replaceChildren(...(bot?[deskOrnamentPicker(bot.id,bot.profile,bot.keepsake,bot.display,this.locale,(id,prop)=>{
+      if(this.host.allowed()&&this.host.active()&&!document.hidden&&document.hasFocus())this.host.deskEquip?.(id,prop);
+    })]:[]));
+  }
   sync(locale:UiLocale){
     this.locale=locale;const copy=LAYOUT_COPY[locale],enabled=this.host.allowed(),active=enabled&&this.host.active();
     this.root.hidden=!enabled;this.trigger.hidden=!enabled;this.drawer.hidden=!active;
@@ -205,6 +245,9 @@ export class OfficeLayoutEditor {
     this.hint.textContent=copy.drag;this.empty.textContent=copy.emptyStock;
     this.undo.textContent=copy.undo;this.undo.disabled=!this.host.canUndo();this.reset.textContent=copy.reset;
     this.backup.textContent=copy.backup;this.backup.disabled=!this.host.canRestore?.();
+    this.placed.textContent=copy.placed;this.tree.textContent=copy.tree;this.save.textContent=copy.save;this.recover.textContent=copy.restoreLive;
+    this.save.hidden=!this.host.save;this.save.disabled=this.saving;this.recover.hidden=!this.host.canRestoreLive?.();this.recover.disabled=this.saving;
+    this.desk.hidden=!this.host.deskBots;this.deskTitle.textContent=copy.desk;this.syncDesk();
     const stocked=this.host.stock?.()??[],stockKey=locale+'|'+stocked.join(',');
     if(!this.pointer&&stockKey!==this.stockKey){this.stockKey=stockKey;this.stockGrid.replaceChildren(...stocked.map(id=>this.makeStock(id,locale)));}
     this.empty.hidden=stocked.length!==0;this.stockGrid.hidden=!stocked.length;
@@ -216,6 +259,8 @@ export class OfficeLayoutEditor {
     }
     const id=items.includes(this.host.current() as StartupRoomObjectId)?this.host.current():null;
     this.list.value=id??'';this.reset.disabled=!id;
+    this.tree.hidden=!items.includes('decor.tree');this.tree.setAttribute('aria-pressed',String(id==='decor.tree'));
+    this.placedStore.textContent=copy.store;this.placedStore.hidden=!isDisplayId(id);
     for(const [b,dir] of this.arrows){b.setAttribute('aria-label',copy[dir]);b.title=copy[dir];b.disabled=!id;}
   }
 }

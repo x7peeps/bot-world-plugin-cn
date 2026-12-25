@@ -1,4 +1,4 @@
-import {captureLayoutFields,captureLayoutToken} from '../shared/capture-office-layout.ts';
+import {captureLayoutFields,captureLayoutToken,monitorSelectedOffice,type CaptureOfficeLayout} from '../shared/capture-office-layout.ts';
 import {DEFAULT_PHOTO_LAYOUT} from '../shared/photo-layout-contract.ts';
 import {officeThemeWithLayout,photoOfficeFloorPlan,withInventoryFloor} from '../shared/office-floor-plan.ts';
 import {OwnerVisitControl} from './owner-visit-control.ts';
@@ -503,7 +503,14 @@ const showcaseControl=new ShowcaseControl(toolbarChrome.liveSceneBtn,()=>({
   locale:currentLocale(),visible:showcaseVisible(),enabled:state.payload.showDeliveryShowcase===true,
   hasCards:!!state.payload.deliveryShowcase?.length,
 }),enabled=>orca.plugin.request('botWorld.setDeliveryShowcase',{enabled}),captureMenu.optionalFeatureRoot);
-function panelOwnedOfficeLayout(){const v=state.payload.captureOfficeLayout;return captureOwnerPublisher.active&&v?.theme===state.payload.activeTheme?v:undefined;}
+let panelLayoutSource:CaptureOfficeLayout|undefined,panelLayoutTheme:ThemeId|undefined,panelLayoutMemo:CaptureOfficeLayout|undefined;
+function panelOwnedOfficeLayout(){
+  const source=state.payload.captureOfficeLayout,theme=state.payload.activeTheme;
+  if(source!==panelLayoutSource||theme!==panelLayoutTheme){
+    panelLayoutSource=source;panelLayoutTheme=theme;panelLayoutMemo=monitorSelectedOffice(source,theme);
+  }
+  return panelLayoutMemo;
+}
 function anonymousRoomPaint(){
   return !state.payload.redactMode&&!isDemoMode()&&!replay.isReplay&&activeViewMode()==='office'&&panelOwnedOfficeLayout()&&state.payload.snapshot.runtime.connected?
     {showRoomGuests:true,liveGuests:livePayload.roomAnonymousGuests,viewerWelcome:livePayload.roomViewerWelcome,roomPublishedAnswer:livePayload.roomPublishedAnswer,liveTransfers:livePayload.liveTransfers,
@@ -513,7 +520,7 @@ function monitorOfficeScene(){
   const layout=state.payload.captureOfficeLayout;
   return projectOfficeForLive(state.payload.snapshot,{
     theme:layout?.theme??state.payload.activeTheme,atmosphere:layout?.atmosphere??state.payload.atmosphereMode,weather:layout?.weather??state.payload.weatherMode??'auto',appearances:state.payload.botAppearances,
-    showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,reactionFeedback:state.payload.reactionFeedback,
+    showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,deskKeepsakes:state.payload.deskKeepsakes,reactionFeedback:state.payload.reactionFeedback,
     ...captureLayoutFields(layout),tokenBoard:captureLayoutToken(layout,state.payload.tokenBoard),versionBoard:state.payload.versionBoard,
     showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,
     photoStudio:state.payload.photoStudio,photoAlbum:privateAlbumView(),photoMedia:!state.payload.redactMode&&state.payload.photoMedia?publicPhotoMedia(state.payload.photoMedia):undefined,
@@ -525,7 +532,8 @@ function privateAlbumView(){return privateAlbum.observe(state.payload.photoAlbum
 document.addEventListener('visibilitychange',()=>{if(document.hidden)privateAlbum.clear();});
 const liveScene=new OfficeLiveSceneOverlay(async()=>{
  const live=await orca.plugin.request('botWorld.liveOfficeScene');
- return {...live,scene:state.payload.captureOfficeLayout?live.scene:{...live.scene,owner:currentLiveOwner()??live.scene.owner},locale:currentLocale(),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot)};
+ const scene=live.scene.photoAlbum?{...live.scene,photoAlbum:privateAlbum.observe(live.scene.photoAlbum)}:live.scene;
+ return {...live,scene:state.payload.captureOfficeLayout?scene:{...scene,owner:currentLiveOwner()??scene.owner},locale:currentLocale(),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot)};
 },document.body,{toolbar,closeMenu:()=>captureMenu.close(),initialScene:monitorOfficeScene,visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});
 const guestControl=new GuestControl(toolbarChrome.liveSceneBtn,()=>({
   locale:currentLocale(),visible:showcaseVisible(),
@@ -1911,12 +1919,12 @@ async function toggleRoamMode(): Promise<void> {
 
 function activeAtmosphereMode(): AtmosphereMode {
   if (isDemoMode()) return demoAtmosphereMode;
-  return state.payload.atmosphereMode ?? 'auto';
+  return panelOwnedOfficeLayout()?.atmosphere??state.payload.atmosphereMode??'auto';
 }
 
 function activeWeatherMode(): WeatherMode {
   if (isDemoMode()) return demoWeatherMode;
-  return state.payload.weatherMode ?? 'auto';
+  return panelOwnedOfficeLayout()?.weather??state.payload.weatherMode??'auto';
 }
 
 function activeSoundMode(): SoundMode {

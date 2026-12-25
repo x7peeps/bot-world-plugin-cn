@@ -363,6 +363,8 @@ export type StageRenderInput = {
   botAppearances: Record<string, CharacterId>;
   customDeskPositions?: Readonly<Record<string, DeskCoordinate>>;
   deskKeepsakes?: Readonly<Record<string, DeskKeepsake>>;
+  /** Read-only closed cosmetic IDs keyed by anonymous rendered slot. */
+  deskProfiles?:Readonly<Record<string,Pick<BotRpgProfile,'equippedProp'>>>;
   rpgProfiles?: Readonly<Record<string, BotRpgProfile>>;
   publicWork?:readonly PublicWork[];
   publicDialogueLog?:PublicDialogueLog;
@@ -577,7 +579,7 @@ export class StageRenderer {
   private bgCacheCtx: CanvasRenderingContext2D | null = null;
   private bgCacheKey = '';
   private desktopCache: {
-    layout:MotionDirector['layout']; roles:StageRenderInput['deskKeepsakes']; xp:StageRenderInput['rpgProfiles'];
+    layout:MotionDirector['layout']; roles:StageRenderInput['deskKeepsakes']; xp:StageRenderInput['deskProfiles'];
     artwork:boolean; desks:Map<string,DeskDisplay>;
   } | null = null;
   private destroyed = false;
@@ -1156,7 +1158,7 @@ export class StageRenderer {
 
   private desktopDisplays(input:StageRenderInput,theme:ReturnType<typeof getThemeConfig>):Map<string,DeskDisplay> {
     const layout=input.motion.layout, roles=this.allowsDesktopMotion(input)?input.deskKeepsakes:undefined;
-    const xp=input.rpgProfiles, artwork=!input.customBackground, cached=this.desktopCache;
+    const xp=input.deskProfiles??input.rpgProfiles, artwork=!input.customBackground, cached=this.desktopCache;
     if(cached?.layout===layout&&cached.roles===roles&&cached.xp===xp&&cached.artwork===artwork)return cached.desks;
     const desks=buildDeskDisplays(theme,layout,roles,xp,artwork);
     this.desktopCache={layout,roles,xp,artwork,desks};

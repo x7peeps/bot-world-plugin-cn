@@ -171,7 +171,7 @@ test('only the boolean holiday pause projects to the anonymous capture scene',()
 });
 
 
-test('map level is the only private RPG datum projected per coworker, and the opt-out removes it',()=>{
+test('map level and closed equipped cosmetic are the only projected RPG visuals; opt-out removes level',()=>{
   const w=createEmptySnapshot();w.runtime.connected=true;
   const secret='PRIVATE_LEVELLING_BOT';
   w.botOrder=[secret,'fallback'];w.bots[secret]={id:secret,status:{kind:'Idle'}} as BotState;
@@ -179,7 +179,7 @@ test('map level is the only private RPG datum projected per coworker, and the op
   const preferences={theme:'startup_office',atmosphere:'night',weather:'clear',appearances:{},
     rpgProfiles:{[secret]:{xp:190,completions:91232,botId:secret,title:'PRIVATE_RPG_TITLE'}}} as const;
   const scene=projectOfficeForLive(w,preferences);
-  assert.deepEqual(scene.coworkers,[{status:'Idle',speechKey:'Idle',character:null,level:4},{status:'Working',speechKey:'Working',character:null}]);
+  assert.deepEqual(scene.coworkers,[{status:'Idle',speechKey:'Idle',character:null,level:4,deskProp:'dual_monitor'},{status:'Working',speechKey:'Working',character:null}]);
   assert.ok(!/PRIVATE|91232|completions|"xp"|190/.test(JSON.stringify(scene)));
   const projected=liveSceneSnapshot(scene);
   assert.equal(projected.botLevels['live-1'],4);
@@ -187,6 +187,7 @@ test('map level is the only private RPG datum projected per coworker, and the op
   const off=projectOfficeForLive(w,{...preferences,showBotLevels:false});
   assert.equal(off.showBotLevels,false);
   assert.ok(off.coworkers.every(bot=>!Object.hasOwn(bot,'level')));
+  assert.equal(off.coworkers[0].deskProp,'dual_monitor');
   assert.deepEqual(Object.keys(liveSceneSnapshot(off).botLevels),[]);
 });
 
@@ -218,4 +219,19 @@ test('advisor capture requires an idle occupied slot and exports only anonymous 
  assert.equal(safeOfficeScene({...scene,connected:false},n).advisor,undefined);
  assert.equal(safeOfficeScene({...scene,coworkers:[{status:'Working'}]},n).advisor,undefined);
  assert.equal(safeOfficeScene({...scene,advisor:{...advisor,scope:'fixture'}},n).advisor,undefined);
+});
+
+test('the actual equipped desktop cosmetics are projected by synthetic slot only, independently from the XP label setting',()=>{
+ const w=createEmptySnapshot();w.runtime.connected=true;
+ const secret='PRIVATE_DECOR_BOT_9347';w.botOrder=[secret,'fallback'];w.bots[secret]={id:secret,status:{kind:'Idle'}} as BotState;w.bots.fallback={id:'fallback',status:{kind:'Idle'}} as BotState;
+ const scene=projectOfficeForLive(w,{theme:'startup_office',atmosphere:'day',weather:'clear',appearances:{},showBotLevels:false,
+  rpgProfiles:{[secret]:{xp:1234,equippedProp:'gold_trophy',completions:987654},fallback:{xp:0,equippedProp:'gold_trophy'}},deskKeepsakes:{[secret]:'duck',fallback:'../../private'} } as never);
+ assert.equal(scene.coworkers[0].deskProp,'gold_trophy');assert.equal(scene.coworkers[0].deskKeepsake,'duck');
+ assert.ok(!Object.hasOwn(scene.coworkers[1],'deskProp')&&!Object.hasOwn(scene.coworkers[1],'deskKeepsake'));
+ assert.ok(!/PRIVATE|987654|"xp"|1234|\.\.\//.test(JSON.stringify(scene)));
+ const stage=liveSceneSnapshot(scene);
+ assert.equal(stage.deskProfiles['live-1'].equippedProp,'gold_trophy');assert.equal(stage.deskKeepsakes['live-1'],'duck');
+ assert.deepEqual(Object.keys(stage.botLevels),[]);
+ const bad=safeOfficeScene({connected:true,coworkers:[{status:'Idle',deskProp:'/private/path',deskKeepsake:'token'}]});
+ assert.ok(!Object.hasOwn(bad.coworkers[0],'deskProp')&&!Object.hasOwn(bad.coworkers[0],'deskKeepsake'));
 });

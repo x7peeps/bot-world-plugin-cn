@@ -4,9 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.7.33](https://img.shields.io/badge/version-1.7.33-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.34](https://img.shields.io/badge/version-1.7.34-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
 
-**1.7.33** 방문객은 현재 트리 옆에 모여 대기하고 검증된 본인의 요청으로만 잠시 산책합니다. 승인된 공개 이름 또는 방문객 번호의 표시를 키웠으며 캡처 링크는 유지합니다. 승인된 실제 채팅 표시 및 무작위 안내 제거. [Release](docs/releases/1.7.33.md)
+**1.7.34** 선택된 라이브 배치 보호 및 편집기에서 복원, 트리 회수, 모든 화면의 책상 소품 공유, 승인 사진 화면 채우기. [Release](docs/releases/1.7.34.md)
 
 **1.7.32** 일시적으로 로딩에 실패한 내장 캐릭터 이미지를 자동 복구합니다. 같은 캐릭터의 이전 이미지 우선, 배치·앨범·캡처 링크 유지. [릴리스](docs/releases/1.7.32.md)
 

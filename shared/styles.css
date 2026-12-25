@@ -3071,3 +3071,12 @@ canvas[data-office-fallback]{visibility:hidden;}
 .bw-live-config-features select {width:auto;}
 .bw-live-config-features button { flex:1;text-align:left; white-space:normal; }
 .bw-office-capture-menu [data-live-config-action] {display:inline-block;}
+
+/* The private stockroom uses the same ornament picker as Bot detail. */
+.bw-layout-controls>.bw-layout-hint,.bw-layout-controls>.bw-layout-tree,.bw-layout-controls>.bw-layout-recall,.bw-layout-controls>.bw-layout-save,.bw-layout-controls>.bw-layout-recover{grid-column:1/-1;}
+.bw-layout-controls button[hidden],.bw-layout-desk-section[hidden]{display:none!important;}
+.bw-layout-controls>.bw-layout-tree[aria-pressed=true],.bw-layout-desk-picker .bw-prop-btn-active{border-color:var(--bw-warn-border);background:var(--bw-warn-bg);color:var(--bw-warn-fg);}
+.bw-layout-desk-section{border-top:1px solid var(--bw-border);padding-top:7px;font-size:12px;}
+.bw-layout-desk-section summary{cursor:pointer;font-weight:600;}
+.bw-layout-desk-section select{width:100%;margin:8px 0 4px;}
+.bw-layout-desk-picker .bw-prop-btn{padding:2px 7px;font-size:10px;}

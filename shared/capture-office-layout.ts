@@ -77,3 +77,41 @@ export function sameCaptureOfficeLayout(a:CaptureOfficeLayout|null,b:CaptureOffi
  const stable=(v:unknown):unknown=>Array.isArray(v)?v.map(stable):record(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
  return JSON.stringify(stable(a))===JSON.stringify(stable(b));
 }
+
+/** Old mounted editors may confirm an identical snapshot, but a changed
+ * proposal must prove the exact current selected visual state. This is checked
+ * again inside the worker's serialized storage write. */
+export function captureLayoutUpdateAllowed(current:CaptureOfficeLayout|null,expected:CaptureOfficeLayout|null,proposed:CaptureOfficeLayout):boolean{
+ if(!current)return expected===null;
+ return current.theme===proposed.theme&&(sameCaptureOfficeLayout(current,proposed)||sameCaptureOfficeLayout(current,expected));
+}
+
+/** Called only after the human chooses the current writable document and
+ * confirms restoring the selected same-theme live geometry. No private
+ * document identity, appearance, Bot selection, zones or privacy preferences
+ * are copied from another view. Null coordinates mean an intentional reset. */
+export function documentWithSelectedCaptureLayout(document:BotWorldDocumentData,raw:unknown):BotWorldDocumentData|null{
+ const saved=readCaptureOfficeLayout(raw);
+ if(!saved||document.themeId!==saved.theme)return null;
+ return {...document,atmosphereMode:saved.atmosphere,weatherMode:saved.weather,
+   tokenBoardPlacement:saved.tokenPoint,versionBoardPlacement:saved.versionBoardPlacement,
+   movieBoardPlacements:saved.movieBoardPlacements,photoLayout:saved.photoLayout,
+   officeFixtures:saved.officeFixtures,displayInventory:saved.displayInventory,
+   displayInventoryBackup:document.displayInventory??document.displayInventoryBackup??null};
+}
+
+/** A normal monitor can show the already selected same-theme office without
+ * claiming capture authority, editing a document or conflating other themes. */
+export function monitorSelectedOffice(raw:unknown,theme:ThemeId):CaptureOfficeLayout|undefined{
+ const selected=readCaptureOfficeLayout(raw);
+ return selected?.theme===theme?selected:undefined;
+}
+
+/** Only untouched visual layouts may inherit inside an already selected,
+ * trusted owner editor. Existing positions, inventory or mood are never
+ * silently overwritten. The caller must separately prove ownership. */
+export function isBlankOfficeArrangement(doc:BotWorldDocumentData):boolean{
+ return (doc.atmosphereMode??'auto')==='auto'&&(doc.weatherMode??'auto')==='auto'&&
+  !doc.tokenBoardPlacement&&!doc.versionBoardPlacement&&!doc.movieBoardPlacements&&!doc.photoLayout&&!doc.officeFixtures&&
+  !doc.displayInventory&&!doc.displayInventoryBackup;
+}

@@ -1,10 +1,11 @@
-import {LIVE_CAPTURE_MENU_COPY} from '../shared/i18n-live-capture-menu.ts';
-import {captureOfficeLayoutFromDocument,sameCaptureOfficeLayout,type CaptureOfficeLayout} from '../shared/capture-office-layout.ts';
+import {captureLayoutToken,captureOfficeLayoutFromDocument,documentWithSelectedCaptureLayout,monitorSelectedOffice,isBlankOfficeArrangement,sameCaptureOfficeLayout,type CaptureOfficeLayout} from '../shared/capture-office-layout.ts';
 import {DEFAULT_DISPLAY_INVENTORY,isDisplayId,readDisplayInventory,type DisplayId,type DisplayInventory} from '../shared/display-inventory.ts';
 import {OwnerVisitControl,mapLiveVisit} from '../panel/owner-visit-control.ts';
 import {GuestControl} from '../panel/guest-control.ts';
 import {ShowcaseControl} from '../shared/showcase-control.ts';
 import {OfficeLayoutEditor} from '../shared/office-layout-editor.ts';
+import {LAYOUT_COPY} from '../shared/i18n-office-layout.ts';
+import {computeBotRpgProfile} from '../shared/bot-rpg.ts';
 import {type StartupRoomObjectId} from '../shared/office-layout.ts';
 import {isOfficeFixtureId} from '../shared/office-fixture-placement.ts';
 import {exactTokenBoard} from '../shared/token-board.ts';
@@ -447,13 +448,13 @@ function currentLiveOwner(){
 }
 let nextLiveOwnerSample=0,nextOwnerManualActivity=0;
 function signalOwnerManualActivity(){
-  const now=performance.now();if(!captureOwnerPublisher.active||now<nextOwnerManualActivity)return;
+  const now=performance.now();if(!captureOwnerPublisher.active||!localMatchesSelectedOffice()||now<nextOwnerManualActivity)return;
   nextOwnerManualActivity=now+300;void orca.plugin.request('botWorld.captureOwnerActivity',{}).catch(()=>{});
 }
 function sampleLiveOwner(force=false){
   if(!force&&performance.now()<nextLiveOwnerSample)return;
   nextLiveOwnerSample=performance.now()+125;
-  if(state.payload.roomVirtualOwnerActive&&captureOwnerPublisher.active)return;
+  if(captureOwnerPublisher.active&&(state.payload.roomVirtualOwnerActive||!localMatchesSelectedOffice()))return;
   const pose=currentLiveOwner();
   liveScene.setOwnerPose(pose);
   captureOwnerPublisher.sample(pose);
@@ -467,7 +468,7 @@ function applyDisplayInventory(next:DisplayInventory,record=true){
   if(record){if(layoutHistory.length>=20)layoutHistory.shift();layoutHistory.push({stock:prior});}
   updateDocumentPrefs({displayInventory:next,displayInventoryBackup:prior});
   const theme=ownerPetalTheme();ownerAvatar.configurePetalFloor(theme?.designSize,theme?.officeNavigation?.floorObstacles);
-  publishVersionBoardPlacement();renderUi(true);return true;
+  renderUi(true);return true;
 }
 function moveDisplayStock(id:StartupRoomObjectId){
   if(!isDisplayId(id)||!mayArrangeRoom())return false;
@@ -489,9 +490,19 @@ function mayArrangeRoom(){
     !isPetMode()&&!isBroadcastMode()&&activeThemeId()==='startup_office'&&!timelapse.active&&!theaterEngine.isActive()&&
     !activeCreatorAssets().customBackground&&!officeMenu.life.party;
 }
+// Memoize the immutable worker snapshot for drawing. Validation includes a
+// floor-plan calculation, so never redo it at every animation frame.
+let selectedLayoutSource:CaptureOfficeLayout|undefined,selectedLayoutTheme:ThemeId|undefined,selectedLayoutMemo:CaptureOfficeLayout|undefined;
+function selectedLayoutForEditor(){
+  const source=livePayload.captureOfficeLayout,theme=state.docData.themeId;
+  if(source!==selectedLayoutSource||theme!==selectedLayoutTheme){
+    selectedLayoutSource=source;selectedLayoutTheme=theme;selectedLayoutMemo=monitorSelectedOffice(source,theme);
+  }
+  return selectedLayoutMemo;
+}
 function localTokenBoard(){
   const current=livePayload.tokenBoard,point=state.docData.tokenBoardPlacement;
-  return current&&point?{...current,point}:current;
+  return current&&point?{...current,point}:captureLayoutToken(selectedLayoutForEditor(),current);
 }
 function setRoomArrange(on:boolean){
   if(on&&!mayArrangeRoom())return;
@@ -525,7 +536,7 @@ function onRoomObjectMove(id:StartupRoomObjectId,point:readonly [number,number]|
     updateDocumentPrefs({officeFixtures:valid});
     const theme=ownerPetalTheme();
     ownerAvatar.configurePetalFloor(theme?.designSize,theme?.officeNavigation?.floorObstacles);
-    publishVersionBoardPlacement();ok=true;
+    ok=true;
   }
   if(ok){
     if(!layoutUndoing){
@@ -543,22 +554,41 @@ const layoutEditor=new OfficeLayoutEditor({
   stock:()=>renderer.stockItems(),store:moveDisplayStock,previewStock:(id,client)=>renderer.previewStockArrangement(id,client),
   moveStock:by=>renderer.moveStockArrangement(by),finishStock:finishStockDrag,cancelStock:()=>renderer.cancelStockArrangement(),
   canRestore:()=>!!state.docData.displayInventoryBackup,restore:restoreDisplayBackup,
+  save:saveCurrentOfficeLayout,canRestoreLive:canRestoreCurrentLiveLayout,restoreLive:restoreCurrentLiveLayout,
+  deskBots:()=>state.payload.snapshot.botOrder.flatMap(id=>{
+    const b=state.payload.snapshot.bots[id];if(!b||!isSafeKey(id))return [];
+    return [{id,name:activeRedactMode()?getBotRedactedAlias(id,state.payload.snapshot,currentLocale()):scrubAll(b.name),profile:activeRpgProfiles()[id]??computeBotRpgProfile(id),keepsake:state.payload.deskKeepsakes?.[id],display:renderer.deskDisplayForDetail(id)}];
+  }),deskEquip:(id,prop)=>void equipBotDeskProp(id,prop),
 });
 // Use the original toolbar's native icon group, not a new button over the map.
 toolbarChrome.studioBtn.after(layoutEditor.trigger);
 // One accepted editor document supplies the capture's complete visual layout.
 // Do not infer a workspace from global focus, or push an unrelated document.
-let layoutPublishing=false,layoutPublishPending=false,layoutPublishedSignature='',lastLayoutSyncNotice=0;
+let layoutPublishing=false,layoutPublishPending=false;
+let layoutPublishExpected:CaptureOfficeLayout|null=null,layoutBinding=0;
+let localLayoutDoc:BotWorldDocumentData|undefined,localLayoutSelected:CaptureOfficeLayout|undefined,localLayoutPoint:readonly [number,number]|null|undefined,localLayoutMemo:CaptureOfficeLayout|null=null;
+let comparedLive:CaptureOfficeLayout|undefined,comparedLocal:CaptureOfficeLayout|null=null,comparedMatch=false;
 function localCaptureOfficeLayout():CaptureOfficeLayout|null{
-  // The ordinary editor uses its document point, or the existing legacy
-  // Token-board point if that document never placed one. Freeze that actual
-  // point in the selected snapshot, rather than drifting with another panel.
-  return captureOfficeLayoutFromDocument({...state.docData,tokenBoardPlacement:state.docData.tokenBoardPlacement??localTokenBoard()?.point??null});
+  // A selected null legacy point is the default, never the other window's
+  // mutable Token-board preference. Preserve the old point only on first selection.
+  const selected=selectedLayoutForEditor(),doc=state.docData;
+  const point=doc.tokenBoardPlacement??(selected?selected.tokenPoint:livePayload.tokenBoard?.point??null);
+  if(doc!==localLayoutDoc||selected!==localLayoutSelected||point!==localLayoutPoint){
+    localLayoutDoc=doc;localLayoutSelected=selected;localLayoutPoint=point;localLayoutMemo=captureOfficeLayoutFromDocument({...doc,tokenBoardPlacement:point});
+  }
+  return localLayoutMemo;
+}
+function localMatchesSelectedOffice(){
+  const selected=livePayload.captureOfficeLayout,local=localCaptureOfficeLayout();
+  if(comparedLive!==selected||comparedLocal!==local){
+    comparedLive=selected;comparedLocal=local;comparedMatch=sameCaptureOfficeLayout(selected??null,local);
+  }
+  return comparedMatch;
 }
 function selectedAnonymousRoom(){
   const selected=livePayload.captureOfficeLayout;
   return !activeRedactMode()&&!isDemoMode()&&!replay.isReplay&&activeViewMode()==='office'&&
-    !!selected&&sameCaptureOfficeLayout(selected,localCaptureOfficeLayout())&&state.payload.snapshot.runtime.connected;
+    !!selected&&localMatchesSelectedOffice()&&state.payload.snapshot.runtime.connected;
 }
 function anonymousRoomPaint(){
   return selectedAnonymousRoom()?{showRoomGuests:true,liveGuests:livePayload.roomAnonymousGuests,viewerWelcome:livePayload.roomViewerWelcome,roomPublishedAnswer:livePayload.roomPublishedAnswer,liveTransfers:livePayload.liveTransfers,
@@ -570,32 +600,86 @@ async function selectedCaptureOfficeLayout():Promise<CaptureOfficeLayout>{
   if(session!==docSession)throw Error('Office document changed');
   const layout=localCaptureOfficeLayout();if(!layout)throw Error('Invalid saved office layout');return layout;
 }
+function clearLayoutBinding(){
+  layoutBinding++;layoutPublishExpected=null;layoutPublishPending=false;
+}
+async function bindSelectedOffice(inheritBlank=false){
+  clearLayoutBinding();
+  const binding=layoutBinding,session=docSession,original=state.docData;
+  if(!captureOwnerPublisher.active||!session||session.readOnly)return;
+  try{
+    const {captureOfficeLayout:saved}=await orca.plugin.request('botWorld.getState',{locale:getHostLocale()});
+    if(binding!==layoutBinding||session!==docSession||!captureOwnerPublisher.active)return;
+    const local=localCaptureOfficeLayout();
+    if(saved&&sameCaptureOfficeLayout(saved,local))layoutPublishExpected=saved;
+    else if(inheritBlank&&original===state.docData&&saved&&isBlankOfficeArrangement(original)&&saved.theme===original.themeId){
+      // A genuinely new blank document is inherited only in the already
+      // authorized capture owner's pane. Other windows offer explicit recovery.
+      const next=documentWithSelectedCaptureLayout(original,saved);if(!next)return;
+      state.docData=next;session.change(next);await session.flush();
+      if(binding!==layoutBinding||session!==docSession||!captureOwnerPublisher.active)return;
+      if(!sameCaptureOfficeLayout(saved,localCaptureOfficeLayout()))return;
+      layoutPublishExpected=saved;
+      const theme=ownerPetalTheme();ownerAvatar.configurePetalFloor(theme?.designSize,theme?.officeNavigation?.floorObstacles);
+      renderUi(true);showStageToast(LAYOUT_COPY[currentLocale()].restoredLive);
+    }
+  }catch{/* Never replace an unknown selected office. */}
+}
+function canRestoreCurrentLiveLayout(){
+  const selected=selectedLayoutForEditor();
+  return mayArrangeRoom()&&!layoutPublishing&&!!selected&&!sameCaptureOfficeLayout(selected,localCaptureOfficeLayout());
+}
+async function restoreCurrentLiveLayout(){
+  const session=docSession,previous=state.docData;
+  const saved=selectedLayoutForEditor();
+  if(!session||!saved||!canRestoreCurrentLiveLayout()||!window.confirm(LAYOUT_COPY[currentLocale()].restoreLiveConfirm))return false;
+  try{
+    const actual=await orca.plugin.request('botWorld.getState',{locale:getHostLocale()});
+    if(session!==docSession||previous!==state.docData||!canRestoreCurrentLiveLayout()||
+        !sameCaptureOfficeLayout(saved,actual.captureOfficeLayout??null))return false;
+    const next=documentWithSelectedCaptureLayout(previous,saved);if(!next)return false;
+    // This operation is deliberately one-way: the live layout stays intact.
+    clearLayoutBinding();layoutHistory.length=0;
+    state.docData=next;session.change(next);await session.flush();
+    if(session!==docSession||!sameCaptureOfficeLayout(saved,localCaptureOfficeLayout()))return false;
+    if(captureOwnerPublisher.active)layoutPublishExpected=saved;
+    const theme=ownerPetalTheme();ownerAvatar.configurePetalFloor(theme?.designSize,theme?.officeNavigation?.floorObstacles);
+    renderUi(true);liveScene.refresh();showStageToast(LAYOUT_COPY[currentLocale()].restoredLive);return true;
+  }catch{showStageToast(LAYOUT_COPY[currentLocale()].saveFailed);return false;}
+}
+async function saveCurrentOfficeLayout(){
+  const session=docSession;if(!session||session.readOnly)return false;
+  try{await session.flush();if(session!==docSession)return false;
+    showStageToast(LAYOUT_COPY[currentLocale()][localMatchesSelectedOffice()?'savedShared':'savedLocal']);return true;
+  }catch{showStageToast(LAYOUT_COPY[currentLocale()].saveFailed);return false;}
+}
+// Only explicit local geometry edits ask to sync. Ownership/refresh/external
+// replacement may establish a matching baseline, but NEVER publish a layout.
 function publishVersionBoardPlacement(force=false){
-  if(!captureOwnerPublisher.active||!docSession||isDemoMode()||replay.isReplay)return;
-  if(force)layoutPublishedSignature='';
+  if(force){void bindSelectedOffice(true);return;}
+  if(!captureOwnerPublisher.active||!layoutPublishExpected||!docSession||isDemoMode()||replay.isReplay)return;
   layoutPublishPending=true;if(layoutPublishing)return;
   layoutPublishing=true;
   void (async()=>{
     try{
-      while(layoutPublishPending&&captureOwnerPublisher.active&&docSession&&!isDemoMode()&&!replay.isReplay){
+      while(layoutPublishPending&&captureOwnerPublisher.active&&layoutPublishExpected&&docSession&&!isDemoMode()&&!replay.isReplay){
         layoutPublishPending=false;
-        const before=state.docData,proposed=localCaptureOfficeLayout(),signature=JSON.stringify(proposed);
-        if(proposed&&signature===layoutPublishedSignature)continue;
+        const before=state.docData,session=docSession,binding=layoutBinding,expected=layoutPublishExpected;
         try{
           const layout=await selectedCaptureOfficeLayout();
-          // A newer coalesced edit may have arrived while Orca flushed.
+          if(binding!==layoutBinding||session!==docSession)break;
           if(before!==state.docData){layoutPublishPending=true;continue;}
-          if(!captureOwnerPublisher.active)break;
-          const ok=await orca.plugin.request('botWorld.captureVersionBoard',{layout});
-          if(!ok)throw Error('Capture owner declined layout');
-          layoutPublishedSignature=JSON.stringify(layout);sampleLiveOwner(true);
+          if(!captureOwnerPublisher.active||sameCaptureOfficeLayout(expected,layout))continue;
+          const ok=await orca.plugin.request('botWorld.captureVersionBoard',{layout,expected});
+          if(binding!==layoutBinding||session!==docSession)break;
+          if(!ok)throw Error('Selected layout changed');
+          layoutPublishExpected=layout;
+          sampleLiveOwner(true);showStageToast(LAYOUT_COPY[currentLocale()].savedShared);
         }catch{
-          if(captureOwnerPublisher.active&&Date.now()-lastLayoutSyncNotice>15000){
-            lastLayoutSyncNotice=Date.now();showStageToast(LIVE_CAPTURE_MENU_COPY[currentLocale()].layoutSyncFailed);
-          }
+          if(binding===layoutBinding){clearLayoutBinding();showStageToast(LAYOUT_COPY[currentLocale()].liveProtected);}
         }
       }
-    }finally{layoutPublishing=false;if(layoutPublishPending&&captureOwnerPublisher.active)publishVersionBoardPlacement();}
+    }finally{layoutPublishing=false;if(layoutPublishPending&&captureOwnerPublisher.active&&layoutPublishExpected)publishVersionBoardPlacement();}
   })();
 }
 function moveVersionBoard(point:readonly [number,number]|null):boolean{
@@ -604,7 +688,7 @@ function moveVersionBoard(point:readonly [number,number]|null):boolean{
   const valid=point===null?null:exactVersionBoard(point,localTokenBoard()?.point);
   if(point!==null&&!valid)return false;
   updateDocumentPrefs({versionBoardPlacement:valid});
-  publishVersionBoardPlacement();renderUi(true);
+  renderUi(true);
   return true;
 }
 function moveMovieBoard(id:MovieBoardId,point:readonly [number,number]|null):boolean{
@@ -621,7 +705,7 @@ function moveMovieBoard(id:MovieBoardId,point:readonly [number,number]|null):boo
     if(!valid||valid[0]!==point[0]||valid[1]!==point[1])return false;
   }
   updateDocumentPrefs({movieBoardPlacements:safeMovieBoardPlacements(next)});
-  publishVersionBoardPlacement();renderUi(true);
+  renderUi(true);
   return true;
 }
 function movePhotoCorner(point:readonly [number,number]|null):boolean{
@@ -635,11 +719,11 @@ function movePhotoCorner(point:readonly [number,number]|null):boolean{
   updateDocumentPrefs({photoLayout:point===null?null:next});
   const theme=ownerPetalTheme();
   ownerAvatar.configurePetalFloor(theme?.designSize,theme?.officeNavigation?.floorObstacles);
-  publishVersionBoardPlacement();renderUi(true);
+  renderUi(true);
   return true;
 }
 const liveOwnerInput=liveOwnerControls({
-  allowed:()=>!isDemoMode()&&!replay.isReplay&&!isPetMode()&&!theaterEngine.isActive(),
+  allowed:()=>!isDemoMode()&&!replay.isReplay&&!isPetMode()&&!theaterEngine.isActive()&&(!captureOwnerPublisher.active||localMatchesSelectedOffice()),
   theme:()=>ownerPetalTheme()??getThemeConfig(activeThemeId(),currentLocale()),
   snapshot:()=>currentDisplayedSnapshot(),owner:ownerAvatar,motion:liveMotion,
   update:()=>{syncOwnerRoamLoop();sampleLiveOwner(true);},
@@ -649,7 +733,7 @@ const liveOwnerInput=liveOwnerControls({
 const captureMenu=new LiveCaptureMenu({
   status:async()=>{
     const status=await orca.plugin.request('botWorld.captureOutputStatus');
-    const wasActive=captureOwnerPublisher.active;captureOwnerPublisher.setActive(status.phase==='ready'&&status.canManage===true);sampleLiveOwner(true);if(!wasActive&&captureOwnerPublisher.active)publishVersionBoardPlacement(true);
+    const wasActive=captureOwnerPublisher.active;captureOwnerPublisher.setActive(status.phase==='ready'&&status.canManage===true);sampleLiveOwner(true);if(!captureOwnerPublisher.active)clearLayoutBinding();else if(!wasActive)publishVersionBoardPlacement(true);
     return status;
   },
   visual:input=>orca.plugin.request('botWorld.captureVisual',input),
@@ -663,11 +747,11 @@ const captureMenu=new LiveCaptureMenu({
   },
   importLink:async url=>{
     const result=await orca.plugin.request('botWorld.captureOutputImportLink',{confirm:true,url});
-    captureOwnerPublisher.setActive(false);return result;
+    captureOwnerPublisher.setActive(false);clearLayoutBinding();return result;
   },
   resetLink:async()=>{
     const result=await orca.plugin.request('botWorld.captureOutputResetLink',{confirm:true});
-    if(result.phase!=='ready')captureOwnerPublisher.setActive(false);return result;
+    if(result.phase!=='ready')captureOwnerPublisher.setActive(false);clearLayoutBinding();return result;
   },
   start:async (rehearsal,createNew)=>{
     const layout=await selectedCaptureOfficeLayout();
@@ -677,7 +761,7 @@ const captureMenu=new LiveCaptureMenu({
   },
   stop:async()=>{
     const result=await orca.plugin.request('botWorld.captureOutputStop');
-    if(result.phase!=='ready'||result.canManage===false)captureOwnerPublisher.setActive(false);
+    if(result.phase!=='ready'||result.canManage===false){captureOwnerPublisher.setActive(false);clearLayoutBinding();}
     return result;
   },
 },(locale,anchor)=>liveConsole.open(locale,anchor,false),open=>liveScene.setCaptureMenuOpen(open),
@@ -713,7 +797,7 @@ const showcaseControl=new ShowcaseControl(toolbarChrome.liveSceneBtn,()=>({
 }),enabled=>orca.plugin.request('botWorld.setDeliveryShowcase',{enabled}),captureMenu.optionalFeatureRoot);
 const ownOfficeLiveScene=(liveGuests?:import('../shared/live-office-model.ts').LiveOfficeScene['liveGuests'])=>projectOfficeForLive(state.payload.snapshot,{
   theme:activeThemeId(),atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
-  showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,
+  showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,deskKeepsakes:state.payload.deskKeepsakes,
   liveGuests:liveGuests??(selectedAnonymousRoom()?livePayload.roomAnonymousGuests:undefined),
   viewerWelcome:selectedAnonymousRoom()?livePayload.roomViewerWelcome:undefined,
   liveTransfers:showcaseVisible()?state.payload.liveTransfers:undefined,
@@ -725,8 +809,9 @@ function privateAlbumView(){return privateAlbum.observe(state.payload.photoAlbum
 document.addEventListener('visibilitychange',()=>{if(document.hidden)privateAlbum.clear();});
 const liveScene=new OfficeLiveSceneOverlay(async()=>{
   const selected=showcaseVisible()&&captureOwnerPublisher.active?await orca.plugin.request('botWorld.captureOutputStatus').then(status=>status.phase==='ready'&&status.canManage===true?orca.plugin.request('botWorld.liveOfficeScene'):undefined).catch(()=>undefined):undefined;
-  const scene=selected?.scene;
-  return {locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),publicAnswer:selected?.publicAnswer??(selectedAnonymousRoom()?livePayload.roomPublishedAnswer:undefined),scene:{...ownOfficeLiveScene(scene?.liveGuests),...(scene?.roomVote?{roomVote:scene.roomVote}:{}),...(scene?.viewerWelcome?{viewerWelcome:scene.viewerWelcome}:{}),...(scene?.publicDialogueLog?{publicDialogueLog:scene.publicDialogueLog}:{})}};
+  const source=selected?.scene;
+  const scene=source?.photoAlbum?{...source,photoAlbum:privateAlbum.observe(source.photoAlbum)}:source;
+  return {locale:currentLocale(),qqMusic:await orca.plugin.request('botWorld.qqMusicStatus').catch(()=>undefined),privateBotIds:liveOfficeCoworkerIds(state.payload.snapshot),publicAnswer:selected?.publicAnswer??(selectedAnonymousRoom()?livePayload.roomPublishedAnswer:undefined),scene:scene??ownOfficeLiveScene()};
 },document.body,{toolbar,closeMenu:()=>captureMenu.close(),initialScene:()=>ownOfficeLiveScene(),visible:visible=>{if(!visible)captureMenu.reactions?.setOperator(false);if(visible&&(arrangingRoom||layoutObject))setRoomArrange(false);queueMicrotask(()=>layoutEditor.sync(currentLocale()));queueMicrotask(syncReactionOperator);queueMicrotask(syncRhythmAvailability);},operator:liveOwnerInput});
 const guestControl=new GuestControl(toolbarChrome.liveSceneBtn,()=>({
   locale:currentLocale(),visible:showcaseVisible(),
@@ -781,7 +866,7 @@ function samplePhotoCorner(){
   photoArrivals.clear();
   photoVisitNext=now+(photoVisitFrame?250:1000);
   renderer.setOfficePhotoVisitors(photoVisitFrame,roster);
-  if(!captureOwnerPublisher.active){photoVisitPublished=false;return;}
+  if(!captureOwnerPublisher.active||!localMatchesSelectedOffice()){photoVisitPublished=false;return;}
   if(photoVisitPublishing||!photoVisitFrame&&!photoVisitPublished)return;
   const sent=photoVisitFrame;photoVisitPublishing=true;
   void orca.plugin.request('botWorld.capturePhotoVisits',{frame:sent,roster})
@@ -2355,6 +2440,12 @@ function currentDisplayedSnapshot(): WorldSnapshot {
 }
 
 function updateDocumentPrefs(patch: Partial<BotWorldDocumentData>): void {
+  const layoutEdit=['themeId','atmosphereMode','weatherMode','versionBoardPlacement','movieBoardPlacements','photoLayout','officeFixtures','displayInventory','tokenBoardPlacement'].some(k=>Object.hasOwn(patch,k));
+  if(patch.themeId!==undefined&&patch.themeId!==state.docData.themeId)clearLayoutBinding();
+  if(layoutEdit&&(patch.themeId===undefined||patch.themeId===state.docData.themeId)&&captureOwnerPublisher.active&&!layoutPublishExpected&&docSession&&!docSession.readOnly){
+    const selected=livePayload.captureOfficeLayout;
+    if(selected&&sameCaptureOfficeLayout(selected,localCaptureOfficeLayout()))layoutPublishExpected=selected;
+  }
   const next: BotWorldDocumentData = {
     version: 1,
     themeId: patch.themeId ?? state.docData.themeId,
@@ -2379,7 +2470,10 @@ function updateDocumentPrefs(patch: Partial<BotWorldDocumentData>): void {
   state.docData = next;
   if (docSession && !docSession.readOnly) {
     docSession.change(next);
-    if(['themeId','atmosphereMode','weatherMode','versionBoardPlacement','movieBoardPlacements','photoLayout','officeFixtures','displayInventory','tokenBoardPlacement'].some(k=>Object.hasOwn(patch,k)))publishVersionBoardPlacement();
+    if(layoutEdit){
+      if(captureOwnerPublisher.active&&layoutPublishExpected)publishVersionBoardPlacement();
+      else void saveCurrentOfficeLayout();
+    }
   }
 }
 
@@ -4539,7 +4633,7 @@ async function boot(): Promise<void> {
       state.docData = nextDoc;layoutHistory.length=0;
       const theme=ownerPetalTheme();
       ownerAvatar.configurePetalFloor(theme?.designSize,theme?.officeNavigation?.floorObstacles);
-      publishVersionBoardPlacement();liveScene.refresh();
+      clearLayoutBinding();void bindSelectedOffice();liveScene.refresh();
       renderUi(true);
     });
 

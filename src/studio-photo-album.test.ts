@@ -54,3 +54,11 @@ test('contain preserves original ratio instead of stretching the 3:2 photo to 2:
   assert.deepEqual(album.studioAlbumContain(800,400,138,69),[0,0,138,69]);
   assert.equal(album.studioAlbumContain(0,400,138,69),null);
 });
+
+test('approved photo cover is centered, never stretched, and fills all LED area',()=>{
+ assert.deepEqual(album.studioAlbumCover(600,400,138,69),[0,-11.5,138,92]);
+ assert.deepEqual(album.studioAlbumCover(800,400,138,69),[0,0,138,69]);
+ const wide=album.studioAlbumCover(1200,400,138,69)!;
+ assert.equal(wide[0],-34.5);assert.equal(wide[1],0);assert.equal(wide[2]/wide[3],3);
+ assert.equal(album.studioAlbumCover(0,400,138,69),null);
+});

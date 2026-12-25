@@ -1,5 +1,5 @@
 {
-  "packagedFor": "1.7.33",
+  "packagedFor": "1.7.34",
   "changes": [
     "advisorGestures",
     "versionBoard",
@@ -55,14 +55,20 @@
     "guestSelfWalk",
     "eventCountCompat",
     "guestChatMoments",
-    "noIdleGuides"
+    "noIdleGuides",
+    "protectedLiveLayout",
+    "layoutSaveRecovery",
+    "sharedDeskOrnaments",
+    "ornamentStockroom",
+    "treeStockroom",
+    "albumCover"
   ],
   "currentChanges": [
-    "guestGathering",
-    "guestReadableNames",
-    "guestSelfWalk",
-    "eventCountCompat",
-    "guestChatMoments",
-    "noIdleGuides"
+    "protectedLiveLayout",
+    "layoutSaveRecovery",
+    "sharedDeskOrnaments",
+    "ornamentStockroom",
+    "treeStockroom",
+    "albumCover"
   ]
 }

@@ -1,6 +1,6 @@
 [English README](../README.md) · [한국어 README](../README.ko.md) · [中文 README](../README.zh-CN.md) · **Full Reference**
 
-# Bot World Technical Reference (`v1.7.33`)
+# Bot World Technical Reference (`v1.7.34`)
 
 Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, security architecture, verification commands, and release history. A genuine Live Mode entry in the trusted operator window resumes configured anonymous reactions and the matching saved capture, never steals another owner or starts a broadcast. Configured dedicated local voice credentials support first-entry enrollment, remembered categories, and one verified room welcome. Explicit stop, mute, forget, inactive/hidden window, source loss and room markers remain enforced. Independent capture is silent and has no controls. Public viewer nicknames and chat still require explicit per-stream consent; private chats and tools are never automatically published. See [voice contract](room-owner-voice-contract.md), [live content contract](live-content-source-contract.md) and [release](releases/1.7.29.md).
 
@@ -209,6 +209,7 @@ orca plugin test . --json
 
 ## Release History (`v0.1.0` → `v1.6.8`)
 
+- **`v1.7.34`**: protect selected live layout from stale editors; explicit same-theme recovery, same actual desk ornaments across views and private selectors, tree recall, approved LED center cover. [Release](releases/1.7.34.md).
 - **`v1.7.33`**: stationary tree gathering, larger approved guest names or room admission numbers, verified self-only bounded stroll, approved exact public event captions on the matching avatar or a temporally bounded labeled speaker, no invented idle tour prompts or banter text, no extra voice scope. [Release](releases/1.7.33.md).
 - **`v1.7.32`**: bounded recovery of transient local character image failures, same-character cached pose and compact neutral loading silhouette; no capture/storage/permission changes. [Release](releases/1.7.32.md).
 - **`v1.7.31`**: remaining freestanding décor and the private studio album payload repair. Existing photo gallery, selected-office layout and capture link remain. [Release](releases/1.7.31.md).
@@ -288,3 +289,6 @@ The editable Startup Office document may retain numeric placement anchors for re
 
 ### 1.7.31 office inventory
 The four additional freestanding props use the existing selected-office inventory and measured contact/contour and bounded edge-matched material repair, with tree visits and gifts resolving the actual saved tree anchor. The owner can return the tree to stock. See [layout](office-layout.md) and [release](releases/1.7.31.md).
+
+### 1.7.34 selected-office protection and desk ornaments
+The private stockroom automatically saves legal edits, can explicitly save or restore the selected same-theme live layout to the current editable document, and offers direct selection/recall of the tree. Current live layout is the protected selection; only actual edits from the owning editor against the exact expected snapshot may replace it. Old mounts, ordinary monitors and other editors cannot write it. Bot detail and stockroom use the same equipped profile and role gift; capture receives only validated closed ornament enums. Approved album frames center-cover the LED without stretching. No additional permissions or capture-key rotation.

@@ -65,7 +65,7 @@ export function safeMapLevel(value: unknown): number {
     ? value : 1;
 }
 
-export type MapLevelInputs = Readonly<Record<string, Readonly<{ xp?: unknown }>>>;
+export type MapLevelInputs = Readonly<Record<string, Readonly<{ xp?: unknown; equippedProp?:unknown }>>>;
 export function mapLevelForBot(profiles: MapLevelInputs | undefined, botId: string): number {
   const xp = profiles && isSafeKey(botId) && Object.hasOwn(profiles, botId) ? profiles[botId]?.xp : undefined;
   return typeof xp === 'number' ? levelForXp(xp) : 1;

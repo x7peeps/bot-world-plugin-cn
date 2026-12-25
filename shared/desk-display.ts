@@ -70,7 +70,7 @@ export function deskExhibit(role:DeskKeepsake|undefined, equipped:DeskPropId|und
 /** Use one stage view of both stores. No migration or write-back of XP or identity awards. */
 export function buildDeskDisplays(
   theme:ThemeConfig,layout:StageLayout,roles:Readonly<Record<string,DeskKeepsake>>|undefined,
-  profiles:Readonly<Record<string,BotRpgProfile>>|undefined,useArtwork=true,
+  profiles:Readonly<Record<string,Pick<BotRpgProfile,'equippedProp'>>>|undefined,useArtwork=true,
 ):Map<string,DeskDisplay>{
   const result=new Map<string,DeskDisplay>();
   if(!roles&&!profiles)return result;

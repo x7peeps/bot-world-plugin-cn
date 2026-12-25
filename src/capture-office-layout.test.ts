@@ -1,5 +1,5 @@
 import {assert,test} from 'orca/testing';
-import {readCaptureOfficeLayout,captureOfficeLayoutFromDocument,captureLayoutFields,captureLayoutToken} from '../shared/capture-office-layout.ts';
+import {readCaptureOfficeLayout,captureOfficeLayoutFromDocument,captureLayoutFields,captureLayoutToken,isBlankOfficeArrangement} from '../shared/capture-office-layout.ts';
 import {DEFAULT_BOTWORLD_DOCUMENT,createEmptySnapshot} from './types.ts';
 import {projectOfficeForLive} from '../shared/live-office-model.ts';
 import {DEFAULT_PHOTO_LAYOUT,photoMovePlacement} from '../shared/photo-layout-contract.ts';
@@ -63,4 +63,37 @@ test('private live overlay drops transient activity on transport loss without lo
  assert.deepEqual(fallback.versionBoardPlacement,initial.versionBoardPlacement);
  assert.equal(fallback.atmosphere,'night');assert.equal(fallback.connected,false);
  assert.equal(fallback.liveGuests,undefined);assert.equal(fallback.reaction,undefined);
+});
+
+test('a stale full office cannot silently replace the selected capture; only a current expected layout or exact no-op is valid',async()=>{
+ const {captureLayoutUpdateAllowed}=await import('../shared/capture-office-layout.ts');
+ const live=captureOfficeLayoutFromDocument(doc)!;
+ const other=captureOfficeLayoutFromDocument({...doc,atmosphereMode:'day'})!;
+ assert.equal(captureLayoutUpdateAllowed(live,null,other),false);
+ assert.equal(captureLayoutUpdateAllowed(live,other,other),false);
+ assert.equal(captureLayoutUpdateAllowed(live,live,other),true);
+ assert.equal(captureLayoutUpdateAllowed(live,live,{...other,theme:'cozy_cafe'}),false);
+ assert.equal(captureLayoutUpdateAllowed(live,null,live),true);
+ assert.equal(captureLayoutUpdateAllowed(null,null,live),true);
+});
+
+test('restore imports only an explicit selected same-theme layout to the current document and never carries foreign identity fields',async()=>{
+ const {documentWithSelectedCaptureLayout,monitorSelectedOffice}=await import('../shared/capture-office-layout.ts');
+ const live=captureOfficeLayoutFromDocument(doc)!;
+ const local={...DEFAULT_BOTWORLD_DOCUMENT,themeId:'startup_office' as const,selectedBotId:'private-local',redactMode:true,botAppearances:{'private-local':'ddochi' as const}};
+ const next=documentWithSelectedCaptureLayout(local,live);assert.ok(next);
+ assert.deepEqual(captureOfficeLayoutFromDocument(next!),live);
+ assert.equal(next!.selectedBotId,local.selectedBotId);assert.equal(next!.redactMode,true);
+ assert.deepEqual(next!.botAppearances,local.botAppearances);
+ assert.equal(documentWithSelectedCaptureLayout({...local,themeId:'cozy_cafe'},live),null);
+ assert.equal(documentWithSelectedCaptureLayout(local,{...live,extra:'private'}),null);
+ assert.equal(monitorSelectedOffice(live,'cozy_cafe'),undefined);
+ assert.deepEqual(monitorSelectedOffice(live,'startup_office'),live);
+ assert.equal(local.tokenBoardPlacement,undefined,'restore never modifies the old document');
+});
+
+test('only untouched visual arrangements qualify for owner-context inheritance',()=>{
+ assert.equal(isBlankOfficeArrangement(DEFAULT_BOTWORLD_DOCUMENT),true);
+ for(const edit of [{tokenBoardPlacement:[270,161] as const},{atmosphereMode:'night' as const},{displayInventory:{schema:1 as const,stowed:[],positions:{}}}])
+  assert.equal(isBlankOfficeArrangement({...DEFAULT_BOTWORLD_DOCUMENT,...edit}),false);
 });

@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "bot-world-cn",
   "name": "Bot World 中文版",
-  "version": "1.7.33",
-  "description": "1.7.33 访客在当前圣诞树旁合法集合，默认静候，可信本人明确要求才短时漫步再归位。已明确许可的公开昵称及弹幕按范围显示，未知访客使用本场序号，名字增大；真实公开弹幕短显，移除随机导览提示；保持选定办公室和采集链接。 / Guests gather beside the current tree and stay; verified self-only short walks return home. Optional approved public nicknames and chat, larger labels, anonymous room numbers. Real chat captions, no random idle tour hints. Saved office and capture URL unchanged. / 방문객은 현재 트리 옆에 모여 대기하며 검증된 본인의 요청으로만 짧게 산책 후 돌아옵니다. 승인된 공개 닉네임 및 채팅, 큰 이름표와 방문객 번호, 실제 채팅 표시 및 임의 안내 제거, 저장 배치와 캡처 링크 유지.",
+  "version": "1.7.34",
+  "description": "1.7.34 保存布局时保护已选择的直播办公室，普通办公室可明确恢复布局；圣诞树可在仓库选中收回/再摆，Bot 桌面摆件两处统一并与直播/采集共享，批准相册按原比例铺满屏幕。已明确许可的公开昵称及弹幕、固定采集链接不变。 / Protect the selected live office, explicitly restore its arrangement in the editor, store and place the tree, share desk ornaments in both private menus and all views, and fill the LED with approved photos without stretching. Approved public nicknames and chat and the stable capture URL are unchanged. / 선택한 라이브 사무실 보호 및 명시적 복원, 트리 회수와 배치, 양쪽 메뉴와 모든 화면의 책상 소품 공유, 승인 사진의 화면 채우기. 승인된 공개 닉네임 및 채팅과 고정 캡처 링크 유지.",
   "license": "MIT",
   "author": {
     "name": "x7peeps",

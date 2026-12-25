@@ -7,7 +7,7 @@ import {LiveTransferWindow} from '../shared/live-transfers.ts';
 import {OwnerVisits} from '../shared/owner-visit.ts';
 import {getThemeConfig} from '../shared/assets-catalog.ts';
 import {PHOTO_MEDIA_STORE,applyPhotoMedia,publicPhotoMedia,readPhotoMedia,readPhotoMediaCommand,photoMediaCommandAllowed,visibleStudioSetting} from '../shared/photo-media.ts';
-import {CAPTURE_OFFICE_LAYOUT_STORE,readCaptureOfficeLayout,sameCaptureOfficeLayout,captureLayoutToken,type CaptureOfficeLayout} from '../shared/capture-office-layout.ts';
+import {CAPTURE_OFFICE_LAYOUT_STORE,readCaptureOfficeLayout,sameCaptureOfficeLayout,captureLayoutUpdateAllowed,captureLayoutToken,type CaptureOfficeLayout} from '../shared/capture-office-layout.ts';
 import {CAPTURE_RESOLUTION_STORE,DEFAULT_CAPTURE_RESOLUTION,readCaptureResolution,type CaptureResolution} from '../shared/capture-resolution.ts';
 import {MOVIE_POSTER_STORE,readMoviePosterStore,moviePosterDisplay,readMoviePosterCommand,applyMoviePosterCommand} from '../shared/movie-poster-store.ts';
 import {type OfficePhotoFrame,safeOfficePhotoFrame} from '../shared/office-photo-visits.ts';
@@ -2368,7 +2368,7 @@ export class BotWorldWorkerController {
     const ownerPose=this.ownerSofa.resting&&!(projectedOwner?.kind==='roam'&&projectedOwner.sofa)?null:projectedOwner;
     return {locale:this.currentLocale(),qqMusic:publicQqMusic(this.integrations.music(),this.nowMs()),publicAnswer:allowed?this.localReactions.publishedAnswer():null,scene:projectOfficeForLive(this.session.snapshot,{
       theme,atmosphere:this.captureOfficeLayout?.atmosphere??this.prefs.atmosphereMode,weather:this.captureOfficeLayout?.weather??this.prefs.weatherMode,appearances:this.prefs.botAppearances,
-      showBotLevels:this.lastSettings.showBotLevels,rpgProfiles:this.rpgStore.profiles,
+      showBotLevels:this.lastSettings.showBotLevels,rpgProfiles:this.rpgStore.profiles,deskKeepsakes:this.deskKeepsakes,
       liveGuests,liveTransfers,ownerVisit,reactionFeedback,roomVote,festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
       owner:ownerPose,tokenBoard,versionBoard:this.visibleVersionBoard(),versionBoardPlacement:this.captureVersionBoardPoint,movieBoardPlacements:this.captureMovieBoardPlacements,photoLayout:this.capturePhotoLayout?.placement,officeFixtures:this.capturePhotoLayout?.fixtures,displayInventory:this.captureDisplayInventory,photoVisitors,photoMedia,photoStudio:visibleStudioSetting(this.photoMedia,!this.prefs.redactMode&&!this.companionTakeover),photoAlbum:!this.prefs.redactMode&&!this.companionTakeover&&theme==='startup_office'?this.photoAlbum.view():undefined,showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),deliveryPreview:this.deliveryPreviews.read(),publicDialogues:this.deliveryPreviews.dialogues,
       deliveryShowcase:this.lastSettings.showDeliveryShowcase&&this.deliveryPreviews.showcase!==undefined&&!this.prefs.redactMode&&!this.companionTakeover&&theme==='startup_office'&&this.prefs.viewMode==='office'?(this.deliveryPreviews.showcase??[]):undefined,
@@ -2746,8 +2746,11 @@ export class BotWorldWorkerController {
         // anonymous capture player and other editors are never writers.
         if(!canControlCapture(ctx?.panel)||ctx.panel.surface!=='editor'||ctx.signal?.aborted||this.captureStarting||
           ctx.panel.id!==this.capturePanelId||this.captureOutput?.status().phase!=='ready'||!input||typeof input!=='object'||Array.isArray(input))return false;
-        const raw=input as Record<string,unknown>;let candidate:CaptureOfficeLayout|null=null;
-        if(Object.hasOwn(raw,'layout')&&Object.keys(raw).length===1)candidate=readCaptureOfficeLayout(raw.layout);
+        const raw=input as Record<string,unknown>;let candidate:CaptureOfficeLayout|null=null,expected:CaptureOfficeLayout|null=null;
+        if(Object.hasOwn(raw,'layout')&&Object.keys(raw).every(k=>k==='layout'||k==='expected')){
+          candidate=readCaptureOfficeLayout(raw.layout);
+          if(raw.expected!==undefined&&raw.expected!==null){expected=readCaptureOfficeLayout(raw.expected);if(!expected)return false;}
+        }
         else if(Object.hasOwn(raw,'point')&&
           !Object.keys(raw).some(key=>key!=='point'&&key!=='movieBoardPlacements'&&key!=='photoLayout'&&key!=='officeFixtures'&&key!=='tokenPoint'&&key!=='displayInventory')){
           // An older mounted editor may only send the version-board point.
@@ -2759,9 +2762,11 @@ export class BotWorldWorkerController {
             movieBoardPlacements:old('movieBoardPlacements',before?.movieBoardPlacements),photoLayout:old('photoLayout',before?.photoLayout),
             officeFixtures:old('officeFixtures',before?.officeFixtures),displayInventory:old('displayInventory',before?.displayInventory)});
         }
-        if(!candidate)return false;
-        const generation=this.captureGeneration;
-        return this.writeCaptureOfficeLayout(candidate,()=>!ctx.signal?.aborted&&!this.captureStarting&&generation===this.captureGeneration&&ctx.panel.id===this.capturePanelId&&this.captureOutput?.status().phase==='ready',true);
+        if(!candidate||!captureLayoutUpdateAllowed(this.captureOfficeLayout,expected,candidate))return false;
+        const generation=this.captureGeneration,proposed=candidate;
+        // Compare the expected visual snapshot again INSIDE the serialized
+        // writer so queued or stale old panels cannot overwrite newer layout.
+        return this.writeCaptureOfficeLayout(proposed,()=>!ctx.signal?.aborted&&!this.captureStarting&&generation===this.captureGeneration&&ctx.panel.id===this.capturePanelId&&this.captureOutput?.status().phase==='ready'&&captureLayoutUpdateAllowed(this.captureOfficeLayout,expected,proposed),true);
       }),
       this.orca.panels.handle('botWorld.capturePhotoVisits',(input,ctx)=>{
         if(!canControlCapture(ctx?.panel)||ctx.panel.surface!=='editor'||ctx.signal?.aborted||ctx.panel.id!==this.capturePanelId||
@@ -2844,11 +2849,14 @@ export class BotWorldWorkerController {
             if(input.createNew!==true&&await this.captureKeys.canImport())
               return {...closedCapture(),canImport:true,error:'choose-link' as const,preferredResolution:this.preferredCaptureResolution};
             if(generation!==this.captureGeneration||ctx.signal?.aborted||this.disposed)return closedCapture();
-            const selected=layout??this.captureOfficeLayout??(this.localReactions.status().configured&&this.localReactions.publicFixedEnabled?this.defaultSelectedOffice():null);
+            const selected=this.captureOfficeLayout??layout??(this.localReactions.status().configured&&this.localReactions.publicFixedEnabled?this.defaultSelectedOffice():null);
             if(selected&&!await this.writeCaptureOfficeLayout(selected,()=>generation===this.captureGeneration&&!ctx.signal?.aborted))return {...closedCapture(),error:'unavailable'};
             this.assignCaptureOwner(ctx.panel.id,input.rehearsal);
           }
-          if(current?.phase==='ready'&&layout&&!await this.writeCaptureOfficeLayout(layout,()=>generation===this.captureGeneration&&!ctx.signal?.aborted&&ctx.panel.id===this.capturePanelId,true))return {...current,error:'unavailable'};
+          // Repeated start is a transport control, not a document switch.
+          // An existing selected visual snapshot survives an unrelated editor.
+          if(current?.phase==='ready'&&!this.captureOfficeLayout&&layout&&
+             !await this.writeCaptureOfficeLayout(layout,()=>generation===this.captureGeneration&&!ctx.signal?.aborted&&ctx.panel.id===this.capturePanelId,true))return {...current,error:'unavailable'};
           const output=this.captureServer();
           const result=await output.start({owner:ctx.panel.id,rehearsal:input.rehearsal,...(input.createNew===true?{createNew:true as const}:{})});
           if(generation!==this.captureGeneration)return output.status();
@@ -2908,6 +2916,10 @@ export class BotWorldWorkerController {
         const output=this.captureOutput;
         if(input.matchSavedOffice===true&&(this.capturePanelId!==null||!this.captureOfficeLayout||
           ctx.panel.surface==='editor'&&!sameCaptureOfficeLayout(this.captureOfficeLayout,layout)))return {...(output?.status()??closedCapture()),canManage:false};
+        // Normal recovery/adopt cannot silently replace the saved office.
+        // Only the existing explicit switch-office action may choose another.
+        if(layout&&this.captureOfficeLayout&&input.replaceOffice!==true&&!sameCaptureOfficeLayout(this.captureOfficeLayout,layout))
+          return {...(output?.status()??closedCapture()),canManage:false};
         if(!output||this.captureStarting||output.status().phase!=='ready'||
           this.capturePanelId!==null&&(!input.replaceOffice||this.capturePanelId===ctx.panel.id))
           return {...(output?.status()??closedCapture()),canManage:false};

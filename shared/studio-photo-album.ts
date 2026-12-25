@@ -128,6 +128,13 @@ export function studioAlbumContain(w:number,h:number,boxW:number,boxH:number):re
   const dw=w/h>=boxW/boxH?boxW:boxH*w/h,dh=w/h>=boxW/boxH?boxW*h/w:boxH;
   return [(boxW-dw)/2,(boxH-dh)/2,dw,dh];
 }
+/** Owner-approved album pictures cover the existing clipped LED face,
+ * centered with an equal-aspect crop instead of an artificial stretch. */
+export function studioAlbumCover(w:number,h:number,boxW:number,boxH:number):readonly [number,number,number,number]|null{
+  if([w,h,boxW,boxH].some(x=>!Number.isFinite(x)||x<=0))return null;
+  const dw=w/h>=boxW/boxH?boxH*w/h:boxW,dh=w/h>=boxW/boxH?boxH:boxW*h/w;
+  return [(boxW-dw)/2,(boxH-dh)/2,dw,dh];
+}
 /** Real photos are visited in a shuffled cycle, with no repeated neighbor even
  * across cycles or a changed manifest. An album of one may remain fixed. */
 export class StudioAlbumShuffle{

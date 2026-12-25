@@ -1,6 +1,6 @@
 import {PHOTO_STUDIO_GEOMETRY} from './photo-studio-backdrops.ts';
 import {PHOTO_ALBUM_COPY} from './i18n-photo-scene.ts';
-import {readStudioAlbumView,hasStudioAlbumImage,studioAlbumContain,STUDIO_ALBUM_FADE_MS,type StudioAlbumView,type StudioAlbumImage} from './studio-photo-album.ts';
+import {readStudioAlbumView,hasStudioAlbumImage,studioAlbumCover,STUDIO_ALBUM_FADE_MS,type StudioAlbumView,type StudioAlbumImage} from './studio-photo-album.ts';
 import type {OfficePoint} from './assets-catalog.ts';
 import type {UiLocale} from '../src/types.ts';
 
@@ -57,7 +57,7 @@ export class StudioPhotoAlbumPainter{
     if(view&&(view.kind==='ready'||view.kind==='paused')){
       nextWakeAt=view.expiresAt;
       if(this.image&&hasStudioAlbumImage(view)){
-        const box=studioAlbumContain(view.width,view.height,w,h);
+        const box=studioAlbumCover(view.width,view.height,w,h);
         if(box){
           const elapsed=Math.max(0,now-this.loadedAt),alpha=reduced?1:Math.min(1,elapsed/STUDIO_ALBUM_FADE_MS);
           if(alpha<1){animating=true;nextWakeAt=Math.min(nextWakeAt,this.loadedAt+STUDIO_ALBUM_FADE_MS);}
