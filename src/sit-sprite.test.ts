@@ -528,7 +528,12 @@ describe('Sit sprites (item 245)', () => {
         const snapshot=makeSnapshot(1),motion=stage.render(snapshot);
         const cache=(stage.renderer as unknown as {imageCache:Map<string,HTMLImageElement>}).imageCache;
         // Deterministic asynchronous image load error; no actual network.
+        // Multiple failed assets must not each synchronously repaint a fleet.
+        const render=stage.renderer.renderNow.bind(stage.renderer);let failurePaints=0;
+        stage.renderer.renderNow=()=>{failurePaints++;return render();};
         for(const [path,image] of [...cache])if(path.includes('/characters/ddochi/'))image.onerror?.(new Event('error'));
+        assert.equal(failurePaints,0,'failed atlas fetches schedule recovery, not one full fleet render per error');
+        stage.renderer.renderNow=render;
         const firstCount=paths.length;
         assert.ok(firstCount>=2);
         stage.draws.length=0;stage.render(snapshot,{motion});

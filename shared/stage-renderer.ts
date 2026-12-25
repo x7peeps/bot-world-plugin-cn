@@ -474,6 +474,7 @@ export class StageRenderer {
   // host reload/404 must not poison an actor for the life of the window.
   private readonly characterImageFailures = new Map<string,{attempts:number;retryAt:number}>();
   private characterRecoveryWake:ReturnType<typeof setTimeout>|null=null;
+  private characterPaintFrame:number|null=null;
 
   private readonly onRecordPlayer?:()=>void;
   private readonly onSelectBot: (botId: string) => void;
@@ -815,7 +816,7 @@ export class StageRenderer {
       this.cancelChristmas();this.cancelPhotoStudio();this.albumPainter.clear();this.scheduleGuestExpiry(undefined,Date.now());
       this.abortGesture();
       this.cancelScreenWake();
-      this.cancelCharacterRecovery();
+      this.cancelCharacterRecovery();this.cancelCharacterPaint();
       this.stopFrameLoop();
       return;
     }
@@ -847,7 +848,7 @@ export class StageRenderer {
       this.cancelChristmas();this.cancelPhotoStudio();this.albumPainter.clear();this.scheduleGuestExpiry(undefined,Date.now());
       this.abortGesture();
       this.cancelScreenWake();
-      this.cancelCharacterRecovery();
+      this.cancelCharacterRecovery();this.cancelCharacterPaint();
       this.stopFrameLoop();
       return;
     }
@@ -869,6 +870,19 @@ export class StageRenderer {
   private cancelCharacterRecovery(){
     if(this.characterRecoveryWake!==null)clearTimeout(this.characterRecoveryWake);
     this.characterRecoveryWake=null;
+  }
+  private cancelCharacterPaint(){
+    if(this.characterPaintFrame!==null)cancelAnimationFrame(this.characterPaintFrame);
+    this.characterPaintFrame=null;
+  }
+  private queueCharacterPaint(){
+    if(this.characterPaintFrame!==null||this.destroyed||!this.active||!this.pageVisible)return;
+    this.characterPaintFrame=requestAnimationFrame(()=>{
+      this.characterPaintFrame=null;
+      if(!this.destroyed&&this.active&&this.pageVisible){
+        this.renderNow();this.ensureAnimationLoopIfNeeded();
+      }
+    });
   }
   private scheduleCharacterRecovery(){
     this.cancelCharacterRecovery();
@@ -915,7 +929,7 @@ export class StageRenderer {
     const img = new Image();
     img.onload = () => {
       if (!this.destroyed&&this.imageCache.get(safePath)===img) {
-        if(charId){this.characterImageFailures.delete(safePath);this.scheduleCharacterRecovery();}
+        if(charId){this.characterImageFailures.delete(safePath);this.scheduleCharacterRecovery();this.queueCharacterPaint();return;}
         this.renderNow();
         if (safePath === STUDIO_SCREEN_ATLAS || safePath === PETAL_GLASS_PATH) this.ensureAnimationLoopIfNeeded();
       }
@@ -928,7 +942,9 @@ export class StageRenderer {
         const attempts=Math.min(6,(this.characterImageFailures.get(safePath)?.attempts??0)+1);
         this.characterImageFailures.set(safePath,{attempts,retryAt:Date.now()+[1200,3000,8000,16000,30000,60000][attempts-1]});
         this.scheduleCharacterRecovery();
-      }else this.failedImagePaths.add(safePath);
+        return; // the existing temporary frame is already valid
+      }
+      this.failedImagePaths.add(safePath);
       this.renderNow();
     };
     this.imageCache.set(safePath, img);
@@ -5674,7 +5690,7 @@ export class StageRenderer {
     this.canvas.removeEventListener('pointercancel', this.handlePointerCancel);
     this.canvas.removeEventListener('pointerleave', this.handlePointerLeave);
     this.canvas.removeEventListener('wheel', this.handleWheel);
-    this.cancelCharacterRecovery();
+    this.cancelCharacterRecovery();this.cancelCharacterPaint();
     this.imageCache.clear();
     this.failedImagePaths.clear();
     this.characterImageFailures.clear();
