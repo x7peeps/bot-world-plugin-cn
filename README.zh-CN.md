@@ -4,7 +4,9 @@
 
 **将你的 Orca bots 和实时子工作者变成一个生动的等距办公室、口袋宠物生态缸、广播色度栏和本地 Bot RPG — 给所选机器人发消息开箱即用，零外部网络调用。**
 
-![Version 1.7.35](https://img.shields.io/badge/version-1.7.35-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.36](https://img.shields.io/badge/version-1.7.36-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.36** 撤下新增的15个区域牌，恢复原办公室标识与普通私有团队区/主人漫游提示。直播及独立采集不显示新增牌或私有团队区名。访客进退、布局、授权静音产物媒体及固定链接保持。 [版本说明](docs/releases/1.7.36.md)
 
 **1.7.35** 近期真实互动访客从实际门口进出，按时退出而不冒充在线人数；各实际区域小标签随保存布局，普通/直播/采集一致。明确批准的图片、静音短视频原帧、文档封面采用有界本地登记接口，五秒浮卡。[版本说明](docs/releases/1.7.35.md) · [登记协议 v3](docs/delivery-preview-media-v3.md)
 

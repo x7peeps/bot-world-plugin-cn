@@ -4,7 +4,9 @@
 
 **Turn your Orca bots and live sub-workers into a living isometric office, Pocket Pet terrarium, Broadcast Chroma Bar, and local Bot RPG — send messages to the selected bot out of the box, with zero external network calls.**
 
-![Version 1.7.35](https://img.shields.io/badge/version-1.7.35-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.36](https://img.shields.io/badge/version-1.7.36-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.36** Removes the fifteen added area plates and restores original office landmarks, private ordinary TeamZones and owner-roaming hints. Live and capture do not display the new plates or private zone names. Guest recency, approved silent media, layout and stable capture link remain. [Release](docs/releases/1.7.36.md)
 
 **1.7.35** Recent observed guests enter/retire through the actual doorway with bounded recency, not a claimed attendance count. Compact actual area names follow the layout in all three views. Explicitly approved image, silent video frame sequence and document-cover cards use a separate bounded local registry media contract. [Release](docs/releases/1.7.35.md) · [Registry v3](docs/delivery-preview-media-v3.md)
 

@@ -82,8 +82,7 @@ import { clipPetalFurniture } from './petal-depth.ts';
 import { cargoSpeech, paintPetalCargo, petalCargoKind, type PetalCargo } from './petal-cargo.ts';
 import { petalFacilityDrop, resolvePetalDrop,type DeskPlacement } from './petal-seats.ts';
 import { petalFacilityAt, type PetalFacility } from './petal-recreation.ts';
-import {paintPetalFacilities,paintPetalFacilityAction,paintPetalSocial} from './petal-recreation-paint.ts';
-import {paintOfficeRegionLabels} from './office-region-labels.ts';
+import {paintPetalFacilities,paintPetalFacilityAction,paintPetalFacilityHints,paintPetalSocial} from './petal-recreation-paint.ts';
 import { fitnessPose, paintFitness, maskIdleGrip } from './fitness-motion.ts';
 import {deskActivity,idleForOfficeBreak,isOfficeVisitAway,officeWorkItemOwners,type OfficeBreakVisual} from './office-breaks.ts';
 import { paintPetalScreenSpill, PETAL_GLASS_PATH, PETAL_WEATHER_MS, PetalWindowWeather,
@@ -379,7 +378,6 @@ export type StageRenderInput = {
   deliveryShowcase?:DeliveryShowcase;
   displayInventory?:DisplayInventory|null;
   showBotLevels?:boolean;
-  showOfficeRegionLabels?:boolean;
   /** Read-only live/capture input, with anonymous stage IDs and level scalars only. */
   botLevels?:Readonly<Record<string,number>>;
   officeLife?: OfficeLife;
@@ -2642,6 +2640,7 @@ export class StageRenderer {
       }
       if(petalScene&&layer==='above'&&input.ownerAvatar?.roaming){
         if(motion.ownerSocial)paintPetalSocial(ctx,motion.ownerSocial,reducedPetal);
+        if(!this.captureOutput&&!this.liveOnlyControls)paintPetalFacilityHints(ctx,geometry,locale,officeVisits.map(v=>v.kind),input.ownerAvatar.facility);
       }
       ctx.restore();
     };
@@ -3311,7 +3310,7 @@ export class StageRenderer {
     botOverlays.sort((a, b) => a.screenY - b.screenY || a.botId.localeCompare(b.botId));
 
     // Team Zones Floor Overlay (drawn beneath desks, collab overlay, and actors)
-    if (input.showZones !== false && input.zones && input.zones.length > 0) {
+    if (!this.captureOutput && !this.liveOnlyControls && input.showZones !== false && input.zones && input.zones.length > 0) {
       this.paintTeamZonesOverlay(
         ctx,
         vt,
@@ -3901,7 +3900,7 @@ export class StageRenderer {
       [theme.officeDoor.x, theme.officeDoor.y - 30, `▸ ${theme.officeDoor.label}`, 'rgba(28, 118, 156, 0.92)'],
       [theme.automationBoard.x, theme.automationBoard.y - 26, `◷ ${theme.automationBoard.label}`, 'rgba(98, 48, 166, 0.92)'],
     ];
-    for (const [lx, ly, label, bg] of petalScene ? [] : landmarks) {
+    for (const [lx, ly, label, bg] of landmarks) {
       const rect = this.paintLandmark(ctx, vt, lx, ly, label, bg, uiScale, bgLeft, bgTop, bgRight, bgBottom);
       obstacles.push(rect);
     }
@@ -4499,34 +4498,6 @@ export class StageRenderer {
       if(box){const [x,y]=box;drawRoundedRect(ctx,x,y,w,h,6);ctx.fillStyle='#372f48ed';ctx.fill();ctx.fillStyle='#f7e6c2';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(label,x+10,y+h*.5-2);
        obstacles.push(box);if(vote.a+vote.b){const span=w-14,part=span*vote.a/(vote.a+vote.b);ctx.fillStyle='#82b5ac';ctx.fillRect(x+7,y+h-6,part,2);ctx.fillStyle='#e2b17a';ctx.fillRect(x+7+part,y+h-6,span-part,2);}
       }ctx.restore();
-    }
-    if(petalScene&&this.photoFloor&&input.showOfficeRegionLabels!==false&&!motion.milestoneBanner&&!input.gitTheater?.isActive()){
-      const regionKeepouts:Rect[]=[...obstacles,...speechScreens,...crewInk.values(),...workerBodies.values(),...botOverlays.map(o=>o.spriteRect)];
-      // Keep the actual existing board, portrait/owner answer, gallery,
-      // and bottom music strip clear, even when no guest list is active.
-      for(const [l,t,r,b] of [...guestSigns,...decorationBodies(this.photoFloor),...photoVisibleSolidRects(this.photoFloor.placement.positions['photo-corner'])]){
-        regionKeepouts.push([vt.originX+l*vt.scale,vt.originY+t*vt.scale,(r-l)*vt.scale,(b-t)*vt.scale]);
-      }
-      for(const a of actors)if(a.isOwner){
-        const [x,y]=designToScreen(vt,a.footX,a.footY);
-        regionKeepouts.push([x-50*vt.scale,y-(reviewedSpeech||viewerWelcome||reaction?126:92)*vt.scale,100*vt.scale,(reviewedSpeech||viewerWelcome||reaction?130:96)*vt.scale]);
-      }
-      // The seated portrait is drawn by paintOwnerDesk, not the actors list.
-      // Protect its actual face, chair, crown / holiday outfit and hands.
-      if(seatedOwner){
-        const [x,y]=designToScreen(vt,...OWNER_DESK_FOOT);
-        regionKeepouts.push([x-36*vt.scale,y-58*vt.scale,72*vt.scale,76*vt.scale]);
-      }
-      if(canPaintRecord&&this.qqMusic.state==='playing'){
-        const [rx,ry]=recordPoint(this.photoFloor.fixtures);
-        regionKeepouts.push([vt.originX+(rx-74)*vt.scale,vt.originY+(ry-120)*vt.scale,148*vt.scale,158*vt.scale]);
-      }
-      if(this.captureVisual&&this.captureOutput){
-        const [x,y,w,h]=this.captureVisual.box;
-        regionKeepouts.push([vt.originX+x*vt.scale,vt.originY+y*vt.scale,w*vt.scale,h*vt.scale]);
-      }
-      const pending=input.ownerAvatar?.facility;
-      paintOfficeRegionLabels(ctx,this.photoFloor,vt,viewport,regionKeepouts,locale,pending==='tea'?'coffee':pending);
     }
     this.paintArrangement(ctx,vt,locale);
 

@@ -109,15 +109,8 @@ test('camera art stays decorative, uses its fixed tripod footprint and has no ca
   }
 });
 
-test('the compact shared photo sign follows the actual saved anchor and the old large title is not baked into artwork',async()=>{
+test('the original studio art still follows the saved anchor without any region plaque or large baked title',async()=>{
  const {paintPhotoExhibit}=await import('../shared/photo-exhibit.ts');
- const {officeRegions,OFFICE_REGION_COPY,officeRegionFont}=await import('../shared/office-region-labels.ts');
- const {photoOfficeFloorPlan}=await import('../shared/office-floor-plan.ts');
- const {photoMovePlacement,DEFAULT_PHOTO_LAYOUT}=await import('../shared/photo-layout-contract.ts');
- const plan=photoOfficeFloorPlan(photoMovePlacement(DEFAULT_PHOTO_LAYOUT,[655,390]))!;
- const point=plan.placement.positions['photo-corner'];
- assert.deepEqual(officeRegions(plan).find(r=>r.id==='photo')?.point,[point[0]+105,point[1]+9]);
- assert.equal(officeRegionFont(1),9);
  for(const [locale,label] of [['zh-CN','摄影区'],['en','Photo Studio'],['ko','촬영 구역']] as const){
   const calls:Array<[string,unknown[]]>=[];
   const properties:Record<string,unknown>={fillStyle:'',globalAlpha:1,createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}})};
@@ -125,6 +118,5 @@ test('the compact shared photo sign follows the actual saved anchor and the old 
   paintPhotoExhibit(ctx,{naturalWidth:1376,naturalHeight:768} as HTMLImageElement,{locale,night:true,anchor:[710,430],floorRestored:true});
   assert.ok(calls.some(([op,args])=>op==='translate'&&args[0]===710&&args[1]===430));
   assert.ok(!calls.some(([op,args])=>op==='fillText'&&args[0]===label),'there is no baked duplicate plaque');
-  assert.equal(OFFICE_REGION_COPY[locale].photo,label);
  }
 });

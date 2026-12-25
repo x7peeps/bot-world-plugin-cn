@@ -902,7 +902,6 @@ export class BotWorldWorkerController {
     redactMode: boolean;
     showDeliveryShowcase:boolean;
     showBotLevels:boolean;
-    showOfficeRegionLabels:boolean;
     showVersionBoard:boolean;
     showMovieBillboards:boolean;
     pollIntervalSec: number;
@@ -919,7 +918,6 @@ export class BotWorldWorkerController {
     redactMode: false,
     showDeliveryShowcase:false,
     showBotLevels:true,
-    showOfficeRegionLabels:true,
     showVersionBoard:true,
     showMovieBillboards:true,
     pollIntervalSec: 5,
@@ -1109,7 +1107,6 @@ export class BotWorldWorkerController {
     redactMode: boolean;
     showDeliveryShowcase:boolean;
     showBotLevels:boolean;
-    showOfficeRegionLabels:boolean;
     showVersionBoard:boolean;
     showMovieBillboards:boolean;
     pollIntervalSec: number;
@@ -1125,7 +1122,7 @@ export class BotWorldWorkerController {
     let bossRaidMode: BossRaidMode = 'auto';
     let redactMode = false;
     let showDeliveryShowcase=false;
-    let showOfficeRegionLabels=this.lastSettings.showOfficeRegionLabels,showBotLevels=this.lastSettings.showBotLevels,showVersionBoard=this.lastSettings.showVersionBoard;
+    let showBotLevels=this.lastSettings.showBotLevels,showVersionBoard=this.lastSettings.showVersionBoard;
     let showMovieBillboards=this.lastSettings.showMovieBillboards;
     let pollIntervalSec = 5;
     let language: LanguageSetting = 'auto';
@@ -1142,7 +1139,6 @@ export class BotWorldWorkerController {
       if (all && typeof all === 'object') {
         showDeliveryShowcase=all.showDeliveryShowcase===true||all.showDeliveryShowcase===undefined&&all.deliveryPreviewBridgeEnabled===true;
         showBotLevels=all.showBotLevels!==false;
-        showOfficeRegionLabels=all.showOfficeRegionLabels!==false;
         showVersionBoard=all.showVersionBoard!==false;
         showMovieBillboards=all.showMovieBillboards!==false;
         if (isValidThemeId(all.defaultTheme)) {
@@ -1193,7 +1189,7 @@ export class BotWorldWorkerController {
       stuckThresholdMin,
       bossRaidMode,
       redactMode,
-      showDeliveryShowcase,showBotLevels,showOfficeRegionLabels,showVersionBoard,showMovieBillboards,
+      showDeliveryShowcase,showBotLevels,showVersionBoard,showMovieBillboards,
       pollIntervalSec,
       language,
     };
@@ -1261,7 +1257,7 @@ export class BotWorldWorkerController {
       botAppearances: { ...this.prefs.botAppearances },
       deskKeepsakes: visibleDeskKeepsakes(this.deskKeepsakes, safeSnapshot.bots),
       rpgProfiles: buildRpgProfilesForSnapshot(this.rpgStore, safeSnapshot),
-      showBotLevels:this.lastSettings.showBotLevels,showOfficeRegionLabels:this.lastSettings.showOfficeRegionLabels,
+      showBotLevels:this.lastSettings.showBotLevels,
       pollIntervalSec: this.pollIntervalSec,
       locale,
       languageSetting: this.prefs.languageSetting,
@@ -2384,7 +2380,7 @@ export class BotWorldWorkerController {
     const ownerPose=this.ownerSofa.resting&&!(projectedOwner?.kind==='roam'&&projectedOwner.sofa)?null:projectedOwner;
     return {locale:this.currentLocale(),qqMusic:publicQqMusic(this.integrations.music(),this.nowMs()),publicAnswer:allowed?this.localReactions.publishedAnswer():null,scene:projectOfficeForLive(this.session.snapshot,{
       theme,atmosphere:this.captureOfficeLayout?.atmosphere??this.prefs.atmosphereMode,weather:this.captureOfficeLayout?.weather??this.prefs.weatherMode,appearances:this.prefs.botAppearances,
-      showBotLevels:this.lastSettings.showBotLevels,showOfficeRegionLabels:this.lastSettings.showOfficeRegionLabels,rpgProfiles:this.rpgStore.profiles,deskKeepsakes:this.deskKeepsakes,
+      showBotLevels:this.lastSettings.showBotLevels,rpgProfiles:this.rpgStore.profiles,deskKeepsakes:this.deskKeepsakes,
       liveGuests,liveTransfers,ownerVisit,reactionFeedback,roomVote,festivePaused:this.companionTakeover,ownerSofaRest:this.ownerSofa.resting,
       owner:ownerPose,tokenBoard,versionBoard:this.visibleVersionBoard(),versionBoardPlacement:this.captureVersionBoardPoint,movieBoardPlacements:this.captureMovieBoardPlacements,photoLayout:this.capturePhotoLayout?.placement,officeFixtures:this.capturePhotoLayout?.fixtures,displayInventory:this.captureDisplayInventory,photoVisitors,photoMedia,photoStudio:visibleStudioSetting(this.photoMedia,!this.prefs.redactMode&&!this.companionTakeover),photoAlbum:!this.prefs.redactMode&&!this.companionTakeover&&theme==='startup_office'?this.photoAlbum.view():undefined,showMovieBillboards:this.lastSettings.showMovieBillboards,approvedMoviePosters:moviePosterDisplay(this.moviePosters),deliveryPreview:this.deliveryPreviews.read(),publicDialogues:this.deliveryPreviews.dialogues,
       deliveryShowcase:this.lastSettings.showDeliveryShowcase&&this.deliveryPreviews.showcase!==undefined&&!this.prefs.redactMode&&!this.companionTakeover&&theme==='startup_office'&&this.prefs.viewMode==='office'?(this.deliveryPreviews.showcase??[]):undefined,

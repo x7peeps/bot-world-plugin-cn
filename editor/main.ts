@@ -799,7 +799,7 @@ const showcaseControl=new ShowcaseControl(toolbarChrome.liveSceneBtn,()=>({
 }),enabled=>orca.plugin.request('botWorld.setDeliveryShowcase',{enabled}),captureMenu.optionalFeatureRoot);
 const ownOfficeLiveScene=(liveGuests?:import('../shared/live-office-model.ts').LiveOfficeScene['liveGuests'])=>projectOfficeForLive(state.payload.snapshot,{
   theme:activeThemeId(),atmosphere:activeAtmosphereMode(),weather:activeWeatherMode(),appearances:state.payload.botAppearances,
-  showBotLevels:state.payload.showBotLevels,showOfficeRegionLabels:state.payload.showOfficeRegionLabels,rpgProfiles:state.payload.rpgProfiles,deskKeepsakes:state.payload.deskKeepsakes,
+  showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,deskKeepsakes:state.payload.deskKeepsakes,
   liveGuests:liveGuests??(selectedAnonymousRoom()?livePayload.roomAnonymousGuests:undefined),
   viewerWelcome:selectedAnonymousRoom()?livePayload.roomViewerWelcome:undefined,
   liveTransfers:showcaseVisible()?state.payload.liveTransfers:undefined,
@@ -2277,7 +2277,7 @@ function syncOwnerRoamLoop(): void {
             botAppearances: appearances,
             customDeskPositions: activeCustomPositions(),
             rpgProfiles: activeRpgProfiles(),
-            showBotLevels:state.payload.showBotLevels,showOfficeRegionLabels:state.payload.showOfficeRegionLabels,
+            showBotLevels:state.payload.showBotLevels,
             deskKeepsakes: isDemoMode()
               ? (demoDeskKeepsakes=awardDeskKeepsakes(demoDeskKeepsakes,snap.bots)) : state.payload.deskKeepsakes,
             holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
@@ -3531,7 +3531,7 @@ function renderStageFrame(
         : state.payload.deskKeepsakes,
       customDeskPositions: activeCustomPositions(),
       rpgProfiles: activeRpgProfiles(),
-      showBotLevels:state.payload.showBotLevels,showOfficeRegionLabels:state.payload.showOfficeRegionLabels,
+      showBotLevels:state.payload.showBotLevels,
       holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
       ...anonymousRoomPaint(),
       officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,

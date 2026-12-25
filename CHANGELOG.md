@@ -2,6 +2,12 @@
 
 本文件记录 Bot World 中文版（`bot-world-cn`）的用户可见变化。版本号与 `orca-plugin.json` 保持一致。
 
+## 1.7.36 — 原版区域标识 · Original office labels · 기존 구역 표식
+
+- 撤下1.7.35新增十五块区域牌及其设置，恢复主人桌、门、自动化看板原标识；普通办公室保持私有团队区、主人漫游原提示。直播、独立采集不显示私有团队区名，也不恢复摄影大标题。
+- Preserve approved silent delivery media, real doorway guest recency, saved layout and stable capture URL; no other features change.
+- 기존 표식을 복원하며 새 구역 안내판과 라이브의 비공개 팀 구역 이름을 제거합니다. [Release](docs/releases/1.7.36.md)
+
 ## 1.7.35 — 访客进退 · Actual doorway visits · 방문객 출입
 
 - 访客从真实门阈进出，沿保存布局的安全通路及树下互不重叠的站位集合；近期互动 TTL 90/120 秒，180 秒退休上限，缺真实离场源不冒充在线人数，停播撤权即时清。

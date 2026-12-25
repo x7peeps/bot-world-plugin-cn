@@ -1,5 +1,5 @@
 {
-  "packagedFor": "1.7.35",
+  "packagedFor": "1.7.36",
   "changes": [
     "advisorGestures",
     "versionBoard",
@@ -63,12 +63,10 @@
     "treeStockroom",
     "albumCover",
     "guestDoorRecency",
-    "regionNames",
-    "deliveryMediaV3"
+    "deliveryMediaV3",
+    "originalZoneStyle"
   ],
   "currentChanges": [
-    "guestDoorRecency",
-    "regionNames",
-    "deliveryMediaV3"
+    "originalZoneStyle"
   ]
 }

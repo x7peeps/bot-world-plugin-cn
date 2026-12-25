@@ -4,7 +4,9 @@
 
 **Orca 봇과 실시간 서브 워커의 협업을 아이소메트릭 가상 사무실, 포켓 펫 테라리움, 방송용 크로마키 펫 바, 로컬 봇 RPG로 시각화합니다 — 선택한 봇에게 바로 메시지를 보낼 수 있으며 외부 네트워크 통신이 없습니다.**
 
-![Version 1.7.35](https://img.shields.io/badge/version-1.7.35-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+![Version 1.7.36](https://img.shields.io/badge/version-1.7.36-2563eb) ![Orca >= 1.4.265](https://img.shields.io/badge/Orca-%3E%3D1.4.265-0f766e) ![License MIT](https://img.shields.io/badge/license-MIT-475569) ![Privacy First](https://img.shields.io/badge/privacy--first-zero%20external%20network-16a34a)
+
+**1.7.36** 추가 구역 안내판 15개를 제거하고 기존 사무실 표식과 비공개 일반 팀 구역, 주인 산책 힌트를 복원합니다. 라이브와 캡처에 추가 안내판과 비공개 구역 이름을 표시하지 않습니다. 방문객 출입, 배치, 승인 무음 미디어 및 고정 캡처 링크를 유지합니다. [Release](docs/releases/1.7.36.md)
 
 **1.7.35** 최근 실제 상호 작용 방문객은 문으로 출입하며, 실제 구역의 작은 이름표가 배치를 따릅니다. 승인 이미지·무음 영상 프레임·문서 표지 카드와 제한된 로컬 레지스트리를 지원합니다. 실제 동시 시청자 수를 주장하지 않습니다. [Release](docs/releases/1.7.35.md) · [Registry v3](docs/delivery-preview-media-v3.md)
 

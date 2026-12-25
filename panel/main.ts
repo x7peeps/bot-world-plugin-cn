@@ -522,7 +522,7 @@ function monitorOfficeScene(){
   const layout=state.payload.captureOfficeLayout;
   return projectOfficeForLive(state.payload.snapshot,{
     theme:layout?.theme??state.payload.activeTheme,atmosphere:layout?.atmosphere??state.payload.atmosphereMode,weather:layout?.weather??state.payload.weatherMode??'auto',appearances:state.payload.botAppearances,
-    showBotLevels:state.payload.showBotLevels,showOfficeRegionLabels:state.payload.showOfficeRegionLabels,rpgProfiles:state.payload.rpgProfiles,deskKeepsakes:state.payload.deskKeepsakes,reactionFeedback:state.payload.reactionFeedback,
+    showBotLevels:state.payload.showBotLevels,rpgProfiles:state.payload.rpgProfiles,deskKeepsakes:state.payload.deskKeepsakes,reactionFeedback:state.payload.reactionFeedback,
     ...captureLayoutFields(layout),tokenBoard:captureLayoutToken(layout,state.payload.tokenBoard),versionBoard:state.payload.versionBoard,
     showMovieBillboards:state.payload.showMovieBillboards,approvedMoviePosters:state.payload.approvedMoviePosters,
     photoStudio:state.payload.photoStudio,photoAlbum:privateAlbumView(),photoMedia:!state.payload.redactMode&&state.payload.photoMedia?publicPhotoMedia(state.payload.photoMedia):undefined,
@@ -1845,7 +1845,7 @@ function syncOwnerRoamLoop(): void {
               ? theaterEngine.buildCastAppearances()
               : state.payload.botAppearances,
             rpgProfiles: activeRpgProfiles(),
-            showBotLevels:state.payload.showBotLevels,showOfficeRegionLabels:state.payload.showOfficeRegionLabels,
+            showBotLevels:state.payload.showBotLevels,
             deskKeepsakes: isDemoMode()
               ? (demoDeskKeepsakes=awardDeskKeepsakes(demoDeskKeepsakes,snap.bots)) : state.payload.deskKeepsakes,
             holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
@@ -3118,7 +3118,7 @@ function renderUi(): void {
         ? theaterEngine.buildCastAppearances()
         : botAppearances,
       rpgProfiles: activeRpgProfiles(),
-      showBotLevels:state.payload.showBotLevels,showOfficeRegionLabels:state.payload.showOfficeRegionLabels,
+      showBotLevels:state.payload.showBotLevels,
       holiday: currentHoliday(new Date()), christmasPreview: christmasPreviewSelected(), christmasPaused: companionFestivePaused,
       ...anonymousRoomPaint(),
       officeLife: activeViewMode()==='office' ? officeMenu.life : undefined,
