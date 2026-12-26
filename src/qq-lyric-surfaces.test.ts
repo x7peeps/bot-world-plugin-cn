@@ -46,7 +46,7 @@ test('authorized synthetic QQ lyric paints above the turntable in ordinary, live
     isContextLost:()=>false,measureText:(text:string)=>({width:Array.from(text).length*6}),
     createLinearGradient:()=>({addColorStop:noop}),createRadialGradient:()=>({addColorStop:noop}),
    },{get:(target,key)=>Reflect.get(target,key)??noop});
-   const canvas={width:1376,height:768,style:{},dataset:{},addEventListener:noop,removeEventListener:noop,
+   const canvas={width:1376,height:768,isConnected:true,style:{},dataset:{},addEventListener:noop,removeEventListener:noop,
     getBoundingClientRect:()=>({top:0,left:0,width:1376,height:768}),getContext:()=>ctx} as unknown as HTMLCanvasElement;
    const stage=new StageRenderer(canvas,{onSelectBot:noop,backgroundOffice:mode==='ordinary',
     keepAnimatingWhenHidden:mode==='operator',liveOnlyControls:mode==='operator',qqStatusHelp:mode!=='capture',
@@ -59,6 +59,12 @@ test('authorized synthetic QQ lyric paints above the turntable in ordinary, live
    stage.setQqMusic(mode==='capture'?envelope.qqMusic:q);
    const first=texts.find(p=>p.text==='♪ '+lyric);
    assert.ok(first&&first.y<-51,mode+' draws the current line above the turntable');
+   texts.length=0;
+   const next=parseQqMusic({...raw,lyricsNextLine:'测试文本第二行',updatedAt:new Date(time).toISOString()},time,'ax');
+   stage.setQqMusic(next);
+   assert.ok(texts.some(p=>p.text==='测试文本第二行'),mode+' a next-line-only update must paint immediately without a RAF');
+   assert.ok((stage as unknown as {qqExpiryTimer:unknown}).qqExpiryTimer,mode+' bounded stale timer independent of motion');
+   texts.length=0;stage.setQqMusic(q);assert.ok(!texts.some(p=>p.text==='测试文本第二行'),mode+' clear changed next line immediately');
    time=timeOrigin+2200;texts.length=0;assert.equal(stage.renderNow(),true);
    const after=texts.find(p=>p.text==='♪ '+lyric);
    assert.ok(after&&after.y<first.y,mode+' line actually rises in the renderer');
@@ -66,8 +72,15 @@ test('authorized synthetic QQ lyric paints above the turntable in ordinary, live
    stage.setQqMusic(noLine);texts.length=0;stage.renderNow();
    assert.equal(texts.some(p=>p.text.includes(lyric)),false,mode+' null clears old lyric');
    assert.ok(texts.some(p=>p.text===raw.title),mode+' track name is independent');
-   stage.setQqMusic(q);time=timeOrigin+QQ_MUSIC_TTL;texts.length=0;stage.renderNow();
+   // Simulate a short remaining freshness window. No RAF is ever delivered
+   // by this stage fixture; the bounded one-shot wake must clear the display.
+   stage.setQqMusic({...q,until:time+15});texts.length=0;time+=16;
+   await new Promise<void>(resolve=>setTimeout(resolve,25));
+   assert.equal((stage as unknown as {qqExpiryTimer:unknown}).qqExpiryTimer,null);
+   assert.ok(texts.length>0,mode+' freshness expiry actually repaints even with no frame loop');
    assert.equal(texts.some(p=>p.text.includes(lyric)),false,mode+' stale source clears old lyric');
+   time=timeOrigin+QQ_MUSIC_TTL;stage.setQqMusic(q);texts.length=0;stage.renderNow();
+   assert.equal(texts.some(p=>p.text.includes(lyric)),false,mode+' expired poll cannot resurrect the old line');
    stage.dispose();stages.pop();
   }
  }finally{for(const s of stages)s.dispose();for(const r of restores.reverse())r();}

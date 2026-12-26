@@ -50,7 +50,8 @@ import {MOVIE_BOARD_IDS,movieBillboardBody,movieBillboardPositions,movieBoardPar
 import type {PublicMoviePosters} from './movie-poster-store.ts';
 import {MOVIE_PLACEMENT_COPY} from './i18n-movie-billboards.ts';
 import {paintMovieBillboards} from './movie-billboards-paint.ts';
-import {paintVersionBoard} from './version-board-paint.ts';
+import {paintVersionBoard,paintBoardSwapHelper} from './version-board-paint.ts';
+import {BoardSwapJourney} from './version-board-swap.ts';
 import {TOKEN_BOARD_COPY} from './i18n-token-board.ts';
 import {sampleLiveOwnerWalk} from './live-owner-pose.ts';
 import {paintOwnerSofaRest} from './owner-sofa-paint.ts';
@@ -456,6 +457,8 @@ export class StageRenderer {
   private readonly captureOutput?:Readonly<{width:number;height:number;frameMs:number}>;
   private captureVisual:CaptureVisualLayer|null=null;
   private qqMusic:QqMusicDisplay={state:'unconfigured'};
+  private qqExpiryTimer:ReturnType<typeof setTimeout>|null=null;
+  private qqExpiryAt=Infinity;
   private readonly qqStatusHelp:QqRecordStatusHint|null;
   private readonly operatorDisplay:boolean;
   private operatorReaction:OperatorReaction|null=null;
@@ -498,6 +501,7 @@ export class StageRenderer {
   private readonly movieBoardMove?: (id:MovieBoardId,point:readonly [number,number]|null)=>boolean|Promise<boolean>;
   private movieSaving=false;
   private readonly versionBoardMove?: (point:readonly [number,number]|null)=>boolean|Promise<boolean>;
+  private readonly versionSwapJourney=new BoardSwapJourney();
   private versionPending:readonly [number,number]|null=null;
   private versionSaving=false;
   private readonly tokenBoardMove?: (point:readonly [number,number]|null)=>boolean|Promise<boolean>;
@@ -765,9 +769,10 @@ export class StageRenderer {
 
   // A calm/reduced-motion office can have no frame loop. Wake for a real
   // departure or clear a timed caption even when unchanged polls arrive.
-  private scheduleGuestExpiry(guests:readonly LiveGuest[]|undefined,now:number,visit?:OwnerVisit){
+  private scheduleGuestExpiry(guests:readonly LiveGuest[]|undefined,now:number,visit?:OwnerVisit,versionSwapUntil?:number){
     let next=Infinity;
-    if(visit&&visit.at+12000>now&&this.active&&this.pageVisible&&this.canvas.isConnected)next=visit.at+12000;
+    if(versionSwapUntil&&versionSwapUntil>now&&this.active&&this.pageVisible&&this.canvas.isConnected)next=versionSwapUntil;
+    if(visit&&visit.at+12000>now&&this.active&&this.pageVisible&&this.canvas.isConnected)next=Math.min(next,visit.at+12000);
     if(guests?.length&&this.active&&this.pageVisible&&this.canvas.isConnected){
       for(const g of guests)next=Math.min(next,guestNextWake(g,now));
     }
@@ -835,7 +840,7 @@ export class StageRenderer {
     if (!active) {
       this.artifactSince=Date.now()+1;this.discardArtifactMedia();this.artifactPainter.clear();this.broadcastReport.clear();
       this.qqStatusHelp?.hide();
-      this.cancelChristmas();this.cancelPhotoStudio();this.albumPainter.clear();this.scheduleGuestExpiry(undefined,Date.now());
+      this.cancelChristmas();this.cancelPhotoStudio();this.cancelQqExpiry();this.albumPainter.clear();this.scheduleGuestExpiry(undefined,Date.now());
       this.abortGesture();
       this.cancelScreenWake();
       this.cancelCharacterRecovery();this.cancelCharacterPaint();
@@ -867,7 +872,7 @@ export class StageRenderer {
     if (this.pageVisible === visible) return;
     this.pageVisible = visible;
     if (!visible) {
-      this.cancelChristmas();this.cancelPhotoStudio();this.albumPainter.clear();this.scheduleGuestExpiry(undefined,Date.now());
+      this.cancelChristmas();this.cancelPhotoStudio();this.cancelQqExpiry();this.albumPainter.clear();this.scheduleGuestExpiry(undefined,Date.now());
       this.abortGesture();
       this.cancelScreenWake();
       this.cancelCharacterRecovery();this.cancelCharacterPaint();
@@ -1234,6 +1239,8 @@ export class StageRenderer {
     if (!this.active || !this.pageVisible||this.recovery.blocked) return false;
     const now=Date.now();
     if(this.photoStudioAnimating&&this.allowsStudioDeskProps(input)&&!this.reduceStudioMotion?.matches)return true;
+    if(input.snapshot.runtime.connected&&!this.reduceStudioMotion?.matches&&this.allowsStudioDeskProps(input)&&!input.replay?.isReplay&&!input.timelapseActive&&
+      input.versionBoard?.swap&&displayVisible(input.displayInventory,'version-board')&&readVersionBoardDisplay(input.versionBoard,now)?.swap)return true;
     if(this.photoFloor&&input.ownerVisit&&input.ownerVisit.at+12000>now&&!this.reduceStudioMotion?.matches)return true;
     if((this.captureOutput||this.liveOnlyControls||input.showRoomGuests)&&input.liveTransfers?.some(f=>now>=f.at&&now-f.at<TRANSFER_MS))return true;
     if(this.artifact(input,now)||this.publicLines.read(now).length)return true;
@@ -2045,7 +2052,7 @@ export class StageRenderer {
       const board=readVersionBoardDisplay(this.lastInput?.versionBoard),body=version?versionBoardBody(version):null;
       if(board&&point&&body&&point[0]>=body[0]&&point[0]<=body[2]&&point[1]>=body[1]&&point[1]<=body[3]){
         this.canvas.style.cursor='default';
-        this.canvas.title=[copy.title.replace('{version}',board.runningVersion),...board.changes.map(change=>copy.changes[change])].join(' · ');return;
+        this.canvas.title=[copy.project,copy.title.replace('{version}',board.runningVersion),...(board.publishedVersion?[copy.published.replace('{version}',board.publishedVersion)]:[]),...board.changes.map(change=>copy.changes[change])].join(' · ');return;
       }
       this.canvas.removeAttribute('title');
     }
@@ -2403,11 +2410,33 @@ export class StageRenderer {
     return input.publishRecordPlayer?safeOwnerReactionPulse(input.localReactionPulse,now):null;
   }
 
+  private cancelQqExpiry(){
+    if(this.qqExpiryTimer!==null)clearTimeout(this.qqExpiryTimer);
+    this.qqExpiryTimer=null;this.qqExpiryAt=Infinity;
+  }
+  /** An unchanged bridge heartbeat can renew the same line; its last visible
+   * frame still expires when no animation is running (including reduce motion). */
+  private scheduleQqExpiry(now=Date.now()){
+    const music=this.qqMusic,until=music.state==='playing'?music.until:Infinity;
+    if(this.destroyed||!this.active||!this.pageVisible||!this.canvas.isConnected||!Number.isFinite(until)||until<=now){
+      this.cancelQqExpiry();return;
+    }
+    if(this.qqExpiryAt===until&&this.qqExpiryTimer!==null)return;
+    this.cancelQqExpiry();this.qqExpiryAt=until;
+    this.qqExpiryTimer=setTimeout(()=>{
+      this.qqExpiryTimer=null;this.qqExpiryAt=Infinity;
+      if(this.destroyed||!this.active||!this.pageVisible)return;
+      if(this.qqMusic.state==='playing'&&this.qqMusic.until<=Date.now())this.setQqMusic(null);
+      else this.scheduleQqExpiry();
+    },Math.max(1,until-now));
+  }
+
   setQqMusic(raw:unknown){
     const last=this.qqMusic,music=safeQqMusic(raw,Date.now(),true);
-    this.qqMusic=music;
+    this.qqMusic=music;this.scheduleQqExpiry();
     if(last.state===music.state&&(!('title' in last)||'title' in music&&last.title===music.title&&
-      last.artist===music.artist&&last.line===music.line&&last.fixture===music.fixture))return;
+      last.artist===music.artist&&last.line===music.line&&last.nextLine===music.nextLine&&last.lineAt===music.lineAt&&
+      last.trail?.text===music.trail?.text&&last.trail?.at===music.trail?.at&&last.fixture===music.fixture))return;
     if(this.lastInput&&this.active&&this.pageVisible&&!this.destroyed){
       this.renderNow();this.ensureAnimationLoopIfNeeded();
     }
@@ -2606,7 +2635,7 @@ export class StageRenderer {
     }
     const canPaintRecord=petalScene&&!input.replay?.isReplay&&!input.timelapseActive&&!input.gitTheater?.isActive()&&!customBgUrl;
     const privateRecord=Boolean(this.qqStatusHelp)&&(this.liveOnlyControls||!redactMode);
-    const timeForRecord=Date.now();
+    const timeForRecord=Date.now();this.scheduleQqExpiry(timeForRecord);
     const status=canPaintRecord&&privateRecord&&this.windowVisible?qqMusicHint(this.qqMusic,locale,timeForRecord):null;
     if(this.qqStatusHelp){
       const [rx,ry]=recordPoint(this.photoFloor?.fixtures),[px,py]=designToScreen(vt,rx+57,ry-27);
@@ -3402,7 +3431,7 @@ export class StageRenderer {
     let guestSigns:readonly LayoutRect[]=[];
     const liveGuests=(this.captureOutput||this.liveOnlyControls||input.showRoomGuests)&&petalScene?input.liveGuests:undefined;
     const visit=petalScene&&snapshot.runtime.connected?input.ownerVisit:undefined;
-    this.scheduleGuestExpiry(liveGuests,speechNow,visit);
+    this.scheduleGuestExpiry(liveGuests,speechNow,visit,versionBoard?.swap?.until);
     if(this.photoFloor){
       guestSigns=[...(tokenPoint?[officePropBody(STATIC_OFFICE_PROPS.tokenBoard,tokenPoint)]:[]),
         ...(versionPoint?[versionBoardBody(versionPoint)]:[]),...this.visibleMovieBodies(),...this.optionalDisplayBodies()];
@@ -3432,8 +3461,13 @@ export class StageRenderer {
       ctx.save();ctx.translate(vt.originX,vt.originY);ctx.scale(vt.scale,vt.scale);
       const guide=versionDrag?(versionDrag.snap??versionDrag.raw):null;
       const inFrame=guide&&guide[0]>=57&&guide[0]<=1319&&guide[1]>=65&&guide[1]<=763;
-      if(!guide||inFrame)paintVersionBoard(ctx,inFrame?guide:versionPoint,versionBoard,atmospherePhase,locale,
-        this.allowVersionDrag(),versionDrag?(versionDrag.snap?'valid':'invalid'):undefined);
+      const swap=versionBoard.swap&&snapshot.runtime.connected&&this.photoFloor&&!guide&&!this.boardDrag&&!this.arrangementDrag&&!this.stockDrag&&!this.dragCandidate?.isDragging?
+        this.versionSwapJourney.pose(versionBoard.swap,versionPoint,[...this.photoFloor.floor,...guestSigns],
+          [...actors.map(a=>[a.footX,a.footY] as const),...visitors.map(v=>v.pose.point),...(royal?[royal.point]:[])],speechNow,reducedPetal):null;
+      const shown=swap?.panel==='old'?{runningVersion:versionBoard.swap!.from,changes:[]}:versionBoard;
+      if(!guide||inFrame)paintVersionBoard(ctx,inFrame?guide:versionPoint,shown,atmospherePhase,locale,
+        this.allowVersionDrag(),versionDrag?(versionDrag.snap?'valid':'invalid'):undefined,swap??undefined);
+      if(swap)paintBoardSwapHelper(ctx,swap,atmospherePhase);
       ctx.restore();
     }
     if(displayBoard){
@@ -5721,7 +5755,7 @@ export class StageRenderer {
     this.watchBackdrop(true);
     this.canvas.removeEventListener('contextlost',this.handleContextLoss);
     this.canvas.removeEventListener('contextrestored',this.handleContextRestore);
-    this.cancelChristmas();this.cancelPhotoStudio();this.albumPainter.clear();
+    this.cancelChristmas();this.cancelPhotoStudio();this.cancelQqExpiry();this.albumPainter.clear();
     this.abortGesture();
     this.canvas.style.touchAction = this.previousTouchAction;
     this.canvas.removeEventListener('lostpointercapture', this.handlePointerCancel);

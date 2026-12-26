@@ -3,6 +3,7 @@ import {BROADCAST_REPORT_COPY} from '../shared/i18n-broadcast-report.ts';
 import {DELIVERY_PREVIEW_COPY} from '../shared/i18n-delivery-preview.ts';
 import {VERSION_BOARD_COPY} from '../shared/i18n-version-board.ts';
 import {versionBoardSummary} from '../shared/version-board-paint.ts';
+import {versionBoardFromPackage} from '../shared/version-board.ts';
 import { computeBotRpgProfile } from '../shared/bot-rpg.ts';
 import { liveSceneSnapshot, projectOfficeForLive } from '../shared/live-office-model.ts';
 import { actorAt, type ActorHit } from '../shared/actor-hit.ts';
@@ -1160,14 +1161,21 @@ test('a version board grip drags and resets only in the normal editor, never whi
 test('the cumulative board shows numbered language groups without catalog text',()=>withStage(stage=>{
  const snapshot=makeSnapshot(1);
  const changes=['advisorGestures','versionBoard','ownerIdleRoam','movieBillboards','deliveryPreview','toolbarHints','broadcastReports','coworkerRoleNames','movieLightboxControls','ownerVoiceDefault','captureResolution','stableCaptureLink','movieImageOnly','rhythmPractice','photoCorner'] as const;
- const versionBoard={runningVersion:'1.7.16',publishedVersion:'1.7.8',changes};
- for(const locale of ['zh-CN','en','ko'] as const){
+ const manifest={version:'1.7.16'},packaged={packagedFor:'1.7.16',changes};
+ // A candidate receipt is not a published Catalog receipt. Only the trusted
+ // fixed package's explicit catalog-confirmed provenance supplies a release.
+ const notPublished=versionBoardFromPackage(manifest,{...packaged,receipt:{source:'candidate',releaseId:'candidate-fixture',version:'1.7.8'}})!;
+ const published=versionBoardFromPackage(manifest,{...packaged,receipt:{source:'catalog-confirmed',releaseId:'fixture-official-catalog-release',version:'1.7.8'}})!;
+ for(const locale of ['zh-CN','en','ko'] as const)for(const versionBoard of [notPublished,published]){
    stage.texts.length=0;
    stage.render(snapshot,{locale,versionBoard});
    for(const line of versionBoardSummary(versionBoard,locale))assert.ok(stage.texts.some(t=>t.text===line),line);
    for(const number of ['1.','2.','3.','4.'])assert.ok(stage.texts.some(t=>t.text===number),number);
    assert.ok(stage.texts.some(t=>t.text===VERSION_BOARD_COPY[locale].title.replace('{version}','1.7.16')));
-   assert.ok(!stage.texts.some(t=>/Running 1\.7|运行版 1\.7|실행 버전 1\.7|1\.7\.8|目录|Catalog|카탈로그/.test(t.text)));
+   const shown=stage.texts.filter(t=>t.text.includes('1.7.8'));
+   if(versionBoard===published)assert.deepEqual(shown.map(t=>t.text),[VERSION_BOARD_COPY[locale].header+' · '+VERSION_BOARD_COPY[locale].published.replace('{version}','1.7.8')]);
+   else assert.equal(shown.length,0,'an unconfirmed candidate cannot claim an online version');
+   assert.ok(!stage.texts.some(t=>/Running 1\.7|运行版 1\.7|실행 버전 1\.7|目录|Catalog|카탈로그|待确认/.test(t.text)));
  }
 }));
 

@@ -1,3 +1,4 @@
+import {staticVersionBoard} from './version-board.ts';
 import {studioAlbumMarker} from './studio-photo-album.ts';
 import {isStudioCustomScene,photoStudioFrame} from './photo-studio-backdrops.ts';
 import {toCaptureTokenBoard} from './token-board.ts';
@@ -46,14 +47,14 @@ export function safeCaptureState(raw:unknown,now:number,rehearsalAllowed=false,c
     cue={kind:c.kind as ReplyKind,expiresAt:c.expiresAt,scope:c.scope as CaptureCue['scope']};
   }
   const visual=rehearsal?safeVisualState(v.visual):null;
-  const {liveGuests,liveTransfers,ownerVisit,reaction,viewerWelcome,reactionPulse,reactionFeedback,roomVote,tokenBoard,advisor,deliveryShowcase,deliveryPreview,publicDialogueLog,deliveryPreviewReady,photoVisitors,photoMedia,photoAlbum,...scene}=safeOfficeScene(v.scene,now,captureWire);
+  const {liveGuests,liveTransfers,ownerVisit,reaction,viewerWelcome,reactionPulse,reactionFeedback,roomVote,tokenBoard,advisor,deliveryShowcase,deliveryPreview,publicDialogueLog,deliveryPreviewReady,photoVisitors,photoMedia,photoAlbum,versionBoard,...scene}=safeOfficeScene(v.scene,now,captureWire);
   const publicBoard=toCaptureTokenBoard(feed==='retrying'?quietTokenRank(tokenBoard):tokenBoard);
   const validated=safeLocalReaction(reaction,now,rehearsal?'preview':'live');
   const effect=feed==='retrying'||validated?.kind==='enter'&&v.rehearsal===true?null:validated;
   const pulse=!rehearsal&&v.rehearsal!==true&&feed!=='retrying'?reactionPulse:null;
   const advisorVisual=!rehearsal&&v.rehearsal!==true&&feed!=='retrying'?advisor:null;
   const publicAnswer=!rehearsal&&v.rehearsal!==true&&feed!=='retrying'&&scene.theme==='startup_office'?safePublishedRoomAnswer(v.publicAnswer,now):null;
-  return {version:1,locale,scene:{...scene,
+  return {version:1,locale,scene:{...scene,...(versionBoard?{versionBoard:feed==='retrying'||rehearsal||v.rehearsal===true?staticVersionBoard(versionBoard):versionBoard}:{}),
     ...(liveGuests&&!v.rehearsal&&feed!=='retrying'?{liveGuests}:{}),
     ...(liveTransfers&&!v.rehearsal&&feed!=='retrying'?{liveTransfers}:{}),
     ...(ownerVisit&&!v.rehearsal&&feed!=='retrying'?{ownerVisit}:{}),
@@ -110,8 +111,8 @@ export function quietTokenRank(board:LiveOfficeScene['tokenBoard']):LiveOfficeSc
 /** Transport loss is never an excuse to show stale work or send again. */
 export function idleOfflineScene(previous:LiveOfficeScene):LiveOfficeScene{
   const owner=previous.owner?.kind==='roam'&&previous.owner.moving?{...previous.owner,moving:false}:previous.owner;
-  const {liveGuests:_guests,liveTransfers:_flights,ownerVisit:_visit,reaction:_stale,viewerWelcome:_expiredWelcome,reactionPulse:_expiredPulse,reactionFeedback:_expiredFeedback,roomVote:_expiredVote,advisor:_expiredAdvisor,deliveryShowcase:_oldBoard,deliveryPreview:_expiredDelivery,publicDialogueLog:_expiredDialogueLog,deliveryPreviewReady:_registryQuiet,helpers:_expiredHelpers,approvedMoviePosters:_expiredPosters,photoVisitors:_expiredPhotoVisits,photoMedia:_expiredPhotoMedia,photoAlbum:_expiredPhotoAlbum,tokenBoard,...quiet}=previous;
-  return {...quiet,...(tokenBoard?{tokenBoard:quietTokenRank(tokenBoard)}:{}),...(owner?{owner}:{}),coworkers:previous.coworkers.map(p=>({character:p.character,status:'Idle'}))};
+  const {liveGuests:_guests,liveTransfers:_flights,ownerVisit:_visit,reaction:_stale,viewerWelcome:_expiredWelcome,reactionPulse:_expiredPulse,reactionFeedback:_expiredFeedback,roomVote:_expiredVote,advisor:_expiredAdvisor,deliveryShowcase:_oldBoard,deliveryPreview:_expiredDelivery,publicDialogueLog:_expiredDialogueLog,deliveryPreviewReady:_registryQuiet,helpers:_expiredHelpers,approvedMoviePosters:_expiredPosters,photoVisitors:_expiredPhotoVisits,photoMedia:_expiredPhotoMedia,photoAlbum:_expiredPhotoAlbum,tokenBoard,versionBoard,...quiet}=previous;
+  return {...quiet,...(versionBoard?{versionBoard:staticVersionBoard(versionBoard)}:{}),...(tokenBoard?{tokenBoard:quietTokenRank(tokenBoard)}:{}),...(owner?{owner}:{}),coworkers:previous.coworkers.map(p=>({character:p.character,status:'Idle'}))};
 }
 export class RetryCadence{
   private attempt=0;

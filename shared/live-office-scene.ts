@@ -1,3 +1,4 @@
+import {staticVersionBoard} from './version-board.ts';
 import {approvedOperatorMediaCue,sameOperatorMediaScope,sameOperatorMediaRoster,type DeliveryPreview,type PublicDeliveryPreview} from './delivery-preview.ts';
 import type {ArtifactMediaReader} from './artifact-media-client.ts';
 import {DEFAULT_PHOTO_LAYOUT} from './photo-layout-contract.ts';
@@ -98,7 +99,7 @@ export function anonymousLayoutFallback(v:LiveOfficeScene|null):LiveOfficeScene{
  return safeOfficeScene({...fresh(),theme:v.theme,atmosphere:v.atmosphere,weather:v.weather,
   versionBoardPlacement:v.versionBoardPlacement,movieBoardPlacements:v.movieBoardPlacements,photoLayout:v.photoLayout,
   officeFixtures:v.officeFixtures,displayInventory:v.displayInventory,showMovieBillboards:v.showMovieBillboards,
-  ...(v.tokenBoard?{tokenBoard:{point:v.tokenBoard.point}}:{}),versionBoard:v.versionBoard});
+  ...(v.tokenBoard?{tokenBoard:{point:v.tokenBoard.point}}:{}),versionBoard:v.versionBoard?staticVersionBoard(v.versionBoard):undefined});
 }
 export class OfficeLiveSceneOverlay{
   readonly dialog=document.createElement('dialog');

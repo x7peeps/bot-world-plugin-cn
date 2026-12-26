@@ -146,7 +146,8 @@ test('the real board painter lays out the current left-aligned numbered rows and
    };
    paintVersionBoard(ctx as CanvasRenderingContext2D,[514,730],{...actual,publishedVersion},'day',locale);
    const [header,title,...rows]=rendered;
-   assert.equal(header.text,VERSION_BOARD_COPY[locale].header);
+   assert.equal(header.text,VERSION_BOARD_COPY[locale].header+(publishedVersion?' · '+VERSION_BOARD_COPY[locale].published.replace('{version}',publishedVersion):''));
+   assert.ok(!header.text.includes('待确认'),'no fabricated catalog status');
    assert.equal(title.text,VERSION_BOARD_COPY[locale].title.replace('{version}',actual.runningVersion));
    assert.deepEqual(rows.map(v=>v.text),expected.flatMap((text,i)=>[(i+1)+'.',text]));
    assert.ok(rows.every(v=>v.align==='left'&&v.x>=-52&&v.x+v.w<=52&&v.y>-41&&v.y<-11));

@@ -19,7 +19,7 @@ import {safeMovieBoardPlacements,type MovieBoardPlacements} from './movie-billbo
 import {exactVersionBoard} from './office-prop-placement.ts';
 import {readPublicMoviePosters,type PublicMoviePosters} from './movie-poster-store.ts';
 import {previewObject,readPreviewVisual,type DeliveryPreview,type PublicDeliveryPreview} from './delivery-preview.ts';
-import {readVersionBoardDisplay,type VersionBoardDisplay} from './version-board.ts';
+import {readVersionBoardDisplay,staticVersionBoard,type VersionBoardDisplay} from './version-board.ts';
 import {readAdvisorPublicVisual,type AdvisorPublicVisual} from './advisor-gesture-policy.ts';
 import {mapLevelForBot,safeMapLevel,computeBotRpgProfile,type MapLevelInputs} from './bot-rpg.ts';
 import {AnonymousOfficeHelpers,MAX_UNASSIGNED_LIVE_HELPERS,LIVE_HELPER_KINDS,type LiveHelperKind,type AnonymousOfficeHelper} from './live-office-helpers.ts';
@@ -86,7 +86,8 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
   const reactionPulse=theme==='startup_office'&&row?.connected===true?safeOwnerReactionPulse(row.reactionPulse,now):null;
   const displayInventory=theme==='startup_office'?readDisplayInventory(row?.displayInventory):null;
   const tokenBoard=theme==='startup_office'&&displayVisible(displayInventory,'token-board')?tokenBoardDisplay(row?.tokenBoard,now,captureWire):null;
-  const versionBoard=theme==='startup_office'&&displayVisible(displayInventory,'version-board')?readVersionBoardDisplay(row?.versionBoard):null;
+  const versionBoard=theme==='startup_office'&&displayVisible(displayInventory,'version-board')?readVersionBoardDisplay(row?.versionBoard,now):null;
+  const projectedVersionBoard=versionBoard&&row?.connected!==true?staticVersionBoard(versionBoard):versionBoard;
   const versionBoardPlacement=versionBoard?exactVersionBoard(row?.versionBoardPlacement,tokenBoard?.point):null;
   const originalPosters=theme==='startup_office'&&row?.showMovieBillboards!==false?readPublicMoviePosters(row?.approvedMoviePosters):null;
   const approvedMoviePosters=originalPosters?{...originalPosters,...(!displayVisible(displayInventory,'movie.owner')?{owner:false as const}:{}),
@@ -169,7 +170,7 @@ export function safeOfficeScene(value:unknown,now=Date.now(),captureWire=false):
     ...(connected&&theme==='startup_office'&&row?.deliveryPreviewReady===true?{deliveryPreviewReady:true as const}:{}),
     ...(row?.showMovieBillboards===false?{showMovieBillboards:false as const}:{}),
     ...(approvedMoviePosters?{approvedMoviePosters}:{}),
-    ...(tokenBoard?{tokenBoard}:{}),...(versionBoard?{versionBoard}:{}),...(versionBoardPlacement?{versionBoardPlacement}:{}),...(movieBoardPlacements?{movieBoardPlacements}:{}),...(photo?{...(row?.photoLayout!=null?{photoLayout:photo.placement}:{}),...(Object.keys(photo.fixtures.positions).length?{officeFixtures:photo.fixtures}:{})}:{}),...(photoVisitors?{photoVisitors}:{}),...(photoMedia?{photoMedia}:{}),...(photoStudio?{photoStudio}:{}),...(photoAlbum?{photoAlbum}:{}),...(reaction?{reaction}:{}),...(viewerWelcome?{viewerWelcome}:{}),...(reactionPulse?{reactionPulse}:{}),...(reactionFeedback?{reactionFeedback}:{}),...(roomVote?{roomVote}:{}),...(advisor?{advisor}:{}),
+    ...(tokenBoard?{tokenBoard}:{}),...(projectedVersionBoard?{versionBoard:projectedVersionBoard}:{}),...(versionBoardPlacement?{versionBoardPlacement}:{}),...(movieBoardPlacements?{movieBoardPlacements}:{}),...(photo?{...(row?.photoLayout!=null?{photoLayout:photo.placement}:{}),...(Object.keys(photo.fixtures.positions).length?{officeFixtures:photo.fixtures}:{})}:{}),...(photoVisitors?{photoVisitors}:{}),...(photoMedia?{photoMedia}:{}),...(photoStudio?{photoStudio}:{}),...(photoAlbum?{photoAlbum}:{}),...(reaction?{reaction}:{}),...(viewerWelcome?{viewerWelcome}:{}),...(reactionPulse?{reactionPulse}:{}),...(reactionFeedback?{reactionFeedback}:{}),...(roomVote?{roomVote}:{}),...(advisor?{advisor}:{}),
     coworkers,...(helpers.length?{helpers}:{}),
   };
 }

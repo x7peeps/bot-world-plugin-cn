@@ -17,7 +17,7 @@ import {officeThemeWithLayout,photoOfficeFloorPlan,withInventoryFloor,type Photo
 import {DeliveryPreviewBridge} from './delivery-preview-bridge.ts';
 import {safeMovieBoardPlacements,type MovieBoardPlacements} from '../shared/movie-billboards.ts';
 import {exactVersionBoard,officePropClear,STATIC_OFFICE_PROPS} from '../shared/office-prop-placement.ts';
-import {loadVersionBoardPackage} from './version-board-package.ts';
+import {loadVersionBoardPackage,prepareVersionBoardSwap} from './version-board-package.ts';
 import type {VersionBoardDisplay} from '../shared/version-board.ts';
 import {AdvisorLiveController} from './advisor-live-controller.ts';
 import {AnonymousOfficeHelpers} from '../shared/live-office-helpers.ts';
@@ -932,7 +932,10 @@ export class BotWorldWorkerController {
   private captureMovieBoardPlacements:MovieBoardPlacements|null=null;
   private capturePhotoLayout:PhotoOfficeFloorPlan|null=null;
   private capturePhotoVisits:{frame:OfficePhotoFrame;roster:readonly string[]}|null=null;
-  private visibleVersionBoard(){return this.lastSettings.showVersionBoard?this.versionBoard:null;}
+  private visibleVersionBoard(){
+    if(this.versionBoard?.swap&&this.versionBoard.swap.until<=this.nowMs()){const {swap:_ended,...board}=this.versionBoard;this.versionBoard=board;}
+    return this.lastSettings.showVersionBoard?this.versionBoard:null;
+  }
   private prevSnapshot: WorldSnapshot = createEmptySnapshot();
   private workerSeqCounter = 0;
   private readonly workerSeqMap = new Map<string, number>();
@@ -1009,7 +1012,7 @@ export class BotWorldWorkerController {
 
   async init(options?: { disableAutoLoop?: boolean }): Promise<void> {
     const [settings,versionBoard] = await Promise.all([this.readSettings(),loadVersionBoardPackage()]);
-    this.versionBoard=versionBoard;
+    this.versionBoard=await prepareVersionBoardSwap(versionBoard,this.orca.storage,this.nowMs(),settings.showVersionBoard);
     await this.defaultOwnerVoice.load();
     await this.defaultLiveRoom.load();
     await this.defaultPublicGuests.load();
